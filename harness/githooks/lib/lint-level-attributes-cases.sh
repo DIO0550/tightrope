@@ -7,8 +7,9 @@
 # 決まったパス(多くは `crates/a/src/x.rs`)へ中身を直に書いて組む。1 ケースの判定の綴りと、それをどう照らすかは
 # `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 4 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、L17 は UTF-8 のロケールで、
-# E2 は失敗する awk を PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。
+# `run_with_root`)。例外は 5 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、L17 は UTF-8 のロケールで、
+# E2 は失敗する awk を PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼び、E4 は隣の `*.sh`
+# ごと写した検査から `rust-lexical.sh` を消して呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 #
@@ -305,5 +306,12 @@ mkdir -p "$work/script-alone" || exit 1
 run_unavailable_case '^lint-level-attributes: .*test-file-path\.sh を読み込めません' \
   'E3 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' \
   bash "$work/script-alone/lint-level-attributes.sh" "$tree"
+
+place_tree || exit 1
+no_rust_lexical_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
+rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
+run_unavailable_case '^lint-level-attributes: .*rust-lexical\.sh を読み込めません' \
+  'E4 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' \
+  bash "$no_rust_lexical_script" "$tree"
 
 exit "$cases_failed"

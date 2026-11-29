@@ -66,19 +66,6 @@ SH
   printf '%s:' "$1/failing-find-bin"
 }
 
-# `folder-deps.sh` の写しを、それが読み込む隣のファイル(`test-file-path.sh`)ごと置き、写しのパスを出す。写しの中の
-# `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの中身を置き換える(`place_script_with_heredoc_body`)。
-#
-# $1 写しを置くディレクトリ(既に写しがあれば置き換える)
-# $2 ヒアドキュメントの名前
-# $3 置き換えた後の中身(1 行 1 件。空なら中身を空にする)
-folder_deps_copy_of() {
-  mkdir -p "$1" || return 1
-  cp "$here/test-file-path.sh" "$1/" || return 1
-  place_script_with_heredoc_body "$script" "$2" "$3" "$1/folder-deps.sh" || return 1
-  echo "$1/folder-deps.sh"
-}
-
 # `folder-deps.sh` のヒアドキュメントの中身に、2 行目として 1 行足したものを出す。中身が 2 行以上なら足した行は
 # 一覧の先頭でも末尾でもなく、1 行以下なら何も足さない。
 #
@@ -664,7 +651,7 @@ crates/domain/src/entity/r1.rs:4: application::future_macro(許可表の行 doma
   run_with_root "$tree"
 
 place_tree_b || exit 1
-no_exceptions_script="$(folder_deps_copy_of "$work/no-exceptions-script" io_module_exceptions '')" || exit 1
+no_exceptions_script="$(script_copy_of "$work/no-exceptions-script" io_module_exceptions '')" || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn os() -> &'static str { std::env::consts::OS }
 fn home() -> bool { std::env::var("HOME").is_ok() }
@@ -784,7 +771,7 @@ crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|doma
   'F35 std::io をモジュールのまま use する形(glob・self・別名)は I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-no_non_io_modules_script="$(folder_deps_copy_of "$work/no-non-io-modules-script" non_io_modules '')" || exit 1
+no_non_io_modules_script="$(script_copy_of "$work/no-non-io-modules-script" non_io_modules '')" || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::collections::HashMap;
 fn f(x: &dyn std::fmt::Debug) {}
@@ -1318,44 +1305,44 @@ run_unavailable_case '^folder-deps: .*crates のシンボリックリンクの�
   env PATH="$failing_symlink_find_prefix$PATH" bash "$script" "$tree"
 
 place_tree_b || exit 1
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
   "$(heredoc_with_second_line_of io_module_exceptions std::net::Ipv4Addr::LOCALHOST)")" || exit 1
 run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::net::Ipv4Addr::LOCALHOST\)が std::<モジュール>::<項目> の 3 段ではありません' \
   'E34 io_module_exceptions に 3 段でない行があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
   "$(heredoc_with_second_line_of io_module_exceptions std::net)")" || exit 1
 run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::net\)が std::<モジュール>::<項目> の 3 段ではありません' \
   'E38 io_module_exceptions に 2 段の行(std::net)があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
   "$(heredoc_with_second_line_of io_module_exceptions std::fmt::Debug)")" || exit 1
 run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::fmt::Debug\)のモジュールが non_io_modules にあります' \
   'E40 io_module_exceptions に non_io_modules のモジュールの行(std::fmt::Debug)があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" non_io_modules \
+edited_script="$(script_copy_of "$work/edited-script" non_io_modules \
   "$(heredoc_with_second_line_of non_io_modules std::fmt)")" || exit 1
 run_unavailable_case '^folder-deps: non_io_modules の行\(std::fmt\)が std の下の段の名前ではありません' \
   'E41 non_io_modules に段の名前でない行があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" non_io_modules \
+edited_script="$(script_copy_of "$work/edited-script" non_io_modules \
   "$(heredoc_with_second_line_of non_io_modules os)")" || exit 1
 run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::os\)のモジュールが non_io_modules にあります' \
   'E42 許可表の相手の std::<モジュール> が non_io_modules にあれば(driver の行の 3 つ目の相手 std::os)、その相手を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" allowed_dependencies \
+edited_script="$(script_copy_of "$work/edited-script" allowed_dependencies \
   "$(heredoc_of "$script" allowed_dependencies | sed 's#^infrastructure/src/translation|application::dto$#& std::fmt#')")" || exit 1
 run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)のモジュールが non_io_modules にあります' \
   'E43 std:: で始まらない相手の後ろの相手(translation の行の application::dto の後ろの std::fmt)も照らし、検査できない' \
   bash "$edited_script" "$tree"
 
 tab=$'\t'
-edited_script="$(folder_deps_copy_of "$work/edited-script" allowed_dependencies \
+edited_script="$(script_copy_of "$work/edited-script" allowed_dependencies \
   "$(heredoc_of "$script" allowed_dependencies |
     sed "s#^infrastructure/src/translation|application::dto\$#infrastructure/src/translation|std::fmt${tab}application::dto#")")" || exit 1
 run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)のモジュールが non_io_modules にあります' \
@@ -1364,11 +1351,18 @@ run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)�
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
   "$(heredoc_with_second_line_of io_module_exceptions std::i::Thing)")" || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
   'E45 io_module_exceptions の 2 行目のモジュールが non_io_modules の行と前方か後方だけ一致する名前(std::i::Thing の i。i8・ascii)なら、検査できないとせずに照らす' \
   bash "$edited_script" "$tree"
+
+place_tree_b || exit 1
+no_rust_lexical_script="$(script_copy_of "$work/no-rust-lexical-script")" || exit 1
+rm -f "$work/no-rust-lexical-script/rust-lexical.sh" || exit 1
+run_unavailable_case '^folder-deps: .*rust-lexical\.sh を読み込めません' \
+  'E46 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' \
+  bash "$no_rust_lexical_script" "$tree"
 
 # 見ない形
 
