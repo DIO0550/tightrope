@@ -3,7 +3,7 @@
 # cargo の設定ファイル(`.cargo/config.toml` / 旧名 `.cargo/config`)に、rustflags を渡しうる箇所が無いかの検査。
 # 素の `cargo clippy` や IDE では設定ファイルの rustflags の `-A` / `-W` / `--cap-lints` が効き、workspace の lints の
 # deny が manifest を変えずに外れるので、根の下に置いた設定ファイルの rustflags は場所を出して落とす。
-# 検査の clippy でどの入口が塞がるかは `rust-checks.sh` が持つ。
+# 検査の clippy でどの入口が塞がるかは `isolated-clippy.sh` が持つ。
 #
 # 使い方: bash harness/githooks/lib/cargo-config-rustflags.sh [<根>]   (<根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
@@ -44,7 +44,7 @@
 #   ディレクトリへのシンボリックリンクの下(`find` は辿らない)
 # - ファイルでもシンボリックリンクでもない `.cargo/config.toml` / `.cargo/config`(FIFO・ディレクトリ)
 # - rustflags / include 以外のキー
-# - このうち検査の clippy で効くものと効かないものは `rust-checks.sh` が持つ
+# - このうち検査の clippy で効くものと効かないものは `isolated-clippy.sh` が持つ
 
 set -uo pipefail
 

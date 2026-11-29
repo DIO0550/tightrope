@@ -17,9 +17,9 @@
 #   clippy が 0 以外で終わった(cargo の出力も標準エラーへ出す。Cargo.lock が無い・合わない、コンパイルエラーを含む) /
 #   clippy の出力をふるい分ける awk か sort が 0 以外で終わった
 #
-# 根をカレントディレクトリにして、次の引数で cargo を走らせる。それぞれが、外から何を渡されても報告が変わらないようにするもの。
-# - `env CARGO_ENCODED_RUSTFLAGS=`: rustflags に `--cap-lints allow` や `-A warnings` があっても報告する(空にすると読まれなく
-#   なる入口と、それでも塞がらない経路は `rust-checks.sh` の冒頭の clippy の段落)
+# 根をカレントディレクトリにして、次の形で clippy を走らせる。それぞれが、外から何を渡されても報告が変わらないようにするもの。
+# - `isolated-clippy.sh`: 外から渡された rustflags・rustc のラッパ・clippy の別名などがあっても報告する(塞ぐ入口・
+#   塞がなくてよい入口・見ない形は `isolated-clippy.sh` が持つ)
 # - `CLIPPY_CONF_DIR=<根>/crates/domain`: 外から渡された `CLIPPY_CONF_DIR` を上書きし、domain の一覧で照らす
 # - `--locked`: Cargo.lock が無い・合わないときに、lock を作らず書き換えずに落ちる
 # - `-p infrastructure` と `--no-deps`: infrastructure 以外の crate と、infrastructure が path で依存する crate を照らさない
@@ -38,8 +38,8 @@
 #   `#[path]` を落とす)
 # - `#[cfg]` で外れたコード
 # - ソースの lint の水準の属性(`lint-level-attributes.sh` が落とす)
-# - `.cargo/config.toml` の `[env]` で force した `CLIPPY_CONF_DIR` / `CLIPPY_ARGS`
-# - rustc-wrapper を通した lint の水準の変更
+# - `isolated-clippy.sh` の見ない形。ただし設定ファイルの `[env]` で force していない `CLIPPY_CONF_DIR` は、
+#   `CLIPPY_CONF_DIR` を渡すので効かない
 # - infrastructure 以外の crate と、infrastructure の依存先の crate
 # - 外部 crate の関数を通した I/O
 #
@@ -54,6 +54,8 @@ exit_unavailable() {
   printf 'io-outside-driver: %s\n' "$1" >&2
   exit 2
 }
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
@@ -82,8 +84,8 @@ clippy_log="$(mktemp)" || exit_unavailable "一時ファイルを作れません
 trap 'rm -f "$clippy_log"' EXIT
 
 status=0
-(CDPATH= cd -- "$root" && env CARGO_ENCODED_RUSTFLAGS= CLIPPY_CONF_DIR="$config_dir" \
-  cargo clippy --locked -p infrastructure --no-deps --all-targets --message-format=short --color never -- \
+(CDPATH= cd -- "$root" && env CLIPPY_CONF_DIR="$config_dir" \
+  bash "$here/isolated-clippy.sh" --locked -p infrastructure --no-deps --all-targets --message-format=short --color never -- \
   --cap-lints warn -W warnings -W clippy::disallowed_macros -W clippy::disallowed_methods -W clippy::disallowed_types) \
   >"$clippy_log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then
