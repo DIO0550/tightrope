@@ -19,7 +19,8 @@
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じく根をカレントにして根を渡さず、検査を
 # `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_awk_path_prefix`)を先に置く。
-# C1 は検査を走らせず、`io-outside-driver.sh` と `folder-deps.sh` の本文のヒアドキュメントを読んで照らす。
+# C で始まるケースは検査を走らせず、`io-outside-driver.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
+# ヒアドキュメントを読んで照らす。
 #
 # 使い方: bash harness/githooks/lib/io-outside-driver-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -420,18 +421,6 @@ run_case deny "$control_line" \
   'M4 (見ない形)driver で付けた型の別名(pub type Handle = std::fs::File;)を通して translation で Handle::open("x") を呼ぶ I/O は報告しない' \
   run_with_case_root M4
 
-# スクリプトの本文から、`<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの中身を出す。
-#
-# $1 スクリプトのパス
-# $2 ヒアドキュメントの名前(変数名と区切りが同じもの)
-heredoc_of() {
-  awk -v name="$2" '
-    $0 == name "=\"$(cat <<\047" name "\047" { inside = 1; next }
-    $0 == name { inside = 0 }
-    inside
-  ' "$1"
-}
-
 # 検査の `io_places` を、並べ替えて出す。
 #
 # $1 `io-outside-driver.sh` のパス
@@ -439,15 +428,19 @@ io_places_of() {
   heredoc_of "$1" io_places | LC_ALL=C sort
 }
 
-# folder-deps.sh の許可表で `std::fs` / `std::process` / `std::os` / `*` のどれかを許す infrastructure/src の場所を
+# folder-deps.sh の許可表で、`io_modules` の行を `std::<行>` にしたものか `*` のどれかを許す infrastructure/src の場所を
 # `io_places` の綴り(ファイルはそのまま、フォルダは `<フォルダ>.rs` と `<フォルダ>/`)にし、`crates/infrastructure/tests/`
 # を足して、並べ替えて出す。
 #
 # $1 `folder-deps.sh` のパス
 folder_io_places_of() {
   {
-    heredoc_of "$1" allowed_dependencies | awk -F '|' '
-      BEGIN { io_partner["std::fs"]; io_partner["std::process"]; io_partner["std::os"]; io_partner["*"] }
+    heredoc_of "$1" allowed_dependencies | IO_MODULES="$(heredoc_of "$1" io_modules)" awk -F '|' '
+      BEGIN {
+        count = split(ENVIRON["IO_MODULES"], modules, "\n")
+        for (i = 1; i <= count; i++) if (modules[i] != "") io_partner["std::" modules[i]]
+        io_partner["*"]
+      }
       function has_io_partner(partners,   count, words, i) {
         count = split(partners, words, " ")
         for (i = 1; i <= count; i++) if (words[i] in io_partner) return 1
@@ -490,5 +483,14 @@ io_places_agreement_of() {
 
 report 一致 "$(io_places_agreement_of "$script" "$here/folder-deps.sh" 2>/dev/null)" \
   'C1 io_places の全行が、folder-deps.sh の許可表で I/O を許す infrastructure/src の場所と crates/infrastructure/tests/ に一致する'
+
+mkdir -p "$work/copies" || exit 1
+sed 's#^infrastructure/src/translation|application::dto$#& std::env#' "$here/folder-deps.sh" >"$work/copies/C2.sh" || exit 1
+report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C2.sh" 2>/dev/null)" \
+  'C2 folder-deps.sh の写しで translation の行に std::env を足すと、io_places と食い違う'
+
+sed 's#^infrastructure/src/translation|application::dto$#& std::net#' "$here/folder-deps.sh" >"$work/copies/C3.sh" || exit 1
+report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C3.sh" 2>/dev/null)" \
+  'C3 folder-deps.sh の写しで translation の行に std::net を足すと、io_places と食い違う'
 
 exit "$cases_failed"
