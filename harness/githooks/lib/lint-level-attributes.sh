@@ -35,7 +35,7 @@
 #   処理へ渡す fixture は `.rs` のままにするしかないので、語を含めない
 #
 # 見ない形
-# - 属性の名前をマクロの変数で渡す形(`#[$l(dead_code)]` の `$l` に `allow` を渡す)
+# - 属性の名前をマクロの変数で渡す形(`#[$l(dead_code)]` の `$l` に `allow` を渡す。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - `<根>/crates` の外のファイルと、`.rs` 以外のファイル。`.rs` 以外のファイルを `include!` で読む経路は、
 #   `folder-deps.sh` が `include!` を読めない参照の形として落とす
 # - シンボリックリンク(`find -type f` は辿らない)

@@ -58,7 +58,7 @@
 #   シンボリックリンク(`fixtures_pattern` の下は、直下の `main.rs` と `mod.rs` だけ)
 #
 # 見ない形
-# - マクロの展開先(`$crate::` は定義した側で拾う)
+# - マクロの展開先(`$crate::` は定義した側で拾う。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - 名前に出ない I/O(`Path::exists` などのメソッド、`pub type` を経由した I/O の型)と、`std::io` と `io_modules` に無い
 #   `std` の下のモジュール(infrastructure では、このうち `crates/domain` の clippy の一覧に並ぶメソッドと項目を
 #   `io-outside-driver.sh` が見る。`pub type` を経由した I/O の型は、`io-outside-driver.sh` も見ない)

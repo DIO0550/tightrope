@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定の rustflags・infrastructure の driver の外の I/O の検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定の rustflags・infrastructure の driver の外の I/O・macro_rules の定義の検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す。根を決める
@@ -58,9 +58,9 @@ while IFS= read -r name; do
   printf '[package]\nname = "%s"\n' "$name" >"$repo/crates/$name/Cargo.toml" || exit 1
 done <<<"$crate_names"
 mkdir -p "$repo/crates/a/src/m" "$repo/crates/c/tests/fixtures" || exit 1
-printf '// x\n#[allow(dead_code)]\n' >"$repo/crates/a/src/m/x.rs"
-printf '// y\n#[allow(dead_code)]\n' >"$repo/crates/c/tests/cli.rs"
-printf '// sample\n#[allow(dead_code)]\n' >"$repo/crates/c/tests/fixtures/sample.rs"
+printf '// x\n#[allow(dead_code)]\nmacro_rules! m {}\n' >"$repo/crates/a/src/m/x.rs"
+printf '// y\n#[allow(dead_code)]\nmacro_rules! m {}\n' >"$repo/crates/c/tests/cli.rs"
+printf '// sample\n#[allow(dead_code)]\nmacro_rules! m {}\n' >"$repo/crates/c/tests/fixtures/sample.rs"
 mkdir -p "$repo/.cargo" || exit 1
 printf '[build]\nrustflags = ["-A", "warnings"]\n' >"$repo/.cargo/config.toml"
 
@@ -132,6 +132,7 @@ folder_script=harness/githooks/lib/folder-deps.sh
 lint_level_script=harness/githooks/lib/lint-level-attributes.sh
 cargo_config_script=harness/githooks/lib/cargo-config-rustflags.sh
 io_outside_driver_script=harness/githooks/lib/io-outside-driver.sh
+macro_rules_script=harness/githooks/lib/macro-rules.sh
 
 report "$(joined_sorted "$(per_crate_checks_of テストのファイルの行数 "$length_script")")" \
   "$(joined_sorted "$(checks_of "$length_script" | to_report_form)")" \
@@ -165,6 +166,15 @@ report 1 "$(joined_sorted "$(exit_statuses_of "$comment_script")")" \
   "pre-push の呼び方で、違反のある木ではコメントの検査が exit 1 で終わる"
 report 1 "$(joined_sorted "$(exit_statuses_of "$lint_level_script")")" \
   "pre-push の呼び方で、違反のある木では lint の水準の属性の検査が exit 1 で終わる"
+
+report "macro_rules の定義|bash $macro_rules_script" \
+  "$(checks_of "$macro_rules_script" | to_report_form)" \
+  "macro_rules の定義の検査は根を渡さずに 1 回だけ走る"
+report "crates/a/src/m/x.rs:3" \
+  "$(joined_sorted "$(reported_locations_of "$macro_rules_script")")" \
+  "pre-push の呼び方で、crates/*/src の macro_rules は報告され、crates/*/tests と crate の tests/fixtures/ の macro_rules は報告されない"
+report 1 "$(joined_sorted "$(exit_statuses_of "$macro_rules_script")")" \
+  "pre-push の呼び方で、違反のある木では macro_rules の定義の検査が exit 1 で終わる"
 
 report "cargo の設定の rustflags|bash $cargo_config_script" \
   "$(checks_of "$cargo_config_script" | to_report_form)" \

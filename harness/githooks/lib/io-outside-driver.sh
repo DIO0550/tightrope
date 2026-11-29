@@ -32,7 +32,7 @@
 #
 # 見ない形
 # - 一覧に無い std の項目(driver から受け取った I/O の値の、一覧に無いメソッド(`DirEntry::metadata` など)を含む)
-# - driver で定義したマクロを外から呼んだ I/O(報告は driver の中の行に付く)
+# - マクロを通した I/O(報告は I/O のトークンを書いた行に付き、driver で書いて外で展開すると外れる。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - driver で付けた型の別名(`pub type`)を通した I/O(`pub type Handle = std::fs::File;` の `Handle::open` など)
 # - `#[path]` で driver の下を経由したパス(`driver/../translation/x.rs` など)で読み込んだファイルの I/O(`folder-deps.sh` が
 #   `#[path]` を落とす)
