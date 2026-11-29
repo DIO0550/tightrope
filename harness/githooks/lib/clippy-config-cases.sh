@@ -40,7 +40,7 @@ trap 'rm -rf "$work"' EXIT
 export CARGO_TERM_COLOR=never
 export CARGO_TARGET_DIR="$work/target"
 
-# I/O を持ってよい crate。
+# I/O を持ってよい crate。1 行で書く(`io-outside-driver-cases.sh` の C で始まるケースがこの行を読む)。
 io_crates=(infrastructure tightrope)
 
 # 実物の crates/ にある crate の名前。

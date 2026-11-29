@@ -811,6 +811,29 @@ run_case deny "$(printf 'crates/domain/src/entity/r1.rs:1: std::\342\200\216fs(�
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::collections::HashMap;
+use std::time::Instant;
+use std::thread::spawn;
+fn f() -> std::path::PathBuf { std::path::PathBuf::new() }
+use std::sync::Arc;
+fn g() -> std::f64::consts::PI { todo!() }
+use std::future_module::Thing;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:7: std::future_module(許可表の行 domain/src/entity|domain::value_object)' \
+  'F39 non_io_modules のモジュール(std::collections・std::time・std::thread・std::path など)の下は数えず、同じファイルの一覧に無いモジュールだけを出す' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::collectionsx::HashMap;
+fn f() -> std::f::X { todo!() }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::collectionsx(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::f(許可表の行 domain/src/entity|domain::value_object)' \
+  'F40 non_io_modules の行と前方だけ一致する名前・行の一部だけの名前は I/O のモジュールと数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::path::Path;
 use std::io::Read;
 use std::fmt;
