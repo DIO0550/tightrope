@@ -23,6 +23,8 @@
 # 受け入れた経路)で、期待は通る(`pass`)。
 # F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じくクレートの根を
 # カレントにして、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
+# F30 は F1 と同じクレートで、`CARGO_HOME` に手元の cargo-clippy だけを `bin/` に置いたディレクトリを渡し、PATH には
+# 手元の PATH から cargo-clippy を持つ要素を除いて cargo と rustc を足した値を渡して、検査を走らせる。
 #
 # 使い方: bash harness/githooks/lib/rust-checks-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -469,6 +471,42 @@ mkdir -p "$f29/harness/githooks/lib" || exit 1
 cp "$script" "$here/isolated-clippy.sh" "$f29/harness/githooks/lib/" || exit 1
 report deny "$(script=harness/githooks/lib/rust-checks.sh unwrap_decision_of "$f29" CDPATH=.)" \
   "F29 CDPATH=. を付けて、pre-push と同じく ./ の無い相対パスで呼んでも、deny にした unwrap() で clippy が落ちる"
+
+# `<置き場>/cargo-home/bin/` に手元の cargo-clippy へのリンクを置く(`CARGO_HOME` に `<置き場>/cargo-home` を渡して使う)。
+#
+# $1 置き場のディレクトリ
+place_cargo_home_with_clippy() {
+  local real_clippy
+  real_clippy="$(command -v cargo-clippy)" || return 1
+  mkdir -p "$1/cargo-home/bin" || return 1
+  ln -s "$real_clippy" "$1/cargo-home/bin/cargo-clippy"
+}
+
+# 手元の PATH から cargo-clippy の実行ファイルを持つ要素を除き、手元の cargo と rustc へのリンクを置いたディレクトリ
+# (`<置き場>/tools/`)を先頭に足した PATH の値を出す。
+#
+# $1 置き場のディレクトリ
+path_without_cargo_clippy_of() {
+  local tool real_tool directory path_value="$1/tools"
+  local -a directories=()
+  mkdir -p "$1/tools" || exit 1
+  for tool in cargo rustc; do
+    real_tool="$(command -v "$tool")" || exit 1
+    ln -s "$real_tool" "$1/tools/$tool" || exit 1
+  done
+  IFS=: read -ra directories <<<"$PATH"
+  for directory in "${directories[@]}"; do
+    [ -x "${directory:-.}/cargo-clippy" ] && continue
+    path_value="$path_value:$directory"
+  done
+  printf '%s' "$path_value"
+}
+
+f30="$(crate_with_denied_unwrap_of f30 "$unwrap_source")" || exit 1
+place_cargo_home_with_clippy "$work/f30" || exit 1
+f30_path="$(path_without_cargo_clippy_of "$work/f30")" || exit 1
+report deny "$(unwrap_decision_of "$f30" CARGO_HOME="$work/f30/cargo-home" PATH="$f30_path")" \
+  "F30 cargo-clippy が PATH に無く \$CARGO_HOME/bin にだけあっても、deny にした unwrap() で clippy が落ちる"
 
 m1="$(crate_with_denied_unwrap_of m1 "$unwrap_source")" || exit 1
 place_cargo_config "$m1" <<<'[env]
