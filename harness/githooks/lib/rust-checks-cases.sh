@@ -13,14 +13,16 @@
 # G5 は終了コードと、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。R8 は path 依存も
 # Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる
 # (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。R9b は R9 の標準エラーに、偽の
-# cargo が出した文言があるかを照らす。F1〜F28・M1〜M4 と G7〜G16 は path 依存を持たないクレートで、呼び出し側から
+# cargo が出した文言があるかを照らす。F1〜F28・G7〜G19・H1〜H4・T1〜T5・M1〜M7 は path 依存を持たないクレートで、呼び出し側から
 # 受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を走らせ、
-# 診断が効いたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の lints で
-# deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
-# 走らせ、G7〜G16 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を走らせる。M2 は先に同じ
-# target で、rustc のラッパを挟んだ `cargo clippy` を走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を
-# 走らせる側で塞がなくても検査が外れない経路で、落ちる(`deny`)ことを照らす。M1〜M4 は見ない形(検査が外れるのを
-# 受け入れた経路)で、期待は通る(`pass`)。
+# 検査が見出しの行を出して落ちたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の
+# lints で deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
+# 走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H4・M5・M7 は整形されて
+# いない src/lib.rs を置いたクレートで fmt を、T1〜T5 は落ちる doctest を持つクレートで test を走らせる。M2 は先に同じ target で
+# rustc のラッパを挟んだ `cargo clippy` を、M6 は先に同じ target で G17 のプログラムを `RUSTDOC` に渡した `cargo doc` を、T5 は
+# 先に同じ target で何もせずに通る rustdoc を `RUSTDOC` に渡した `cargo test` を走らせておく。名前に「(塞がなくてよい)」と
+# 付けた行は、検査を走らせる側で塞がなくても検査が外れない経路で、落ちる(`deny`)ことを照らす。M1〜M7 は見ない形(検査が
+# 外れるのを受け入れた経路)で、期待は通る(`pass`)。
 # F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じくクレートの根を
 # カレントにして、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # F30 は F1 と同じクレートで、`CARGO_HOME` に手元の cargo-clippy だけを `bin/` に置いたディレクトリを渡し、PATH には
@@ -68,7 +70,7 @@ outcome_of() {
   else
     [ -e "$crate/Cargo.lock" ] || lock_state=kept
   fi
-  cat "$crate/../stdout" "$crate/../stderr" | grep -qF -e '--locked was passed to prevent this' && locked=locked
+  grep -qF -e '--locked was passed to prevent this' "$crate/../stdout" "$crate/../stderr" && locked=locked
   grep -qF "harness/deps/resolve.sh update --workspace --manifest-path $crate/Cargo.toml " "$crate/../stderr" && hint=hint
   printf '%s:%s:%s:%s' "$result" "$lock_state" "$locked" "$hint"
 }
@@ -167,6 +169,10 @@ formatted_source='pub fn one() -> i32 {
 }
 '
 
+# 整形されていないソース。
+unformatted_source='pub fn one()->i32{1}
+'
+
 report fail:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r1)" clippy)" \
   "R1 lock に無い依存があると、clippy は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる"
 report fail:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r2)" doc)" \
@@ -216,8 +222,7 @@ mod tests {
 }
 ')" clippy)" \
   "G4 テストにだけ clippy の警告があっても clippy は落ちる"
-report fail:kept "$(source_outcome_of "$(crate_with_source_of g5 'pub fn one()->i32{1}
-')" fmt)" \
+report fail:kept "$(source_outcome_of "$(crate_with_source_of g5 "$unformatted_source")" fmt)" \
   "G5 整形されていなければ fmt は落ち、ファイルを書き換えない"
 report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g6 '#[cfg(test)]
 mod tests {
@@ -231,7 +236,7 @@ mod tests {
 
 host="$(rustc -vV | sed -n 's/^host: //p')"
 if [ -z "$host" ]; then
-  echo 'NG   rustc -vV から手元の host の triple を読めなかった(F・M と G7〜G16 のケースを走らせずに止める)'
+  echo 'NG   rustc -vV から手元の host の triple を読めなかった(triple を名前に含む環境変数を外して走らせる、残りのケースを走らせずに止める)'
   exit 1
 fi
 host_target_prefix="CARGO_TARGET_$(printf '%s' "$host" | tr 'a-z-' 'A-Z_')"
@@ -260,6 +265,7 @@ inherited_build_variables=(
   RUSTDOCFLAGS CARGO_ENCODED_RUSTDOCFLAGS CARGO_BUILD_RUSTDOCFLAGS "$host_rustdocflags_variable"
   RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER
   RUSTC CARGO_BUILD_RUSTC CARGO CARGO_ALIAS_CLIPPY CARGO_ALIAS_CHECK CLIPPY_ARGS CLIPPY_CONF_DIR
+  RUSTDOC CARGO_BUILD_RUSTDOC RUSTFMT CARGO_ALIAS_FMT
   CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
 )
 # `env` に渡す、`inherited_build_variables` を 1 つずつ外す引数(`-u <名前>` の並び)。
@@ -268,30 +274,30 @@ for variable in "${inherited_build_variables[@]}"; do
   unset_inherited_build_variables+=(-u "$variable")
 done
 
-# 呼び出し側から受け継いだ `inherited_build_variables` を外し、色の指定を `CARGO_TERM_COLOR=never` に固定し、
+# 呼び出し側から受け継いだ `inherited_build_variables` を外し、出力の形を `CARGO_TERM_COLOR=never` と `CARGO_TERM_QUIET=false` で固定し、
 # 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして検査を走らせ、判定を出す。
 #   pass    検査が exit 0
-#   deny    検査が落ち、標準エラーに診断の見出しの行($2)がある
+#   deny    検査が落ち、標準出力か標準エラーに見出しの行($2)がある
 #   broken  それ以外(型エラーなど別の理由で落ちたとき・クレートのディレクトリが無いときを含む)
 #
 # $1 検査の名前(`rust-checks.sh` の第 1 引数)
-# $2 診断の見出しの行の正規表現(`grep` に渡す)
+# $2 見出しの行の正規表現(`grep` に渡す)
 # $3 クレートのディレクトリ
 # $4 以降 付ける環境変数(`<名前>=<値>`)
-lint_decision_of() {
+check_decision_of() {
   local check="$1" pattern="$2" crate="$3" status=0 denied=no
   shift 3
   if [ ! -d "$crate" ]; then
     echo broken
     return 0
   fi
-  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never "$@" bash "$script" "$check") \
+  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never CARGO_TERM_QUIET=false "$@" bash "$script" "$check") \
     >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
   if [ "$status" -eq 0 ]; then
     echo pass
     return 0
   fi
-  grep -q "$pattern" "$crate/../stderr" && denied=yes
+  grep -q "$pattern" "$crate/../stdout" "$crate/../stderr" && denied=yes
   if [ "$denied" = yes ]; then
     echo deny
     return 0
@@ -299,12 +305,12 @@ lint_decision_of() {
   echo broken
 }
 
-# clippy の検査を走らせ、`unwrap_used` の診断(`unwrap_diagnostic_pattern`)で判定を出す(`lint_decision_of`)。
+# clippy の検査を走らせ、`unwrap_used` の診断(`unwrap_diagnostic_pattern`)で判定を出す(`check_decision_of`)。
 #
 # $1 クレートのディレクトリ
 # $2 以降 付ける環境変数(`<名前>=<値>`)
 unwrap_decision_of() {
-  lint_decision_of clippy "$unwrap_diagnostic_pattern" "$@"
+  check_decision_of clippy "$unwrap_diagnostic_pattern" "$@"
 }
 
 # 本番コードで `unwrap()` を使うソース。
@@ -417,9 +423,25 @@ report deny "$(unwrap_decision_of "$f23")" \
 f24="$(crate_with_denied_unwrap_of f24 "$unwrap_source")" || exit 1
 report deny "$(unwrap_decision_of "$f24" CARGO_ALIAS_CHECK="$test_no_run_alias")" \
   "F24 (塞がなくてよい)CARGO_ALIAS_CHECK='test --no-run' でも、deny にした unwrap() で clippy が落ちる"
+# 受け取った引数の後ろに渡した引数を足して、手元の道具(PATH で `command -v` が見つけるもの)を起動するプログラムを置く。
+# 手元の道具が見つからなければ理由を出して、置けなければそのまま、exit 1 で止める。
+#
+# $1 道具の名前
+# $2 置くパス(ファイル名を道具の名前にすると、手元の道具と同じ名前のプログラムになる)
+# $3 以降 受け取った引数の後ろに足す引数
+place_tool_with_appended_args() {
+  local tool="$1" path="$2" real_tool
+  shift 2
+  if ! real_tool="$(command -v "$tool")"; then
+    echo "NG   手元の $tool が PATH に見つからなかった($path を置けないので、残りのケースを走らせずに止める)"
+    exit 1
+  fi
+  place_program "$path" <<<"exec $(printf '%q' "$real_tool") \"\$@\" $(printf '%q ' "$@")" || exit 1
+}
+
 # 名前が `rustc` で、手元の rustc に `-A clippy::unwrap_used` を足して起動するプログラム。
 allow_unwrap_rustc="$work/named-rustc/rustc"
-place_program "$allow_unwrap_rustc" <<<"exec $(printf '%q' "$(command -v rustc)") \"\$@\" -A clippy::unwrap_used" || exit 1
+place_tool_with_appended_args rustc "$allow_unwrap_rustc" -A clippy::unwrap_used
 f25="$(crate_with_denied_unwrap_of f25 "$unwrap_source")" || exit 1
 report deny "$(unwrap_decision_of "$f25" RUSTC="$allow_unwrap_rustc")" \
   "F25 (塞がなくてよい)RUSTC に -A clippy::unwrap_used を足す rustc という名前のプログラムを渡しても、deny にした unwrap() で clippy が落ちる"
@@ -442,12 +464,12 @@ crate_with_disallowed_method_of() {
 }
 
 # clippy の検査を走らせ、`std::fs::metadata` の禁止の診断(`disallowed_method_diagnostic_pattern`)で判定を出す
-# (`lint_decision_of`)。
+# (`check_decision_of`)。
 #
 # $1 クレートのディレクトリ
 # $2 以降 付ける環境変数(`<名前>=<値>`)
 disallowed_method_decision_of() {
-  lint_decision_of clippy "$disallowed_method_diagnostic_pattern" "$@"
+  check_decision_of clippy "$disallowed_method_diagnostic_pattern" "$@"
 }
 
 # clippy の設定ファイルを持たないディレクトリと、`CLIPPY_CONF_DIR` をそこへ差し替える rustc のラッパ(`place_empty_config_wrapper`)。
@@ -508,18 +530,31 @@ f30_path="$(path_without_cargo_clippy_of "$work/f30")" || exit 1
 report deny "$(unwrap_decision_of "$f30" CARGO_HOME="$work/f30/cargo-home" PATH="$f30_path")" \
   "F30 cargo-clippy が PATH に無く \$CARGO_HOME/bin にだけあっても、deny にした unwrap() で clippy が落ちる"
 
+# 呼び出し側から受け継いだ `inherited_build_variables` を外し、クレートのディレクトリをカレントにして、ケースの前準備の
+# コマンドを走らせる。落ちたら、理由と前準備の標準エラーを出して exit 1 で止める。
+#
+# $1 ケースの名前(止めるときの文に入れる)
+# $2 クレートのディレクトリ(前準備の標準エラーはその親の `prepare-stderr` に置く)
+# $3 前準備の説明(止めるときの文に入れる)
+# $4 以降 `env` に渡すもの(付ける環境変数(`<名前>=<値>`)と、その後ろに走らせるコマンド)
+run_case_preparation() {
+  local case_name="$1" crate="$2" description="$3"
+  shift 3
+  if ! (cd "$crate" && env "${unset_inherited_build_variables[@]}" "$@") >/dev/null 2>"$crate/../prepare-stderr"; then
+    echo "NG   $case_name の前準備($description)が落ちた($case_name を走らせずに止める)。標準エラー:"
+    cat "$crate/../prepare-stderr"
+    exit 1
+  fi
+}
+
 m1="$(crate_with_denied_unwrap_of m1 "$unwrap_source")" || exit 1
 place_cargo_config "$m1" <<<'[env]
 CLIPPY_ARGS = { value = "-A__CLIPPY_HACKERY__clippy::unwrap_used__CLIPPY_HACKERY__", force = true }' || exit 1
 report pass "$(unwrap_decision_of "$m1")" \
   "M1 (見ない形).cargo/config.toml の [env] で CLIPPY_ARGS を force すると、deny にした unwrap() があっても clippy は通る"
 m2="$(crate_with_denied_unwrap_of m2 "$unwrap_source")" || exit 1
-if ! (cd "$m2" && env "${unset_inherited_build_variables[@]}" CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER="$allow_unwrap_wrapper" \
-  cargo clippy --locked --all-targets -- -D warnings) >/dev/null 2>"$work/m2/prepare-stderr"; then
-  echo 'NG   M2 の前準備(F13 のラッパを挟んだ cargo clippy)が落ちた(M2 を走らせずに止める)。標準エラー:'
-  cat "$work/m2/prepare-stderr"
-  exit 1
-fi
+run_case_preparation M2 "$m2" 'F13 のラッパを挟んだ cargo clippy' \
+  CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER="$allow_unwrap_wrapper" cargo clippy --locked --all-targets -- -D warnings
 report pass "$(unwrap_decision_of "$m2")" \
   "M2 (見ない形)同じ target に、同じ引数で F13 のラッパを挟んだ cargo clippy の結果が残っていると、clippy は通る"
 m3="$(crate_with_disallowed_method_of m3)" || exit 1
@@ -535,12 +570,12 @@ report pass "$(disallowed_method_decision_of "$m4")" \
 private_link_diagnostic_pattern='^error: public documentation for `shown` links to private item `hidden`$'
 
 # doc の検査を走らせ、非公開項目への intra-doc link の診断(`private_link_diagnostic_pattern`)で判定を出す
-# (`lint_decision_of`)。
+# (`check_decision_of`)。
 #
 # $1 クレートのディレクトリ
 # $2 以降 付ける環境変数(`<名前>=<値>`)
 private_link_decision_of() {
-  lint_decision_of doc "$private_link_diagnostic_pattern" "$@"
+  check_decision_of doc "$private_link_diagnostic_pattern" "$@"
 }
 
 # 受け取った引数のまま次のプログラムを起動し、末尾に `-A rustdoc::private_intra_doc_links` を足すラッパ。
@@ -580,5 +615,106 @@ report deny "$(private_link_decision_of "$g15")" \
 g16="$(crate_with_private_link_of g16)" || exit 1
 report deny "$(private_link_decision_of "$g16" "$host_rustdocflags_variable=-A rustdoc::private_intra_doc_links")" \
   "G16 CARGO_TARGET_<手元の triple>_RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links' でも、非公開項目への intra-doc link で doc が落ちる"
+
+# 名前が `rustdoc` で、手元の rustdoc に `-A rustdoc::private_intra_doc_links` を足して起動するプログラム。
+allow_private_link_rustdoc="$work/named-rustdoc/rustdoc"
+place_tool_with_appended_args rustdoc "$allow_private_link_rustdoc" -A rustdoc::private_intra_doc_links
+
+g17="$(crate_with_private_link_of g17)" || exit 1
+report deny "$(private_link_decision_of "$g17" RUSTDOC="$allow_private_link_rustdoc")" \
+  "G17 RUSTDOC に -A rustdoc::private_intra_doc_links を足す rustdoc という名前のプログラムを渡しても、非公開項目への intra-doc link で doc が落ちる"
+g18="$(crate_with_private_link_of g18)" || exit 1
+report deny "$(private_link_decision_of "$g18" CARGO_BUILD_RUSTDOC="$allow_private_link_rustdoc")" \
+  "G18 CARGO_BUILD_RUSTDOC に同じプログラムを渡しても、非公開項目への intra-doc link で doc が落ちる"
+g19="$(crate_with_private_link_of g19)" || exit 1
+place_cargo_config "$work/g19" <<<"$(printf '[build]\nrustdoc = "%s"' "$allow_private_link_rustdoc")" || exit 1
+report deny "$(private_link_decision_of "$g19")" \
+  "G19 クレートより上の階層の .cargo/config.toml の [build] rustdoc に同じプログラムを書いても、非公開項目への intra-doc link で doc が落ちる"
+
+# rustfmt が整形されていない src/lib.rs に出す差分の見出しの行(標準出力に出る)。
+unformatted_heading_pattern='^Diff in .*/src/lib\.rs:1:$'
+
+# fmt の検査を走らせ、整形されていない差分の見出し(`unformatted_heading_pattern`)で判定を出す(`check_decision_of`)。
+#
+# $1 クレートのディレクトリ
+# $2 以降 付ける環境変数(`<名前>=<値>`)
+unformatted_decision_of() {
+  check_decision_of fmt "$unformatted_heading_pattern" "$@"
+}
+
+# fmt の別名に渡す値。`test_no_run_alias` の後ろに `--` を足し、検査が渡す `--check` を cargo test に読ませない。
+test_no_run_alias_for_fmt="$test_no_run_alias --"
+
+# 何もせずに exit 0 で終わる、rustfmt という名前のプログラム。
+noop_rustfmt="$work/noop-rustfmt/rustfmt"
+place_program "$noop_rustfmt" <<<'exit 0' || exit 1
+
+h1="$(crate_with_source_of h1 "$unformatted_source")" || exit 1
+report deny "$(unformatted_decision_of "$h1")" \
+  "H1 環境変数も設定ファイルも無ければ、整形されていない src/lib.rs で fmt が落ちる"
+h2="$(crate_with_source_of h2 "$unformatted_source")" || exit 1
+report deny "$(unformatted_decision_of "$h2" RUSTFMT="$noop_rustfmt")" \
+  "H2 RUSTFMT に何もせずに通る rustfmt という名前のプログラムを渡しても、整形されていない src/lib.rs で fmt が落ちる"
+h3="$(crate_with_source_of h3 "$unformatted_source")" || exit 1
+report deny "$(unformatted_decision_of "$h3" CARGO_ALIAS_FMT="$test_no_run_alias_for_fmt")" \
+  "H3 CARGO_ALIAS_FMT='test --no-run --' でも、整形されていない src/lib.rs で fmt が落ちる"
+h4="$(crate_with_source_of h4 "$unformatted_source")" || exit 1
+report deny "$(unformatted_decision_of "$h4" PATH="$(dirname "$noop_rustfmt"):$PATH")" \
+  "H4 (塞がなくてよい)PATH の先頭に何もせずに通る rustfmt を置いても、整形されていない src/lib.rs で fmt が落ちる"
+
+# 落ちる doctest を持つソース。
+failing_doctest_source='/// ```
+/// assert_eq!(1, 2);
+/// ```
+pub fn shown() {}
+'
+
+# `failing_doctest_source` の doctest が走って落ちたときに出る、その doctest の結果の行(標準出力に出る)。
+failed_doctest_heading_pattern='^test src/lib\.rs - shown (line 1) \.\.\. FAILED$'
+
+# test の検査を走らせ、落ちた doctest の結果の行(`failed_doctest_heading_pattern`)で判定を出す(`check_decision_of`)。
+#
+# $1 クレートのディレクトリ
+# $2 以降 付ける環境変数(`<名前>=<値>`)
+failed_doctest_decision_of() {
+  check_decision_of test "$failed_doctest_heading_pattern" "$@"
+}
+
+# 何もせずに exit 0 で終わる、rustdoc という名前のプログラム。
+noop_rustdoc="$work/noop-rustdoc/rustdoc"
+place_program "$noop_rustdoc" <<<'exit 0' || exit 1
+
+t1="$(crate_with_source_of t1 "$failing_doctest_source")" || exit 1
+report deny "$(failed_doctest_decision_of "$t1")" \
+  "T1 環境変数も設定ファイルも無ければ、落ちる doctest で test が落ちる"
+t2="$(crate_with_source_of t2 "$failing_doctest_source")" || exit 1
+report deny "$(failed_doctest_decision_of "$t2" RUSTDOC="$noop_rustdoc")" \
+  "T2 RUSTDOC に何もせずに通る rustdoc という名前のプログラムを渡しても、落ちる doctest で test が落ちる"
+t3="$(crate_with_source_of t3 "$failing_doctest_source")" || exit 1
+report deny "$(failed_doctest_decision_of "$t3" CARGO_BUILD_RUSTDOC="$noop_rustdoc")" \
+  "T3 CARGO_BUILD_RUSTDOC に同じプログラムを渡しても、落ちる doctest で test が落ちる"
+t4="$(crate_with_source_of t4 "$failing_doctest_source")" || exit 1
+place_cargo_config "$work/t4" <<<"$(printf '[build]\nrustdoc = "%s"' "$noop_rustdoc")" || exit 1
+report deny "$(failed_doctest_decision_of "$t4")" \
+  "T4 クレートより上の階層の .cargo/config.toml の [build] rustdoc に同じプログラムを書いても、落ちる doctest で test が落ちる"
+t5="$(crate_with_source_of t5 "$failing_doctest_source")" || exit 1
+run_case_preparation T5 "$t5" 'T2 のプログラムを RUSTDOC に渡した cargo test' RUSTDOC="$noop_rustdoc" cargo test --locked
+report deny "$(failed_doctest_decision_of "$t5")" \
+  "T5 (塞がなくてよい)同じ target に、T2 のプログラムを使った cargo test の結果が残っていても、落ちる doctest で test が落ちる"
+
+m5="$(crate_with_source_of m5 "$unformatted_source")" || exit 1
+place_cargo_config "$work/m5" <<<"$(printf '[alias]\nfmt = "%s"' "$test_no_run_alias_for_fmt")" || exit 1
+report pass "$(unformatted_decision_of "$m5")" \
+  "M5 (見ない形)クレートより上の階層の .cargo/config.toml の [alias] で fmt を test --no-run -- にすると、整形されていなくても fmt は通る"
+m6="$(crate_with_private_link_of m6)" || exit 1
+run_case_preparation M6 "$m6" 'G17 のプログラムを RUSTDOC に渡した cargo doc' \
+  CARGO_ENCODED_RUSTDOCFLAGS=-Drustdoc::private_intra_doc_links RUSTDOC="$allow_private_link_rustdoc" \
+  cargo doc --locked --no-deps
+report pass "$(private_link_decision_of "$m6")" \
+  "M6 (見ない形)同じ target に、同じ引数と rustdocflags で G17 のプログラムを使った cargo doc の結果が残っていると、doc は通る"
+m7="$(crate_with_source_of m7 "$unformatted_source")" || exit 1
+printf 'disable_all_formatting = true\n' >"$work/m7/rustfmt.toml" || exit 1
+report pass "$(unformatted_decision_of "$m7")" \
+  "M7 (見ない形)クレートより上の階層の rustfmt.toml で disable_all_formatting = true にすると、整形されていなくても fmt は通る"
 
 exit "$cases_failed"
