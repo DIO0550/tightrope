@@ -689,6 +689,23 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/
   'F28 std の 2 段のパスに続く ! の次が ( / [ / { でなければ、マクロの呼び出しと読まない(std::fs ! ::read は std::fs と数える)' \
   run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<<'fn a() { m!(std::fs::{read}) }' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:1: 読めない参照の形(:: の後ろが識別子でないパス)' \
+  'F29 std の 2 段のパスの次が ! でなければ、その次が ( / [ / { でもマクロの呼び出しと読まない(std::fs::{read} は std::fs と数える)' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() -> &'static str { std::env!["PATH"] }
+fn g() -> &'static str { std::env!{"PATH"} }
+fn h() -> bool { std::env::var("HOME").is_ok() }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'F30 std の直下のマクロを [ / { で呼んでも数えず(std::env![…]・std::env!{…})、同じファイルの std::env::var だけを出す' \
+  run_with_root "$tree"
+
 # 場所
 
 place_tree_b || exit 1
@@ -1139,6 +1156,16 @@ run_unavailable_case '^folder-deps: io_modules の行\(std::env\)が std の下�
 edited_script="$(folder_deps_copy_of "$work/edited-script" io_modules '')" || exit 1
 run_unavailable_case '^folder-deps: io_modules が空です' \
   'E37 io_modules が空なら検査できない' bash "$edited_script" "$tree"
+
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::net')" || exit 1
+run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::net\)が std::<モジュール>::<項目> の 3 段ではありません' \
+  'E38 io_module_exceptions に 2 段の行(std::net)があれば、その行を出して検査できない' \
+  bash "$edited_script" "$tree"
+
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::e::Thing')" || exit 1
+run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::e::Thing\)のモジュールが io_modules にありません' \
+  'E39 io_module_exceptions のモジュールが io_modules の行の一部(env の e)と一致するだけなら、その行を出して検査できない' \
+  bash "$edited_script" "$tree"
 
 # 見ない形
 
