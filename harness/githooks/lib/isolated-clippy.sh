@@ -31,8 +31,10 @@
 #
 # 見ない形
 # - 設定ファイルの `[env]` で force した `CLIPPY_ARGS` / `CLIPPY_CONF_DIR`(呼ぶ側と `cargo-clippy` が渡した値を上書きする)と、
-#   force していない `CLIPPY_CONF_DIR`(呼ぶ側が `CLIPPY_CONF_DIR` を渡さないときに効く)
-# - 同じ target に残った、ラッパを挟んで同じ引数で走らせた clippy の結果(cargo はラッパが変わっても照らし直さない)
+#   force していない `CLIPPY_CONF_DIR`(呼ぶ側が `CLIPPY_CONF_DIR` を渡さないときに効く)。リポジトリの中の設定ファイルの
+#   `[env]` は `cargo-config-keys.sh` が落とす
+# - 同じ target に残った、ラッパを挟んで同じ引数で走らせた clippy の結果(cargo はラッパが変わっても照らし直さない)。
+#   リポジトリの中の設定ファイルの `build.target-dir` で target を向け直す形は `cargo-config-keys.sh` が落とす
 # - PATH と `$CARGO_HOME/bin` の差し替え(`cargo`・`cargo-clippy`・clippy-driver・rustc そのもの)
 # - `CARGO_HOME` も `HOME` も無いか空のときの、cargo の既定の `$CARGO_HOME/bin`(このときは PATH だけを探す)
 # - toolchain ファイル(`rust-toolchain.toml` の `[toolchain]` の `path` / `channel`)による道具の差し替え(rustup の

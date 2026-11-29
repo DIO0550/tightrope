@@ -18,13 +18,15 @@
 # `CLIPPY_CONF_DIR` を外す(crate ごとに、その crate のディレクトリから上へ探した clippy の設定ファイルで照らす)。
 # doc は `CARGO_ENCODED_RUSTDOCFLAGS` を `-Drustdoc::private_intra_doc_links` にして走らせる。cargo はこの変数があると
 # ほかの rustdocflags の入口(`RUSTDOCFLAGS`・`CARGO_BUILD_RUSTDOCFLAGS`・`CARGO_TARGET_<triple>_RUSTDOCFLAGS`・設定ファイルの
-# `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。doc / test は rustflags を空にしない(設定ファイルの
-# rustflags は `cargo-config-rustflags.sh`)。
+# `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。doc / test は rustflags を空にしない(リポジトリの中の
+# 設定ファイルの rustflags は `cargo-config-keys.sh` が落とす)。
 #
 # 見ない形
 # - doc: rustdoc そのものの差し替え(`RUSTDOC`・`CARGO_BUILD_RUSTDOC`・設定ファイルの `build.rustdoc`)
 # - test: rustc のラッパと rustc の差し替え(どちらも入口の形は `isolated-clippy.sh`)・テストを走らせる runner(設定ファイルの
 #   `target.<triple>.runner`・`CARGO_TARGET_<triple>_RUNNER`)を外さずに走る
+# - このうち設定ファイルの `build.rustdoc`・`build.rustc-wrapper`・`build.rustc`・`target.<triple>.runner` は、リポジトリの中の
+#   設定ファイル(根の `target/` と `.git/` の下を除く)なら `cargo-config-keys.sh` が落とす
 
 set -uo pipefail
 

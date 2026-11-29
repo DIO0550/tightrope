@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 検査の判定表(`crate-deps-cases.sh` / `folder-deps-cases.sh` / `lints-inheritance-cases.sh` / `lint-level-attributes-cases.sh` /
-# `test-placement-cases.sh` / `test-file-length-cases.sh` / `comment-style-cases.sh` / `cargo-config-rustflags-cases.sh` /
+# `test-placement-cases.sh` / `test-file-length-cases.sh` / `comment-style-cases.sh` / `cargo-config-keys-cases.sh` /
 # `io-outside-driver-cases.sh`)が共有する、
 # 1 ケースの判定の綴りと、ケースの走らせ方。
 #

@@ -40,7 +40,7 @@
 #   `folder-deps.sh` が `include!` を読めない参照の形として落とす
 # - シンボリックリンク(`find -type f` は辿らない)
 # - 属性以外で lint の水準を変える経路(`Cargo.toml` の `[lints]`・rustc の `-A` / `-W` を渡す `RUSTFLAGS` など)。
-#   rustflags は isolated-clippy.sh と cargo-config-rustflags.sh が扱う
+#   rustflags は isolated-clippy.sh と cargo-config-keys.sh が扱う
 
 set -uo pipefail
 
