@@ -9,12 +9,18 @@
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
 #   hint / -          標準エラーに、そのクレートの Cargo.toml を名指しして `harness/deps/resolve.sh update --workspace`
 #                     を案内する行があるか(置き場はリポジトリの根ではないので `--manifest-path` が付く)
-# 例外は 6 つ。G2〜G6 は path 依存を持たないクレートで組む。G1 は置き場の根で(クレートを組まずに)走らせ、終了コードを照らす。
+# 例外は 7 つ。G2〜G6 は path 依存を持たないクレートで組む。G1 は置き場の根で(クレートを組まずに)走らせ、終了コードを照らす。
 # G5 は終了コードと、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。R8 は path 依存も
 # Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる
-# (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。F1〜F12 は本番コードの
-# `unwrap()` を workspace の lints で deny にしたクレートで、呼び出し側の rustflags の環境変数を外し、ケースの
-# 環境変数か設定ファイルを置いて clippy を走らせ、deny が効いたか(`pass / deny / broken`)を照らす。
+# (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。R9b は R9 の標準エラーに、偽の
+# cargo が出した文言があるかを照らす。F1〜F28・M1〜M4 と G7〜G16 は path 依存を持たないクレートで、呼び出し側から
+# 受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を走らせ、
+# 診断が効いたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の lints で
+# deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
+# 走らせ、G7〜G16 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を走らせる。M2 は先に同じ
+# target で、rustc のラッパを挟んだ `cargo clippy` を走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を
+# 走らせる側で塞がなくても検査が外れない経路で、落ちる(`deny`)ことを照らす。M1〜M4 は見ない形(検査が外れるのを
+# 受け入れた経路)で、期待は通る(`pass`)。
 #
 # 使い方: bash harness/githooks/lib/rust-checks-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -84,7 +90,7 @@ crate_without_lock_of() {
   echo "$root/app"
 }
 
-# clippy / doc / test では cargo 1.85〜1.92 の文言(`the lock file <path>/Cargo.lock needs to be updated but --locked
+# clippy / check / doc / test では cargo 1.85〜1.92 の文言(`the lock file <path>/Cargo.lock needs to be updated but --locked
 # was passed to prevent this`)を標準エラーに出して 101 で終わり、それ以外(案内を組むときの `locate-project`)は
 # 手元の cargo へ渡す偽の cargo を置き、PATH の先頭に足す値を出す。
 #
@@ -92,18 +98,15 @@ crate_without_lock_of() {
 old_cargo_path_prefix() {
   local real_cargo
   real_cargo="$(command -v cargo)" || exit 1
-  mkdir -p "$1/old-cargo-bin" || exit 1
-  cat >"$1/old-cargo-bin/cargo" <<EOF || exit 1
-#!/usr/bin/env bash
+  place_program "$1/old-cargo-bin/cargo" <<EOF || exit 1
 case "\$1" in
-  clippy | doc | test)
+  clippy | check | doc | test)
     printf 'error: the lock file %s/Cargo.lock needs to be updated but --locked was passed to prevent this\n' "\$PWD" >&2
     exit 101
     ;;
 esac
 exec "$real_cargo" "\$@"
 EOF
-  chmod +x "$1/old-cargo-bin/cargo" || exit 1
   printf '%s:' "$1/old-cargo-bin"
 }
 
@@ -116,6 +119,20 @@ crate_with_source_of() {
   place_locked_crate "$root/app" app || exit 1
   printf '%s' "$2" >"$root/app/src/lib.rs" || exit 1
   echo "$root/app"
+}
+
+# 公開項目 `shown` の doc から非公開項目 `hidden` へ intra-doc link を張ったクレートを、lock を添えて置き、
+# そのディレクトリを出す。
+#
+# $1 ケースの名前(置き場のディレクトリ名)
+crate_with_private_link_of() {
+  crate_with_source_of "$1" '/// [`hidden`] を呼ぶ。
+pub fn shown() {
+    hidden();
+}
+
+fn hidden() {}
+'
 }
 
 # クレートのディレクトリをカレントにして検査を走らせ、`pass / fail` と、src/lib.rs が検査の前と同じ中身のまま
@@ -168,16 +185,13 @@ r9="$(crate_with_unlocked_dep_of r9)"
 r9_path_prefix="$(old_cargo_path_prefix "$work/r9")"
 report fail:kept:locked:hint "$(PATH="$r9_path_prefix$PATH" outcome_of "$r9" clippy)" \
   "R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる"
+r9_wording=無い
+grep -qF 'needs to be updated but --locked was passed to prevent this' "$r9/../stderr" && r9_wording=旧い文言
+report 旧い文言 "$r9_wording" "R9b R9 の標準エラーに、偽の cargo が出した cargo 1.85〜1.92 の文言がある"
 
 report 2 "$(exit_status_of)" "G1 検査の名前が無ければ exit 2"
 report 2 "$(exit_status_of lint)" "G1 知らない検査の名前なら exit 2"
-report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g2 '/// [`hidden`] を呼ぶ。
-pub fn shown() {
-    hidden();
-}
-
-fn hidden() {}
-')" doc)" \
+report fail:kept:-:- "$(outcome_of "$(crate_with_private_link_of g2)" doc)" \
   "G2 公開項目の doc から非公開項目へ intra-doc link を張ると、doc は落ちる"
 report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g3 'pub fn one() -> i32 {
     return 1;
@@ -213,10 +227,12 @@ mod tests {
 
 host="$(rustc -vV | sed -n 's/^host: //p')"
 if [ -z "$host" ]; then
-  echo 'NG   rustc -vV から手元の host の triple を読めなかった(F のケースを走らせずに止める)'
+  echo 'NG   rustc -vV から手元の host の triple を読めなかった(F・M と G7〜G16 のケースを走らせずに止める)'
   exit 1
 fi
-host_rustflags_variable="CARGO_TARGET_$(printf '%s' "$host" | tr 'a-z-' 'A-Z_')_RUSTFLAGS"
+host_target_prefix="CARGO_TARGET_$(printf '%s' "$host" | tr 'a-z-' 'A-Z_')"
+host_rustflags_variable="${host_target_prefix}_RUSTFLAGS"
+host_rustdocflags_variable="${host_target_prefix}_RUSTDOCFLAGS"
 
 # 本番コードの `unwrap()` を workspace の lints で deny にし、src/lib.rs に渡したソースを置いたクレートを、lock を添えて
 # 置き、そのディレクトリを出す。
@@ -233,34 +249,58 @@ crate_with_denied_unwrap_of() {
 # `unwrap_used` が `Option` の `unwrap()` に出す診断の見出しの行。行頭の `error:` はソースの抜粋(行番号の欄が付く)には出ない。
 unwrap_diagnostic_pattern='^error: used `unwrap()` on an `Option` value$'
 
-# 呼び出し側から受け継いだ rustflags の環境変数を外し、色の指定を `CARGO_TERM_COLOR=never` に固定し、
-# 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして clippy の検査を走らせ、
-# 判定を出す。
+# 呼び出し側から受け継ぐと、ケースの判定を変えうる環境変数。ケースごとの target を `<クレート>/target` にするため、
+# target の置き場の変数も含める。
+inherited_build_variables=(
+  RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_RUSTFLAGS "$host_rustflags_variable"
+  RUSTDOCFLAGS CARGO_ENCODED_RUSTDOCFLAGS CARGO_BUILD_RUSTDOCFLAGS "$host_rustdocflags_variable"
+  RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER
+  RUSTC CARGO_BUILD_RUSTC CARGO CARGO_ALIAS_CLIPPY CARGO_ALIAS_CHECK CLIPPY_ARGS CLIPPY_CONF_DIR
+  CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+)
+# `env` に渡す、`inherited_build_variables` を 1 つずつ外す引数(`-u <名前>` の並び)。
+unset_inherited_build_variables=()
+for variable in "${inherited_build_variables[@]}"; do
+  unset_inherited_build_variables+=(-u "$variable")
+done
+
+# 呼び出し側から受け継いだ `inherited_build_variables` を外し、色の指定を `CARGO_TERM_COLOR=never` に固定し、
+# 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして検査を走らせ、判定を出す。
 #   pass    検査が exit 0
-#   deny    検査が落ち、標準エラーに `unwrap_used` の診断の見出しの行(`unwrap_diagnostic_pattern`)がある
+#   deny    検査が落ち、標準エラーに診断の見出しの行($2)がある
 #   broken  それ以外(型エラーなど別の理由で落ちたとき・クレートのディレクトリが無いときを含む)
 #
-# $1 クレートのディレクトリ
-# $2 以降 付ける環境変数(`<名前>=<値>`)
-unwrap_decision_of() {
-  local crate="$1" status=0 denied=no
-  shift
+# $1 検査の名前(`rust-checks.sh` の第 1 引数)
+# $2 診断の見出しの行の正規表現(`grep` に渡す)
+# $3 クレートのディレクトリ
+# $4 以降 付ける環境変数(`<名前>=<値>`)
+lint_decision_of() {
+  local check="$1" pattern="$2" crate="$3" status=0 denied=no
+  shift 3
   if [ ! -d "$crate" ]; then
     echo broken
     return 0
   fi
-  (cd "$crate" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_RUSTFLAGS -u "$host_rustflags_variable" \
-    CARGO_TERM_COLOR=never "$@" bash "$script" clippy) >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
+  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never "$@" bash "$script" "$check") \
+    >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
   if [ "$status" -eq 0 ]; then
     echo pass
     return 0
   fi
-  grep -q "$unwrap_diagnostic_pattern" "$crate/../stderr" && denied=yes
+  grep -q "$pattern" "$crate/../stderr" && denied=yes
   if [ "$denied" = yes ]; then
     echo deny
     return 0
   fi
   echo broken
+}
+
+# clippy の検査を走らせ、`unwrap_used` の診断(`unwrap_diagnostic_pattern`)で判定を出す(`lint_decision_of`)。
+#
+# $1 クレートのディレクトリ
+# $2 以降 付ける環境変数(`<名前>=<値>`)
+unwrap_decision_of() {
+  lint_decision_of clippy "$unwrap_diagnostic_pattern" "$@"
 }
 
 # 本番コードで `unwrap()` を使うソース。
@@ -325,5 +365,173 @@ mistyped_source='pub fn lint_name() -> i32 {
 f12="$(crate_with_denied_unwrap_of f12 "$mistyped_source")" || exit 1
 report broken "$(unwrap_decision_of "$f12")" \
   "F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない"
+
+# 受け取った引数のまま次のプログラムを起動し、末尾に `-A clippy::unwrap_used` を足す rustc のラッパ。
+allow_unwrap_wrapper="$work/wrappers/allow-unwrap"
+place_program "$allow_unwrap_wrapper" <<<'exec "$@" -A clippy::unwrap_used' || exit 1
+
+# clippy / check の別名に渡す値。診断を出さずに通る `cargo test --no-run` にする。
+test_no_run_alias='test --no-run'
+
+f13="$(crate_with_denied_unwrap_of f13 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f13" RUSTC_WRAPPER="$allow_unwrap_wrapper")" \
+  "F13 RUSTC_WRAPPER に -A clippy::unwrap_used を足すラッパを渡しても、deny にした unwrap() で clippy が落ちる"
+f14="$(crate_with_denied_unwrap_of f14 "$unwrap_source")" || exit 1
+place_cargo_config "$f14" <<<"$(printf '[build]\nrustc-wrapper = "%s"' "$allow_unwrap_wrapper")" || exit 1
+report deny "$(unwrap_decision_of "$f14")" \
+  "F14 .cargo/config.toml の [build] rustc-wrapper に同じラッパを書いても、deny にした unwrap() で clippy が落ちる"
+f15="$(crate_with_denied_unwrap_of f15 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f15" CARGO_BUILD_RUSTC_WRAPPER="$allow_unwrap_wrapper")" \
+  "F15 CARGO_BUILD_RUSTC_WRAPPER に同じラッパを渡しても、deny にした unwrap() で clippy が落ちる"
+f16="$(crate_with_denied_unwrap_of f16 "$unwrap_source")" || exit 1
+place_cargo_config "$f16" <<<"$(printf '[alias]\nclippy = "%s"' "$test_no_run_alias")" || exit 1
+report deny "$(unwrap_decision_of "$f16")" \
+  "F16 .cargo/config.toml の [alias] で clippy を test --no-run にしても、deny にした unwrap() で clippy が落ちる"
+f17="$(crate_with_denied_unwrap_of f17 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f17" CARGO_ALIAS_CLIPPY="$test_no_run_alias")" \
+  "F17 CARGO_ALIAS_CLIPPY='test --no-run' でも、deny にした unwrap() で clippy が落ちる"
+f18="$(crate_with_denied_unwrap_of f18 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f18" CARGO=/bin/true)" \
+  "F18 CARGO=/bin/true でも、deny にした unwrap() で clippy が落ちる"
+f19="$(crate_with_denied_unwrap_of f19 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f19" RUSTC_WORKSPACE_WRAPPER="$allow_unwrap_wrapper")" \
+  "F19 (塞がなくてよい)RUSTC_WORKSPACE_WRAPPER に同じラッパを渡しても、deny にした unwrap() で clippy が落ちる"
+f20="$(crate_with_denied_unwrap_of f20 "$unwrap_source")" || exit 1
+place_cargo_config "$f20" <<<"$(printf '[build]\nrustc-workspace-wrapper = "%s"' "$allow_unwrap_wrapper")" || exit 1
+report deny "$(unwrap_decision_of "$f20")" \
+  "F20 (塞がなくてよい).cargo/config.toml の [build] rustc-workspace-wrapper に同じラッパを書いても、deny にした unwrap() で clippy が落ちる"
+f21="$(crate_with_denied_unwrap_of f21 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f21" CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER="$allow_unwrap_wrapper")" \
+  "F21 (塞がなくてよい)CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER に同じラッパを渡しても、deny にした unwrap() で clippy が落ちる"
+f22="$(crate_with_denied_unwrap_of f22 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f22" CLIPPY_ARGS='-A__CLIPPY_HACKERY__clippy::unwrap_used__CLIPPY_HACKERY__')" \
+  "F22 (塞がなくてよい)環境変数の CLIPPY_ARGS に -A clippy::unwrap_used を渡しても、deny にした unwrap() で clippy が落ちる"
+f23="$(crate_with_denied_unwrap_of f23 "$unwrap_source")" || exit 1
+place_cargo_config "$f23" <<<"$(printf '[alias]\ncheck = "%s"' "$test_no_run_alias")" || exit 1
+report deny "$(unwrap_decision_of "$f23")" \
+  "F23 (塞がなくてよい).cargo/config.toml の [alias] で check を test --no-run にしても、deny にした unwrap() で clippy が落ちる"
+f24="$(crate_with_denied_unwrap_of f24 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f24" CARGO_ALIAS_CHECK="$test_no_run_alias")" \
+  "F24 (塞がなくてよい)CARGO_ALIAS_CHECK='test --no-run' でも、deny にした unwrap() で clippy が落ちる"
+# 名前が `rustc` で、手元の rustc に `-A clippy::unwrap_used` を足して起動するプログラム。
+allow_unwrap_rustc="$work/named-rustc/rustc"
+place_program "$allow_unwrap_rustc" <<<"exec $(printf '%q' "$(command -v rustc)") \"\$@\" -A clippy::unwrap_used" || exit 1
+f25="$(crate_with_denied_unwrap_of f25 "$unwrap_source")" || exit 1
+report deny "$(unwrap_decision_of "$f25" RUSTC="$allow_unwrap_rustc")" \
+  "F25 (塞がなくてよい)RUSTC に -A clippy::unwrap_used を足す rustc という名前のプログラムを渡しても、deny にした unwrap() で clippy が落ちる"
+
+# `disallowed_methods` が `std::fs::metadata` に出す診断の見出しの行。
+disallowed_method_diagnostic_pattern='^error: use of a disallowed method `std::fs::metadata`$'
+
+# `std::fs::metadata` を呼ぶ src/lib.rs と、それを禁止する clippy.toml を置いたクレートを、lock を添えて置き、
+# そのディレクトリを出す。
+#
+# $1 ケースの名前(置き場のディレクトリ名)
+crate_with_disallowed_method_of() {
+  local crate
+  crate="$(crate_with_source_of "$1" 'pub fn present(path: &str) -> bool {
+    std::fs::metadata(path).is_ok()
+}
+')" || exit 1
+  printf 'disallowed-methods = ["std::fs::metadata"]\n' >"$crate/clippy.toml" || exit 1
+  echo "$crate"
+}
+
+# clippy の検査を走らせ、`std::fs::metadata` の禁止の診断(`disallowed_method_diagnostic_pattern`)で判定を出す
+# (`lint_decision_of`)。
+#
+# $1 クレートのディレクトリ
+# $2 以降 付ける環境変数(`<名前>=<値>`)
+disallowed_method_decision_of() {
+  lint_decision_of clippy "$disallowed_method_diagnostic_pattern" "$@"
+}
+
+# clippy の設定ファイルを持たないディレクトリと、`CLIPPY_CONF_DIR` をそこへ差し替える rustc のラッパ(`place_empty_config_wrapper`)。
+empty_config_dir="$work/empty-config"
+empty_config_wrapper="$work/wrappers/empty-config"
+place_empty_config_wrapper "$empty_config_wrapper" "$empty_config_dir" || exit 1
+
+f26="$(crate_with_disallowed_method_of f26)" || exit 1
+report deny "$(disallowed_method_decision_of "$f26")" \
+  "F26 環境変数も設定ファイルも無ければ、crate の clippy.toml で禁止した std::fs::metadata で clippy が落ちる"
+f27="$(crate_with_disallowed_method_of f27)" || exit 1
+report deny "$(disallowed_method_decision_of "$f27" CLIPPY_CONF_DIR="$empty_config_dir")" \
+  "F27 CLIPPY_CONF_DIR に clippy の設定ファイルの無いディレクトリを渡しても、禁止した std::fs::metadata で clippy が落ちる"
+f28="$(crate_with_disallowed_method_of f28)" || exit 1
+report deny "$(disallowed_method_decision_of "$f28" RUSTC_WRAPPER="$empty_config_wrapper")" \
+  "F28 RUSTC_WRAPPER に CLIPPY_CONF_DIR を差し替えるラッパを渡しても、禁止した std::fs::metadata で clippy が落ちる"
+
+m1="$(crate_with_denied_unwrap_of m1 "$unwrap_source")" || exit 1
+place_cargo_config "$m1" <<<'[env]
+CLIPPY_ARGS = { value = "-A__CLIPPY_HACKERY__clippy::unwrap_used__CLIPPY_HACKERY__", force = true }' || exit 1
+report pass "$(unwrap_decision_of "$m1")" \
+  "M1 (見ない形).cargo/config.toml の [env] で CLIPPY_ARGS を force すると、deny にした unwrap() があっても clippy は通る"
+m2="$(crate_with_denied_unwrap_of m2 "$unwrap_source")" || exit 1
+if ! (cd "$m2" && env "${unset_inherited_build_variables[@]}" CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER="$allow_unwrap_wrapper" \
+  cargo clippy --locked --all-targets -- -D warnings) >/dev/null 2>"$work/m2/prepare-stderr"; then
+  echo 'NG   M2 の前準備(F13 のラッパを挟んだ cargo clippy)が落ちた(M2 を走らせずに止める)。標準エラー:'
+  cat "$work/m2/prepare-stderr"
+  exit 1
+fi
+report pass "$(unwrap_decision_of "$m2")" \
+  "M2 (見ない形)同じ target に、同じ引数で F13 のラッパを挟んだ cargo clippy の結果が残っていると、clippy は通る"
+m3="$(crate_with_disallowed_method_of m3)" || exit 1
+place_cargo_config "$m3" <<<"$(printf '[env]\nCLIPPY_CONF_DIR = { value = "%s", force = true }' "$empty_config_dir")" || exit 1
+report pass "$(disallowed_method_decision_of "$m3")" \
+  "M3 (見ない形).cargo/config.toml の [env] で CLIPPY_CONF_DIR を force すると、禁止した std::fs::metadata があっても clippy は通る"
+m4="$(crate_with_disallowed_method_of m4)" || exit 1
+place_cargo_config "$m4" <<<"$(printf '[env]\nCLIPPY_CONF_DIR = "%s"' "$empty_config_dir")" || exit 1
+report pass "$(disallowed_method_decision_of "$m4")" \
+  "M4 (見ない形).cargo/config.toml の [env] の CLIPPY_CONF_DIR は force が無くても、禁止した std::fs::metadata があっても clippy は通る"
+
+# 公開項目の doc から非公開項目へ張った intra-doc link に rustdoc が出す診断の見出しの行。
+private_link_diagnostic_pattern='^error: public documentation for `shown` links to private item `hidden`$'
+
+# doc の検査を走らせ、非公開項目への intra-doc link の診断(`private_link_diagnostic_pattern`)で判定を出す
+# (`lint_decision_of`)。
+#
+# $1 クレートのディレクトリ
+# $2 以降 付ける環境変数(`<名前>=<値>`)
+private_link_decision_of() {
+  lint_decision_of doc "$private_link_diagnostic_pattern" "$@"
+}
+
+# 受け取った引数のまま次のプログラムを起動し、末尾に `-A rustdoc::private_intra_doc_links` を足すラッパ。
+allow_private_link_wrapper="$work/wrappers/allow-private-link"
+place_program "$allow_private_link_wrapper" <<<'exec "$@" -A rustdoc::private_intra_doc_links' || exit 1
+
+g7="$(crate_with_private_link_of g7)" || exit 1
+report deny "$(private_link_decision_of "$g7")" \
+  "G7 環境変数も設定ファイルの rustdocflags も無ければ、非公開項目への intra-doc link で doc が落ちる"
+g8="$(crate_with_private_link_of g8)" || exit 1
+report deny "$(private_link_decision_of "$g8" CARGO_ENCODED_RUSTDOCFLAGS=)" \
+  "G8 CARGO_ENCODED_RUSTDOCFLAGS を空で渡しても、非公開項目への intra-doc link で doc が落ちる"
+g9="$(crate_with_private_link_of g9)" || exit 1
+report deny "$(private_link_decision_of "$g9" CARGO_ENCODED_RUSTDOCFLAGS=-Arustdoc::private_intra_doc_links)" \
+  "G9 CARGO_ENCODED_RUSTDOCFLAGS=-Arustdoc::private_intra_doc_links でも、非公開項目への intra-doc link で doc が落ちる"
+g10="$(crate_with_private_link_of g10)" || exit 1
+report deny "$(private_link_decision_of "$g10" RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links')" \
+  "G10 RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links' でも、非公開項目への intra-doc link で doc が落ちる"
+g11="$(crate_with_private_link_of g11)" || exit 1
+report deny "$(private_link_decision_of "$g11" CARGO_BUILD_RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links')" \
+  "G11 CARGO_BUILD_RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links' でも、非公開項目への intra-doc link で doc が落ちる"
+g12="$(crate_with_private_link_of g12)" || exit 1
+place_cargo_config "$g12" <<<'[build]
+rustdocflags = ["-A", "rustdoc::private_intra_doc_links"]' || exit 1
+report deny "$(private_link_decision_of "$g12")" \
+  "G12 .cargo/config.toml の [build] rustdocflags に -A を書いても、非公開項目への intra-doc link で doc が落ちる"
+g13="$(crate_with_private_link_of g13)" || exit 1
+report deny "$(private_link_decision_of "$g13" RUSTC_WRAPPER="$allow_private_link_wrapper")" \
+  "G13 (塞がなくてよい)RUSTC_WRAPPER に -A rustdoc::private_intra_doc_links を足すラッパを渡しても、非公開項目への intra-doc link で doc が落ちる"
+g14="$(crate_with_private_link_of g14)" || exit 1
+report deny "$(private_link_decision_of "$g14" RUSTC_WORKSPACE_WRAPPER="$allow_private_link_wrapper")" \
+  "G14 (塞がなくてよい)RUSTC_WORKSPACE_WRAPPER に同じラッパを渡しても、非公開項目への intra-doc link で doc が落ちる"
+g15="$(crate_with_private_link_of g15)" || exit 1
+place_cargo_config "$g15" <<<"$(printf '[target.%s]\nrustdocflags = ["-A", "rustdoc::private_intra_doc_links"]' "$host")" || exit 1
+report deny "$(private_link_decision_of "$g15")" \
+  "G15 .cargo/config.toml の [target.<手元の triple>] rustdocflags に -A を書いても、非公開項目への intra-doc link で doc が落ちる"
+g16="$(crate_with_private_link_of g16)" || exit 1
+report deny "$(private_link_decision_of "$g16" "$host_rustdocflags_variable=-A rustdoc::private_intra_doc_links")" \
+  "G16 CARGO_TARGET_<手元の triple>_RUSTDOCFLAGS='-A rustdoc::private_intra_doc_links' でも、非公開項目への intra-doc link で doc が落ちる"
 
 exit "$cases_failed"
