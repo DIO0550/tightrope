@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #
 # crate の src の Rust に `macro_rules` が無いかの検査(`rules/architecture.md`「依存方向のルール（必須要件）」)。
-# マクロを通すと、I/O の場所の検査(`io-outside-driver.sh`)は I/O のトークンを書いた行で、フォルダの依存の検査
-# (`folder-deps.sh`)は参照を定義した側で照らすので、展開した先(driver の外から呼んだ I/O)を見ない。
+# `io-outside-driver.sh` と `folder-deps.sh` の「見ない形」のマクロの項を、crate の src でマクロを定義させないことで塞ぐ。
 #
 # 使い方: bash harness/githooks/lib/macro-rules.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
@@ -24,13 +23,14 @@
 #   直下のファイル)と、src の無い crate。どれも lib とは別の crate としてコンパイルされるか、どの crate にも入らないか、
 #   依存されても lib を持たないので、取り込まれなければ src へマクロを出せない
 # - `.rs` 以外のファイル。コードとして読むには `#[path]` か `include!` が要る
-# - 上の 2 つを src へ取り込む経路(`#[path]`・`include!`・シンボリックリンク)は、`folder-deps.sh` が読めない参照の形
-#   として落とす
+# - 上の 2 つを src へ取り込む経路は `folder-deps.sh` が落とす。`#[path]`・`include!`・シンボリックリンクは読めない参照の
+#   形として、Cargo.toml の target の `path =`(`[lib]` など)と `[package]` の `build =` は検査できないとして落とす
 #
 # 落とす側へ倒した代償と、避け方
 # - doc・コメント・文字列の中の語と、語を含む識別子(`my_macro_rules`) → 言い換える
 # - src の中のテストで Rust のソースを入力にする(構文解析のテストのサンプル) → `.rs` 以外の拡張子
-#   (`<名前>.rs.txt`)のファイルに置き、`include_str!` で読む(`folder-deps.sh` が落とすのは `include!` だけ)
+#   (`<名前>.rs.txt`)のファイルに置き、`include_str!` で読む(`include_str!` は `folder-deps.sh` が落とさない。
+#   落とすのは `include!`・`#[path]` などの読めない参照の形)
 #
 # 見ない形
 # - シンボリックリンク(`find -type f` は辿らない)。`<根>/crates` の下のリンクは `folder-deps.sh` が落とす
