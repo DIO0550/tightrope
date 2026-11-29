@@ -5,7 +5,7 @@
 # テストのファイルは、名前がちょうど `tests.rs` のファイルと、`tests/` の下。
 #
 # 使う側: test-placement.sh(テストを置いてよい場所)/ test-file-length.sh(行数を測る場所)/ folder-deps.sh と
-# lint-level-attributes.sh と cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは
+# lint-level-attributes.sh と macro-rules.sh と cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは
 # `relative_path_of` だけ)。どれも source する。cargo-config-keys.sh 以外は
 # `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイルごとに何を見るかだけを書く。
 # cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
