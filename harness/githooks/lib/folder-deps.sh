@@ -2,7 +2,7 @@
 #
 # crate の中のファイルが、許可表(下の `allowed_dependencies`)に無い相手を参照していないかの検査
 # (`rules/architecture.md`「依存方向のルール（必須要件）」)。相手は同じ crate の役割フォルダ・別の crate の
-# 役割フォルダ・`std` の下の I/O のモジュール(awk の `is_io_module` が I/O とみなすもの)・`serde`。
+# 役割フォルダ・`std` の下の I/O のモジュール(下の `io_modules` と `io_module_exceptions` の doc)・`serde`。
 # 外部 crate を使ってよいかは crate 単位で `crate-deps.sh` が見る。
 #
 # 使い方: bash harness/githooks/lib/folder-deps.sh [<workspace の根>]   (<workspace の根> の既定は .)
@@ -19,6 +19,7 @@
 #   `[package]` か `[lib]` の name が 3 重引用符の文字列(`"""…"""` / `'''…'''`)で読めない /
 #   crate の Cargo.toml が `[lib]` / `[[bin]]` / `[[test]]` / `[[example]]` / `[[bench]]` に `path =` を、
 #   `[package]` に `build =` を書いている / crate の Cargo.toml が `lib` を見出し(`[lib]`)の外に書いている /
+#   `io_modules` が空か識別子でない行を持つ / `io_module_exceptions` に `std::<io_modules の行>::<項目>` でない行がある /
 #   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find か awk)に失敗した。
 #   Cargo.toml の見出しの名前とキーは、引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
@@ -41,7 +42,8 @@
 # - `use` の宣言(グループ・入れ子・`self`・`as` を展開する)と、式・型の中の `crate` / `self` / `super` /
 #   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでもライフタイム
 #   (`'a` の `a`)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。`std::` の下は
-#   `is_io_module` のものだけを照らす
+#   I/O のモジュール(`io_modules` と `io_module_exceptions` の doc)への参照だけを照らす。`std` の直下のマクロの呼び出し
+#   (`std::env!(…)`。`!` の次の字句が `(` / `[` / `{`)は、モジュールへの参照と読まない
 # - 識別子 `serde` は、use の中か外か・パスのどの段かを問わず `serde` と数える
 # - `super` はファイルの深さ(`src/` からの段の数。`mod.rs` は 1 段浅い)と比べ、根まで上がれば次の段を
 #   フォルダとして照らす。自分のフォルダへの参照は照らさない。inline の `mod` は段に数えないので、その中の
@@ -51,15 +53,16 @@
 #   `#[path]`(`cfg_attr` の中を含む)/ `include!` / `extern crate` / 根の別名(`use std;` / `use crate as x;` など) /
 #   根の glob(`use crate::*;` など)/ 根より上の super / use の木(展開できない use)/
 #   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` は除く)/
-#   I/O か serde の再エクスポート(`pub` の付いた use の葉が `is_io_module` の std の下か、段に `serde` を持つ)/
+#   I/O か serde の再エクスポート(`pub` の付いた use の葉が I/O のモジュール(`io_modules` と `io_module_exceptions` の doc)への参照か、段に `serde` を持つ)/
 #   tests/fixtures の main.rs か mod.rs(Cargo が結合テストとして拾うか、`mod fixtures;` で取り込める)/
 #   シンボリックリンク(`fixtures_pattern` の下は、直下の `main.rs` と `mod.rs` だけ)
 #
 # 見ない形
 # - マクロの展開先(`$crate::` は定義した側で拾う)
-# - 名前に出ない I/O(`Path::exists` などのメソッド、`pub type` を経由した I/O の型)と、`std::io` / `std::env` /
-#   `std::net`(infrastructure では、このうち `crates/domain` の clippy の一覧に並ぶメソッドと項目を `io-outside-driver.sh` が
-#   見る。`pub type` を経由した I/O の型は、`io-outside-driver.sh` も見ない)
+# - 名前に出ない I/O(`Path::exists` などのメソッド、`pub type` を経由した I/O の型)と、`std::io` と `io_modules` に無い
+#   `std` の下のモジュール(infrastructure では、このうち `crates/domain` の clippy の一覧に並ぶメソッドと項目を
+#   `io-outside-driver.sh` が見る。`pub type` を経由した I/O の型は、`io-outside-driver.sh` も見ない)
+# - `io_module_exceptions` が除く名前(I/O を伴う名前でも。除き方はその doc)
 # - `pub` の付いた use が、I/O や serde に付けた別名を再エクスポートする形(`use std::fs as x; pub use self::x;`)
 # - 行頭が `//` の行の中身(doc の例と、複数行の文字列・ブロックコメントの中で行頭が `//` になった行の
 #   後ろのコードを含む)
@@ -86,8 +89,8 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="${1:-.}"
 
 # 許可表。1 行 `<場所>|<参照してよい相手>`。場所は `crates/` からのパスで、完全一致で引く。相手は空白区切りの
-# `<crate>::<フォルダ>` / `<crate>::*`(その crate の下すべて)/ `std::<モジュール>`(`is_io_module` が
-# I/O とみなすもの)/ `serde` / `*`(すべて)。空の列は何も許さない。
+# `<crate>::<フォルダ>` / `<crate>::*`(その crate の下すべて)/ `std::<モジュール>`(`io_modules` の
+# 行)/ `serde` / `*`(すべて)。空の列は何も許さない。
 allowed_dependencies="$(cat <<'allowed_dependencies'
 domain/src/lib.rs|
 domain/src/value_object|
@@ -102,7 +105,7 @@ application/src/mapping|application::dto domain::*
 application/src/usecase|application::port application::mapping application::dto application::error domain::*
 application/src/error|application::dto
 infrastructure/src/lib.rs|
-infrastructure/src/driver|std::fs std::process std::os
+infrastructure/src/driver|std::fs std::process std::os std::env std::net
 infrastructure/src/translation|application::dto
 infrastructure/src/adapter|infrastructure::driver infrastructure::translation application::port application::dto
 presentation/src/lib.rs|
@@ -118,6 +121,38 @@ tightrope/src/exit_code|*
 allowed_dependencies
 )"
 
+# I/O のモジュール。1 行 1 つ、`std::` の下の段の名前(識別子)だけを書く。`std::` の直下の段がこの行の名前である
+# パスを I/O と数える(除く項目は `io_module_exceptions`)。この一覧に無いモジュールは、その名前で書いた I/O をどの場所
+# でも照らさない(残るのは clippy の一覧に並ぶ項目だけ)ので、漏れは見逃しの側に倒れる。空か、識別子でない行が
+# あれば検査できない。
+io_modules="$(cat <<'io_modules'
+env
+fs
+net
+os
+process
+io_modules
+)"
+
+# I/O のモジュールの下で I/O と数えない項目(許可リスト)。1 行 1 つ `std::<io_modules の行>::<項目>` の 3 段で書き、
+# その項目とその下のパスを照らさない。一覧に無い項目(std に後から足されるものを含む)は I/O と数えるので、漏れは
+# 誤検知の側に倒れる(空なら何も除かない)。`crates/domain/clippy.toml` の一覧の項目と重ねない(`folder-deps-cases.sh`
+# が照らす)。3 段でない行と、2 段目が `io_modules` に無い行があれば検査できない。3 段に限るのは、照らすときに
+# `std::<モジュール>::<3 段目>` の形で引くので 3 段でない行は何も除かず、除いたつもりの行が効かないまま残るため
+# (2 段の行を効かせるとモジュールを丸ごと除き、`io_modules` から行を消すのと同じになる)。`clippy-config-cases.sh` の
+# T13 のプローブ(`io_free_std_items.rs`)は clippy が落とさないことを見る別の組で、`std::io` の項目を含む。
+io_module_exceptions="$(cat <<'io_module_exceptions'
+std::env::consts
+std::net::AddrParseError
+std::net::IpAddr
+std::net::Ipv4Addr
+std::net::Ipv6Addr
+std::net::SocketAddr
+std::net::SocketAddrV4
+std::net::SocketAddrV6
+io_module_exceptions
+)"
+
 heading='フォルダの依存が許可表にありません(許可表は harness/githooks/lib/folder-deps.sh の allowed_dependencies)'
 
 # 見ない結合テストの置き場(`crates/` から始まるパスに当てる拡張正規表現)。
@@ -126,7 +161,8 @@ fixtures_pattern='^crates/[^/]+/tests/fixtures/'
 fixtures_entry_pattern="${fixtures_pattern}(main|mod)[.]rs\$"
 
 # 参照を拾い、場所を決め、許可表と照らして、違反の行を 1 行 1 件で出す awk。ファイルごとに字句を溜め、
-# 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、crate 名は
+# 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、I/O のモジュールと
+# その例外は改行区切りの `FOLDER_DEPS_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
 # 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場は `FOLDER_DEPS_FIXTURES` と `FOLDER_DEPS_FIXTURES_ENTRY` で
 # 受け取る。同じ行は bash が `sort -u` でまとめる。
 violations_awk='
@@ -137,7 +173,8 @@ function is_ident(t,   head) {
   if (head ~ /[0-9]/) return 0
   return is_ident_char(head)
 }
-function is_io_module(m) { return m == "fs" || m == "process" || m == "os" }
+function is_io_module(m) { return m in io_module }
+function is_io_module_exception(m, item) { return ("std::" m "::" item) in io_module_exception }
 function is_serde(t) { return t == "serde" }
 function is_relative_root(t) { return t == "crate" || t == "self" || t == "super" }
 function is_path_root(t) {
@@ -282,6 +319,7 @@ function report_path_violations(p, in_use, is_pub, ln,   s, ns, at, reexports_se
   if (s[at] == "*") { report_unreadable(ln, "根の glob"); return }
   if (path_root != "std") { check(path_root "::" s[at], ln); return }
   if (!is_io_module(s[at])) return
+  if (is_io_module_exception(s[at], s[at + 1])) return
   check("std::" s[at], ln)
   if (is_pub) report_unreadable(ln, reexport_form)
 }
@@ -363,9 +401,16 @@ function continues_path(k,   segment) {
   if (segment == "*") return 1
   return is_ident(segment)
 }
+function opens_macro_arguments(t) { return t == "(" || t == "[" || t == "{" }
+function invokes_std_root_macro(p, k) {
+  if (p !~ /^std::[^:]+$/) return 0
+  if (tok[k + 1] != "!") return 0
+  return opens_macro_arguments(tok[k + 2])
+}
 function report_expression_path(k,   p, ln, cut) {
   p = tok[k]; ln = tline[k]
   for (; continues_path(k); k += 2) p = p "::" tok[k + 2]
+  if (invokes_std_root_macro(p, k)) return k
   cut = (tok[k + 1] == "::" && tok[k + 2] != "<")
   if (cut) report_unreadable(ln, ":: の後ろが識別子でないパス")
   report_path_violations(p, 0, 0, ln)
@@ -401,6 +446,10 @@ BEGIN {
   fixtures_pattern = ENVIRON["FOLDER_DEPS_FIXTURES"]
   fixtures_entry_pattern = ENVIRON["FOLDER_DEPS_FIXTURES_ENTRY"]
   reexport_form = "I/O か serde の再エクスポート"
+  nm = split(ENVIRON["FOLDER_DEPS_IO_MODULES"], modules, "\n")
+  for (r = 1; r <= nm; r++) if (modules[r] != "") io_module[modules[r]] = 1
+  ne = split(ENVIRON["FOLDER_DEPS_IO_MODULE_EXCEPTIONS"], exceptions, "\n")
+  for (r = 1; r <= ne; r++) if (exceptions[r] != "") io_module_exception[exceptions[r]] = 1
   nw = split("as break const continue else enum extern false fn for if impl in let loop match mod move mut pub ref return static struct trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen", words, " ")
   for (r = 1; r <= nw; r++) { rust_keyword[words[r]] = 1; raw_keyword[words[r]] = 1 }
   raw_keyword["crate"] = 1; raw_keyword["self"] = 1; raw_keyword["super"] = 1
@@ -504,6 +553,38 @@ exit_unless_named_after_directory() {
   return 0
 }
 
+# Rust の識別子(ASCII だけ。`io_modules` の行と `io_module_exceptions` の段)の、アンカーを付けない正規表現。
+identifier_fragment='[A-Za-z_][A-Za-z0-9_]*'
+# `io_modules` の 1 行。
+identifier_pattern="^${identifier_fragment}\$"
+# `io_module_exceptions` の 1 行。1 つ目の組がモジュール。
+io_module_exception_pattern="^std::(${identifier_fragment})::${identifier_fragment}\$"
+# `io_modules` の行を改行で挟んだもの(`io_module_exceptions` のモジュールを引く)。
+io_modules_lines=$'\n'"$io_modules"$'\n'
+
+# `io_modules` が空か識別子でない行を持つか、`io_module_exceptions` が `std::<io_modules の行>::<項目>` でない行を
+# 持てば、検査できないとして終える。
+exit_if_io_module_lists_unreadable() {
+  local module item
+  [ -n "$io_modules" ] || exit_unavailable "io_modules が空です"
+  while IFS= read -r module; do
+    [[ "$module" =~ $identifier_pattern ]] ||
+      exit_unavailable "io_modules の行($module)が std の下の段の名前ではありません"
+  done <<<"$io_modules"
+  [ -n "$io_module_exceptions" ] || return 0
+  while IFS= read -r item; do
+    [[ "$item" =~ $io_module_exception_pattern ]] ||
+      exit_unavailable "io_module_exceptions の行($item)が std::<モジュール>::<項目> の 3 段ではありません"
+    case "$io_modules_lines" in
+      *$'\n'"${BASH_REMATCH[1]}"$'\n'*) ;;
+      *) exit_unavailable "io_module_exceptions の行($item)のモジュールが io_modules にありません" ;;
+    esac
+  done <<<"$io_module_exceptions"
+  return 0
+}
+
+exit_if_io_module_lists_unreadable
+
 [ -d "$root/crates" ] || exit_unavailable "$root/crates はディレクトリではありません"
 
 # 参照に出る crate 名とみなす、`crates/` の下のディレクトリ名(空白区切り)。
@@ -530,6 +611,7 @@ symlink_status=$?
   exit_unavailable "$root/crates のシンボリックリンクの走査に失敗しました(終了コード $symlink_status)"
 
 violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
+  FOLDER_DEPS_IO_MODULES="$io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
   FOLDER_DEPS_FIXTURES="$fixtures_pattern" FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" LC_ALL=C \
   awk_rs_files_under "$root/crates" "$test_file_path_awk$violations_awk")"
 scan_status=$?

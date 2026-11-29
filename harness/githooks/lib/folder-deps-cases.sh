@@ -658,6 +658,37 @@ crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|dom
   'F24 folder-deps.sh の写しで io_module_exceptions を空にすると、I/O を伴わない項目(std::env::consts)も I/O と数える' \
   bash "$no_exceptions_script" "$tree"
 
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() -> &'static str { std::env::constsx::OS }
+fn g() -> std::net::Ipv4AddrV2 { todo!() }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::net(許可表の行 domain/src/entity|domain::value_object)' \
+  'F25 I/O を伴わない項目と前方だけ一致する名前は I/O と数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() -> std::env::Ipv4Addr { todo!() }
+fn g() -> &'static str { std::process::consts::OS }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::process(許可表の行 domain/src/entity|domain::value_object)' \
+  'F26 I/O を伴わない項目の名前でも、別の I/O のモジュールの下なら I/O と数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<<'fn f() -> bool { std::env::/**/var("HOME").is_ok() }' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:1: 読めない参照の形(:: の後ろが識別子でないパス)' \
+  'F27 std の 2 段で止まるパスは、! が続かなければマクロの呼び出しと読まない(std::env::/**/var は std::env と数える)' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<<'fn f() { m!(std::fs ! ::read("x")) }' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'F28 std の 2 段のパスに続く ! の次が ( / [ / { でなければ、マクロの呼び出しと読まない(std::fs ! ::read は std::fs と数える)' \
+  run_with_root "$tree"
+
 # 場所
 
 place_tree_b || exit 1
@@ -1222,5 +1253,14 @@ place_script_with_heredoc_body "$script" io_module_exceptions \
   "$(heredoc_of "$script" io_module_exceptions)"$'\nstd::net::TcpStream' "$work/copies/C2.sh" || exit 1
 report 重なる "$(io_module_exceptions_overlap_of "$work/copies/C2.sh" "$domain_clippy_config" 2>/dev/null)" \
   'C2 folder-deps.sh の写しで io_module_exceptions に禁止の一覧の項目(std::net::TcpStream)を足すと重なる'
+
+place_script_with_heredoc_body "$script" io_module_exceptions \
+  "$(heredoc_of "$script" io_module_exceptions)"$'\nstd::os::unix' "$work/copies/C3.sh" || exit 1
+report 重なる "$(io_module_exceptions_overlap_of "$work/copies/C3.sh" "$domain_clippy_config" 2>/dev/null)" \
+  'C3 folder-deps.sh の写しで io_module_exceptions に禁止の一覧の項目を下に持つ項目(std::os::unix)を足すと重なる'
+
+printf '%s\n' 'disallowed-types = [ { path = "std::net::TcpStream", reason = "I/O" } ]' >"$work/copies/C4.toml" || exit 1
+report 重なる "$(io_module_exceptions_overlap_of "$work/copies/C2.sh" "$work/copies/C4.toml" 2>/dev/null)" \
+  'C4 禁止の一覧に表の形({ path = …, reason = … })で書いた項目も照らし、写しで足した std::net::TcpStream と重なる'
 
 exit "$cases_failed"

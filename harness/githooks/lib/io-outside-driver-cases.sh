@@ -484,4 +484,13 @@ io_places_agreement_of() {
 report 一致 "$(io_places_agreement_of "$script" "$here/folder-deps.sh" 2>/dev/null)" \
   'C1 io_places の全行が、folder-deps.sh の許可表で I/O を許す infrastructure/src の場所と crates/infrastructure/tests/ に一致する'
 
+mkdir -p "$work/copies" || exit 1
+sed 's#^infrastructure/src/translation|application::dto$#& std::env#' "$here/folder-deps.sh" >"$work/copies/C2.sh" || exit 1
+report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C2.sh" 2>/dev/null)" \
+  'C2 folder-deps.sh の写しで translation の行に std::env を足すと、io_places と食い違う'
+
+sed 's#^infrastructure/src/translation|application::dto$#& std::net#' "$here/folder-deps.sh" >"$work/copies/C3.sh" || exit 1
+report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C3.sh" 2>/dev/null)" \
+  'C3 folder-deps.sh の写しで translation の行に std::net を足すと、io_places と食い違う'
+
 exit "$cases_failed"
