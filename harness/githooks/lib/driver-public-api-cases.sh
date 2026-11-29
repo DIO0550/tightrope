@@ -12,6 +12,7 @@
 # 許可表を変えるケース(P3・P11・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
 # 呼ぶ。E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
+# 許可表に行を足す U12 も、P3・P11・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -275,6 +276,35 @@ RS
 run_case deny "$control_line" \
   'P16 impl の中の関連型の名前(impl TryFrom<PathBuf> for CodebaseError の type Error)は、許可表の名前を定義した項目として出さない' \
   run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'mod inner { impl CodebaseError {} }' || exit 1
+run_case deny "$control_line" \
+  'P17 inline の mod の中の impl(mod inner { impl CodebaseError {} })は項目の並びの中の impl として読み、読めない形にしない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'async fn a() {}' || exit 1
+run_case deny "$control_line" 'P18 private な async fn a() {} は impl Future を出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'async fn a() {}\npub fn b() {}\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'P19 private な async fn a() {} の async を次の項目(pub fn b() {})へ持ち越さず、impl Future を出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'pub use std::io::Write as _;' || exit 1
+run_case deny "$control_line" 'P20 pub use std::io::Write as _; は何も結ばないので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'pub\tfn\tf() -> Path { loop {} }\r\nfn\tg()\t{}\r\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'P21 タブと CR を空白と読み、タブで区切って CRLF で終えた行(pub<TAB>fn<TAB>f() -> Path { loop {} }<CR>)を読めない形にしない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<"fn a() -> u8 { let _ = '{'; let _ = '\\''; 0 }" || exit 1
+run_case deny "$control_line" "P22 文字のリテラル '{' と '\\'' をそれぞれ 1 字句に読み、読めない形にしない" run_with_root "$tree"
 
 # 落とす
 
@@ -571,6 +601,86 @@ run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: std::fs::File" \
   'D52 trait のパスの型引数の { 1 < 2 } を impl の本体と取り違えず、型引数 T と self の型の std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf 'enum Path { A(std::fs::File) }\npub fn f(p: &Path) {}\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表の名前を定義した項目 Path" \
+  'D53 private な enum Path { A(std::fs::File) } は 許可表の名前を定義した項目 Path を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait Error { fn f(&self) -> std::fs::File; }\npub fn f(e: &dyn Error) {}\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表の名前を定義した項目 Error" \
+  'D54 private な trait Error { fn f(&self) -> std::fs::File; } は 許可表の名前を定義した項目 Error を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod inner {\n    struct Path(std::fs::File);\n    pub fn f(p: &Path) {}\n}\n' | place_case || exit 1
+run_case deny "$r1:2: 許可表の名前を定義した項目 Path" \
+  'D55 inline の mod の中の struct Path(std::fs::File); は 許可表の名前を定義した項目 Path を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'use crate::fake::io::{self};\npub fn f() -> io::Result<()> { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io" \
+  'D56 use crate::fake::io::{self}; は self の前の段 io を結んだとして 許可表と違うパスへ結んだ名前 io を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[cfg(test)]\nfn helper() {}\nmod tests;\n' | place_case || exit 1
+run_case deny "$r1:3: cfg(test) の無い、テストのパスに当たる mod" \
+  'D57 前の項目(fn helper() {})の #[cfg(test)] を次の mod tests; へ持ち越さず、mod の行を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() -> String { "\"{".to_string() }
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:2: std::fs::ReadDir" \
+  'D58 文字列の中の \" で文字列を終えず("\"{")、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() -> String { r#"a"{"#.to_string() }
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:2: std::fs::ReadDir" \
+  'D59 raw 文字列の中の " で raw 文字列を終えず(r#"a"{"#)、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() {} /* /* */ { */
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:2: std::fs::ReadDir" \
+  'D60 入れ子のブロックコメントを内側の */ で終えず(/* /* */ { */)、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() -> String { "
+{".to_string() }
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:3: std::fs::ReadDir" \
+  'D61 複数行にまたがる文字列の 2 行目を文字列の中として読み、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() -> String { r"
+{".to_string() }
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:3: std::fs::ReadDir" \
+  'D62 複数行にまたがる raw 文字列の 2 行目を raw 文字列の中として読み、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn a() {} /*
+{ */
+pub fn b() -> std::fs::ReadDir { loop {} }
+RS
+run_case deny "$r1:3: std::fs::ReadDir" \
+  'D63 複数行にまたがるブロックコメントの 2 行目をコメントの中として読み、後ろの -> std::fs::ReadDir を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl Holder {}' || exit 1
+run_case deny "$r1:1: Holder" 'D64 trait でない impl の self の型(impl Holder {})の Holder を出す' run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -691,6 +801,18 @@ copied_script="$(script_copy_of "$work/two-binders" exposable_spellings \
   "$(printf '%s\n' "$exposable_rows" | sed 's/^io::Result std::io$/io::Result prelude/')")" || exit 1
 run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(io\)に結ぶものが 2 つあります$' \
   'U10 exposable_spellings の io::Result の結ぶものを prelude にすると、最初の段 io に結ぶものが 2 つあるので検査できない' \
+  bash "$copied_script" "$tree"
+
+place_tree || exit 1
+rm -f "$infrastructure/src/driver.rs" || exit 1
+run_unavailable_case '^driver-public-api: io_places の行\(crates/infrastructure/src/driver\.rs\)が根の下にありません$' \
+  'U11 crates/infrastructure/src/driver.rs の無い根では、io_places のファイルの行が根の下に無いことを出して検査できない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+copied_script="$(script_copy_with_row_of "$work/row-with-unknown-binder" 'Foo bar')" || exit 1
+run_unavailable_case '^driver-public-api: exposable_spellings の行\(Foo bar\)が <綴り> <結ぶもの> の形ではありません$' \
+  'U12 exposable_spellings に結ぶもの(bar)が prelude・driver・:: を含むパスのどれでもない行(Foo bar)があれば、その行を出して検査できない' \
   bash "$copied_script" "$tree"
 
 # 走らせ方
