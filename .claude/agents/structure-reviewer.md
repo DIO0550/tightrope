@@ -49,6 +49,12 @@ model: inherit
   同じ表の検査が見ない形（clippy.toml の一覧に無い I/O の項目と、`harness/githooks/lib/io-outside-driver.sh` の冒頭の「見ない形」）を
   `grep -rnE '(\.|\bPath::)(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_link|read_dir)\(|\b(io|env|net)::' crates/*/src/`
   で拾い、一覧に無い I/O の項目でないか、infrastructure では `io-outside-driver.sh` の「見ない形」に当たる I/O が driver の外に出ていないかを見る
+- **driver の公開 API に、メソッドを呼ぶと I/O が走る値の型が出ていないか。** driver.rs と driver/ の下（テストを除く）の
+  `pub` / `pub(..)` の fn・struct のフィールド・`type`・`const` / `static`・`use`、pub な enum のバリアントのフィールド、
+  impl ブロック（trait impl を含む）の fn のシグネチャと関連型、ジェネリクスの境界・`where` に、メソッドを呼ぶと std の中で
+  I/O が走る型（`File`・`ReadDir`・`DirEntry`・`Child`・`TcpStream` など）と、中身の見えない `impl Trait` / `dyn Trait` / `Fn*` が
+  出ていないかを見る。std の trait が形を決めたシグネチャ（`Error::source`・`Display::fmt`）、`Path` / `PathBuf`（メソッドの I/O は
+  上の grep が拾う）と `io::Error`、driver で定義した型は当たらない
 - **`pub` が必要以上に広がっていないか。** モジュール外から触る必要の無いものが `pub` になって
   いないか、`pub(crate)` で足りないか
 
