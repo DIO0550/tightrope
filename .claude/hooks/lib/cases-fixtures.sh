@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# フックの判定表(`*-cases.sh`)が共有する、ケースの前提の置き方。落ちる検出器・起動できない python3・
-# 失敗する awk・本体が同じテストヘルパーを渡されたパスへ置くものと、サブエージェントの中の呼び出しの入力を組むもの、
+# フックの判定表(`*-cases.sh`)が共有する、ケースの前提の置き方。実行できるプログラム・落ちる検出器・起動できない python3・
+# 失敗する awk・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの。
@@ -37,15 +38,41 @@ place_failing_detector() {
   esac
 }
 
+# 実行できるプログラムを置く。中身は `#!/usr/bin/env bash` の行に、標準入力から読んだ行を続けたもの。置き場の
+# ディレクトリが無ければ作る。
+#
+# $1 置くパス
+place_program() {
+  mkdir -p "$(dirname "$1")" || return 1
+  { printf '#!/usr/bin/env bash\n' && cat; } >"$1" || return 1
+  chmod +x "$1"
+}
+
+# clippy の設定ファイルを持たない空のディレクトリと、`CLIPPY_CONF_DIR` をそのディレクトリに差し替えてから受け取った
+# 引数のまま次のプログラムを起動する rustc のラッパを置く。
+#
+# $1 ラッパを置くパス
+# $2 空のディレクトリを置くパス
+place_empty_config_wrapper() {
+  mkdir -p "$2" || return 1
+  place_program "$1" <<<"CLIPPY_CONF_DIR=$(printf '%q' "$2") exec \"\$@\""
+}
+
+# ディレクトリの下に `.cargo/config.toml` を置く。中身は標準入力から読んだもの。`.cargo/` が無ければ作る。
+#
+# $1 `.cargo/` を置くディレクトリ
+place_cargo_config() {
+  mkdir -p "$1/.cargo" || return 1
+  cat >"$1/.cargo/config.toml"
+}
+
 # 起動すると 127 で落ちる python3 を置き、PATH の先頭に足す値を返す。`broken` 以外なら空。
 #
 # $1 `broken` なら置く
 # $2 置き場のディレクトリ(その下の `broken-bin/` に置く。後ろのケースへ残さないよう呼び出し側が消す)
 python3_path_prefix() {
   [ "$1" = "broken" ] || return 0
-  mkdir -p "$2/broken-bin"
-  printf '#!/usr/bin/env bash\nexit 127\n' >"$2/broken-bin/python3"
-  chmod +x "$2/broken-bin/python3"
+  place_program "$2/broken-bin/python3" <<<'exit 127'
   printf '%s:' "$2/broken-bin"
 }
 
@@ -55,9 +82,10 @@ python3_path_prefix() {
 #
 # $1 置き場のディレクトリ(その下の `failing-bin/` に置く)
 failing_awk_path_prefix() {
-  mkdir -p "$1/failing-bin"
-  printf '#!/bin/sh\necho "awk: cannot open" >&2\nexit 2\n' >"$1/failing-bin/awk"
-  chmod +x "$1/failing-bin/awk"
+  place_program "$1/failing-bin/awk" <<'SH'
+echo "awk: cannot open" >&2
+exit 2
+SH
   printf '%s:' "$1/failing-bin"
 }
 

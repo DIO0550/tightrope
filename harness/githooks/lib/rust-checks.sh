@@ -3,33 +3,38 @@
 # cargo の検査を 1 つ、Cargo.lock の外から依存を解決しない引数で走らせる。commit 前の検査
 # (`harness/githooks/pre-commit`)・push 前の検査(`harness/githooks/pre-push`)・CI の check ジョブ
 # (`.github/workflows/rust.yml`)・編集後のフック(`.claude/hooks/post-edit-rust.sh`)が同じ引数で走るよう、
-# これらの cargo の引数はここにだけ置く。clippy の出力を場所でふるい分ける `io-outside-driver.sh` は、cargo の終了コードと
+# 検査ごとの cargo の引数はここ(下の `case`)にだけ置く。`cargo-clippy` の起動と、検査の clippy で共通に切り離す
+# 環境変数は `isolated-clippy.sh` が持つ。clippy の出力を場所でふるい分ける `io-outside-driver.sh` は、cargo の終了コードと
 # 出力をそのまま返すこのファイルを通せないので、cargo の引数を自分で持つ。
 #
 # 使い方: bash harness/githooks/lib/rust-checks.sh <fmt|clippy|doc|test>
-# カレントディレクトリのクレートで走る。検査ごとの cargo の引数は下の `case` が持つ。
-# 終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
+# カレントディレクトリのクレートで走る。終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
 # 足りない依存を入れるよう案内する 1 行を標準エラーに足す。
 #
-# clippy は `CARGO_ENCODED_RUSTFLAGS` を空にして走らせる。stable の cargo はこの変数があると(空でも)ほかの
-# rustflags の入口(`RUSTFLAGS`・`CARGO_BUILD_RUSTFLAGS`・`CARGO_TARGET_<triple>_RUSTFLAGS`・設定ファイルの
-# `build.rustflags` / `target.*.rustflags`・`--config`)を読まないので、`-A` / `--cap-lints` で workspace の lints の
-# deny が外れない。手元の rustflags(リンカの指定など)も、clippy の検査の中では効かない。空にしても塞がらない経路も
-# ある(網羅ではない。例: `[env]` の `CLIPPY_ARGS`・`build.rustc-wrapper` / `RUSTC_WRAPPER`)。
-# 素の `cargo clippy` では設定ファイルの rustflags が効くので、リポジトリの中のものは `cargo-config-rustflags.sh` が
-# 落とす。doc / test は rustflags を空にしない。
+# clippy は `isolated-clippy.sh` で走らせ(塞ぐ入口・塞がなくてよい入口・見ない形は `isolated-clippy.sh` が持つ)、外から渡された
+# `CLIPPY_CONF_DIR` を外す(crate ごとに、その crate のディレクトリから上へ探した clippy の設定ファイルで照らす)。
+# doc は `CARGO_ENCODED_RUSTDOCFLAGS` を `-Drustdoc::private_intra_doc_links` にして走らせる。cargo はこの変数があると
+# ほかの rustdocflags の入口(`RUSTDOCFLAGS`・`CARGO_BUILD_RUSTDOCFLAGS`・`CARGO_TARGET_<triple>_RUSTDOCFLAGS`・設定ファイルの
+# `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。doc / test は rustflags を空にしない(設定ファイルの
+# rustflags は `cargo-config-rustflags.sh`)。
+#
+# 見ない形
+# - doc: rustdoc そのものの差し替え(`RUSTDOC`・`CARGO_BUILD_RUSTDOC`・設定ファイルの `build.rustdoc`)
+# - test: rustc のラッパと rustc の差し替え(どちらも入口の形は `isolated-clippy.sh`)・テストを走らせる runner(設定ファイルの
+#   `target.<triple>.runner`・`CARGO_TARGET_<triple>_RUNNER`)を外さずに走る
 
 set -uo pipefail
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 check="${1:-}"
 case "$check" in
   fmt) command=(cargo fmt --check) ;;
-  clippy) command=(env CARGO_ENCODED_RUSTFLAGS= cargo clippy --locked --all-targets -- -D warnings) ;;
+  clippy) command=(env -u CLIPPY_CONF_DIR bash "$here/isolated-clippy.sh" --locked --all-targets -- -D warnings) ;;
   # 公開項目の doc から非公開項目へ intra-doc link を張ると、リンクが解決しない。
-  doc) command=(env RUSTDOCFLAGS="-D rustdoc::private_intra_doc_links" cargo doc --locked --no-deps) ;;
+  doc) command=(env CARGO_ENCODED_RUSTDOCFLAGS=-Drustdoc::private_intra_doc_links cargo doc --locked --no-deps) ;;
   test) command=(cargo test --locked) ;;
   *)
     printf 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: %s）\n' "${check:-無し}" >&2
@@ -52,7 +57,7 @@ if ! grep -qF -e '--locked was passed to prevent this' "$stderr_log"; then
 fi
 
 # resolve.sh はリポジトリの根へ移ってから cargo を走らせるので、根でないクレートは manifest を名指しする。
-repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P)"
 manifest="$(cargo locate-project --workspace --message-format plain 2>/dev/null)"
 manifest_dir="$(cd "$(dirname "$manifest")" 2>/dev/null && pwd -P)"
 outside_repository_root=no

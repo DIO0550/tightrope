@@ -11,9 +11,13 @@
 # 報告される(`control_line`)かで照らす。I/O を呼ぶ関数とテストは `append_io_function` / `append_io_test` で足す。
 # 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U8 は、検査できなかった理由が
 # 標準エラーに出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1〜M4 は見ない形で、M1〜M3 は
-# 何も報告されない(`miss`)こと、M4 は対照の 1 行だけが報告されることを照らす。
+# 何も報告されない(`miss`)こと、M4 は対照の 1 行だけが報告されることを照らす。E11〜E20 は rustc のラッパ・cargo の別名・
+# `CARGO` を渡しても対照の 1 行が報告されるかを照らし、別名は何も出さずに exit 0 で終わる bin のクレート(`noop_crate`)を
+# `cargo run` で起動する。名前に「(塞がなくてよい)」と付けた E17〜E20 は、検査を走らせる側で塞がなくても検査が外れない経路。
 # 走らせ方の例外は 4 つ。E6 は別のディレクトリから相対の根を渡し、U4 は根を 2 つ、U5 は空の根、U7 は無い根を渡す。
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
+# E21 は根に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じく根をカレントにして根を渡さず、検査を
+# `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_awk_path_prefix`)を先に置く。
 # C1 は検査を走らせず、`io-outside-driver.sh` と `folder-deps.sh` の本文のヒアドキュメントを読んで照らす。
 #
@@ -276,6 +280,69 @@ printf '\n[workspace.lints.rust]\nwarnings = "allow"\n' >>"$work/E9/Cargo.toml"
 printf '\n[lints]\nworkspace = true\n' >>"$(infrastructure_dir_of E9)/Cargo.toml"
 place_lockfile "$work/E9" || exit 1
 run_case deny "$control_line" 'E9 [workspace.lints.rust] の warnings = "allow" を継承しても報告する' run_with_case_root E9
+
+# clippy の設定ファイルを持たないディレクトリと、`CLIPPY_CONF_DIR` をそこへ差し替える rustc のラッパ(`place_empty_config_wrapper`)。
+empty_config_dir="$work/empty-config"
+empty_config_wrapper="$work/wrappers/empty-config"
+place_empty_config_wrapper "$empty_config_wrapper" "$empty_config_dir" || exit 1
+
+# 何も出さずに exit 0 で終わる bin のクレート。`cargo run` で起動させる。
+noop_crate="$work/noop"
+place_locked_crate "$noop_crate" noop && printf 'fn main() {}\n' >"$noop_crate/src/main.rs" || exit 1
+# clippy / check の別名に渡す値。`noop_crate` を `cargo run` で起動する。設定ファイルには TOML の配列(`noop_run_alias_toml`)で、
+# 環境変数には空白で区切った 1 つの文字列で渡す。
+noop_run_alias=(run --quiet --manifest-path "$noop_crate/Cargo.toml" --)
+noop_run_alias_toml="$(printf '"%s", ' "${noop_run_alias[@]}")"
+noop_run_alias_toml="[${noop_run_alias_toml%, }]"
+
+place_case_tree E11 && place_control E11 || exit 1
+run_case deny "$control_line" 'E11 RUSTC_WRAPPER に CLIPPY_CONF_DIR を差し替えるラッパを渡しても報告する' \
+  run_with_case_root E11 RUSTC_WRAPPER="$empty_config_wrapper"
+
+place_case_tree E12 && place_control E12 || exit 1
+place_cargo_config "$work/E12" <<<"$(printf '[build]\nrustc-wrapper = "%s"' "$empty_config_wrapper")" || exit 1
+run_case deny "$control_line" 'E12 根の .cargo/config.toml の [build] rustc-wrapper に同じラッパを書いても報告する' run_with_case_root E12
+
+place_case_tree E13 && place_control E13 || exit 1
+run_case deny "$control_line" 'E13 CARGO_BUILD_RUSTC_WRAPPER に同じラッパを渡しても報告する' \
+  run_with_case_root E13 CARGO_BUILD_RUSTC_WRAPPER="$empty_config_wrapper"
+
+place_case_tree E14 && place_control E14 || exit 1
+place_cargo_config "$work/E14" <<<"$(printf '[alias]\nclippy = %s' "$noop_run_alias_toml")" || exit 1
+run_case deny "$control_line" 'E14 根の .cargo/config.toml の [alias] で clippy を何もしない bin の cargo run にしても報告する' \
+  run_with_case_root E14
+
+place_case_tree E15 && place_control E15 || exit 1
+run_case deny "$control_line" 'E15 CARGO_ALIAS_CLIPPY で clippy を同じ cargo run にしても報告する' \
+  run_with_case_root E15 CARGO_ALIAS_CLIPPY="${noop_run_alias[*]}"
+
+place_case_tree E16 && place_control E16 || exit 1
+run_case deny "$control_line" 'E16 CARGO=/bin/true でも報告する' run_with_case_root E16 CARGO=/bin/true
+
+place_case_tree E17 && place_control E17 || exit 1
+run_case deny "$control_line" 'E17 (塞がなくてよい)RUSTC_WORKSPACE_WRAPPER に同じラッパを渡しても報告する' \
+  run_with_case_root E17 RUSTC_WORKSPACE_WRAPPER="$empty_config_wrapper"
+
+place_case_tree E18 && place_control E18 || exit 1
+place_cargo_config "$work/E18" <<<"$(printf '[build]\nrustc-workspace-wrapper = "%s"' "$empty_config_wrapper")" || exit 1
+run_case deny "$control_line" 'E18 (塞がなくてよい)根の .cargo/config.toml の [build] rustc-workspace-wrapper に同じラッパを書いても報告する' \
+  run_with_case_root E18
+
+place_case_tree E19 && place_control E19 || exit 1
+place_cargo_config "$work/E19" <<<"$(printf '[alias]\ncheck = %s' "$noop_run_alias_toml")" || exit 1
+run_case deny "$control_line" 'E19 (塞がなくてよい)根の .cargo/config.toml の [alias] で check を同じ cargo run にしても報告する' \
+  run_with_case_root E19
+
+place_case_tree E20 && place_control E20 || exit 1
+run_case deny "$control_line" 'E20 (塞がなくてよい)CARGO_ALIAS_CHECK で check を同じ cargo run にしても報告する' \
+  run_with_case_root E20 CARGO_ALIAS_CHECK="${noop_run_alias[*]}"
+
+# CDPATH が設定された環境。pre-push と同じく、根をカレントにして根を渡さず、検査を相対パスで呼ぶ。
+place_case_tree E21 && place_control E21 || exit 1
+mkdir -p "$work/E21/harness/githooks/lib" || exit 1
+cp "$script" "$here/isolated-clippy.sh" "$work/E21/harness/githooks/lib/" || exit 1
+run_case deny "$control_line" 'E21 CDPATH=. を付けて、pre-push と同じく根を渡さず ./ の無い相対パスで呼んでも報告する' \
+  with_case_target E21 bash -c 'cd "$1" && CDPATH=. bash harness/githooks/lib/io-outside-driver.sh' _ "$work/E21"
 
 place_case_tree U1 || exit 1
 rm "$(infrastructure_dir_of U1)/Cargo.toml" || exit 1

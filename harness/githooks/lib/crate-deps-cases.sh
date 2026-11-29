@@ -88,10 +88,8 @@ remove_from_member() {
 future_kind_cargo_path_prefix() {
   local dir="$1/future-kind-bin" real_cargo
   real_cargo="$(command -v cargo)" || return 1
-  mkdir -p "$dir" || return 1
-  printf '#!/usr/bin/env bash\nset -o pipefail\n%q "$@" | sed '\''s/"kind":"build"/"kind":"future"/g'\''\n' \
-    "$real_cargo" >"$dir/cargo" || return 1
-  chmod +x "$dir/cargo" || return 1
+  printf 'set -o pipefail\n%q "$@" | sed '\''s/"kind":"build"/"kind":"future"/g'\''\n' "$real_cargo" |
+    place_program "$dir/cargo" || return 1
   printf '%s:' "$dir"
 }
 

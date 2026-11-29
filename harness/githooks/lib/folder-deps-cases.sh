@@ -55,15 +55,12 @@ prepend_to_file() {
 failing_symlink_find_path_prefix() {
   local real_find
   real_find="$(command -v find)" || return 1
-  mkdir -p "$1/failing-find-bin" || return 1
-  cat >"$1/failing-find-bin/find" <<SH || return 1
-#!/bin/sh
+  place_program "$1/failing-find-bin/find" <<SH || return 1
 case " \$* " in
   *" -type l "*) echo "find: cannot open" >&2; exit 2 ;;
 esac
 exec "$real_find" "\$@"
 SH
-  chmod +x "$1/failing-find-bin/find" || return 1
   printf '%s:' "$1/failing-find-bin"
 }
 
