@@ -541,4 +541,8 @@ sed -e "s#^allowed_dependencies=\"\\\$(cat <<'allowed_dependencies'\$#allowed_de
 report 読めない "$(io_places_agreement_of "$script" "$work/copies/C12.sh" "$clippy_cases" 2>/dev/null)" \
   'C12 folder-deps.sh の写しで allowed_dependencies のヒアドキュメントの区切りの語を書き換えると(table)、許可表を読めない'
 
+sed 's#^domain/src/entity|domain::value_object$#& std::*#' "$here/folder-deps.sh" >"$work/copies/C13.sh" || exit 1
+report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C13.sh" "$clippy_cases" 2>/dev/null)" \
+  'C13 folder-deps.sh の写しで domain の entity の行に std::* を足すと(domain::value_object std::*)、io_places と食い違う'
+
 exit "$cases_failed"

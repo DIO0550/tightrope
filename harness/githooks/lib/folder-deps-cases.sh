@@ -852,6 +852,29 @@ run_case deny 'crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/
 crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)' \
   'F42 std::io::prelude とその下は(glob も、prelude を通した Read も)I/O と数え、同じファイルの std::io::Read は数えない' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::io::{BufWriter, Bytes, Chain, Empty, IntoInnerError, IoSlice, IoSliceMut};
+fn a(_: std::io::LineWriter<Vec<u8>>, _: std::io::Lines<&[u8]>, _: std::io::Repeat, _: std::io::Sink) {}
+use std::io::{Split, Take, WriterPanicked};
+fn b() { let _ = std::io::copy(&mut std::io::empty(), &mut std::io::sink()); }
+fn c() { let _ = std::io::read_to_string(std::io::repeat(0)); }
+fn input() -> std::io::Stdin { std::io::stdin() }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F43 F34 が名指ししない I/O を伴わない std::io の項目(BufWriter・LineWriter・Sink・copy・read_to_string・sink など 19 項目)は数えず、同じファイルの std::io::stdin だけを出す' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::alloc::Layout;
+fn f() -> std::vec::Vec<u8> { std::vec::Vec::new() }
+use std::future_module::Thing;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:3: std::future_module(許可表の行 domain/src/entity|domain::value_object)' \
+  'F44 non_io_modules の先頭と末尾の行のモジュール(std::alloc・std::vec)の下は数えず、同じファイルの一覧に無いモジュールだけを出す' \
+  run_with_root "$tree"
+
 # 場所
 
 place_tree_b || exit 1
@@ -1038,6 +1061,17 @@ crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde
 crates/infrastructure/src/driver/r1.rs:3: 読めない参照の形(I/O か serde の再エクスポート)
 crates/infrastructure/src/driver/r1.rs:4: 読めない参照の形(I/O か serde の再エクスポート)' \
   'U8 driver が pub の付いた use で I/O を再エクスポートする形は読めない形で、use std::fs::read; は出さない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+pub use std::io::stdin;
+pub use std::future_module::Thing;
+pub use std::io::Cursor;
+RS
+run_case deny 'crates/infrastructure/src/driver/r1.rs:1: 読めない参照の形(I/O か serde の再エクスポート)
+crates/infrastructure/src/driver/r1.rs:2: std::future_module(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net std::io)
+crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde の再エクスポート)' \
+  'U12 driver が pub use で std::io の I/O を伴う項目(std::io::stdin)と std に後から足されるモジュール(std::future_module)を再エクスポートする形は読めない形で、I/O を伴わない項目(pub use std::io::Cursor;)は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file crates/application/src/dto/r1.rs <<<'pub use serde::Serialize;' || exit 1
