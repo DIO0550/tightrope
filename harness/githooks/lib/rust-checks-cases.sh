@@ -274,7 +274,7 @@ for variable in "${inherited_build_variables[@]}"; do
   unset_inherited_build_variables+=(-u "$variable")
 done
 
-# 呼び出し側から受け継いだ `inherited_build_variables` を外し、色の指定を `CARGO_TERM_COLOR=never` に固定し、
+# 呼び出し側から受け継いだ `inherited_build_variables` を外し、出力の形を `CARGO_TERM_COLOR=never` と `CARGO_TERM_QUIET=false` で固定し、
 # 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして検査を走らせ、判定を出す。
 #   pass    検査が exit 0
 #   deny    検査が落ち、標準出力か標準エラーに見出しの行($2)がある
@@ -291,7 +291,7 @@ check_decision_of() {
     echo broken
     return 0
   fi
-  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never "$@" bash "$script" "$check") \
+  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never CARGO_TERM_QUIET=false "$@" bash "$script" "$check") \
     >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
   if [ "$status" -eq 0 ]; then
     echo pass
