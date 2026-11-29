@@ -441,38 +441,6 @@ root_settings_state_of() {
   echo 写してある
 }
 
-# 設定ファイルの disallowed-macros / disallowed-methods / disallowed-types の配列に並ぶ項目を、1 行 1 つ、並べ替えて
-# 重複を除いて出す。項目は文字列のままの path と、`{ path = "<path>", .. }` の path。行を前から、
-# `<キー> = "<文字列>"`・`"<文字列>"`・`]`・`#` の順に読み、`path` 以外のキーの文字列(reason など)は飛ばし、
-# 文字列の外の `]` で配列の終わり、`#` で行の終わりと読む。
-#
-# $1 設定ファイル
-disallowed_items_of() {
-  awk '
-    /^[[:space:]]*disallowed[-_](macros|methods|types)[[:space:]]*=[[:space:]]*\[/ { inside = 1; sub(/^[^[]*\[/, "") }
-    !inside { next }
-    {
-      line = $0
-      while (match(line, /[A-Za-z_-]+[[:space:]]*=[[:space:]]*"([^"\\]|\\.)*"|"([^"\\]|\\.)*"|[]]|#/)) {
-        token = substr(line, RSTART, RLENGTH)
-        line = substr(line, RSTART + RLENGTH)
-        if (token == "]") {
-          inside = 0
-          break
-        }
-        if (token == "#") break
-        if (token ~ /^"/) {
-          print substr(token, 2, length(token) - 2)
-          continue
-        }
-        if (token !~ /^path[[:space:]]*=/) continue
-        sub(/^[^"]*"/, "", token)
-        print substr(token, 1, length(token) - 1)
-      }
-    }
-  ' "$1" | LC_ALL=C sort -u
-}
-
 # probe の表の項目を、1 行 1 つ、並べ替えて重複を除いて出す。
 probe_item_set() {
   printf '%s\n' "${probe_items[@]}" | LC_ALL=C sort -u

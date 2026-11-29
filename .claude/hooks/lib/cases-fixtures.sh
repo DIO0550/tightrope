@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
-# フックの判定表(`*-cases.sh`)が共有する、ケースの前提の置き方。実行できるプログラム・落ちる検出器・起動できない python3・
+# フックの判定表(`*-cases.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・落ちる検出器・起動できない python3・
 # 失敗する awk・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
-# workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの。
+# workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
+# それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの。
 #
 # このファイルを使う側の一覧は `.claude/hooks/README.md`「配線」の `lib/cases-fixtures.sh` の行が持つ。
 #
@@ -228,4 +229,68 @@ place_member() {
   printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' "$name" >"$dir/Cargo.toml"
   [ "$#" -eq 0 ] && return 0
   printf '%s\n' "$@" >>"$dir/Cargo.toml"
+}
+
+# スクリプトの本文から、`<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの中身を出す。
+#
+# $1 スクリプトのパス
+# $2 ヒアドキュメントの名前(変数名と区切りが同じもの)
+heredoc_of() {
+  awk -v name="$2" '
+    $0 == name "=\"$(cat <<\047" name "\047" { inside = 1; next }
+    $0 == name { inside = 0 }
+    inside
+  ' "$1"
+}
+
+# スクリプトを写し、写しの中の `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの中身を置き換える。
+# そのヒアドキュメントが無ければ、そのまま写す。
+#
+# $1 写すスクリプトのパス
+# $2 ヒアドキュメントの名前(変数名と区切りが同じもの)
+# $3 置き換えた後の中身(1 行 1 件。空なら中身を空にする)
+# $4 写しのパス
+place_script_with_heredoc_body() {
+  HEREDOC_BODY="$3" awk -v name="$2" '
+    $0 == name "=\"$(cat <<\047" name "\047" {
+      print
+      if (ENVIRON["HEREDOC_BODY"] != "") print ENVIRON["HEREDOC_BODY"]
+      inside = 1
+      next
+    }
+    $0 == name { inside = 0 }
+    !inside
+  ' "$1" >"$4"
+}
+
+# 設定ファイルの disallowed-macros / disallowed-methods / disallowed-types の配列に並ぶ項目を、1 行 1 つ、並べ替えて
+# 重複を除いて出す。項目は文字列のままの path と、`{ path = "<path>", .. }` の path。行を前から、
+# `<キー> = "<文字列>"`・`"<文字列>"`・`]`・`#` の順に読み、`path` 以外のキーの文字列(reason など)は飛ばし、
+# 文字列の外の `]` で配列の終わり、`#` で行の終わりと読む。
+#
+# $1 設定ファイル
+disallowed_items_of() {
+  awk '
+    /^[[:space:]]*disallowed[-_](macros|methods|types)[[:space:]]*=[[:space:]]*\[/ { inside = 1; sub(/^[^[]*\[/, "") }
+    !inside { next }
+    {
+      line = $0
+      while (match(line, /[A-Za-z_-]+[[:space:]]*=[[:space:]]*"([^"\\]|\\.)*"|"([^"\\]|\\.)*"|[]]|#/)) {
+        token = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        if (token == "]") {
+          inside = 0
+          break
+        }
+        if (token == "#") break
+        if (token ~ /^"/) {
+          print substr(token, 2, length(token) - 2)
+          continue
+        }
+        if (token !~ /^path[[:space:]]*=/) continue
+        sub(/^[^"]*"/, "", token)
+        print substr(token, 1, length(token) - 1)
+      }
+    }
+  ' "$1" | LC_ALL=C sort -u
 }
