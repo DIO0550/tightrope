@@ -9,17 +9,18 @@
 # I/O でないメソッドの呼び出しを 1 つ持つ。Cargo.lock は `place_lockfile` で置き、Cargo.toml を書き換えたケースは
 # 置き直す。多くのケースは translation.rs の 5 行目に I/O の呼び出しを 1 つ足し(`place_control`)、その 1 行だけが
 # 報告される(`control_line`)かで照らす。I/O を呼ぶ関数とテストは `append_io_function` / `append_io_test` で足す。
-# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U8 は、検査できなかった理由が
+# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U9 は、検査できなかった理由が
 # 標準エラーに出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1〜M4 は見ない形で、M1〜M3 は
 # 何も報告されない(`miss`)こと、M4 は対照の 1 行だけが報告されることを照らす。E11〜E20 は rustc のラッパ・cargo の別名・
 # `CARGO` を渡しても対照の 1 行が報告されるかを照らし、別名は何も出さずに exit 0 で終わる bin のクレート(`noop_crate`)を
 # `cargo run` で起動する。名前に「(塞がなくてよい)」と付けた E17〜E20 は、検査を走らせる側で塞がなくても検査が外れない経路。
 # 走らせ方の例外は 4 つ。E6 は別のディレクトリから相対の根を渡し、U4 は根を 2 つ、U5 は空の根、U7 は無い根を渡す。
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
-# E21 は根に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じく根をカレントにして根を渡さず、検査を
-# `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
+# E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして根を
+# 渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_awk_path_prefix`)を先に置く。
-# C で始まるケースは検査を走らせず、`io-outside-driver.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
+# U9 は検査の写しを隣の `*.sh` ごと置き、そこから `io-places.sh` を消して呼ぶ。
+# C で始まるケースは検査を走らせず、`io-places.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
 # ヒアドキュメントと、`clippy-config-cases.sh`(またはその写し)の `io_crates=(…)` の行を読んで照らす。
 #
 # 使い方: bash harness/githooks/lib/io-outside-driver-cases.sh
@@ -340,8 +341,7 @@ run_case deny "$control_line" 'E20 (塞がなくてよい)CARGO_ALIAS_CHECK で 
 
 # CDPATH が設定された環境。pre-push と同じく、根をカレントにして根を渡さず、検査を相対パスで呼ぶ。
 place_case_tree E21 && place_control E21 || exit 1
-mkdir -p "$work/E21/harness/githooks/lib" || exit 1
-cp "$script" "$here/isolated-clippy.sh" "$work/E21/harness/githooks/lib/" || exit 1
+script_copy_of "$work/E21/harness/githooks/lib" >/dev/null || exit 1
 run_case deny "$control_line" 'E21 CDPATH=. を付けて、pre-push と同じく根を渡さず ./ の無い相対パスで呼んでも報告する' \
   with_case_target E21 bash -c 'cd "$1" && CDPATH=. bash harness/githooks/lib/io-outside-driver.sh' _ "$work/E21"
 
@@ -394,6 +394,13 @@ run_unavailable_case '^io-outside-driver: clippy の出力を読めませんで�
   'U8 clippy の出力をふるい分ける awk が失敗すると検査できない' \
   run_with_case_root U8 PATH="$(failing_awk_path_prefix "$work/U8")$PATH"
 
+place_case_tree U9 || exit 1
+no_places_script="$(script_copy_of "$work/U9-script")" || exit 1
+rm -f "$work/U9-script/io-places.sh" || exit 1
+run_unavailable_case '^io-outside-driver: .*io-places\.sh を読み込めません$' \
+  'U9 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' \
+  with_case_target U9 bash "$no_places_script" "$work/U9"
+
 place_case_tree M1 || exit 1
 printf '\n#[macro_export]\nmacro_rules! read_env {\n    ($name:expr) => {\n        std::env::var($name).is_ok()\n    };\n}\n' \
   >>"$(infrastructure_dir_of M1)/src/driver.rs"
@@ -421,9 +428,9 @@ run_case deny "$control_line" \
   'M4 (見ない形)driver で付けた型の別名(pub type Handle = std::fs::File;)を通して translation で Handle::open("x") を呼ぶ I/O は報告しない' \
   run_with_case_root M4
 
-# 検査の `io_places` を、並べ替えて出す。
+# `io-places.sh` の `io_places` を、並べ替えて出す。
 #
-# $1 `io-outside-driver.sh` のパス
+# $1 `io-places.sh` のパス
 io_places_of() {
   heredoc_of "$1" io_places | LC_ALL=C sort
 }
@@ -467,10 +474,10 @@ folder_io_places_of() {
   ' | LC_ALL=C sort
 }
 
-# 検査の `io_places` と、folder-deps.sh の許可表から出した場所に `crates/infrastructure/tests/` を足したものが一致するかを出す。
+# `io-places.sh` の `io_places` と、folder-deps.sh の許可表から出した場所に `crates/infrastructure/tests/` を足したものが一致するかを出す。
 # どれかを読めなければ `読めない`、一致すれば `一致`、違えば `食い違う`。
 #
-# $1 `io-outside-driver.sh` のパス
+# $1 `io-places.sh` のパス
 # $2 `folder-deps.sh` のパス
 # $3 `clippy-config-cases.sh` のパス
 io_places_agreement_of() {
@@ -495,54 +502,54 @@ clippy_cases="$here/clippy-config-cases.sh"
 
 mkdir -p "$work/copies" || exit 1
 sed 's#^infrastructure/src/translation|application::dto$#& std::env#' "$here/folder-deps.sh" >"$work/copies/C2.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C2.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C2.sh" "$clippy_cases" 2>/dev/null)" \
   'C2 folder-deps.sh の写しで translation の行に std::env を足すと、io_places と食い違う'
 
 sed 's#^infrastructure/src/translation|application::dto$#& std::net#' "$here/folder-deps.sh" >"$work/copies/C3.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C3.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C3.sh" "$clippy_cases" 2>/dev/null)" \
   'C3 folder-deps.sh の写しで translation の行に std::net を足すと、io_places と食い違う'
 
 sed 's#^infrastructure/src/translation|application::dto$#& std::future_module#' "$here/folder-deps.sh" >"$work/copies/C4.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C4.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C4.sh" "$clippy_cases" 2>/dev/null)" \
   'C4 folder-deps.sh の写しで translation の行に std に後から足されるモジュール(std::future_module)を足すと、io_places と食い違う'
 
 sed 's#^domain/src/entity|domain::value_object$#& std::f16#' "$here/folder-deps.sh" >"$work/copies/C5.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C5.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C5.sh" "$clippy_cases" 2>/dev/null)" \
   'C5 folder-deps.sh の写しで infrastructure の外(domain の entity の行)に std::f16 を足すと、io_places と食い違う'
 
 sed 's#^domain/src/entity|domain::value_object$#domain/src/entity|* domain::value_object#' "$here/folder-deps.sh" >"$work/copies/C6.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C6.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C6.sh" "$clippy_cases" 2>/dev/null)" \
   'C6 folder-deps.sh の写しで I/O の crate でない domain の entity の行の、I/O を許さない相手より前に * を足すと(* domain::value_object)、io_places と食い違う'
 
 sed 's#^tightrope/src/composition|\*$#tightrope/src/composition|std::fs#' "$here/folder-deps.sh" >"$work/copies/C7.sh" || exit 1
-report 一致 "$(io_places_agreement_of "$script" "$work/copies/C7.sh" "$clippy_cases" 2>/dev/null)" \
+report 一致 "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C7.sh" "$clippy_cases" 2>/dev/null)" \
   'C7 folder-deps.sh の写しで infrastructure 以外の I/O の crate の行(tightrope の composition)の * を std::fs にしても、io_places と一致する'
 
 sed 's#^io_crates=(infrastructure tightrope)$#io_crates=(infrastructure)#' "$clippy_cases" >"$work/copies/C8.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$here/folder-deps.sh" "$work/copies/C8.sh" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$here/folder-deps.sh" "$work/copies/C8.sh" 2>/dev/null)" \
   'C8 clippy-config-cases.sh の写しで io_crates から tightrope を消すと、tightrope の * の行が残り、io_places と食い違う'
 
 awk '$0 == "io_crates=(infrastructure tightrope)" { print "io_crates=("; print "  infrastructure tightrope"; print ")"; next } { print }' \
   "$clippy_cases" >"$work/copies/C9.sh" || exit 1
-report 読めない "$(io_places_agreement_of "$script" "$here/folder-deps.sh" "$work/copies/C9.sh" 2>/dev/null)" \
+report 読めない "$(io_places_agreement_of "$here/io-places.sh" "$here/folder-deps.sh" "$work/copies/C9.sh" 2>/dev/null)" \
   'C9 clippy-config-cases.sh の写しで io_crates を 1 行に書かないと、io_crates を読めない'
 
-report 一致 "$(io_places_agreement_of "$script" "$here/folder-deps.sh" "$clippy_cases" 2>/dev/null)" \
+report 一致 "$(io_places_agreement_of "$here/io-places.sh" "$here/folder-deps.sh" "$clippy_cases" 2>/dev/null)" \
   'C10 io_places の全行が、folder-deps.sh の許可表で I/O を許しうる相手(std:: で始まる相手か *)を持つ行(clippy-config-cases.sh の io_crates のうち infrastructure 以外の crate の行を除く)と crates/infrastructure/tests/ に一致する'
 
 tab=$'\t'
 sed "s#^domain/src/entity|domain::value_object\$#&${tab}std::f16#" "$here/folder-deps.sh" >"$work/copies/C11.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C11.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C11.sh" "$clippy_cases" 2>/dev/null)" \
   'C11 folder-deps.sh の写しで domain の entity の行にタブで区切って std::f16 を足しても(domain::value_object<タブ>std::f16)、io_places と食い違う'
 
 
 sed -e "s#^allowed_dependencies=\"\\\$(cat <<'allowed_dependencies'\$#allowed_dependencies=\"\$(cat <<'table'#" \
   -e 's#^allowed_dependencies$#table#' "$here/folder-deps.sh" >"$work/copies/C12.sh" || exit 1
-report 読めない "$(io_places_agreement_of "$script" "$work/copies/C12.sh" "$clippy_cases" 2>/dev/null)" \
+report 読めない "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C12.sh" "$clippy_cases" 2>/dev/null)" \
   'C12 folder-deps.sh の写しで allowed_dependencies のヒアドキュメントの区切りの語を書き換えると(table)、許可表を読めない'
 
 sed 's#^domain/src/entity|domain::value_object$#& std::*#' "$here/folder-deps.sh" >"$work/copies/C13.sh" || exit 1
-report 食い違う "$(io_places_agreement_of "$script" "$work/copies/C13.sh" "$clippy_cases" 2>/dev/null)" \
+report 食い違う "$(io_places_agreement_of "$here/io-places.sh" "$work/copies/C13.sh" "$clippy_cases" 2>/dev/null)" \
   'C13 folder-deps.sh の写しで domain の entity の行に std::* を足すと(domain::value_object std::*)、io_places と食い違う'
 
 exit "$cases_failed"

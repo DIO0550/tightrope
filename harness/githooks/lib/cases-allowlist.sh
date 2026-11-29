@@ -2,10 +2,11 @@
 #
 # 検査の判定表(`crate-deps-cases.sh` / `folder-deps-cases.sh` / `lints-inheritance-cases.sh` / `lint-level-attributes-cases.sh` /
 # `test-placement-cases.sh` / `test-file-length-cases.sh` / `comment-style-cases.sh` / `cargo-config-keys-cases.sh` /
-# `io-outside-driver-cases.sh` / `macro-rules-cases.sh`)が共有する、
-# 1 ケースの判定の綴りと、ケースの走らせ方。
+# `io-outside-driver-cases.sh` / `macro-rules-cases.sh` / `driver-public-api-cases.sh`)が共有する、
+# 1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
 #
-# 使い方: 判定表が `cases-report.sh` を source した後に source する。次の大域変数を前提にする。
+# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` は `cases-fixtures.sh` を source した
+# 後に使う。次の大域変数を前提にする。
 #   script   検査のスクリプトのパス
 #   work     標準出力・標準エラーを書く置き場のディレクトリ
 #   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)
@@ -137,4 +138,22 @@ run_with_root() {
 # $1 workspace の根
 run_in_root() {
   (cd "$1" && bash "$script")
+}
+
+# 検査のスクリプト(`script`)の写しを、同じディレクトリの `*.sh`(検査が読み込む隣のファイルを含む)ごと置き、写しのパスを出す。
+# ヒアドキュメントの名前を渡せば、写しの中のそのヒアドキュメントの中身を置き換える(`place_script_with_heredoc_body`)。
+# 検査のスクリプトが無ければ写しを置かずにパスだけを出す(そのケースは写しを走らせて broken になり、続くケースも走る)。
+#
+# $1 写しを置くディレクトリ(既に写しがあれば置き換える)
+# $2 ヒアドキュメントの名前(省くと置き換えない)
+# $3 置き換えた後の中身(1 行 1 件。空なら中身を空にする)
+script_copy_of() {
+  local copy="$1/$(basename -- "$script")" has_heredoc_to_replace=no
+  mkdir -p "$1" || return 1
+  cp "$(dirname -- "$script")"/*.sh "$1/" || return 1
+  [ -f "$script" ] && [ "$#" -ge 2 ] && has_heredoc_to_replace=yes
+  if [ "$has_heredoc_to_replace" = yes ]; then
+    place_script_with_heredoc_body "$script" "$2" "${3-}" "$copy" || return 1
+  fi
+  echo "$copy"
 }

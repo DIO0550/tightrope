@@ -8,16 +8,14 @@
 # 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` を並べ替えて出し、exit 1。<ファイル> は根からの
 # パス(`crates/…`)。
 # 検査できないときは、理由を `lint-level-attributes: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `test-file-path.sh` を読み込めない / `<根>/crates` がディレクトリでない / 走査(find か awk)に失敗した、
-# のどれか。
+# 隣の `test-file-path.sh` を読み込めない / 隣の `rust-lexical.sh` を読み込めない / `<根>/crates` がディレクトリでない /
+# 走査(find か awk)に失敗した、のどれか。
 #
 # 拾う行
 # - `<根>/crates` の下のすべての `.rs`(`tests/fixtures/` の下も含む)で、語 `allow` / `expect` / `warn` の後に、
 #   空白を挟んでよいとして `(`・`//`・`/*`・行末のどれかが続く行。外側の `#[..]`・内側の `#![..]`・
 #   `cfg_attr` の中・生の識別子(`r#allow`)を区別せずに拾う
-# - 空白には、rustc が空白とみなす ASCII 以外の文字(U+0085・U+200E・U+200F・U+2028・U+2029)も含める。
-#   awk は `LC_ALL=C` で走らせ、これらを UTF-8 のバイト列で照らす(UTF-8 のロケールでは、gawk と BWK awk で
-#   バイト列の式が当たらない)
+# - 語と後ろのあいだの空白は、rustc が空白とみなす字(`rust-lexical.sh` の `rustc_whitespace_pattern`)で数える
 # - 語の直前が `.` / `:` / ASCII の識別子の文字(英数字と `_`)なら拾わない(`.expect(`・`Result::expect(`・`my_allow(`)
 # - doc・`//` のコメント・文字列の中も読み分けずに拾う
 #
@@ -54,6 +52,7 @@ exit_unavailable() {
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
+. "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 
 root="${1:-.}"
 
@@ -61,9 +60,6 @@ root="${1:-.}"
 preceding_pattern='(^|[^.:[:alnum:]_])'
 # lint の水準のうち、deny / forbid 以外の語。
 level_word_pattern='(allow|expect|warn)'
-# rustc が空白とみなす 1 文字。ASCII の空白か、ASCII 以外の空白(U+0085・U+200E・U+200F・U+2028・U+2029)の
-# UTF-8 のバイト列。
-rustc_whitespace_pattern='[[:space:]]|'$'\302\205|\342\200[\216\217\250\251]'
 # 語の後ろ。`(`・`//`・`/*`・行末のどれか。
 terminator_pattern='(\(|/[*/]|$)'
 # 拾う行。語と後ろのあいだには、rustc の空白をいくつ挟んでもよい。
