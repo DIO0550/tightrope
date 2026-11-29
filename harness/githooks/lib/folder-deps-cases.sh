@@ -79,6 +79,15 @@ folder_deps_copy_of() {
   echo "$1/folder-deps.sh"
 }
 
+# `folder-deps.sh` のヒアドキュメントの中身に、2 行目として 1 行足したものを出す。中身が 2 行以上なら足した行は
+# 一覧の先頭でも末尾でもなく、1 行以下なら何も足さない。
+#
+# $1 ヒアドキュメントの名前
+# $2 足す行
+heredoc_with_second_line_of() {
+  heredoc_of "$script" "$1" | LINE="$2" awk 'NR == 2 { print ENVIRON["LINE"] } { print }'
+}
+
 # 前のケースの木を消し、基準の木 B を置く。各 crate の場所ごとに、許可表で許された相手を参照するファイルを置く。
 place_tree_b() {
   local member
@@ -259,7 +268,7 @@ crates/application/src/mapping/r1.rs:1: application::usecase(許可表の行 app
 crates/application/src/usecase/r1.rs:1: std::fs(許可表の行 application/src/usecase|application::port application::mapping application::dto application::error domain::*)
 crates/application/src/error/r1.rs:1: application::port(許可表の行 application/src/error|application::dto)
 crates/infrastructure/src/lib.rs:1: application::dto(許可表の行 infrastructure/src/lib.rs|)
-crates/infrastructure/src/driver/r1.rs:1: application::dto(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net)
+crates/infrastructure/src/driver/r1.rs:1: application::dto(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net std::io)
 crates/infrastructure/src/translation/r1.rs:1: std::process(許可表の行 infrastructure/src/translation|application::dto)
 crates/infrastructure/src/adapter/r1.rs:1: std::os(許可表の行 infrastructure/src/adapter|infrastructure::driver infrastructure::translation application::port application::dto)
 crates/presentation/src/lib.rs:1: std::process(許可表の行 presentation/src/lib.rs|)
@@ -339,7 +348,7 @@ crates/infrastructure/src/lib.rs:1: std::fs(許可表の行 infrastructure/src/l
 crates/infrastructure/src/lib.rs:2: std::process(許可表の行 infrastructure/src/lib.rs|)
 crates/infrastructure/src/lib.rs:3: std::os(許可表の行 infrastructure/src/lib.rs|)
 crates/infrastructure/src/lib.rs:4: serde(許可表の行 infrastructure/src/lib.rs|)
-crates/infrastructure/src/driver/r1.rs:4: serde(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net)
+crates/infrastructure/src/driver/r1.rs:4: serde(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net std::io)
 crates/infrastructure/src/translation/r1.rs:1: std::fs(許可表の行 infrastructure/src/translation|application::dto)
 crates/infrastructure/src/translation/r1.rs:2: std::process(許可表の行 infrastructure/src/translation|application::dto)
 crates/infrastructure/src/translation/r1.rs:3: std::os(許可表の行 infrastructure/src/translation|application::dto)
@@ -410,6 +419,22 @@ crates/domain/tests/r1.rs:1: std::env(許可表の domain/src の行の和集合
   'R3 std::env・std::net を許すのは driver の行だけで、tests/ はその crate の src の行の和集合で照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+use std::io;
+use std::io::stdin;
+RS
+place_file crates/infrastructure/src/translation/r1.rs <<<'fn f() -> std::io::Stdout { todo!() }' || exit 1
+place_file crates/presentation/src/view/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file crates/domain/tests/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file crates/infrastructure/tests/r1.rs <<<'use std::io::stdin;' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/infrastructure/src/translation/r1.rs:1: std::io(許可表の行 infrastructure/src/translation|application::dto)
+crates/presentation/src/view/r1.rs:1: std::io(許可表の行 presentation/src/view|presentation::view_model application::dto)
+crates/domain/tests/r1.rs:1: std::io(許可表の domain/src の行の和集合)' \
+  'R4 std::io を許すのは driver の行だけで、tests/ はその crate の src の行の和集合で照らす' run_with_root "$tree"
+
+place_tree_b || exit 1
 place_file crates/application/src/mapping/r1.rs <<'RS' || exit 1
 use presentation::view::Page;
 use domain::workflow::Run;
@@ -457,7 +482,8 @@ crates/domain/src/entity/r1.rs:4: domain::aggregate(許可表の行 domain/src/e
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<<'use std::{fs::{self, File}, io};' || exit 1
-run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)' \
   'F3 入れ子のグループと self は展開し、同じ行の同じ参照先は 1 行にまとめる' run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -512,16 +538,6 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::os(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:2: std::os(許可表の行 domain/src/entity|domain::value_object)' \
   'F10 std::os の下はどの段も std::os と数える' run_with_root "$tree"
-
-place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
-use std::path::Path;
-use std::io::Read;
-use std::fmt;
-fn f() { std::fs::write("a", "b"); }
-RS
-run_case deny 'crates/domain/src/entity/r1.rs:4: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
-  'F11 std::path・std::io・std::fmt は照らさない' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file crates/domain/src/value_object/r1.rs <<'RS' || exit 1
@@ -705,6 +721,113 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'F30 std の直下のマクロを [ / { で呼んでも数えず(std::env![…]・std::env!{…})、同じファイルの std::env::var だけを出す' \
   run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() -> u64 { std::random::random() }
+use std::future_module::Thing;
+RS
+place_file crates/infrastructure/src/translation/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file crates/presentation/src/view/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file crates/domain/tests/r1.rs <<<'use std::future_module::Thing;' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::random(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::future_module(許可表の行 domain/src/entity|domain::value_object)
+crates/infrastructure/src/translation/r1.rs:1: std::future_module(許可表の行 infrastructure/src/translation|application::dto)
+crates/presentation/src/view/r1.rs:1: std::future_module(許可表の行 presentation/src/view|presentation::view_model application::dto)
+crates/domain/tests/r1.rs:1: std::future_module(許可表の domain/src の行の和集合)' \
+  'F31 non_io_modules に無い std の直下のモジュール(std に後から足されるものと unstable のもの)は I/O のモジュールと数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+use std::io::stdin;
+use std::future_module::Thing;
+RS
+place_file crates/tightrope/src/composition/r1.rs <<<'use std::future_module::Thing;' || exit 1
+run_case deny 'crates/infrastructure/src/driver/r1.rs:2: std::future_module(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net std::io)' \
+  'F32 driver でも、行に無い std のモジュール(std に後から足されるもの)は出し、相手が * の行は出さない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn a() { let _ = std::io::pipe(); }
+use std::io::PipeReader;
+fn b() { std::io::future_item(); }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F33 clippy の一覧に無い std::io の I/O を伴う項目(std::io::pipe・std::io::PipeReader)と std に無い名前も I/O と数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::io::Write as _;
+fn written() -> std::io::Result<Vec<u8>> { let mut out = Vec::new(); out.write_all(b"x")?; Ok(out) }
+fn read() -> std::io::Result<usize> { std::io::Read::read(&mut std::io::Cursor::new(b"x"), &mut [0]) }
+use std::io::{Error, ErrorKind, BufRead, BufReader, Seek, SeekFrom};
+fn kind(e: &std::io::Error) -> std::io::ErrorKind { e.kind() }
+fn input() -> std::io::Stdin { std::io::stdin() }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F34 I/O を伴わない std::io の項目(T13 の Write・Read・Cursor・Result と Error など)とその下の名前は数えず、同じファイルの std::io::stdin だけを出す' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::io;
+use std::io::*;
+use std::{io as i, fmt};
+use std::io::{self, Write};
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F35 std::io をモジュールのまま use する形(glob・self・別名)は I/O と数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+no_non_io_modules_script="$(folder_deps_copy_of "$work/no-non-io-modules-script" non_io_modules '')" || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::collections::HashMap;
+fn f(x: &dyn std::fmt::Debug) {}
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::collections(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::fmt(許可表の行 domain/src/entity|domain::value_object)' \
+  'F36 folder-deps.sh の写しで non_io_modules を空にすると、non_io_modules のモジュール(std::collections・std::fmt)も I/O と数える' \
+  bash "$no_non_io_modules_script" "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::format;
+fn f() -> String { std::format!("x") }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::format(許可表の行 domain/src/entity|domain::value_object)' \
+  'F37 std の直下のマクロを use で取り込む形(use std::format;)はモジュールと見分けずに I/O と数え、呼び出し(std::format!(…))は数えない' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'use std::\342\200\216fs;\nuse std::\342\200\216fmt;\n' | place_file crates/domain/src/entity/r1.rs || exit 1
+run_case deny "$(printf 'crates/domain/src/entity/r1.rs:1: std::\342\200\216fs(許可表の行 domain/src/entity|domain::value_object)\ncrates/domain/src/entity/r1.rs:2: std::\342\200\216fmt(許可表の行 domain/src/entity|domain::value_object)')" \
+  'F38 std の下の段に U+200E がくっついた語は、I/O のモジュール(std::‎fs)も non_io_modules のモジュール(std::‎fmt)も、non_io_modules に無い名前として I/O と数える' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::path::Path;
+use std::io::Read;
+use std::fmt;
+fn f() { std::fs::write("a", "b"); }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:4: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'F41 non_io_modules のモジュール(std::path・std::fmt)と、std::io の I/O を伴わない項目(std::io::Read)は照らさない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::io::Read;
+use std::io::prelude::*;
+fn f(r: &mut dyn std::io::prelude::Read) {}
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F42 std::io::prelude とその下は(glob も、prelude を通した Read も)I/O と数え、同じファイルの std::io::Read は数えない' run_with_root "$tree"
 
 # 場所
 
@@ -1138,33 +1261,56 @@ run_unavailable_case '^folder-deps: .*crates のシンボリックリンクの�
   env PATH="$failing_symlink_find_prefix$PATH" bash "$script" "$tree"
 
 place_tree_b || exit 1
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::net::Ipv4Addr::LOCALHOST')" || exit 1
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+  "$(heredoc_with_second_line_of io_module_exceptions std::net::Ipv4Addr::LOCALHOST)")" || exit 1
 run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::net::Ipv4Addr::LOCALHOST\)が std::<モジュール>::<項目> の 3 段ではありません' \
   'E34 io_module_exceptions に 3 段でない行があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::io::Cursor')" || exit 1
-run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::io::Cursor\)のモジュールが io_modules にありません' \
-  'E35 io_module_exceptions に io_modules に無いモジュールの行があれば、その行を出して検査できない' \
-  bash "$edited_script" "$tree"
-
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_modules 'std::env')" || exit 1
-run_unavailable_case '^folder-deps: io_modules の行\(std::env\)が std の下の段の名前ではありません' \
-  'E36 io_modules に段の名前でない行があれば、その行を出して検査できない' \
-  bash "$edited_script" "$tree"
-
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_modules '')" || exit 1
-run_unavailable_case '^folder-deps: io_modules が空です' \
-  'E37 io_modules が空なら検査できない' bash "$edited_script" "$tree"
-
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::net')" || exit 1
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+  "$(heredoc_with_second_line_of io_module_exceptions std::net)")" || exit 1
 run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::net\)が std::<モジュール>::<項目> の 3 段ではありません' \
   'E38 io_module_exceptions に 2 段の行(std::net)があれば、その行を出して検査できない' \
   bash "$edited_script" "$tree"
 
-edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions 'std::e::Thing')" || exit 1
-run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::e::Thing\)のモジュールが io_modules にありません' \
-  'E39 io_module_exceptions のモジュールが io_modules の行の一部(env の e)と一致するだけなら、その行を出して検査できない' \
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+  "$(heredoc_with_second_line_of io_module_exceptions std::fmt::Debug)")" || exit 1
+run_unavailable_case '^folder-deps: io_module_exceptions の行\(std::fmt::Debug\)のモジュールが non_io_modules にあります' \
+  'E40 io_module_exceptions に non_io_modules のモジュールの行(std::fmt::Debug)があれば、その行を出して検査できない' \
+  bash "$edited_script" "$tree"
+
+edited_script="$(folder_deps_copy_of "$work/edited-script" non_io_modules \
+  "$(heredoc_with_second_line_of non_io_modules std::fmt)")" || exit 1
+run_unavailable_case '^folder-deps: non_io_modules の行\(std::fmt\)が std の下の段の名前ではありません' \
+  'E41 non_io_modules に段の名前でない行があれば、その行を出して検査できない' \
+  bash "$edited_script" "$tree"
+
+edited_script="$(folder_deps_copy_of "$work/edited-script" non_io_modules \
+  "$(heredoc_with_second_line_of non_io_modules os)")" || exit 1
+run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::os\)のモジュールが non_io_modules にあります' \
+  'E42 許可表の相手の std::<モジュール> が non_io_modules にあれば(driver の行の 3 つ目の相手 std::os)、その相手を出して検査できない' \
+  bash "$edited_script" "$tree"
+
+edited_script="$(folder_deps_copy_of "$work/edited-script" allowed_dependencies \
+  "$(heredoc_of "$script" allowed_dependencies | sed 's#^infrastructure/src/translation|application::dto$#& std::fmt#')")" || exit 1
+run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)のモジュールが non_io_modules にあります' \
+  'E43 std:: で始まらない相手の後ろの相手(translation の行の application::dto の後ろの std::fmt)も照らし、検査できない' \
+  bash "$edited_script" "$tree"
+
+tab=$'\t'
+edited_script="$(folder_deps_copy_of "$work/edited-script" allowed_dependencies \
+  "$(heredoc_of "$script" allowed_dependencies |
+    sed "s#^infrastructure/src/translation|application::dto\$#infrastructure/src/translation|std::fmt${tab}application::dto#")")" || exit 1
+run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)のモジュールが non_io_modules にあります' \
+  'E44 タブで区切った相手(translation の行の std::fmt<タブ>application::dto)も、許可表と同じく 2 つの相手に分けて照らし、検査できない' \
+  bash "$edited_script" "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
+edited_script="$(folder_deps_copy_of "$work/edited-script" io_module_exceptions \
+  "$(heredoc_with_second_line_of io_module_exceptions std::i::Thing)")" || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'E45 io_module_exceptions の 2 行目のモジュールが non_io_modules の行と前方か後方だけ一致する名前(std::i::Thing の i。i8・ascii)なら、検査できないとせずに照らす' \
   bash "$edited_script" "$tree"
 
 # 見ない形
@@ -1208,7 +1354,7 @@ RS
 run_case miss '' 'M7 I/O に付けた別名を pub use で再エクスポートする形は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-printf 'use std::\342\200\216fs;\n' | place_file crates/domain/src/entity/r1.rs || exit 1
+printf 'use std\342\200\216::fs;\n' | place_file crates/domain/src/entity/r1.rs || exit 1
 run_case miss '' 'M8 rustc が空白とみなす U+200E が識別子にくっついた語は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
