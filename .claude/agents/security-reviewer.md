@@ -47,8 +47,9 @@ model: opus
   埋め込んでいないか。** `pull_request_target` で PR のコードを動かしていないか。秘密情報を
   ログへ出していないか。アクションを commit hash で固定しているか
 - **I/O の許可表（`harness/githooks/lib/folder-deps.sh` の `allowed_dependencies`・`harness/githooks/lib/clippy-config-cases.sh` の
-  `io_crates`・`harness/githooks/lib/io-outside-driver.sh` の `io_places`）に I/O のモジュールや `*`・場所を足していないか。
-  `folder-deps.sh` の `non_io_modules` と `io_module_exceptions` に行を足していないか。** 足したなら、その場所へ解析対象から来た値が届くか（`non_io_modules` のモジュールと例外の項目なら、I/O を伴わないか）。`non_io_modules` に行を足したときに照らさなくなるものは、`folder-deps.sh` の `non_io_modules` の doc
+  `io_crates`・`harness/githooks/lib/io-places.sh` の `io_places`・`harness/githooks/lib/driver-public-api.sh` の `exposable_spellings`）に
+  I/O のモジュールや `*`・場所・行を足していないか。
+  `folder-deps.sh` の `non_io_modules` と `io_module_exceptions` に行を足していないか。** 足したなら（`exposable_spellings` の行なら、その doc の行を足してよい条件を満たすか）、その場所へ解析対象から来た値が届くか（`non_io_modules` のモジュールと例外の項目なら、I/O を伴わないか）。`non_io_modules` に行を足したときに照らさなくなるものは、`folder-deps.sh` の `non_io_modules` の doc
 - **`.claude/hooks/` `.github/scripts/` `harness/` のシェルが、入力の JSON から取り出した値を
   引用符無しで展開していないか**
 - **`unsafe` が増えていないか**（`rules/coding.md`「禁止事項」）

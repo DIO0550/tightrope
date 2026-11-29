@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# infrastructure crate の中で、I/O を持ってよい場所(下の `io_places`)の外が I/O を使っていないかの検査。
+# infrastructure crate の中で、I/O を持ってよい場所(隣の `io-places.sh` の `io_places`)の外が I/O を使っていないかの検査。
 # I/O の項目は `crates/domain` の clippy の設定(`clippy.toml` か `.clippy.toml`。両方あれば clippy は `.clippy.toml` を
 # 読む)の disallowed-macros / disallowed-methods / disallowed-types の一覧で、infrastructure に clippy を 1 回走らせ、
 # その一覧で報告された禁止のうち場所の外を指すものを違反とする。借りた一覧の中身(I/O の項目の欠けと、一覧を持たない
@@ -12,7 +12,8 @@
 # 違反の行は次の形。
 #   <ファイル>:<行>: use of a disallowed <method|macro|type> `<項目>`
 # 検査できないときは、理由を `io-outside-driver: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   根を 2 つ以上受け取った / 根が空 / 根に移れない / `<根>/crates/infrastructure/Cargo.toml` が無い /
+#   隣の `io-places.sh` を読み込めない / 根を 2 つ以上受け取った / 根が空 / 根に移れない /
+#   `<根>/crates/infrastructure/Cargo.toml` が無い /
 #   `<根>/crates/domain` に clippy.toml も .clippy.toml も無い / 一時ファイルを作れない /
 #   clippy が 0 以外で終わった(cargo の出力も標準エラーへ出す。Cargo.lock が無い・合わない、コンパイルエラーを含む) /
 #   clippy の出力をふるい分ける awk か sort が 0 以外で終わった
@@ -31,9 +32,11 @@
 #   これらを allow にしても報告する
 #
 # 見ない形
-# - 一覧に無い std の項目(driver から受け取った I/O の値の、一覧に無いメソッド(`DirEntry::metadata` など)を含む)
+# - 一覧に無い std の項目(driver から受け取った I/O の値の、一覧に無いメソッドを含む。driver の公開 API から I/O の値を
+#   受け取れる形は、`driver-public-api.sh` の「見ない形」)
 # - マクロを通した I/O(報告は I/O のトークンを書いた行に付き、driver で書いて外で展開すると外れる。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
-# - driver で付けた型の別名(`pub type`)を通した I/O(`pub type Handle = std::fs::File;` の `Handle::open` など)
+# - driver で付けた型の別名(`pub type`)を通した I/O(`pub type Handle = std::fs::File;` の `Handle::open` など)。
+#   別名の右辺の I/O の型は `driver-public-api.sh` が落とす
 # - `#[path]` で driver の下を経由したパス(`driver/../translation/x.rs` など)で読み込んだファイルの I/O(`folder-deps.sh` が
 #   `#[path]` を落とす)
 # - `#[cfg]` で外れたコード
@@ -56,22 +59,14 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
 [ -n "$root_argument" ] || exit_unavailable "根が空です"
 root="$(CDPATH= cd -- "$root_argument" 2>/dev/null && pwd -P)" || exit_unavailable "根 $root_argument に移れません"
 
-# infrastructure の中で I/O を持ってよい場所。1 行 1 つで、根からのパス。`/` で終わる行はその下すべて(前方一致)、
-# それ以外はそのファイルだけ(完全一致)。
-io_places="$(cat <<'io_places'
-crates/infrastructure/src/driver.rs
-crates/infrastructure/src/driver/
-crates/infrastructure/tests/
-io_places
-)"
-
-heading='infrastructure の driver の外で I/O を使っています(I/O の項目の一覧は crates/domain の clippy.toml(か .clippy.toml)、I/O を持ってよい場所は harness/githooks/lib/io-outside-driver.sh の io_places)'
+heading='infrastructure の driver の外で I/O を使っています(I/O の項目の一覧は crates/domain の clippy.toml(か .clippy.toml)、I/O を持ってよい場所は harness/githooks/lib/io-places.sh の io_places)'
 
 [ -f "$root/crates/infrastructure/Cargo.toml" ] || exit_unavailable "$root/crates/infrastructure/Cargo.toml がありません"
 config_dir="$root/crates/domain"
@@ -94,21 +89,11 @@ if [ "$status" -ne 0 ]; then
 fi
 
 # clippy の出力から、一覧で禁止した項目の報告のうち場所の外を指すものを `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
-# 場所は環境変数 `IO_PLACES` で受け取る。同じ行は bash が `sort -u` でまとめる。
+# 場所は環境変数 `IO_PLACES` で受け取り、`io-places.sh` の `io_place_awk` で照らす。同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 BEGIN {
   report_prefix = "^[^:]+:[0-9]+:[0-9]+: warning: "
   disallowed_report = report_prefix "use of a disallowed "
-  place_count = split(ENVIRON["IO_PLACES"], places, "\n")
-}
-function is_directory_place(place) { return substr(place, length(place)) == "/" }
-function is_io_place(path,   i, under_directory, in_place) {
-  for (i = 1; i <= place_count; i++) {
-    under_directory = is_directory_place(places[i]) && index(path, places[i]) == 1
-    in_place = under_directory || path == places[i]
-    if (in_place) return 1
-  }
-  return 0
 }
 $0 ~ disallowed_report {
   split($0, fields, ":")
@@ -120,7 +105,7 @@ $0 ~ disallowed_report {
 }
 '
 
-violations="$(IO_PLACES="$io_places" awk "$violations_awk" "$clippy_log" | LC_ALL=C sort -u)" ||
+violations="$(IO_PLACES="$io_places" awk "$io_place_awk$violations_awk" "$clippy_log" | LC_ALL=C sort -u)" ||
   exit_unavailable "clippy の出力を読めませんでした"
 
 [ -z "$violations" ] && exit 0

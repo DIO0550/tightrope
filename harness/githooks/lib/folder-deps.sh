@@ -13,7 +13,7 @@
 #   <場所>: 許可表に行が無い場所
 #   <ファイル>[:<行>]: 読めない参照の形(<形>)
 # 検査できないときは、理由を `folder-deps: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   隣の `test-file-path.sh` を読み込めない / <根>/crates がディレクトリでない /
+#   隣の `test-file-path.sh` か `rust-lexical.sh` を読み込めない / <根>/crates がディレクトリでない /
 #   `<根>/crates/*/Cargo.toml` が 1 つも無い / crate のディレクトリ名に `-` がある /
 #   `[package]` の name が無いかディレクトリ名と違う / `[lib]` の name がディレクトリ名と違う /
 #   `[package]` か `[lib]` の name が 3 重引用符の文字列(`"""…"""` / `'''…'''`)で読めない /
@@ -62,7 +62,7 @@
 # - マクロの展開先(`$crate::` は定義した側で拾う。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - 名前に出ない I/O(`Path::exists` などのメソッド、`pub type` を経由した I/O の型。infrastructure では、このうち
 #   `crates/domain` の clippy の一覧に並ぶメソッドを `io-outside-driver.sh` が見る。`pub type` を経由した I/O の型は、
-#   `io-outside-driver.sh` も見ない)
+#   driver の公開 API に出るものを `driver-public-api.sh` が落とす)
 # - `non_io_modules` に並ぶモジュールの下の名前(I/O を伴う名前でも。見逃す範囲はその doc)
 # - `io_module_exceptions` が除く名前(I/O を伴う名前でも。除き方はその doc)
 # - `pub` の付いた use が、I/O や serde に付けた別名を再エクスポートする形(`use std::fs as x; pub use self::x;`)
@@ -88,13 +88,14 @@ exit_unavailable() {
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
+. "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 
 root="${1:-.}"
 
 # 許可表。1 行 `<場所>|<参照してよい相手>`。場所は `crates/` からのパスで、完全一致で引く。相手は空白かタブで区切って
 # 並べた `<crate>::<フォルダ>` / `<crate>::*`(その crate の下すべて)/ `std::<モジュール>`(`non_io_modules` に
 # 無いモジュール)/ `std::*`(`std` の下すべて)/ `serde` / `*`(すべて)。空の列は何も許さない。I/O を許しうる相手
-# (`std::` で始まる相手と `*`)は、I/O を持ってよい場所(`io-outside-driver.sh` の `io_places` と、
+# (`std::` で始まる相手と `*`)は、I/O を持ってよい場所(`io-places.sh` の `io_places` と、
 # `clippy-config-cases.sh` の `io_crates` のうち infrastructure 以外の crate)の行にだけ書く(`io-outside-driver-cases.sh` の
 # C10 が照らす)。
 allowed_dependencies="$(cat <<'allowed_dependencies'
@@ -257,9 +258,9 @@ fixtures_entry_pattern="${fixtures_pattern}(main|mod)[.]rs\$"
 # 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、I/O と数えない
 # モジュールと I/O の例外は改行区切りの `FOLDER_DEPS_NON_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
 # 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場は `FOLDER_DEPS_FIXTURES` と `FOLDER_DEPS_FIXTURES_ENTRY` で
-# 受け取る。同じ行は bash が `sort -u` でまとめる。
+# 受け取る。識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方は `rust-lexical.sh` の `rust_lexical_awk` が持つ。
+# 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
-function is_ident_char(c) { return c ~ /[A-Za-z0-9_]/ || c > "\177" }
 function is_ident(t,   head) {
   if (t ~ /^r#/) return 1
   head = substr(t, 1, 1)
@@ -269,24 +270,13 @@ function is_ident(t,   head) {
 function is_io_module(m) { return !(m in non_io_module) }
 function is_io_module_exception(m, item) { return ("std::" m "::" item) in io_module_exception }
 function is_serde(t) { return t == "serde" }
-function is_relative_root(t) { return t == "crate" || t == "self" || t == "super" }
 function is_path_root(t) {
   if (t == "std") return 1
   if (t in crate_names) return 1
-  return is_relative_root(t)
+  return is_relative_path_root(t)
 }
 function is_crate_root_name(name) { return name == "lib.rs" || name == "main.rs" }
 function emit(t, ln) { ntok++; tok[ntok] = t; tline[ntok] = ln }
-function ident_end(line, i,   n) {
-  n = length(line)
-  for (; i <= n; i++) if (!is_ident_char(substr(line, i, 1))) return i
-  return i
-}
-function opens_raw_ident(line, w, j) {
-  if (w != "r") return 0
-  if (substr(line, j, 1) != "#") return 0
-  return is_ident_char(substr(line, j + 1, 1))
-}
 function opens_dollar_crate(line, i) {
   if (substr(line, i, 6) != "$crate") return 0
   return !is_ident_char(substr(line, i + 6, 1))
@@ -296,9 +286,7 @@ function emit_word_at(line, i,   j, k, w) {
   w = substr(line, i, j - i)
   if (!opens_raw_ident(line, w, j)) { emit(w, FNR); return j }
   k = ident_end(line, j + 1)
-  w = substr(line, j + 1, k - j - 1)
-  if (w in raw_keyword) w = "r#" w
-  emit(w, FNR)
+  emit(raw_ident_token(substr(line, j + 1, k - j - 1)), FNR)
   return k
 }
 function emit_token_at(line, i,   c) {
@@ -389,7 +377,7 @@ function names_serde(s, ns,   q) {
 function root_end_of(s, ns,   idx, ups) {
   if (s[1] == "std") { path_root = "std"; return 2 }
   if (s[1] in crate_names) { path_root = s[1]; return 2 }
-  if (!is_relative_root(s[1])) return 0
+  if (!is_relative_path_root(s[1])) return 0
   if (kind == "integration") return 0
   path_root = crate
   if (s[1] == "crate") return 2
@@ -543,9 +531,6 @@ BEGIN {
   for (r = 1; r <= nm; r++) if (modules[r] != "") non_io_module[modules[r]] = 1
   ne = split(ENVIRON["FOLDER_DEPS_IO_MODULE_EXCEPTIONS"], exceptions, "\n")
   for (r = 1; r <= ne; r++) if (exceptions[r] != "") io_module_exception[exceptions[r]] = 1
-  nw = split("as break const continue else enum extern false fn for if impl in let loop match mod move mut pub ref return static struct trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen", words, " ")
-  for (r = 1; r <= nw; r++) { rust_keyword[words[r]] = 1; raw_keyword[words[r]] = 1 }
-  raw_keyword["crate"] = 1; raw_keyword["self"] = 1; raw_keyword["super"] = 1
 }
 '
 
@@ -732,7 +717,7 @@ symlink_status=$?
 violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
   FOLDER_DEPS_NON_IO_MODULES="$non_io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
   FOLDER_DEPS_FIXTURES="$fixtures_pattern" FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$violations_awk")"
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
 

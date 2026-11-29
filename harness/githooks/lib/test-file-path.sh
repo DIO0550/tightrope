@@ -4,16 +4,20 @@
 # 決める awk の関数 `is_test_file_path(path)` と、<根> の下の `*.rs` を awk へ渡す走査 `awk_rs_files_under`。
 # テストのファイルは、名前がちょうど `tests.rs` のファイルと、`tests/` の下。
 #
-# 使う側: test-placement.sh(テストを置いてよい場所)/ test-file-length.sh(行数を測る場所)/ folder-deps.sh と
-# lint-level-attributes.sh と macro-rules.sh と cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは
-# `relative_path_of` だけ)。どれも source する。cargo-config-keys.sh 以外は
-# `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイルごとに何を見るかだけを書く。
-# cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
+# 使う側: test-placement.sh(テストを置いてよい場所)/ test-file-length.sh(行数を測る場所)/ driver-public-api.sh(公開 API を
+# 照らさないファイルと、`#[cfg(test)]` を求める mod)/ folder-deps.sh と lint-level-attributes.sh と macro-rules.sh と
+# cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)。どれも source する。
+# cargo-config-keys.sh 以外は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイル
+# ごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する)。cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
 #
-# Why(`is_test_file_path` の 1 つの一覧を test-placement.sh と test-file-length.sh の 2 つの検査で使い回す。
-# `rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧から漏れる向きは、
-# 行数を測らない漏れでも置き場所の検査がその `#[test]` を落とすので止まる。
-# 一覧を広げる向きは置き場所の検査を緩めるので、広げるときは置き場所の側で決める。
+# Why(`is_test_file_path` の 1 つの一覧を test-placement.sh・test-file-length.sh・driver-public-api.sh の 3 つの検査で
+# 使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる):
+# - 一覧から漏れる向き(テストのファイルをテストと読まない)は、行数を測らない漏れでも置き場所の検査がその `#[test]` を
+#   落とすので止まる。driver-public-api.sh は漏れたファイルを照らす側(誤検知)に倒れる
+# - 一覧を広げる向きは、置き場所の検査を緩め、driver-public-api.sh が照らすファイルを減らす。それでも driver-public-api.sh
+#   は、テストのパスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を求めるので、照らさない
+#   ファイルは test のビルドにしか入らない
+# - 広げるときは置き場所の側で決める
 
 test_file_path_awk='
 function relative_path_of(filename) {

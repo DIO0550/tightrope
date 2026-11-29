@@ -1,0 +1,62 @@
+# shellcheck shell=bash
+#
+# Rust の字句のうち、言語仕様だけで決まるもの(識別子の字・キーワード・生の識別子・rustc が空白とみなす字)の定義。
+# awk の関数と一覧を持つ `rust_lexical_awk` と、bash の変数 `rustc_whitespace_pattern`。
+#
+# `rust_lexical_awk` が持つもの
+# - `is_ident_char(c)`: 1 バイトの c が識別子の字か。ASCII の英数字と `_` と、ASCII 以外のすべてのバイト
+# - `ident_end(line, i)`: line の i から続く識別子の字の、後ろの位置
+# - `rust_keyword`: Rust のキーワードを添字に持つ配列(BEGIN で作る)。パスの最初の段に書けるキーワード
+#   (`crate` / `self` / `super` / `Self`)は入れない
+# - `is_relative_path_root(t)`: t が、今の crate か mod から辿るパスの最初の段(`crate` / `self` / `super`)か
+# - `is_path_keyword(t)`: t が、パスの最初の段に書けるキーワード(`is_relative_path_root` の 3 つと `Self`)か
+# - `is_keyword(t)`: t が Rust のキーワードか(`rust_keyword` と `is_path_keyword` のどちらか)
+# - `opens_raw_ident(line, w, j)`: line の j の前で終わる語 w が、生の識別子 `r#<語>` の `r` か
+# - `raw_ident_token(w)`: 生の識別子 `r#<w>` を読んだ字句。w が `is_keyword` なら `r#<w>`、それ以外は `<w>`
+#   (`r#` を外すと別の字句になる語だけ `r#` を残す。`r#crate` などは rustc が受け付けないが、外すとパスの最初の段と
+#   読めてしまうので残す)
+#
+# 使う側(どれも source する。awk は、使う側の awk のプログラムの前に連結して渡す)
+# - folder-deps.sh: `rust_lexical_awk` だけ。`rust_keyword` は、その語の後ろの段をパスの途中の段と読まないのに使う
+# - driver-public-api.sh: すべて。`is_keyword` は、名前として照らさない語に使う
+# - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ
+#
+# Why(`rust_keyword` と生の識別子の読み方を folder-deps.sh と driver-public-api.sh で使い回す。`rules/coding.md`「同じ
+# 一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧からキーワードが漏れたときの倒れ方は 2 つの検査で
+# 逆になる。folder-deps.sh は漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる。driver-public-api.sh は漏れた語を
+# 名前として照らし、誤検知へ倒れる。それでも、どちらの検査も「この語は Rust のキーワードか」を問うていて、一覧を直す先は
+# 言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子に `r#` を残すかも、同じ一覧で決める。
+# Why(`rustc_whitespace_pattern` を lint-level-attributes.sh と driver-public-api.sh で使い回す): どちらも「rustc が
+# この字を空白と読むか」を問うていて、直す先は言語仕様の 1 つしかない。folder-deps.sh はこの式を使わない(空白の字が
+# 識別子にくっついた語は、folder-deps.sh の「見ない形」)。
+
+rust_lexical_awk='
+function is_ident_char(c) { return c ~ /[A-Za-z0-9_]/ || c > "\177" }
+function ident_end(line, i,   n) {
+  n = length(line)
+  for (; i <= n; i++) if (!is_ident_char(substr(line, i, 1))) return i
+  return i
+}
+function is_relative_path_root(t) { return t == "crate" || t == "self" || t == "super" }
+function is_path_keyword(t) { return is_relative_path_root(t) || t == "Self" }
+function is_keyword(t) { return (t in rust_keyword) || is_path_keyword(t) }
+function opens_raw_ident(line, w, j) {
+  if (w != "r") return 0
+  if (substr(line, j, 1) != "#") return 0
+  return is_ident_char(substr(line, j + 1, 1))
+}
+function raw_ident_token(w) {
+  if (is_keyword(w)) return "r#" w
+  return w
+}
+BEGIN {
+  rust_keyword_count = split("as break const continue else enum extern false fn for if impl in let loop match mod move mut pub ref return static struct trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen", rust_keyword_words, " ")
+  for (rust_keyword_index = 1; rust_keyword_index <= rust_keyword_count; rust_keyword_index++) rust_keyword[rust_keyword_words[rust_keyword_index]] = 1
+}
+'
+
+# rustc が空白とみなす 1 文字(拡張正規表現)。ASCII の空白(`[[:space:]]`)か、rustc が空白とみなす ASCII 以外の文字
+# (U+0085・U+200E・U+200F・U+2028・U+2029)の UTF-8 のバイト列。
+# 使う側は awk を `LC_ALL=C` で走らせ、これらをバイト列で照らす(UTF-8 のロケールでは、gawk と BWK awk でバイト列の式が
+# 当たらない)。
+rustc_whitespace_pattern='[[:space:]]|'$'\302\205|\342\200[\216\217\250\251]'
