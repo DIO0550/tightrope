@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定の rustflags・infrastructure の driver の外の I/O・macro_rules の定義の検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義の検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す。根を決める
@@ -130,7 +130,7 @@ placement_script=harness/githooks/lib/test-placement.sh
 comment_script=harness/githooks/lib/comment-style.sh
 folder_script=harness/githooks/lib/folder-deps.sh
 lint_level_script=harness/githooks/lib/lint-level-attributes.sh
-cargo_config_script=harness/githooks/lib/cargo-config-rustflags.sh
+cargo_config_script=harness/githooks/lib/cargo-config-keys.sh
 io_outside_driver_script=harness/githooks/lib/io-outside-driver.sh
 macro_rules_script=harness/githooks/lib/macro-rules.sh
 
@@ -176,14 +176,14 @@ report "crates/a/src/m/x.rs:3" \
 report 1 "$(joined_sorted "$(exit_statuses_of "$macro_rules_script")")" \
   "pre-push の呼び方で、違反のある木では macro_rules の定義の検査が exit 1 で終わる"
 
-report "cargo の設定の rustflags|bash $cargo_config_script" \
+report "cargo の設定のキー|bash $cargo_config_script" \
   "$(checks_of "$cargo_config_script" | to_report_form)" \
-  "cargo の設定の rustflags の検査は根を渡さずに 1 回だけ走る"
-report ".cargo/config.toml:2" \
+  "cargo の設定のキーの検査は根を渡さずに 1 回だけ走る"
+report ".cargo/config.toml:1,.cargo/config.toml:2" \
   "$(joined_sorted "$(reported_locations_of "$cargo_config_script")")" \
-  "pre-push の呼び方で、根の .cargo/config.toml の rustflags が報告される"
+  "pre-push の呼び方で、根の .cargo/config.toml の許していない見出しとキーの行が報告される"
 report 1 "$(joined_sorted "$(exit_statuses_of "$cargo_config_script")")" \
-  "pre-push の呼び方で、違反のある木では cargo の設定の rustflags の検査が exit 1 で終わる"
+  "pre-push の呼び方で、違反のある木では cargo の設定のキーの検査が exit 1 で終わる"
 
 mkdir -p "$repo/crates/c/tests/support" || exit 1
 printf '// helper\n' >"$repo/crates/c/tests/support/helper.rs"
