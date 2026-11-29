@@ -16,6 +16,8 @@
 # `cargo run` で起動する。名前に「(塞がなくてよい)」と付けた E17〜E20 は、検査を走らせる側で塞がなくても検査が外れない経路。
 # 走らせ方の例外は 4 つ。E6 は別のディレクトリから相対の根を渡し、U4 は根を 2 つ、U5 は空の根、U7 は無い根を渡す。
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
+# E21 は根に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じく根をカレントにして根を渡さず、検査を
+# `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_awk_path_prefix`)を先に置く。
 # C1 は検査を走らせず、`io-outside-driver.sh` と `folder-deps.sh` の本文のヒアドキュメントを読んで照らす。
 #
@@ -334,6 +336,13 @@ run_case deny "$control_line" 'E19 (塞がなくてよい)根の .cargo/config.t
 place_case_tree E20 && place_control E20 || exit 1
 run_case deny "$control_line" 'E20 (塞がなくてよい)CARGO_ALIAS_CHECK で check を同じ cargo run にしても報告する' \
   run_with_case_root E20 CARGO_ALIAS_CHECK="${noop_run_alias[*]}"
+
+# CDPATH が設定された環境。pre-push と同じく、根をカレントにして根を渡さず、検査を相対パスで呼ぶ。
+place_case_tree E21 && place_control E21 || exit 1
+mkdir -p "$work/E21/harness/githooks/lib" || exit 1
+cp "$script" "$here/isolated-clippy.sh" "$work/E21/harness/githooks/lib/" || exit 1
+run_case deny "$control_line" 'E21 CDPATH=. を付けて、pre-push と同じく根を渡さず ./ の無い相対パスで呼んでも報告する' \
+  with_case_target E21 bash -c 'cd "$1" && CDPATH=. bash harness/githooks/lib/io-outside-driver.sh' _ "$work/E21"
 
 place_case_tree U1 || exit 1
 rm "$(infrastructure_dir_of U1)/Cargo.toml" || exit 1

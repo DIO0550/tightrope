@@ -21,6 +21,8 @@
 # target で、rustc のラッパを挟んだ `cargo clippy` を走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を
 # 走らせる側で塞がなくても検査が外れない経路で、落ちる(`deny`)ことを照らす。M1〜M4 は見ない形(検査が外れるのを
 # 受け入れた経路)で、期待は通る(`pass`)。
+# F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じくクレートの根を
+# カレントにして、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 #
 # 使い方: bash harness/githooks/lib/rust-checks-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -460,6 +462,13 @@ report deny "$(disallowed_method_decision_of "$f27" CLIPPY_CONF_DIR="$empty_conf
 f28="$(crate_with_disallowed_method_of f28)" || exit 1
 report deny "$(disallowed_method_decision_of "$f28" RUSTC_WRAPPER="$empty_config_wrapper")" \
   "F28 RUSTC_WRAPPER に CLIPPY_CONF_DIR を差し替えるラッパを渡しても、禁止した std::fs::metadata で clippy が落ちる"
+
+# CDPATH が設定された環境。pre-push と同じく、クレートの根をカレントにして、検査を相対パスで呼ぶ(`script` を相対パスに差し替える)。
+f29="$(crate_with_denied_unwrap_of f29 "$unwrap_source")" || exit 1
+mkdir -p "$f29/harness/githooks/lib" || exit 1
+cp "$script" "$here/isolated-clippy.sh" "$f29/harness/githooks/lib/" || exit 1
+report deny "$(script=harness/githooks/lib/rust-checks.sh unwrap_decision_of "$f29" CDPATH=.)" \
+  "F29 CDPATH=. を付けて、pre-push と同じく ./ の無い相対パスで呼んでも、deny にした unwrap() で clippy が落ちる"
 
 m1="$(crate_with_denied_unwrap_of m1 "$unwrap_source")" || exit 1
 place_cargo_config "$m1" <<<'[env]
