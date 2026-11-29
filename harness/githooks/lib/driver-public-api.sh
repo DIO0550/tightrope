@@ -411,6 +411,11 @@ function angle_end(k,   depth) {
   }
   return ntok + 1
 }
+function field_end(k) {
+  k = stop_at(k, " , < ")
+  while (tok[k] == "<") k = stop_at(angle_end(k) + 1, " , < ")
+  return k
+}
 function impl_header_end(k,   t) {
   for (; k <= ntok; k++) {
     t = tok[k]
@@ -514,11 +519,17 @@ function skip_attributes(k) {
   }
   return k
 }
+function opens_visibility_scope(k,   names_scope) {
+  if (tok[k] != "(") return 0
+  if (tok[k + 1] == "in") return 1
+  names_scope = tok[k + 1] == "crate" || tok[k + 1] == "self" || tok[k + 1] == "super"
+  return names_scope && tok[k + 2] == ")"
+}
 function skip_visibility(k) {
   if (tok[k] != "pub") return k
   is_pub = 1
   k++
-  if (tok[k] == "(") k = group_end(k) + 1
+  if (opens_visibility_scope(k)) k = group_end(k) + 1
   return k
 }
 function is_plain_qualifier(t) { return t == "unsafe" || t == "safe" || t == "default" }
@@ -560,9 +571,9 @@ function parse_fields(k, pub_only,   e, f, fe, field_pub, restricted, checks_fie
     f = skip_attributes(f)
     field_pub = tok[f] == "pub"
     if (field_pub) f++
-    restricted = field_pub && tok[f] == "("
+    restricted = field_pub && opens_visibility_scope(f)
     if (restricted) f = group_end(f) + 1
-    fe = stop_at(f, " , ")
+    fe = field_end(f)
     if (fe > e) fe = e
     checks_field = field_pub || !pub_only
     if (checks_field) check_region(f, fe)

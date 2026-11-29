@@ -306,6 +306,12 @@ place_tree && place_control || exit 1
 place_case <<<"fn a() -> u8 { let _ = '{'; let _ = '\\''; 0 }" || exit 1
 run_case deny "$control_line" "P22 文字のリテラル '{' と '\\'' をそれぞれ 1 字句に読み、読めない形にしない" run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'pub struct Holder { pub value: Result<String, PathBuf>, file: std::fs::File }' || exit 1
+run_case deny "$control_line" \
+  'P23 pub なフィールドの型の <…> を閉じたところで終え(Result<String, PathBuf>)、pub でない次のフィールドの std::fs::File は出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -680,6 +686,29 @@ run_case deny "$r1:3: std::fs::ReadDir" \
 place_tree || exit 1
 place_case <<<'impl Holder {}' || exit 1
 run_case deny "$r1:1: Holder" 'D64 trait でない impl の self の型(impl Holder {})の Holder を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct Opened { pub value: Result<String, std::fs::File> }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D65 pub なフィールドの型の <…> の中の , でフィールドを区切らず、Result<String, std::fs::File> の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct Opened(pub Result<String, std::fs::File>);' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D66 タプルの struct の pub なフィールドの Result<String, std::fs::File> の std::fs::File を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct Opened(pub (String, std::fs::File));' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D67 pub の後ろの ( が可視性の範囲でなければ(pub (String, std::fs::File))飛ばさず、タプルの型の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct Opened(pub(crate) std::fs::File, pub(in crate::driver) std::fs::File);' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::File" \
+  'D68 可視性の範囲(pub(crate) と pub(in crate::driver))を飛ばし、それぞれのフィールドの std::fs::File を出す' \
+  run_with_root "$tree"
 
 # 読めない形
 
