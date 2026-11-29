@@ -18,26 +18,39 @@
 # `CLIPPY_CONF_DIR` を外す(crate ごとに、その crate のディレクトリから上へ探した clippy の設定ファイルで照らす)。
 # doc は `CARGO_ENCODED_RUSTDOCFLAGS` を `-Drustdoc::private_intra_doc_links` にして走らせる。cargo はこの変数があると
 # ほかの rustdocflags の入口(`RUSTDOCFLAGS`・`CARGO_BUILD_RUSTDOCFLAGS`・`CARGO_TARGET_<triple>_RUSTDOCFLAGS`・設定ファイルの
-# `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。doc / test は rustflags を空にしない(リポジトリの中の
-# 設定ファイルの rustflags は `cargo-config-keys.sh` が落とす)。
+# `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。test は rustdocflags を固定しない(この入口から doctest を
+# 走らせない形は、下の見ない形)。doc / test は rustflags を空にしない(リポジトリの中の設定ファイルの rustflags は
+# `cargo-config-keys.sh` が落とす)。
+#
+# doc / test は `RUSTDOC=rustdoc` で走らせる。cargo は `RUSTDOC` を、`CARGO_BUILD_RUSTDOC` と設定ファイルの `build.rustdoc` より
+# 先に読む。fmt は `RUSTFMT` と `CARGO_ALIAS_FMT` を外して走らせる(cargo-fmt は `RUSTFMT` が無ければ PATH の先頭に置いた
+# rustfmt を起動しない。`RUSTFMT=rustfmt` にすると起動する)。doc / test の別名(設定ファイルの `[alias] doc` / `[alias] test`・
+# `CARGO_ALIAS_DOC` / `CARGO_ALIAS_TEST`)は塞がない(理由は `isolated-clippy.sh` の check の別名と同じ)。
 #
 # 見ない形
-# - doc: rustdoc そのものの差し替え(`RUSTDOC`・`CARGO_BUILD_RUSTDOC`・設定ファイルの `build.rustdoc`)
+# - fmt: 設定ファイルの `[alias] fmt`・PATH と `$CARGO_HOME/bin` の cargo-fmt の差し替え・rustfmt の設定ファイル
+#   (`rustfmt.toml` / `.rustfmt.toml`。ソースのファイルから上へ探すものと、ホームディレクトリ・利用者の設定ディレクトリのもの)
+# - doc / test: PATH の rustdoc の差し替え(`RUSTDOC=rustdoc` でも、何も渡さないときと同じく PATH の先頭の rustdoc を起動する)
+# - doc: 同じ target に残った、差し替えた rustdoc で作った doc(test の doctest は、cargo が同じ target でも走らせ直す)
+# - fmt / doc / test: rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`・toolchain ファイル)による道具の差し替え
+# - test: rustdocflags の入口(上の doc の段落に並べたもの)に `--test-args` を渡して doctest を走らせない形(`--skip` で外す・
+#   `--list` で一覧だけ出す)。塞ぐかは決めていない
 # - test: rustc のラッパと rustc の差し替え(どちらも入口の形は `isolated-clippy.sh`)・テストを走らせる runner(設定ファイルの
-#   `target.<triple>.runner`・`CARGO_TARGET_<triple>_RUNNER`)を外さずに走る
-# - このうち設定ファイルの `build.rustdoc`・`build.rustc-wrapper`・`build.rustc`・`target.<triple>.runner` は、リポジトリの中の
-#   設定ファイル(根の `target/` と `.git/` の下を除く)なら `cargo-config-keys.sh` が落とす
+#   `target.<triple>.runner`・`CARGO_TARGET_<triple>_RUNNER`。doctest にも効く)を外さずに走る
+# - このうち設定ファイルの `[alias] fmt`・`build.rustc-wrapper`・`build.rustc`・`target.<triple>.runner`・`build.rustdocflags` /
+#   `target.<triple>.rustdocflags` は、リポジトリの中の設定ファイル(根の `target/` と `.git/` の下を除く)なら
+#   `cargo-config-keys.sh` が落とす
 
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 check="${1:-}"
 case "$check" in
-  fmt) command=(cargo fmt --check) ;;
+  fmt) command=(env -u RUSTFMT -u CARGO_ALIAS_FMT cargo fmt --check) ;;
   clippy) command=(env -u CLIPPY_CONF_DIR bash "$here/isolated-clippy.sh" --locked --all-targets -- -D warnings) ;;
   # 公開項目の doc から非公開項目へ intra-doc link を張ると、リンクが解決しない。
-  doc) command=(env CARGO_ENCODED_RUSTDOCFLAGS=-Drustdoc::private_intra_doc_links cargo doc --locked --no-deps) ;;
-  test) command=(cargo test --locked) ;;
+  doc) command=(env RUSTDOC=rustdoc CARGO_ENCODED_RUSTDOCFLAGS=-Drustdoc::private_intra_doc_links cargo doc --locked --no-deps) ;;
+  test) command=(env RUSTDOC=rustdoc cargo test --locked) ;;
   *)
     printf 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: %s）\n' "${check:-無し}" >&2
     exit 2
