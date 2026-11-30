@@ -23,7 +23,7 @@ script="$(dirname "$0")/check-duplicate-issue-pr.sh"
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 failed=0
 
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 問い合わせ結果を組み立てる。この PR が閉じる Issue(Issue ごとの状態と、その Issue を
 # 閉じる PR の逆向きの一覧を含む)と、他の open な PR の一覧を差し替える。
@@ -167,7 +167,7 @@ run_case '[]
 # `gh` は呼ばれ方を $STUB_CALL_FILE へ、body=@<file> の先のファイルを読んで $STUB_BODY_FILE へ
 # 落とすだけにする。$FAIL_ON に GET / POST / PATCH を渡すと、その種類の呼び出しを毎回失敗させる
 install_gh_stub() {
-  place_program "$1/bin/gh" <<'STUB'
+  place_program "$1/bin/gh" <<'STUB' || exit 1
 kind=GET
 for arg in "$@"; do
   case "$arg" in
@@ -365,7 +365,7 @@ run_fetch_case() {
   local dir actual=0 calls
 
   dir="$(mktemp -d)"
-  place_program "$dir/bin/gh" <<'STUB'
+  place_program "$dir/bin/gh" <<'STUB' || exit 1
 calls=$(( $(cat "$STUB_COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
 echo "$calls" >"$STUB_COUNT_FILE"
 if [ "$calls" -le "$FAIL_TIMES" ]; then

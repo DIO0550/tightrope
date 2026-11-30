@@ -23,11 +23,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh"
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 marker='<!-- sticky-comment: cases -->'
 
-place_program "$work/bin/gh" <<'STUB'
+place_program "$work/bin/gh" <<'STUB' || exit 1
 kind=GET filter="" body="" target="" paginate=false prev=""
 for arg in "$@"; do
   case "$arg" in
