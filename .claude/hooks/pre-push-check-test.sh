@@ -13,6 +13,8 @@ hooks_dir="$(cd "$(dirname "$0")" && pwd)"
 hook="${hooks_dir}/pre-push-check.sh"
 # shellcheck source=lib/git-push-command.sh
 source "${hooks_dir}/lib/git-push-command.sh"
+# shellcheck source=lib/cases-fixtures.sh
+source "${hooks_dir}/lib/cases-fixtures.sh"
 
 workspace="$(mktemp -d)"
 trap 'rm -rf "$workspace"' EXIT
@@ -86,15 +88,12 @@ expect_not_push "push を引数に取る別のコマンドには当たらない"
 make_repo() {
   local dir="$1"
   local check_exit="$2"
-  mkdir -p "${dir}/harness/githooks"
   git -C "$dir" init -q
-  cat > "${dir}/harness/githooks/pre-push" <<EOF
-#!/usr/bin/env bash
+  place_program "${dir}/harness/githooks/pre-push" <<EOF
 echo called > "${dir}/called"
 echo "pre-push: fake check output"
 exit ${check_exit}
 EOF
-  chmod +x "${dir}/harness/githooks/pre-push"
 }
 
 run_hook() {
