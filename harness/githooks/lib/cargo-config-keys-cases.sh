@@ -9,9 +9,10 @@
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 4 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を
+# `run_with_root`)。例外は 5 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を
 # PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。C54 は許したキーの一覧
 # (`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `test-file-path.sh` と一緒に別のディレクトリへ写して呼ぶ。
+# C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 # C56 と P5 は、期間の下限を検査のスクリプトの `allowed_keys` から読んで(`heredoc_of`)値を組む。
@@ -350,9 +351,24 @@ run_case deny '.cargo/config.toml:2: global-min-publish-age = "14411518807585587
   'C63 桁数の上限を超える日数は、下限以上でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "213503982334602 days"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: global-min-publish-age = "213503982334602 days"' \
+  'C65 桁数の上限を超える 15 桁の日数は、下限以上でも落とす' run_with_root "$tree"
+
+place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((10 ** max_days_digits))" >"$config_toml" || exit 1
 run_case deny ".cargo/config.toml:2: global-min-publish-age = \"$((10 ** max_days_digits)) days\"" \
   'C64 桁数が上限より 1 桁多い最小の日数を落とす' run_with_root "$tree"
+
+place_tree || exit 1
+mkdir -p "$work/script-no-value" || exit 1
+cp "$here/test-file-path.sh" "$work/script-no-value/" || exit 1
+[ ! -f "$script" ] || sed "/<<'allowed_keys'\$/,/^allowed_keys\$/s/^unstable\.min-publish-age .*\$/unstable.min-publish-age/" \
+  "$script" >"$work/script-no-value/cargo-config-keys.sh" || exit 1
+printf '[unstable]\nmin-publish-age = true\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: min-publish-age = true' \
+  'C66 許したキーの一覧で許す値を欠いたキーは、どの値も落とす' \
+  bash "$work/script-no-value/cargo-config-keys.sh" "$tree"
 
 # 落とす形: コメントと複数行
 
