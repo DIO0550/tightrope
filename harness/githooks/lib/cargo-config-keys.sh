@@ -9,8 +9,15 @@
 #
 # 使い方: bash harness/githooks/lib/cargo-config-keys.sh [<根>]   (<根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
-# 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` と `<パス>: シンボリックリンク` を並べ替えて出し、exit 1。
-# <ファイル> と <パス> は根からのパス(`.cargo/config.toml`・`crates/a/.cargo`)。
+# 違反があれば、見出しの下に `<ファイル>:<行>: <理由>` と `<パス>: シンボリックリンク` を並べ替えて出し、exit 1。
+# <ファイル> と <パス> は根からのパス(`.cargo/config.toml`・`crates/a/.cargo`)。拾った行の中身は出さない。
+# <理由> は決まった 2 つの文だけで、直す先(値か、キーの置き場所と書き方か)で分ける。
+# - 許した見出しの下で、行の頭から最初の ` = ` までがキーの名前で、その表と組んだ `<表>.<キー>` が `allowed_keys` に
+#   ある行(値の形は問わない) → `<表>.<キー> の値が許す値に当たらない`
+# - それ以外の拾った行(字下げ・`=` の前の空白・` = ` の無い行を含む) → `許した見出しとキーの行のどれでもない`
+# 中身を出さない基準: 読むファイルが、ツールが資格情報を読む置き場なら、git が追跡しているかにかかわらず、そのファイル
+# から写した字を診断に出さない。cargo は設定ファイルから `registries.<名前>.token` や `http.proxy` を読み、この検査は
+# git を使わず作業ツリーを `find` で読むので、追跡していないファイルも commit 前の変更も読む。
 # 検査できないときは、理由を `cargo-config-keys: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `test-file-path.sh` を読み込めない / <根> がディレクトリでない / 走査(find か awk)に失敗した、のどれか。
 #
@@ -35,6 +42,8 @@
 #   許した形と 1 字でも違う書き方(根の点つきキー・引用符つきキー・見出しの中の空白・行末のコメント・リテラル文字列・
 #   エスケープ・`=` の前後の空白・字下げ・CRLF の行末)は、cargo が許したキーと読む書き方でも落ちる。
 #   一覧を空にすれば、空行とコメント行のほかはすべて落ちる
+# - 拾った行から写して出す字は、`allowed_keys` の綴りと一字違わず同じ `<表>.<キー>` だけ。<理由> の境目を間違えても
+#   2 つの文のどちらかに倒れるだけで、一覧を空にすれば 1 字も写さない
 # - 許したキーの値も、許す側を `allowed_keys` の 2 列目で書く。2 列目を欠いた行とキーの行の形に無い値は、どの値も
 #   許さない側へ倒れる。days 以外の単位と 0 で始まる日数は、cargo が下限以上と読む書き方(`"336 hours"`・
 #   `"014 days"`)でも落ちる
@@ -63,8 +72,8 @@
 # - 設定ファイルのリンク(リンク先が根の中のファイルでも) → リンクをやめ、ファイルとして置く
 #
 # 見ない形
-# - `<根>/target` と `<根>/.git` の下の設定ファイル(commit したものも見ない。`<根>/target` は判定表が cargo を走らせる
-#   `target/cases.*` の親でもある)
+# - `<根>/target` と `<根>/.git` の下の設定ファイル(commit したものも見ない。`<根>/target` は、cargo を走らせる判定表が
+#   `make_crate_workdir` で使い捨てのクレートを置く `target/cases.*` の親でもある)
 # - <根> より上の階層の設定ファイル・`$CARGO_HOME/config.toml`・`--config` の引数・
 #   `.cargo` の外の名前の設定ファイル(`config.toml`・`.cargo/mutants.toml`)・`.cargo` 以外の名前の
 #   ディレクトリへのシンボリックリンクの下(`find` は辿らない)
@@ -108,7 +117,8 @@ header_pattern='^\[[A-Za-z0-9_-]+\]$'
 # 許したキーの行の形。`<表>.<キー>` が `allowed_keys` にあるかと、値が許す値に当たるかは awk が見る。
 key_line_pattern='^[A-Za-z0-9_-]+ = (true|"[^"\\]*")$'
 
-# 許したキーと値の行・空行・コメント行のどれでもない行を `<根からのパス>:<行>: <行の中身>` で出す awk。
+# 許したキーと値の行・空行・コメント行のどれでもない行を `<根からのパス>:<行>: <理由>` で出す awk。<理由> と、行から
+# 写して出す字は冒頭のとおり。
 # 一覧・上限・式は環境変数 `ALLOWED_KEYS` / `MAX_DAYS_DIGITS` / `HEADER_PATTERN` / `KEY_LINE_PATTERN` で受け取る
 # (`-v` で渡すと awk がエスケープを読み替える)。今の表はファイルの頭(`FNR == 1`)と見出しの行で空に戻す。
 found_awk='
@@ -160,14 +170,20 @@ FNR == 1 {
     next
   }
   key = $0
-  sub(/ = .*$/, "", key)
+  has_spaced_equals = sub(/ = .*$/, "", key)
   value = substr($0, length(key) + 4)
-  is_listed_key_line = ($0 ~ ENVIRON["KEY_LINE_PATTERN"] && ((table "." key) in listed_value))
-  is_allowed_key_line = (is_listed_key_line && is_allowed_value(listed_value[table "." key], value))
+  qualified_key = table "." key
+  assigns_listed_key = (has_spaced_equals && (qualified_key in listed_value))
+  is_allowed_key_line = (assigns_listed_key && $0 ~ ENVIRON["KEY_LINE_PATTERN"] && is_allowed_value(listed_value[qualified_key], value))
   if (is_allowed_key_line) {
     next
   }
-  print relative_path_of(FILENAME) ":" FNR ": " $0
+  if (assigns_listed_key) {
+    reason = qualified_key " の値が許す値に当たらない"
+  } else {
+    reason = "許した見出しとキーの行のどれでもない"
+  }
+  print relative_path_of(FILENAME) ":" FNR ": " reason
 }
 '
 

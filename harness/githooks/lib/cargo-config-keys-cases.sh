@@ -2,17 +2,20 @@
 #
 # cargo の設定のキーの検査(`cargo-config-keys.sh`)の判定表。
 #
-# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。M1 はその下の `inner/`、E1 はファイル。cargo は走らせない)、
-# 検査を走らせる。
+# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。M1 はその下の `inner/`、E1 はファイル。C68 は組み直さず
+# C67 の木のまま。cargo は走らせない)、検査を走らせる。
 # どのケースも `place_tree` が置く根(空の `.cargo/` だけを持つ)に、決まったパス(多くは `.cargo/config.toml`)へ
 # 中身を直に書くか、このリポジトリの `.cargo/config.toml` を写して組む。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
-# このファイルに直に書く。
+# このファイルに直に書く。例外は C68 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 5 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を
-# PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。C54 は許したキーの一覧
+# `run_with_root`)。例外は 6 つ(D1・E2・E3・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
+# E2 は失敗する awk を PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。C54 は許したキーの一覧
 # (`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `test-file-path.sh` と一緒に別のディレクトリへ写して呼ぶ。
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
+# C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
+# (`status_with_mention_count_of`)。
+# 見出し「落とす形: 出す理由と、行の中身」の下の C67〜C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 # C56 と P5 は、期間の下限を検査のスクリプトの `allowed_keys` から読んで(`heredoc_of`)値を組む。
@@ -56,94 +59,111 @@ place_tree() {
   mkdir -p "$tree/.cargo" || return 1
 }
 
+# 根を引数に渡して検査を走らせ(`run_with_root`)、`<終了コード> <行の数>` を出す。行の数は、標準出力と標準エラーで $2 を
+# 含む行の数。標準出力と標準エラーを読めない・grep が数えられない(終了コードが 0 と 1 のどちらでもない)・数が空なら、
+# 行の数の代わりに `読めない` / `grep が終了コード <終了コード> で失敗` / `数が空` を出す。標準出力と標準エラーを書き出す
+# ファイルへのリダイレクトに失敗したら、検査を走らせず、`<リダイレクトの終了コード> 書けない` を出す。
+#
+# $1 workspace の根
+# $2 数える字(固定の文字列)
+status_with_mention_count_of() {
+  local status=0 grep_status=0 mention_count
+  { run_with_root "$1" || status=$?; } >"$work/stdout" 2>"$work/stderr" || { printf '%s %s' "$?" '書けない'; return 0; }
+  cat -- "$work/stdout" "$work/stderr" >"$work/output" || { printf '%s %s' "$status" '読めない'; return 0; }
+  mention_count="$(grep -cF -- "$2" "$work/output")" || grep_status=$?
+  [ "$grep_status" -le 1 ] || { printf '%s grep が終了コード %s で失敗' "$status" "$grep_status"; return 0; }
+  [ -n "$mention_count" ] || { printf '%s %s' "$status" '数が空'; return 0; }
+  printf '%s %s' "$status" "$mention_count"
+}
+
 # 落とす形: 許したキーの一覧に無いキー
 
 place_tree || exit 1
 printf '[env]\nCLIPPY_CONF_DIR = { value = "lint", force = true }\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [env]
-.cargo/config.toml:2: CLIPPY_CONF_DIR = { value = "lint", force = true }' \
-  'C1 [env] の表を落とし、見出しとキーの行を出す' run_with_root "$tree"
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
+  'C1 [env] の表を落とし、見出しとキーの行の場所を出す' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'env.CLIPPY_ARGS = { value = "-Aclippy::all", force = true }\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: env.CLIPPY_ARGS = { value = "-Aclippy::all", force = true }' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C2 点つきキー env.<名前> を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'env = { CLIPPY_CONF_DIR = { value = "lint", force = true } }\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: env = { CLIPPY_CONF_DIR = { value = "lint", force = true } }' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C3 インラインの表の env を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[env.CLIPPY_CONF_DIR]\nvalue = "lint"\nforce = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [env.CLIPPY_CONF_DIR]
-.cargo/config.toml:2: value = "lint"
-.cargo/config.toml:3: force = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:3: 許した見出しとキーの行のどれでもない' \
   'C4 [env.<名前>] の表を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[alias]\nclippy = "check"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [alias]
-.cargo/config.toml:2: clippy = "check"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C5 [alias] を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustc-wrapper = "/usr/bin/true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustc-wrapper = "/usr/bin/true"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C6 build.rustc-wrapper を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustc-workspace-wrapper = "/usr/bin/true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustc-workspace-wrapper = "/usr/bin/true"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C7 build.rustc-workspace-wrapper を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustdoc = "/usr/bin/true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustdoc = "/usr/bin/true"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C8 build.rustdoc を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustdocflags = ["-A", "warnings"]\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustdocflags = ["-A", "warnings"]' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C9 build.rustdocflags を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustc = "/usr/bin/true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustc = "/usr/bin/true"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C10 build.rustc を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[target.x86_64-unknown-linux-gnu]\nrunner = "/usr/bin/true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [target.x86_64-unknown-linux-gnu]
-.cargo/config.toml:2: runner = "/usr/bin/true"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C11 [target.<triple>] の runner を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\ntarget-dir = "crates/a/target"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: target-dir = "crates/a/target"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C12 build.target-dir を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustflags = ["-A", "warnings"]\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustflags = ["-A", "warnings"]' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C13 build.rustflags を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'include = ["../extra.toml"]\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: include = ["../extra.toml"]' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C14 include を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[future-table]\nenabled = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [future-table]
-.cargo/config.toml:2: enabled = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C15 cargo の知らない表も落とす' run_with_root "$tree"
 
 place_tree || exit 1
@@ -152,12 +172,12 @@ cp "$here/test-file-path.sh" "$work/script-no-keys/" || exit 1
 [ ! -f "$script" ] || sed "/<<'allowed_keys'\$/,/^allowed_keys\$/{/^allowed_keys/!d}" "$script" >"$work/script-no-keys/cargo-config-keys.sh" || exit 1
 cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 printf '  \n\t\n\t# x\n' >>"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:11: [unstable]
-.cargo/config.toml:12: min-publish-age = true
-.cargo/config.toml:14: [registry]
-.cargo/config.toml:17: global-min-publish-age = "14 days"
-.cargo/config.toml:19: [resolver]
-.cargo/config.toml:22: incompatible-publish-age = "deny"' \
+run_case deny '.cargo/config.toml:11: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:12: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:14: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:17: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:19: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:22: 許した見出しとキーの行のどれでもない' \
   'C54 許したキーの一覧を空にすると、空行とコメント行のほかはすべて落とす' \
   bash "$work/script-no-keys/cargo-config-keys.sh" "$tree"
 
@@ -165,138 +185,138 @@ run_case deny '.cargo/config.toml:11: [unstable]
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = true\n[build]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:3: [build]
-.cargo/config.toml:4: min-publish-age = true' \
+run_case deny '.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない' \
   'C16 許した表の後の許していない見出しの下では、許したキーの名前でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C17 許したキーを、許した別の表の下に置くと落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nbuild-std = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: build-std = true' \
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C18 許した表の、許していないキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = true\n[unstable.gitoxide]\nfetch = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:3: [unstable.gitoxide]
-.cargo/config.toml:4: fetch = true' \
+run_case deny '.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない' \
   'C19 許した表の下の表を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'min-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C20 見出しより前に置いた許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'min-publish-age = true\n[unstable]\n' >"$config_toml" || exit 1
 mkdir -p "$tree/crates/a/.cargo" || exit 1
 printf 'min-publish-age = true\n[unstable]\n' >"$tree/crates/a/.cargo/config.toml" || exit 1
-run_case deny '.cargo/config.toml:1: min-publish-age = true
-crates/a/.cargo/config.toml:1: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+crates/a/.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C21 前のファイルの最後の表を、次のファイルの見出しより前へ持ち越さない' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = true\n  [build]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:3:   [build]
-.cargo/config.toml:4: min-publish-age = true' \
+run_case deny '.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない' \
   'C50 字下げした見出しも表を切り替え、その下の許したキーの名前を落とす' run_with_root "$tree"
 
 # 落とす形: 許したキーの、同じ意味の別の書き方
 
 place_tree || exit 1
 printf 'unstable.min-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: unstable.min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
   'C22 根の点つきキーで書いた許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\n"min-publish-age" = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: "min-publish-age" = true' \
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C23 引用符つきキーで書いた許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[ unstable ]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [ unstable ]
-.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C24 空白を入れた見出しと、その下の許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = true # cooldown\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = true # cooldown' \
+run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C25 行末にコメントを置いた許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable] # cooldown\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [unstable] # cooldown
-.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C26 行末にコメントを置いた見出しと、その下の許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf "[registry]\nglobal-min-publish-age = '14 days'\n" >"$config_toml" || exit 1
-run_case deny ".cargo/config.toml:2: global-min-publish-age = '14 days'" \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C27 リテラル文字列の値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "14\\u0020days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "14\u0020days"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C28 エスケープを含む文字列の値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\n"min-publish-\\u0061ge" = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: "min-publish-\u0061ge" = true' \
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C29 エスケープで綴った許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = 14\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = 14' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C30 true でも文字列でもない値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = false\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = false' \
+run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C31 値の false を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = """\n14 days"""\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = """
-.cargo/config.toml:3: 14 days"""' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない
+.cargo/config.toml:3: 許した見出しとキーの行のどれでもない' \
   'C32 複数行の文字列の値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age=true\n[resolver]\nincompatible-publish-age =  "deny"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age=true
-.cargo/config.toml:4: incompatible-publish-age =  "deny"' \
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: resolver.incompatible-publish-age の値が許す値に当たらない' \
   'C33 = の前後の空白が 1 つずつでない許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '  [unstable]\n  min-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1:   [unstable]
-.cargo/config.toml:2:   min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C34 字下げした見出しと許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[[unstable]]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [[unstable]]
-.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C35 表の配列の見出しと、その下の許したキーを落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\r\nmin-publish-age = true\r\n' >"$config_toml" || exit 1
-run_case deny $'.cargo/config.toml:1: [unstable]\r
-.cargo/config.toml:2: min-publish-age = true\r' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C49 行末が CRLF なら、行末の CR まで比べて落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = 1 # x = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = 1 # x = true' \
+run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C51 行末の一部が許したキーの行の形でも、行の頭から形が違えば落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable}\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [unstable}
-.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C52 閉じ括弧の違う見出しと、その下の許したキーを落とす' run_with_root "$tree"
 
 # 落とす形: 許したキーの、cooldown を切る・弱める値
@@ -304,60 +324,60 @@ run_case deny '.cargo/config.toml:1: [unstable}
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = true\n[registry]\nglobal-min-publish-age = "0 days"\n[resolver]\nincompatible-publish-age = "allow"\n' \
   >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:4: global-min-publish-age = "0 days"
-.cargo/config.toml:6: incompatible-publish-age = "allow"' \
+run_case deny '.cargo/config.toml:4: registry.global-min-publish-age の値が許す値に当たらない
+.cargo/config.toml:6: resolver.incompatible-publish-age の値が許す値に当たらない' \
   'C55 cooldown を 0 日にする値と、期間内の版を許す値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((lower_bound_days - 1))" >"$config_toml" || exit 1
-run_case deny ".cargo/config.toml:2: global-min-publish-age = \"$((lower_bound_days - 1)) days\"" \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C56 下限より 1 日短い期間を落とす' run_with_root "$tree"
 
 # C57 と P6 の値は、下限が 2 桁のあいだ、日数を文字列として比べる誤りをどちらかが落とす。
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "9 days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "9 days"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C57 下限より桁の少ない短い期間を、日数を数として比べて落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "336 hours"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "336 hours"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C58 days 以外の単位で書いた期間は、下限以上でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "014 days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "014 days"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C59 0 で始まる日数は、下限以上でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[unstable]\nmin-publish-age = "true"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = "true"' \
+run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C60 min-publish-age の文字列の値を落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[resolver]\nincompatible-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: incompatible-publish-age = true' \
+run_case deny '.cargo/config.toml:2: resolver.incompatible-publish-age の値が許す値に当たらない' \
   'C61 別の許したキーに許した値(true)でも、そのキーに許していなければ落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[resolver]\nincompatible-publish-age = "30 days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: incompatible-publish-age = "30 days"' \
+run_case deny '.cargo/config.toml:2: resolver.incompatible-publish-age の値が許す値に当たらない' \
   'C62 期間の下限の比べ方を、global-min-publish-age のほかのキーに当てない' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "144115188075855872 days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "144115188075855872 days"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C63 桁数の上限を超える日数は、下限以上でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "213503982334602 days"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: global-min-publish-age = "213503982334602 days"' \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C65 桁数の上限を超える 15 桁の日数は、下限以上でも落とす' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((10 ** max_days_digits))" >"$config_toml" || exit 1
-run_case deny ".cargo/config.toml:2: global-min-publish-age = \"$((10 ** max_days_digits)) days\"" \
+run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が許す値に当たらない' \
   'C64 桁数が上限より 1 桁多い最小の日数を落とす' run_with_root "$tree"
 
 place_tree || exit 1
@@ -366,47 +386,80 @@ cp "$here/test-file-path.sh" "$work/script-no-value/" || exit 1
 [ ! -f "$script" ] || sed "/<<'allowed_keys'\$/,/^allowed_keys\$/s/^unstable\.min-publish-age .*\$/unstable.min-publish-age/" \
   "$script" >"$work/script-no-value/cargo-config-keys.sh" || exit 1
 printf '[unstable]\nmin-publish-age = true\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:2: min-publish-age = true' \
+run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C66 許したキーの一覧で許す値を欠いたキーは、どの値も落とす' \
   bash "$work/script-no-value/cargo-config-keys.sh" "$tree"
+
+# 落とす形: 出す理由と、行の中身
+
+# C67 と C68 は同じ木で走らせる。拾った行(1 行目と 8 行目の許した見出しのほか)のどれにも、資格情報に見立てた
+# dummy-credential を置く。
+place_tree || exit 1
+dummy_credential='dummy-credential'
+printf '[unstable]\n%s = true\n[registries.%s]\ntoken = "%s"\n%s = """\n[%s]\n%s"""\n[registry]\nglobal-min-publish-age = "%s"\n' \
+  "$dummy_credential" "$dummy_credential" "$dummy_credential" "$dummy_credential" "$dummy_credential" "$dummy_credential" \
+  "$dummy_credential" >"$config_toml" || exit 1
+printf 'token = "%s"\n' "$dummy_credential" >"$tree/linked.toml" || exit 1
+mkdir -p "$tree/crates/a/.cargo" || exit 1
+ln -s ../../../linked.toml "$tree/crates/a/.cargo/config.toml" || exit 1
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:5: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:6: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:7: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:9: registry.global-min-publish-age の値が許す値に当たらない
+crates/a/.cargo/config.toml: シンボリックリンク' \
+  'C67 資格情報に見える字を、許した見出しの下のキーの名前・見出し・値・複数行の値の開き・途中・閉じ・許したキーの値・リンク先のどこに置いても、場所と理由だけを出す' \
+  run_with_root "$tree"
+report '1 0' "$(status_with_mention_count_of "$tree" "$dummy_credential")" \
+  'C68 C67 の木で、資格情報に見える字を標準出力にも標準エラーにも出さない(終了コード 1 と、字を含む行の数 0)'
+
+place_tree || exit 1
+printf '[unstable]\n  min-publish-age = true\nmin-publish-age  = true\nmin-publish-age\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない' \
+  'C69 許した表の下でも、行の頭から ` = ` までが許したキーの名前でない行(字下げ・= の前の空白・= の無い行)は、値の理由で出さない' \
+  run_with_root "$tree"
 
 # 落とす形: コメントと複数行
 
 place_tree || exit 1
 printf '# rustflags = ["-A", "warnings"]\n  # "rust\\u0066lags" = []\n[build]\nrustflags = ["-A", "warnings"]\n' \
   >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:3: [build]
-.cargo/config.toml:4: rustflags = ["-A", "warnings"]' \
-  'C36 コメント行(字下げしたものも)は出さない' run_with_root "$tree"
+run_case deny '.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない' \
+  'C36 コメント行(字下げしたものも)の場所は出さない' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'build = { target-dir = """\n# """, rustflags = ["-A", "warnings"] }\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: build = { target-dir = """' \
-  'C37 複数行の文字列を開いた行を出し、その途中の # で始まる行は出さない' run_with_root "$tree"
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない' \
+  'C37 複数行の文字列を開いた行の場所を出し、その途中の # で始まる行の場所は出さない' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[build]\nrustflags = [\n  "-A",\n  "warnings",\n]\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [build]
-.cargo/config.toml:2: rustflags = [
-.cargo/config.toml:3:   "-A",
-.cargo/config.toml:4:   "warnings",
-.cargo/config.toml:5: ]' \
-  'C38 複数行の配列は、すべての行を出す' run_with_root "$tree"
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:3: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:4: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:5: 許した見出しとキーの行のどれでもない' \
+  'C38 複数行の配列は、すべての行の場所を出す' run_with_root "$tree"
 
 # 落とす形: 場所
 
 place_tree || exit 1
 printf '[env]\nCLIPPY_CONF_DIR = "lint"\n' >"$tree/.cargo/config" || exit 1
-run_case deny '.cargo/config:1: [env]
-.cargo/config:2: CLIPPY_CONF_DIR = "lint"' \
+run_case deny '.cargo/config:1: 許した見出しとキーの行のどれでもない
+.cargo/config:2: 許した見出しとキーの行のどれでもない' \
   'C39 旧名の .cargo/config も見る' run_with_root "$tree"
 
 place_tree || exit 1
 cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 mkdir -p "$tree/crates/a/.cargo" || exit 1
 printf '[alias]\nb = "build"\n' >"$tree/crates/a/.cargo/config.toml" || exit 1
-run_case deny 'crates/a/.cargo/config.toml:1: [alias]
-crates/a/.cargo/config.toml:2: b = "build"' \
+run_case deny 'crates/a/.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+crates/a/.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C40 crates/a/.cargo/config.toml も見る' run_with_root "$tree"
 
 place_tree || exit 1
@@ -415,8 +468,8 @@ printf '[env]\nCLIPPY_CONF_DIR = "lint"\n' >"$tree/config.toml" || exit 1
 mkdir -p "$tree/crates/a" || exit 1
 printf '[env]\nCLIPPY_CONF_DIR = "lint"\n' >"$tree/crates/a/config.toml" || exit 1
 printf 'additional_cargo_args = ["--config", "build.rustflags=[]"]\n' >"$tree/.cargo/mutants.toml" || exit 1
-run_case deny '.cargo/config.toml:1: [env]
-.cargo/config.toml:2: CLIPPY_CONF_DIR = "lint"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C41 .cargo の外の config.toml と、.cargo/mutants.toml は見ない' run_with_root "$tree"
 
 place_tree || exit 1
@@ -424,8 +477,8 @@ printf '[env]\nCLIPPY_CONF_DIR = "lint"\n' >"$config_toml" || exit 1
 mkdir -p "$tree/target/cases.x/.cargo" "$tree/.git/.cargo" || exit 1
 printf '[alias]\nb = "build"\n' >"$tree/target/cases.x/.cargo/config.toml" || exit 1
 printf '[alias]\nb = "build"\n' >"$tree/.git/.cargo/config.toml" || exit 1
-run_case deny '.cargo/config.toml:1: [env]
-.cargo/config.toml:2: CLIPPY_CONF_DIR = "lint"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C42 根の target/ と .git/ の下は見ない' run_with_root "$tree"
 
 place_tree || exit 1
@@ -446,8 +499,8 @@ place_tree || exit 1
 printf '[alias]\nb = "build"\n' >"$config_toml" || exit 1
 mkdir -p "$tree/crates/a" || exit 1
 ln -s ../../missing "$tree/crates/a/.cargo" || exit 1
-run_case deny '.cargo/config.toml:1: [alias]
-.cargo/config.toml:2: b = "build"
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない
 crates/a/.cargo: シンボリックリンク' \
   'C45 crate の下の .cargo がリンク切れのリンクでも、その場所を出す' run_with_root "$tree"
 
@@ -474,14 +527,14 @@ place_tree || exit 1
 cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 mkdir -p "$tree/crates/a/target/.cargo" || exit 1
 printf '[alias]\nb = "build"\n' >"$tree/crates/a/target/.cargo/config.toml" || exit 1
-run_case deny 'crates/a/target/.cargo/config.toml:1: [alias]
-crates/a/target/.cargo/config.toml:2: b = "build"' \
+run_case deny 'crates/a/target/.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+crates/a/target/.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'C53 根の直下でない target/ の下は見る' run_with_root "$tree"
 
 place_tree || exit 1
 printf '[alias]\nb = "build"\n' >"$config_toml" || exit 1
-run_case deny '.cargo/config.toml:1: [alias]
-.cargo/config.toml:2: b = "build"' \
+run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+.cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
 # 拾わない形
