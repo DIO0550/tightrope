@@ -14,6 +14,7 @@
 # (`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `test-file-path.sh` と一緒に別のディレクトリへ写して呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
+# C56 と P5 は、期間の下限を検査のスクリプトの `allowed_keys` から読んで(`heredoc_of`)値を組む。
 #
 # 使い方: bash harness/githooks/lib/cargo-config-keys-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -37,6 +38,10 @@ heading='^cargo の設定に、'
 
 # 多くのケースが中身を書くファイル。
 config_toml="$tree/.cargo/config.toml"
+
+# 期間の下限。検査の `allowed_keys` の `registry.global-min-publish-age` の行の 2 列目(`"<日数> days"`)の日数で、読めなければ空。
+lower_bound_days="$(heredoc_of "$script" allowed_keys 2>/dev/null |
+  sed -n 's/^registry\.global-min-publish-age "\([1-9][0-9]*\) days"$/\1/p')"
 
 # 前のケースの木を消し、空の `.cargo/` だけを持つ根を置く。
 place_tree() {
@@ -287,6 +292,52 @@ run_case deny '.cargo/config.toml:1: [unstable}
 .cargo/config.toml:2: min-publish-age = true' \
   'C52 閉じ括弧の違う見出しと、その下の許したキーを落とす' run_with_root "$tree"
 
+# 落とす形: 許したキーの、cooldown を切る・弱める値
+
+place_tree || exit 1
+printf '[unstable]\nmin-publish-age = true\n[registry]\nglobal-min-publish-age = "0 days"\n[resolver]\nincompatible-publish-age = "allow"\n' \
+  >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:4: global-min-publish-age = "0 days"
+.cargo/config.toml:6: incompatible-publish-age = "allow"' \
+  'C55 cooldown を 0 日にする値と、期間内の版を許す値を落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((lower_bound_days - 1))" >"$config_toml" || exit 1
+run_case deny ".cargo/config.toml:2: global-min-publish-age = \"$((lower_bound_days - 1)) days\"" \
+  'C56 下限より 1 日短い期間を落とす' run_with_root "$tree"
+
+# C57 と P6 の値は、下限が 2 桁のあいだ、日数を文字列として比べる誤りをどちらかが落とす。
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "9 days"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: global-min-publish-age = "9 days"' \
+  'C57 下限より桁の少ない短い期間を、日数を数として比べて落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "336 hours"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: global-min-publish-age = "336 hours"' \
+  'C58 days 以外の単位で書いた期間は、下限以上でも落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "014 days"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: global-min-publish-age = "014 days"' \
+  'C59 0 で始まる日数は、下限以上でも落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[unstable]\nmin-publish-age = "true"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: min-publish-age = "true"' \
+  'C60 min-publish-age の文字列の値を落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[resolver]\nincompatible-publish-age = true\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: incompatible-publish-age = true' \
+  'C61 別の許したキーに許した値(true)でも、そのキーに許していなければ落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[resolver]\nincompatible-publish-age = "30 days"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: incompatible-publish-age = "30 days"' \
+  'C62 期間の下限の比べ方を、global-min-publish-age のほかのキーに当てない' run_with_root "$tree"
+
 # 落とす形: コメントと複数行
 
 place_tree || exit 1
@@ -420,6 +471,14 @@ place_tree || exit 1
 printf '[unstable]\n   \n\t\n\t# cooldown\nmin-publish-age = true\n' >"$config_toml" || exit 1
 run_case pass '' 'P4 空白だけ・タブだけの行と、タブで字下げしたコメント行なら exit 0 で何も出さない' run_with_root "$tree"
 
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$lower_bound_days" >"$config_toml" || exit 1
+run_case pass '' 'P5 下限ちょうどの期間なら exit 0 で何も出さない' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "100 days"\n' >"$config_toml" || exit 1
+run_case pass '' 'P6 下限より桁の多い長い期間なら、日数を数として比べて exit 0 で何も出さない' run_with_root "$tree"
+
 # 見ない形
 
 place_tree || exit 1
@@ -432,11 +491,6 @@ mkdir -p "$work/outer/.cargo" || exit 1
 printf '[alias]\nb = "build"\n' >"$work/outer/.cargo/config.toml" || exit 1
 ln -s ../outer "$tree/linked" || exit 1
 run_case miss '' 'M2 .cargo 以外の名前のディレクトリへのリンクは辿らない' run_with_root "$tree"
-
-place_tree || exit 1
-printf '[unstable]\nmin-publish-age = true\n[registry]\nglobal-min-publish-age = "0 days"\n[resolver]\nincompatible-publish-age = "allow"\n' \
-  >"$config_toml" || exit 1
-run_case miss '' 'M3 許したキーの値は見ない(cooldown を 0 日にしても、期間内の版を許しても通る)' run_with_root "$tree"
 
 # 検査できない
 
