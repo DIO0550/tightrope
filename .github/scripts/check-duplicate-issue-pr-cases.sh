@@ -20,7 +20,10 @@
 set -uo pipefail
 
 script="$(dirname "$0")/check-duplicate-issue-pr.sh"
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 failed=0
+
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 問い合わせ結果を組み立てる。この PR が閉じる Issue(Issue ごとの状態と、その Issue を
 # 閉じる PR の逆向きの一覧を含む)と、他の open な PR の一覧を差し替える。
@@ -164,9 +167,7 @@ run_case '[]
 # `gh` は呼ばれ方を $STUB_CALL_FILE へ、body=@<file> の先のファイルを読んで $STUB_BODY_FILE へ
 # 落とすだけにする。$FAIL_ON に GET / POST / PATCH を渡すと、その種類の呼び出しを毎回失敗させる
 install_gh_stub() {
-  mkdir -p "$1/bin"
-  cat >"$1/bin/gh" <<'STUB'
-#!/usr/bin/env bash
+  place_program "$1/bin/gh" <<'STUB' || exit 1
 kind=GET
 for arg in "$@"; do
   case "$arg" in
@@ -183,7 +184,6 @@ echo "$kind" >>"$STUB_CALL_FILE"
 [ "$kind" = GET ] && printf '%s' "${EXISTING_COMMENT_ID:-}"
 exit 0
 STUB
-  chmod +x "$1/bin/gh"
 }
 
 # 差し替えた `gh` を置いて走らせ、$dir に calls / body と、この検査の標準出力・標準エラーを合わせた output を
@@ -365,9 +365,7 @@ run_fetch_case() {
   local dir actual=0 calls
 
   dir="$(mktemp -d)"
-  mkdir -p "$dir/bin"
-  cat >"$dir/bin/gh" <<'STUB'
-#!/usr/bin/env bash
+  place_program "$dir/bin/gh" <<'STUB' || exit 1
 calls=$(( $(cat "$STUB_COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
 echo "$calls" >"$STUB_COUNT_FILE"
 if [ "$calls" -le "$FAIL_TIMES" ]; then
@@ -376,7 +374,6 @@ if [ "$calls" -le "$FAIL_TIMES" ]; then
 fi
 echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[]}},"pullRequests":{"totalCount":0,"nodes":[]}}}}'
 STUB
-  chmod +x "$dir/bin/gh"
 
   PATH="$dir/bin:$PATH" STUB_COUNT_FILE="$dir/count" FAIL_TIMES="$fail_times" \
     GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \

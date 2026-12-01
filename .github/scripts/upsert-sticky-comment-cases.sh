@@ -23,12 +23,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh"
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 marker='<!-- sticky-comment: cases -->'
 
-mkdir -p "$work/bin"
-cat >"$work/bin/gh" <<'STUB'
-#!/usr/bin/env bash
+place_program "$work/bin/gh" <<'STUB' || exit 1
 kind=GET filter="" body="" target="" paginate=false prev=""
 for arg in "$@"; do
   case "$arg" in
@@ -62,7 +61,6 @@ pages=("$STUB_DIR"/pages/*.json)
 [ "$paginate" = true ] || pages=("$STUB_DIR/pages/1.json")
 for page in "${pages[@]}"; do jq -r "$filter" "$page" || exit 1; done
 STUB
-chmod +x "$work/bin/gh"
 
 # ケースの置き場を作り、ページの JSON を置く。置き場のパスを標準出力へ返す。
 # $@ 1 ページ目から順に、コメントの配列の JSON

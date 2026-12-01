@@ -21,7 +21,10 @@
 set -uo pipefail
 
 script="$(dirname "$0")/check-pr-closing-issue.sh"
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 failed=0
+
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 問い合わせ結果を組み立てる。閉じる Issue・変更ファイルの総数・返ってきた 1 件目を差し替える
 result_json() {
@@ -89,9 +92,7 @@ run_fetch_case() {
   local dir output status=0 actual calls
 
   dir="$(mktemp -d)"
-  mkdir -p "$dir/bin"
-  cat >"$dir/bin/gh" <<'STUB'
-#!/usr/bin/env bash
+  place_program "$dir/bin/gh" <<'STUB' || exit 1
 calls=$(( $(cat "$STUB_COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
 echo "$calls" >"$STUB_COUNT_FILE"
 read -ra replies <<<"$STUB_REPLIES"
@@ -102,7 +103,6 @@ if [ "$reply" = fail ]; then
 fi
 cat "$STUB_DIR/$reply.json"
 STUB
-  chmod +x "$dir/bin/gh"
   result_json "$no_issue" "${STUB_FILES_TOTAL:-9}" "${STUB_FILES:-$not_record}" >"$dir/empty.json"
   result_json "$one_issue" "${STUB_FILES_TOTAL:-9}" "${STUB_FILES:-$not_record}" >"$dir/linked.json"
 
