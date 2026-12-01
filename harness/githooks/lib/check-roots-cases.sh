@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API の検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API の検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す。根を決める
@@ -63,6 +63,7 @@ printf '// y\n#[allow(dead_code)]\nmacro_rules! m {}\n' >"$repo/crates/c/tests/c
 printf '// sample\n#[allow(dead_code)]\nmacro_rules! m {}\n' >"$repo/crates/c/tests/fixtures/sample.rs"
 mkdir -p "$repo/.cargo" || exit 1
 printf '[build]\nrustflags = ["-A", "warnings"]\n' >"$repo/.cargo/config.toml"
+printf '[workspace.lints.clippy]\nunwrap_used = "allow"\n' >"$repo/Cargo.toml"
 mkdir -p "$repo/crates/infrastructure/src/driver" "$repo/crates/infrastructure/tests" || exit 1
 printf 'pub fn list() -> std::fs::ReadDir { loop {} }\n' >"$repo/crates/infrastructure/src/driver.rs"
 
@@ -136,6 +137,7 @@ cargo_config_script=harness/githooks/lib/cargo-config-keys.sh
 io_outside_driver_script=harness/githooks/lib/io-outside-driver.sh
 macro_rules_script=harness/githooks/lib/macro-rules.sh
 driver_public_api_script=harness/githooks/lib/driver-public-api.sh
+workspace_lint_levels_script=harness/githooks/lib/workspace-lint-levels.sh
 
 report "$(joined_sorted "$(per_crate_checks_of テストのファイルの行数 "$length_script")")" \
   "$(joined_sorted "$(checks_of "$length_script" | to_report_form)")" \
@@ -196,6 +198,15 @@ report "crates/infrastructure/src/driver.rs:1" \
   "pre-push の呼び方で、crates/infrastructure/src/driver.rs の公開 API が報告される"
 report 1 "$(joined_sorted "$(exit_statuses_of "$driver_public_api_script")")" \
   "pre-push の呼び方で、違反のある木では driver の公開 API の検査が exit 1 で終わる"
+
+report "workspace の lint の水準|bash $workspace_lint_levels_script" \
+  "$(checks_of "$workspace_lint_levels_script" | to_report_form)" \
+  "workspace の lint の水準の検査は根を渡さずに 1 回だけ走る"
+report "Cargo.toml:2" \
+  "$(joined_sorted "$(reported_locations_of "$workspace_lint_levels_script")")" \
+  "pre-push の呼び方で、根の Cargo.toml の deny / forbid 以外の lint の水準の行が報告される"
+report 1 "$(joined_sorted "$(exit_statuses_of "$workspace_lint_levels_script")")" \
+  "pre-push の呼び方で、違反のある木では workspace の lint の水準の検査が exit 1 で終わる"
 
 mkdir -p "$repo/crates/c/tests/support" || exit 1
 printf '// helper\n' >"$repo/crates/c/tests/support/helper.rs"
