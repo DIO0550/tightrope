@@ -63,6 +63,9 @@ run_check "driver の公開 API の判定表" bash harness/githooks/lib/driver-p
 # lint の水準の属性(rules/coding.md「禁止事項」)と、その判定表。
 run_check "lint の水準の属性" bash harness/githooks/lib/lint-level-attributes.sh
 run_check "lint の水準の属性の判定表" bash harness/githooks/lib/lint-level-attributes-cases.sh
+
+# 根の Cargo.toml の [workspace.lints] の水準(rules/coding.md「禁止事項」)と、その判定表。
+run_check "workspace の lint の水準" bash harness/githooks/lib/workspace-lint-levels.sh
 run_check "workspace の lint の水準の判定表" bash harness/githooks/lib/workspace-lint-levels-cases.sh
 
 # crate の src の macro_rules(harness/githooks/lib/macro-rules.sh)と、その判定表。
