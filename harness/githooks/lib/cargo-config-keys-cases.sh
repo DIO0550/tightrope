@@ -537,7 +537,7 @@ run_unavailable_case '^cargo-config-keys: .*はディレクトリではありま
 
 place_tree || exit 1
 cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 

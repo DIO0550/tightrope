@@ -91,7 +91,7 @@ report pass "$(decide "$cdpath_output" "$cdpath_status" "$heading")" \
 # 走査そのものの失敗。
 mkdir -p "$work/scan-fails"
 printf 'pub fn f() {}\n' >"$work/scan-fails/a.rs"
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^test-placement: .+/scan-fails の走査に失敗しました\(終了コード [1-9][0-9]*\)$' \
   "走査に失敗したら、失敗したことを出して検査できない" \
   env PATH="$failing_awk_prefix$PATH" bash "$script" "$work/scan-fails"

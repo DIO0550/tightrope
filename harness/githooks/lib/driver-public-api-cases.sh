@@ -98,17 +98,9 @@ place_control() {
   printf 'pub fn control() -> std::fs::ReadDir { loop {} }\n' >"$infrastructure/src/driver/control.rs"
 }
 
-# `crates/infrastructure/src/driver/` の下にファイルを置く。中身は標準入力から読んだもの。置き場のディレクトリが無ければ作る。
-#
-# $1 `crates/infrastructure/src/driver/` からのパス
-place_driver_file() {
-  mkdir -p "$(dirname "$infrastructure/src/driver/$1")" || return 1
-  cat >"$infrastructure/src/driver/$1"
-}
-
 # `driver/r1.rs` を置き、driver.rs の末尾に `pub mod r1;` を足す。中身は標準入力から読んだもの。
 place_case() {
-  place_driver_file r1.rs || return 1
+  place_file_under "$infrastructure/src/driver" r1.rs || return 1
   printf 'pub mod r1;\n' >>"$infrastructure/src/driver.rs"
 }
 
@@ -199,7 +191,7 @@ run_case deny "$control_line" \
 
 place_tree && place_control || exit 1
 printf '#[cfg(test)]\nmod tests;\n' | place_case || exit 1
-place_driver_file r1/tests.rs <<<'pub fn helper() -> File { loop {} }' || exit 1
+place_file_under "$infrastructure/src/driver" r1/tests.rs <<<'pub fn helper() -> File { loop {} }' || exit 1
 run_case deny "$control_line" 'P4 #[cfg(test)] mod tests; が取り込む driver/r1/tests.rs の pub fn helper() -> File は出さない' \
   run_with_root "$tree"
 
@@ -246,7 +238,7 @@ run_case deny "$control_line" \
 
 place_tree && place_control || exit 1
 printf '#[cfg(test)]\npub mod tests {\n    pub mod list;\n}\n' | place_case || exit 1
-place_driver_file r1/tests/list.rs <<<'pub fn entries_of(p: &Path) -> std::io::Result<std::fs::ReadDir> { loop {} }' || exit 1
+place_file_under "$infrastructure/src/driver" r1/tests/list.rs <<<'pub fn entries_of(p: &Path) -> std::io::Result<std::fs::ReadDir> { loop {} }' || exit 1
 run_case deny "$control_line" \
   'P12 #[cfg(test)] pub mod tests { pub mod list; } は出さず、それが取り込む driver/r1/tests/list.rs も照らさない' \
   run_with_root "$tree"
@@ -393,8 +385,8 @@ run_case deny "$r1:1: std::fs::File" 'D17 private な type の右辺の std::fs:
 
 place_tree || exit 1
 printf 'pub mod a;\n' >>"$infrastructure/src/driver.rs"
-place_driver_file a.rs <<<'pub mod b;' || exit 1
-place_driver_file a/b.rs <<<'pub fn list() -> ReadDir { loop {} }' || exit 1
+place_file_under "$infrastructure/src/driver" a.rs <<<'pub mod b;' || exit 1
+place_file_under "$infrastructure/src/driver" a/b.rs <<<'pub fn list() -> ReadDir { loop {} }' || exit 1
 run_case deny 'crates/infrastructure/src/driver/a/b.rs:1: ReadDir' 'D18 深いファイル(driver/a/b.rs)の公開 API も照らす' \
   run_with_root "$tree"
 
@@ -483,7 +475,7 @@ run_case deny "$r1:2: cfg(test) の無い、テストのパスに当たる mod" 
 
 place_tree || exit 1
 printf 'pub mod tests {\n    pub mod list;\n}\n' | place_case || exit 1
-place_driver_file r1/tests/list.rs <<<'pub fn entries_of(p: &Path) -> std::io::Result<std::fs::ReadDir> { loop {} }' || exit 1
+place_file_under "$infrastructure/src/driver" r1/tests/list.rs <<<'pub fn entries_of(p: &Path) -> std::io::Result<std::fs::ReadDir> { loop {} }' || exit 1
 run_case deny "$r1:1: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:2: cfg(test) の無い、テストのパスに当たる mod" \
   'D34 #[cfg(test)] の無い pub mod tests { pub mod list; } は、inline の mod tests と、取り込む mod list の両方の行を出す' \
   run_with_root "$tree"
@@ -580,7 +572,7 @@ run_case deny "$r1:4: std::fs::File"$'\n'"$r1:4: u8"$'\n'"$r1:4: _"$'\n'"$r1:4: 
 place_tree || exit 1
 printf 'mod std { pub use ::std::thread as io; }\nuse std::io;\npub fn f() -> io::Result<()> { loop {} }\n' | place_case || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs"
-printf 'use crate::fake as std;\nuse std::io;\npub fn g() -> io::Result<()> { loop {} }\n' | place_driver_file r2.rs || exit 1
+printf 'use crate::fake as std;\nuse std::io;\npub fn g() -> io::Result<()> { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
 run_case deny "$r1:1: 許可表の名前を定義した項目 std"$'\n'"$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"crates/infrastructure/src/driver/r2.rs:1: 許可表と違うパスへ結んだ名前 std" \
   'D49 結ぶものに書いたパスの最初の段(std)を結び直す mod std { … } と use crate::fake as std; を出す' run_with_root "$tree"
 
@@ -816,7 +808,7 @@ run_unavailable_case '^driver-public-api: io_places の行\(crates/infrastructur
   'U7 crates/infrastructure/tests/ の無い根では、io_places の行が根の下に無いことを出して検査できない' run_with_root "$tree"
 
 place_tree || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^driver-public-api: .*走査に失敗' \
   'U8 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 

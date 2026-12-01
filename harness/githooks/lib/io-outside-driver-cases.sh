@@ -18,7 +18,7 @@
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして根を
 # 渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
-# U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_awk_path_prefix`)を先に置く。
+# U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 # U9 は検査の写しを隣の `*.sh` ごと置き、そこから `io-places.sh` を消して呼ぶ。
 # C で始まるケースは検査を走らせず、`io-places.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
 # ヒアドキュメントと、`clippy-config-cases.sh`(またはその写し)の `io_crates=(…)` の行を読んで照らす。
@@ -392,7 +392,7 @@ run_unavailable_case '^io-outside-driver: 根 .*/U7 に移れません$' \
 place_case_tree U8 && place_control U8 || exit 1
 run_unavailable_case '^io-outside-driver: clippy の出力を読めませんでした$' \
   'U8 clippy の出力をふるい分ける awk が失敗すると検査できない' \
-  run_with_case_root U8 PATH="$(failing_awk_path_prefix "$work/U8")$PATH"
+  run_with_case_root U8 PATH="$(failing_program_path_prefix "$work/U8" awk)$PATH"
 
 place_case_tree U9 || exit 1
 no_places_script="$(script_copy_of "$work/U9-script")" || exit 1

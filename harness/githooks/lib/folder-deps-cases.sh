@@ -33,14 +33,6 @@ tree="$work/tree"
 # 検査が違反を報告するときの見出し。
 heading='^フォルダの依存が許可表にありません'
 
-# 木の中にファイルを置く。中身は標準入力。
-#
-# $1 根からのパス
-place_file() {
-  mkdir -p "$(dirname "$tree/$1")" || return 1
-  cat >"$tree/$1"
-}
-
 # 木の中のファイルの先頭に 1 行足す。
 #
 # $1 根からのパス
@@ -48,22 +40,6 @@ place_file() {
 prepend_to_file() {
   { printf '%s\n' "$2" && cat "$tree/$1"; } >"$tree/$1.next" || return 1
   mv "$tree/$1.next" "$tree/$1"
-}
-
-# `-type l` を渡されたときだけ、読めなかったと言って 2 で落ちる find を置き、PATH の先頭に足す値を返す。
-# それ以外の引数で呼ばれたら、置いた時点の PATH で見つかる find へそのまま渡す。
-#
-# $1 置き場のディレクトリ(その下の `failing-find-bin/` に置く)
-failing_symlink_find_path_prefix() {
-  local real_find
-  real_find="$(command -v find)" || return 1
-  place_program "$1/failing-find-bin/find" <<SH || return 1
-case " \$* " in
-  *" -type l "*) echo "find: cannot open" >&2; exit 2 ;;
-esac
-exec "$real_find" "\$@"
-SH
-  printf '%s:' "$1/failing-find-bin"
 }
 
 # `folder-deps.sh` のヒアドキュメントの中身に、2 行目として 1 行足したものを出す。中身が 2 行以上なら足した行は
@@ -85,113 +61,113 @@ place_tree_b() {
     place_member "$tree/crates/$member" "$member" || return 1
   done
 
-  place_file crates/domain/src/lib.rs <<'RS' || return 1
+  place_file_under "$tree" crates/domain/src/lib.rs <<'RS' || return 1
 pub mod aggregate;
 pub mod entity;
 pub mod policy;
 pub mod value_object;
 pub mod workflow;
 RS
-  place_file crates/domain/src/value_object.rs <<<'pub struct Strength;' || return 1
-  place_file crates/domain/src/entity.rs <<<'use crate::value_object::Strength;' || return 1
-  place_file crates/domain/src/policy.rs <<<'pub mod lean;' || return 1
-  place_file crates/domain/src/policy/lean.rs <<<'use super::super::value_object::Strength;' || return 1
-  place_file crates/domain/src/aggregate.rs <<<'use crate::{entity::Module, value_object::Strength};' || return 1
-  place_file crates/domain/src/workflow/report/step/resolve.rs \
+  place_file_under "$tree" crates/domain/src/value_object.rs <<<'pub struct Strength;' || return 1
+  place_file_under "$tree" crates/domain/src/entity.rs <<<'use crate::value_object::Strength;' || return 1
+  place_file_under "$tree" crates/domain/src/policy.rs <<<'pub mod lean;' || return 1
+  place_file_under "$tree" crates/domain/src/policy/lean.rs <<<'use super::super::value_object::Strength;' || return 1
+  place_file_under "$tree" crates/domain/src/aggregate.rs <<<'use crate::{entity::Module, value_object::Strength};' || return 1
+  place_file_under "$tree" crates/domain/src/workflow/report/step/resolve.rs \
     <<<'use super::super::super::super::{aggregate::Module, entity, policy::Lean, value_object::Strength};' || return 1
-  place_file crates/domain/tests/model.rs <<'RS' || return 1
+  place_file_under "$tree" crates/domain/tests/model.rs <<'RS' || return 1
 use domain::entity::Module;
 use domain::value_object::Strength;
 RS
 
-  place_file crates/application/src/lib.rs <<'RS' || return 1
+  place_file_under "$tree" crates/application/src/lib.rs <<'RS' || return 1
 pub mod dto;
 pub mod error;
 pub mod mapping;
 pub mod port;
 pub mod usecase;
 RS
-  place_file crates/application/src/dto.rs <<'RS' || return 1
+  place_file_under "$tree" crates/application/src/dto.rs <<'RS' || return 1
 #[derive(serde::Serialize)]
 pub struct Report;
 RS
-  place_file crates/application/src/port.rs <<<'use crate::dto::Report;' || return 1
-  place_file crates/application/src/mapping.rs <<'RS' || return 1
+  place_file_under "$tree" crates/application/src/port.rs <<<'use crate::dto::Report;' || return 1
+  place_file_under "$tree" crates/application/src/mapping.rs <<'RS' || return 1
 use crate::dto::Report;
 use domain::entity::Module;
 RS
-  place_file crates/application/src/usecase.rs <<'RS' || return 1
+  place_file_under "$tree" crates/application/src/usecase.rs <<'RS' || return 1
 use crate::{dto::Report, error::Failure, mapping::Rows, port::Source};
 use domain::workflow::Run;
 RS
-  place_file crates/application/src/error.rs <<<'use crate::dto::Report;' || return 1
-  place_file crates/application/tests/flow.rs <<'RS' || return 1
+  place_file_under "$tree" crates/application/src/error.rs <<<'use crate::dto::Report;' || return 1
+  place_file_under "$tree" crates/application/tests/flow.rs <<'RS' || return 1
 use application::usecase::Run;
 use domain::entity::Module;
 #[derive(serde::Serialize)]
 struct Row;
 RS
 
-  place_file crates/infrastructure/src/lib.rs <<'RS' || return 1
+  place_file_under "$tree" crates/infrastructure/src/lib.rs <<'RS' || return 1
 pub mod adapter;
 pub mod driver;
 pub mod translation;
 RS
-  place_file crates/infrastructure/src/driver.rs <<'RS' || return 1
+  place_file_under "$tree" crates/infrastructure/src/driver.rs <<'RS' || return 1
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 RS
-  place_file crates/infrastructure/src/translation.rs <<<'use application::dto::Report;' || return 1
-  place_file crates/infrastructure/src/adapter.rs <<'RS' || return 1
+  place_file_under "$tree" crates/infrastructure/src/translation.rs <<<'use application::dto::Report;' || return 1
+  place_file_under "$tree" crates/infrastructure/src/adapter.rs <<'RS' || return 1
 use crate::{driver::Files, translation::Rows};
 use application::{dto::Report, port::Source};
 RS
-  place_file crates/infrastructure/tests/io.rs <<'RS' || return 1
+  place_file_under "$tree" crates/infrastructure/tests/io.rs <<'RS' || return 1
 use std::fs;
 use application::port::Source;
 use infrastructure::adapter::Store;
 RS
 
-  place_file crates/presentation/src/lib.rs <<'RS' || return 1
+  place_file_under "$tree" crates/presentation/src/lib.rs <<'RS' || return 1
 pub mod controller;
 pub mod presenter;
 pub mod view;
 pub mod view_model;
 RS
-  place_file crates/presentation/src/controller.rs <<<'use application::dto::Report;' || return 1
-  place_file crates/presentation/src/view_model.rs <<<'pub struct Page;' || return 1
-  place_file crates/presentation/src/presenter.rs <<'RS' || return 1
+  place_file_under "$tree" crates/presentation/src/controller.rs <<<'use application::dto::Report;' || return 1
+  place_file_under "$tree" crates/presentation/src/view_model.rs <<<'pub struct Page;' || return 1
+  place_file_under "$tree" crates/presentation/src/presenter.rs <<'RS' || return 1
 use crate::view_model::Page;
 use application::{dto::Report, error::Failure};
 RS
-  place_file crates/presentation/src/view.rs <<'RS' || return 1
+  place_file_under "$tree" crates/presentation/src/view.rs <<'RS' || return 1
 use crate::view_model::Page;
 use application::dto::Report;
 RS
-  place_file crates/presentation/tests/render.rs <<'RS' || return 1
+  place_file_under "$tree" crates/presentation/tests/render.rs <<'RS' || return 1
 use presentation::view::Page;
 use application::{dto::Report, error::Failure};
 RS
 
-  place_file crates/tightrope/src/lib.rs <<'RS' || return 1
+  place_file_under "$tree" crates/tightrope/src/lib.rs <<'RS' || return 1
 pub mod composition;
 pub mod exit_code;
 pub mod sink;
 
 pub use presentation::controller::cli;
 RS
-  place_file crates/tightrope/src/main.rs <<<'fn main() { tightrope::composition::run(); }' || return 1
-  place_file crates/tightrope/src/composition.rs <<'RS' || return 1
+  place_file_under "$tree" crates/tightrope/src/main.rs <<<'fn main() { tightrope::composition::run(); }' || return 1
+  place_file_under "$tree" crates/tightrope/src/composition.rs <<'RS' || return 1
 use domain::policy::Lean;
 use infrastructure::adapter::Store;
 RS
-  place_file crates/tightrope/src/sink.rs <<<'use std::fs::File;' || return 1
-  place_file crates/tightrope/src/exit_code.rs <<'RS' || return 1
+  place_file_under "$tree" crates/tightrope/src/sink.rs <<<'use std::fs::File;' || return 1
+  place_file_under "$tree" crates/tightrope/src/exit_code.rs <<'RS' || return 1
 #[derive(serde::Serialize)]
 pub struct ExitCode;
 RS
-  place_file crates/tightrope/tests/cli.rs <<'RS' || return 1
+  place_file_under "$tree" crates/tightrope/tests/cli.rs <<'RS' || return 1
 use std::process::Command;
 use tightrope::composition::run;
 RS
@@ -218,30 +194,30 @@ run_case pass '' 'P4 引用符付きの見出しとキーで name をディレ�
 
 place_tree_b || exit 1
 prepend_to_file crates/domain/src/lib.rs 'use std::fs;' || exit 1
-place_file crates/domain/src/value_object/r1.rs <<<'use std::process::Command;' || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use std::os::unix::fs::PermissionsExt;' || exit 1
-place_file crates/domain/src/policy/r1.rs <<<'use crate::entity::Module;' || exit 1
-place_file crates/domain/src/aggregate/r1.rs <<<'use crate::policy::Lean;' || exit 1
-place_file crates/domain/src/workflow/r1.rs <<<'#[derive(serde::Serialize)] struct Step;' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/r1.rs <<<'use std::process::Command;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::os::unix::fs::PermissionsExt;' || exit 1
+place_file_under "$tree" crates/domain/src/policy/r1.rs <<<'use crate::entity::Module;' || exit 1
+place_file_under "$tree" crates/domain/src/aggregate/r1.rs <<<'use crate::policy::Lean;' || exit 1
+place_file_under "$tree" crates/domain/src/workflow/r1.rs <<<'#[derive(serde::Serialize)] struct Step;' || exit 1
 prepend_to_file crates/application/src/lib.rs 'use domain::entity::Module;' || exit 1
-place_file crates/application/src/dto/r1.rs <<<'use domain::entity::Module;' || exit 1
-place_file crates/application/src/port/r1.rs <<<'use crate::mapping::Rows;' || exit 1
-place_file crates/application/src/mapping/r1.rs <<<'use crate::usecase::Run;' || exit 1
-place_file crates/application/src/usecase/r1.rs <<<'use std::fs;' || exit 1
-place_file crates/application/src/error/r1.rs <<<'use crate::port::Source;' || exit 1
+place_file_under "$tree" crates/application/src/dto/r1.rs <<<'use domain::entity::Module;' || exit 1
+place_file_under "$tree" crates/application/src/port/r1.rs <<<'use crate::mapping::Rows;' || exit 1
+place_file_under "$tree" crates/application/src/mapping/r1.rs <<<'use crate::usecase::Run;' || exit 1
+place_file_under "$tree" crates/application/src/usecase/r1.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/application/src/error/r1.rs <<<'use crate::port::Source;' || exit 1
 prepend_to_file crates/infrastructure/src/lib.rs 'use application::dto::Report;' || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<<'use application::dto::Report;' || exit 1
-place_file crates/infrastructure/src/translation/r1.rs <<<'use std::process::Command;' || exit 1
-place_file crates/infrastructure/src/adapter/r1.rs <<<'use std::os::unix::fs::PermissionsExt;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<<'use application::dto::Report;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/translation/r1.rs <<<'use std::process::Command;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/adapter/r1.rs <<<'use std::os::unix::fs::PermissionsExt;' || exit 1
 prepend_to_file crates/presentation/src/lib.rs 'use std::process::exit;' || exit 1
-place_file crates/presentation/src/controller/r1.rs <<<'use std::fs;' || exit 1
-place_file crates/presentation/src/view_model/r1.rs <<<'use application::dto::Report;' || exit 1
-place_file crates/presentation/src/presenter/r1.rs <<<'use crate::controller::cli;' || exit 1
-place_file crates/presentation/src/view/r1.rs <<<'use std::os::fd::AsFd;' || exit 1
-place_file crates/domain/tests/r1.rs <<<'use application::dto::Report;' || exit 1
-place_file crates/application/tests/r1.rs <<<'use presentation::view::Page;' || exit 1
-place_file crates/infrastructure/tests/r1.rs <<<'#[derive(serde::Deserialize)] struct Row;' || exit 1
-place_file crates/presentation/tests/r1.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/presentation/src/controller/r1.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/presentation/src/view_model/r1.rs <<<'use application::dto::Report;' || exit 1
+place_file_under "$tree" crates/presentation/src/presenter/r1.rs <<<'use crate::controller::cli;' || exit 1
+place_file_under "$tree" crates/presentation/src/view/r1.rs <<<'use std::os::fd::AsFd;' || exit 1
+place_file_under "$tree" crates/domain/tests/r1.rs <<<'use application::dto::Report;' || exit 1
+place_file_under "$tree" crates/application/tests/r1.rs <<<'use presentation::view::Page;' || exit 1
+place_file_under "$tree" crates/infrastructure/tests/r1.rs <<<'#[derive(serde::Deserialize)] struct Row;' || exit 1
+place_file_under "$tree" crates/presentation/tests/r1.rs <<<'use std::fs;' || exit 1
 run_case deny 'crates/domain/src/lib.rs:1: std::fs(許可表の行 domain/src/lib.rs|)
 crates/domain/src/value_object/r1.rs:1: std::process(許可表の行 domain/src/value_object|)
 crates/domain/src/entity/r1.rs:1: std::os(許可表の行 domain/src/entity|domain::value_object)
@@ -276,13 +252,13 @@ use std::os::unix::fs::PermissionsExt;
 #[derive(serde::Serialize)] struct Row;'
 for member in domain application infrastructure presentation; do
   prepend_to_file "crates/$member/src/lib.rs" "$io_and_serde" || exit 1
-  place_file "crates/$member/tests/r1.rs" <<<"$io_and_serde" || exit 1
+  place_file_under "$tree" "crates/$member/tests/r1.rs" <<<"$io_and_serde" || exit 1
 done
 for folder in domain/src/value_object domain/src/entity domain/src/policy domain/src/aggregate domain/src/workflow \
   application/src/dto application/src/port application/src/mapping application/src/usecase application/src/error \
   infrastructure/src/driver infrastructure/src/translation infrastructure/src/adapter \
   presentation/src/controller presentation/src/view_model presentation/src/presenter presentation/src/view; do
-  place_file "crates/$folder/r1.rs" <<<"$io_and_serde" || exit 1
+  place_file_under "$tree" "crates/$folder/r1.rs" <<<"$io_and_serde" || exit 1
 done
 run_case deny 'crates/domain/src/lib.rs:1: std::fs(許可表の行 domain/src/lib.rs|)
 crates/domain/src/lib.rs:2: std::process(許可表の行 domain/src/lib.rs|)
@@ -379,20 +355,20 @@ crates/presentation/tests/r1.rs:4: serde(許可表の presentation/src の行の
   'R2 std::fs・std::process・std::os を許すのは driver の行だけ、serde を許すのは dto の行だけで、tests/ はその crate の src の行の和集合で照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::env::var;
 use std::net::TcpStream;
 fn f() { std::env::set_current_dir("x"); }
 fn g() -> std::net::UdpSocket { todo!() }
 RS
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 use std::env::var;
 use std::net::TcpStream;
 RS
-place_file crates/infrastructure/src/translation/r1.rs <<<'use std::env::var;' || exit 1
-place_file crates/presentation/src/view/r1.rs <<<'use std::net::TcpStream;' || exit 1
-place_file crates/domain/tests/r1.rs <<<'use std::env::var;' || exit 1
-place_file crates/infrastructure/tests/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/translation/r1.rs <<<'use std::env::var;' || exit 1
+place_file_under "$tree" crates/presentation/src/view/r1.rs <<<'use std::net::TcpStream;' || exit 1
+place_file_under "$tree" crates/domain/tests/r1.rs <<<'use std::env::var;' || exit 1
+place_file_under "$tree" crates/infrastructure/tests/r1.rs <<'RS' || exit 1
 use std::env::var;
 use std::net::TcpStream;
 RS
@@ -406,15 +382,15 @@ crates/domain/tests/r1.rs:1: std::env(許可表の domain/src の行の和集合
   'R3 std::env・std::net を許すのは driver の行だけで、tests/ はその crate の src の行の和集合で照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use std::io::stdin;' || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 use std::io;
 use std::io::stdin;
 RS
-place_file crates/infrastructure/src/translation/r1.rs <<<'fn f() -> std::io::Stdout { todo!() }' || exit 1
-place_file crates/presentation/src/view/r1.rs <<<'use std::io::stdin;' || exit 1
-place_file crates/domain/tests/r1.rs <<<'use std::io::stdin;' || exit 1
-place_file crates/infrastructure/tests/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/translation/r1.rs <<<'fn f() -> std::io::Stdout { todo!() }' || exit 1
+place_file_under "$tree" crates/presentation/src/view/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file_under "$tree" crates/domain/tests/r1.rs <<<'use std::io::stdin;' || exit 1
+place_file_under "$tree" crates/infrastructure/tests/r1.rs <<<'use std::io::stdin;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
 crates/infrastructure/src/translation/r1.rs:1: std::io(許可表の行 infrastructure/src/translation|application::dto)
 crates/presentation/src/view/r1.rs:1: std::io(許可表の行 presentation/src/view|presentation::view_model application::dto)
@@ -422,7 +398,7 @@ crates/domain/tests/r1.rs:1: std::io(許可表の domain/src の行の和集合)
   'R4 std::io を許すのは driver の行だけで、tests/ はその crate の src の行の和集合で照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/application/src/mapping/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/application/src/mapping/r1.rs <<'RS' || exit 1
 use presentation::view::Page;
 use domain::workflow::Run;
 RS
@@ -430,7 +406,7 @@ run_case deny 'crates/application/src/mapping/r1.rs:1: presentation::view(許可
   'T1 domain::* は domain の下だけを通し、domain 以外の crate は通さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/tests/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/tests/r1.rs <<'RS' || exit 1
 use std::process::Command;
 use application::port::Source;
 use infrastructure::adapter::Store;
@@ -440,14 +416,14 @@ run_case deny 'crates/infrastructure/tests/r1.rs:4: domain::entity(許可表の 
   'T2 結合テストは、その crate の src の行の和集合と各フォルダで照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use crate::policy::Lean;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use crate::policy::Lean;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)' \
   'D1 引数なしで呼ぶとカレントディレクトリを根として検査する' run_in_root "$tree"
 
 # 参照の綴り
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> Vec<crate::policy::Lean> { crate::aggregate::build() }
 fn g() { crate::value_object::std::fs::read(); }
 RS
@@ -456,7 +432,7 @@ crates/domain/src/entity/r1.rs:1: domain::aggregate(許可表の行 domain/src/e
   'F1 式の中のパスとジェネリクスの中のパスを拾い、パスの続きの段(::std)は拾わない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use crate::{
     value_object::Strength,
     policy::Lean,
@@ -468,19 +444,19 @@ crates/domain/src/entity/r1.rs:4: domain::aggregate(許可表の行 domain/src/e
   'F2 複数行の use crate::{…} は要素の行で出す' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use std::{fs::{self, File}, io};' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::{fs::{self, File}, io};' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)' \
   'F3 入れ子のグループと self は展開し、同じ行の同じ参照先は 1 行にまとめる' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use {crate::policy::Lean, ::std::fs::read};' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use {crate::policy::Lean, ::std::fs::read};' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
   'F4 トップのグループと先頭の :: を読む' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use super::super::policy::Lean;
 fn f() { self::super::super::aggregate::build(); super::Sibling; }
 RS
@@ -489,12 +465,12 @@ crates/domain/src/entity/r1.rs:2: domain::aggregate(許可表の行 domain/src/e
   'F5 super と self::super が根まで上がれば次の段をフォルダとし、自分のフォルダに留まる super は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'macro_rules! lean { () => { $crate::policy::Lean } }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'macro_rules! lean { () => { $crate::policy::Lean } }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)' \
   'F6 macro_rules! の中の $crate:: は crate:: と読む' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/policy/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/policy/r1.rs <<'RS' || exit 1
 pub(crate) fn a() {}
 pub(super) fn b() {}
 pub(in crate::policy) fn c() {}
@@ -504,12 +480,12 @@ run_case deny 'crates/domain/src/policy/r1.rs:4: domain::entity(許可表の行 
   'F7 pub(crate) / pub(super) / pub(in crate::policy) は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use crate::policy as p;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use crate::policy as p;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)' \
   'F8 フォルダに as で別名を付けても、参照先はそのフォルダ' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/application/src/port/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/application/src/port/r1.rs <<'RS' || exit 1
 use serde_json::Value;
 #[serde(rename = "x")]
 struct Query;
@@ -518,7 +494,7 @@ run_case deny 'crates/application/src/port/r1.rs:2: serde(許可表の行 applic
   'F9 serde は名前がどこに出ても serde と数え、serde_json は数えない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::os::unix::fs::MetadataExt;
 use std::os::fd::AsFd;
 RS
@@ -527,7 +503,7 @@ crates/domain/src/entity/r1.rs:2: std::os(許可表の行 domain/src/entity|doma
   'F10 std::os の下はどの段も std::os と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/value_object/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/r1.rs <<'RS' || exit 1
 fn a() -> i32 { return ::std::process::exit(1); }
 fn b(p: &str) { for _e in ::std::fs::read_dir(p) {} }
 fn c(f: &mut ::std::fs::File) {}
@@ -544,7 +520,7 @@ crates/domain/src/value_object/r1.rs:6: std::fs(許可表の行 domain/src/value
   'F12 キーワード(return / in / mut / impl / dyn / if)の直後の ::std はパスの続きの段と読まない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/value_object/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/r1.rs <<'RS' || exit 1
 fn d() -> ::std::process::ExitCode { todo!() }
 fn e(x: u8) { match x { 0 => {} _ => ::std::fs::remove_file("x") } }
 fn g() -> ::domain::entity::Module { todo!() }
@@ -555,7 +531,7 @@ crates/domain/src/value_object/r1.rs:3: domain::entity(許可表の行 domain/sr
   'F13 -> と => の後ろの ::std と ::<crate> はパスの続きの段と読まない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/value_object/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/r1.rs <<'RS' || exit 1
 fn f() { foo::std::fs::read("x"); r#return::std::process::exit(1); }
 fn g() { ::std::fs::read("x"); }
 RS
@@ -563,7 +539,7 @@ run_case deny 'crates/domain/src/value_object/r1.rs:2: std::fs(許可表の行 d
   'F14 キーワードでない識別子の後ろの ::std はパスの続きの段として拾わない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() { std::/**/fs::read("x"); }
 fn g() { crate::/**/policy::Lean; }
 fn h() { crate::value_object::Strength::<u8>::new(); }
@@ -573,7 +549,7 @@ crates/domain/src/entity/r1.rs:2: 読めない参照の形(:: の後ろが識別
   'F15 :: の後ろが識別子でないパスは読めない形で、型引数の ::< は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/application/src/port/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/application/src/port/r1.rs <<'RS' || exit 1
 use crate::dto::serde::Serialize;
 use crate::dto::Report;
 RS
@@ -581,14 +557,14 @@ run_case deny 'crates/application/src/port/r1.rs:1: serde(許可表の行 applic
   'F16 use の中でも、serde はパスのどの段に出ても serde と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/value_object/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/r1.rs <<'RS' || exit 1
 fn f<'a>(x: &'a ::std::fs::File) {}
 RS
 run_case deny 'crates/domain/src/value_object/r1.rs:1: std::fs(許可表の行 domain/src/value_object|)' \
   'F17 ライフタイムの後ろの ::std はパスの続きの段と読まない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() { std::env::future_item(); }
 use std::net::FutureSocket;
 RS
@@ -597,7 +573,7 @@ crates/domain/src/entity/r1.rs:2: std::net(許可表の行 domain/src/entity|dom
   'F18 std に無い名前でも std::env・std::net の下なら I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::env;
 use std::net::*;
 use std::{env as e, net::{self}};
@@ -609,7 +585,7 @@ crates/domain/src/entity/r1.rs:3: std::net(許可表の行 domain/src/entity|dom
   'F19 std::env・std::net をモジュールのまま use する形(glob・self・別名)も I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::net::{AddrParseError, IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 fn os() -> &'static str { std::env::consts::OS }
 use std::env::consts::*;
@@ -619,7 +595,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:4: std::env(許可表の行 domain
   'F20 I/O を伴わない std の項目(std::env::consts・std::net::Ipv4Addr など)とその下の名前は数えず、同じファイルの std::env::var だけを出す' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::net::{
     Ipv4Addr,
     TcpStream,
@@ -629,7 +605,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:3: std::net(許可表の行 domain
   'F21 複数行のグループで I/O を伴わない項目と伴う項目を並べると、伴う項目の行だけを出す' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 pub use std::net::Ipv4Addr;
 pub use std::env::var;
 RS
@@ -639,7 +615,7 @@ crates/domain/src/entity/r1.rs:2: 読めない参照の形(I/O か serde の再�
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> &'static str { std::env!("PATH") }
 fn g() -> &'static str { env!("PATH") }
 fn h() { std::env::future_macro!() }
@@ -652,7 +628,7 @@ crates/domain/src/entity/r1.rs:4: application::future_macro(許可表の行 doma
 
 place_tree_b || exit 1
 no_exceptions_script="$(script_copy_of "$work/no-exceptions-script" io_module_exceptions '')" || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn os() -> &'static str { std::env::consts::OS }
 fn home() -> bool { std::env::var("HOME").is_ok() }
 RS
@@ -662,7 +638,7 @@ crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|dom
   bash "$no_exceptions_script" "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> &'static str { std::env::constsx::OS }
 fn g() -> std::net::Ipv4AddrV2 { todo!() }
 RS
@@ -671,7 +647,7 @@ crates/domain/src/entity/r1.rs:2: std::net(許可表の行 domain/src/entity|dom
   'F25 I/O を伴わない項目と前方だけ一致する名前は I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> std::env::Ipv4Addr { todo!() }
 fn g() -> &'static str { std::process::consts::OS }
 RS
@@ -680,27 +656,27 @@ crates/domain/src/entity/r1.rs:2: std::process(許可表の行 domain/src/entity
   'F26 I/O を伴わない項目の名前でも、別の I/O のモジュールの下なら I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn f() -> bool { std::env::/**/var("HOME").is_ok() }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() -> bool { std::env::/**/var("HOME").is_ok() }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:1: 読めない参照の形(:: の後ろが識別子でないパス)' \
   'F27 std の 2 段で止まるパスは、! が続かなければマクロの呼び出しと読まない(std::env::/**/var は std::env と数える)' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn f() { m!(std::fs ! ::read("x")) }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() { m!(std::fs ! ::read("x")) }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
   'F28 std の 2 段のパスに続く ! の次が ( / [ / { でなければ、マクロの呼び出しと読まない(std::fs ! ::read は std::fs と数える)' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn a() { m!(std::fs::{read}) }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn a() { m!(std::fs::{read}) }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:1: 読めない参照の形(:: の後ろが識別子でないパス)' \
   'F29 std の 2 段のパスの次が ! でなければ、その次が ( / [ / { でもマクロの呼び出しと読まない(std::fs::{read} は std::fs と数える)' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> &'static str { std::env!["PATH"] }
 fn g() -> &'static str { std::env!{"PATH"} }
 fn h() -> bool { std::env::var("HOME").is_ok() }
@@ -710,13 +686,13 @@ run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> u64 { std::random::random() }
 use std::future_module::Thing;
 RS
-place_file crates/infrastructure/src/translation/r1.rs <<<'use std::future_module::Thing;' || exit 1
-place_file crates/presentation/src/view/r1.rs <<<'use std::future_module::Thing;' || exit 1
-place_file crates/domain/tests/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/translation/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file_under "$tree" crates/presentation/src/view/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file_under "$tree" crates/domain/tests/r1.rs <<<'use std::future_module::Thing;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::random(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:2: std::future_module(許可表の行 domain/src/entity|domain::value_object)
 crates/infrastructure/src/translation/r1.rs:1: std::future_module(許可表の行 infrastructure/src/translation|application::dto)
@@ -725,16 +701,16 @@ crates/domain/tests/r1.rs:1: std::future_module(許可表の domain/src の行�
   'F31 non_io_modules に無い std の直下のモジュール(std に後から足されるものと unstable のもの)は I/O のモジュールと数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 use std::io::stdin;
 use std::future_module::Thing;
 RS
-place_file crates/tightrope/src/composition/r1.rs <<<'use std::future_module::Thing;' || exit 1
+place_file_under "$tree" crates/tightrope/src/composition/r1.rs <<<'use std::future_module::Thing;' || exit 1
 run_case deny 'crates/infrastructure/src/driver/r1.rs:2: std::future_module(許可表の行 infrastructure/src/driver|std::fs std::process std::os std::env std::net std::io)' \
   'F32 driver でも、行に無い std のモジュール(std に後から足されるもの)は出し、相手が * の行は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn a() { let _ = std::io::pipe(); }
 use std::io::PipeReader;
 fn b() { std::io::future_item(); }
@@ -745,7 +721,7 @@ crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|doma
   'F33 clippy の一覧に無い std::io の I/O を伴う項目(std::io::pipe・std::io::PipeReader)と std に無い名前も I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::io::Write as _;
 fn written() -> std::io::Result<Vec<u8>> { let mut out = Vec::new(); out.write_all(b"x")?; Ok(out) }
 fn read() -> std::io::Result<usize> { std::io::Read::read(&mut std::io::Cursor::new(b"x"), &mut [0]) }
@@ -758,7 +734,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::io;
 use std::io::*;
 use std::{io as i, fmt};
@@ -772,7 +748,7 @@ crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|doma
 
 place_tree_b || exit 1
 no_non_io_modules_script="$(script_copy_of "$work/no-non-io-modules-script" non_io_modules '')" || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::collections::HashMap;
 fn f(x: &dyn std::fmt::Debug) {}
 RS
@@ -782,7 +758,7 @@ crates/domain/src/entity/r1.rs:2: std::fmt(許可表の行 domain/src/entity|dom
   bash "$no_non_io_modules_script" "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::format;
 fn f() -> String { std::format!("x") }
 RS
@@ -791,13 +767,13 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: std::format(許可表の行 dom
   run_with_root "$tree"
 
 place_tree_b || exit 1
-printf 'use std::\342\200\216fs;\nuse std::\342\200\216fmt;\n' | place_file crates/domain/src/entity/r1.rs || exit 1
+printf 'use std::\342\200\216fs;\nuse std::\342\200\216fmt;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
 run_case deny "$(printf 'crates/domain/src/entity/r1.rs:1: std::\342\200\216fs(許可表の行 domain/src/entity|domain::value_object)\ncrates/domain/src/entity/r1.rs:2: std::\342\200\216fmt(許可表の行 domain/src/entity|domain::value_object)')" \
   'F38 std の下の段に U+200E がくっついた語は、I/O のモジュール(std::‎fs)も non_io_modules のモジュール(std::‎fmt)も、non_io_modules に無い名前として I/O と数える' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::collections::HashMap;
 use std::time::Instant;
 use std::thread::spawn;
@@ -811,7 +787,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:7: std::future_module(許可表の
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::collectionsx::HashMap;
 fn f() -> std::f::X { todo!() }
 RS
@@ -820,7 +796,7 @@ crates/domain/src/entity/r1.rs:2: std::f(許可表の行 domain/src/entity|domai
   'F40 non_io_modules の行と前方だけ一致する名前・行の一部だけの名前は I/O のモジュールと数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::path::Path;
 use std::io::Read;
 use std::fmt;
@@ -830,7 +806,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:4: std::fs(許可表の行 domain/
   'F41 non_io_modules のモジュール(std::path・std::fmt)と、std::io の I/O を伴わない項目(std::io::Read)は照らさない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::io::Read;
 use std::io::prelude::*;
 fn f(r: &mut dyn std::io::prelude::Read) {}
@@ -840,7 +816,7 @@ crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|doma
   'F42 std::io::prelude とその下は(glob も、prelude を通した Read も)I/O と数え、同じファイルの std::io::Read は数えない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::io::{BufWriter, Bytes, Chain, Empty, IntoInnerError, IoSlice, IoSliceMut};
 fn a(_: std::io::LineWriter<Vec<u8>>, _: std::io::Lines<&[u8]>, _: std::io::Repeat, _: std::io::Sink) {}
 use std::io::{Split, Take, WriterPanicked};
@@ -853,7 +829,7 @@ run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/
   run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::alloc::Layout;
 fn f() -> std::vec::Vec<u8> { std::vec::Vec::new() }
 use std::future_module::Thing;
@@ -865,25 +841,25 @@ run_case deny 'crates/domain/src/entity/r1.rs:3: std::future_module(許可表の
 # 場所
 
 place_tree_b || exit 1
-place_file crates/domain/src/policy/lean/tests.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/policy/lean/tests.rs <<'RS' || exit 1
 use super::*;
 use crate::entity::Module;
 RS
-place_file crates/domain/src/policy/lean/tests/edge.rs <<<'use crate::aggregate::Module;' || exit 1
+place_file_under "$tree" crates/domain/src/policy/lean/tests/edge.rs <<<'use crate::aggregate::Module;' || exit 1
 run_case deny 'crates/domain/src/policy/lean/tests.rs:2: domain::entity(許可表の行 domain/src/policy|domain::value_object)
 crates/domain/src/policy/lean/tests/edge.rs:1: domain::aggregate(許可表の行 domain/src/policy|domain::value_object)' \
   'L1 単体テスト(tests.rs と tests/<観点>.rs)は、そのフォルダの行で照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/service.rs <<<'use crate::entity::Module;' || exit 1
-place_file crates/domain/src/service/r1.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/src/service.rs <<<'use crate::entity::Module;' || exit 1
+place_file_under "$tree" crates/domain/src/service/r1.rs <<<'use std::fs;' || exit 1
 run_case deny 'domain/src/service: 許可表に行が無い場所' \
   'L2 許可表に行が無いフォルダは、ファイルがいくつあっても 1 行だけ出し、参照は照らさない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/build.rs <<<'use std::fs;' || exit 1
-place_file crates/domain/examples/demo.rs <<<'fn main() {}' || exit 1
-place_file crates/domain/src/tests.rs <<<'use crate::entity::Module;' || exit 1
+place_file_under "$tree" crates/domain/build.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/examples/demo.rs <<<'fn main() {}' || exit 1
+place_file_under "$tree" crates/domain/src/tests.rs <<<'use crate::entity::Module;' || exit 1
 run_case deny 'domain/build.rs: 許可表に行が無い場所
 domain/examples: 許可表に行が無い場所
 domain/src/tests: 許可表に行が無い場所' \
@@ -891,22 +867,22 @@ domain/src/tests: 許可表に行が無い場所' \
 
 place_tree_b || exit 1
 place_member "$tree/crates/extra" extra || exit 1
-place_file crates/extra/src/lib.rs <<<'use std::fs;' || exit 1
-place_file crates/scratch/src/lib.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/extra/src/lib.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/scratch/src/lib.rs <<<'use std::fs;' || exit 1
 run_case deny 'extra/src/lib.rs: 許可表に行が無い場所
 scratch/src: 許可表に行が無い場所' \
   'L4 表に無いメンバーと Cargo.toml の無いディレクトリは許可表に行が無い場所' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/tests/fixtures/deep/a.rs <<<'use std::fs;' || exit 1
-place_file crates/domain/tests/support/deep/b.rs <<<'use std::process;' || exit 1
-place_file crates/domain/src/value_object/fixtures/c.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/deep/a.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/tests/support/deep/b.rs <<<'use std::process;' || exit 1
+place_file_under "$tree" crates/domain/src/value_object/fixtures/c.rs <<<'use std::fs;' || exit 1
 run_case deny 'crates/domain/src/value_object/fixtures/c.rs:1: std::fs(許可表の行 domain/src/value_object|)
 crates/domain/tests/support/deep/b.rs:1: std::process(許可表の domain/src の行の和集合)' \
   'L5 見ないのは crate の tests/fixtures/ の下だけ' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/tests/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/tests/r1.rs <<'RS' || exit 1
 use crate::helper;
 use self::fixture;
 use super::shared;
@@ -917,7 +893,7 @@ run_case deny 'crates/domain/tests/r1.rs:5: application::dto(許可表の domain
   'L6 結合テストの crate:: / self:: / super:: は照らさず、crate 名で書いた参照は照らす' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/lib.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/lib.rs <<'RS' || exit 1
 pub mod aggregate;
 pub mod entity;
 pub mod policy;
@@ -930,7 +906,7 @@ run_case deny 'crates/domain/src/lib.rs:6: domain::entity(許可表の行 domain
 
 place_tree_b || exit 1
 rm -f "$tree/crates/domain/src/policy.rs" || exit 1
-place_file crates/domain/src/policy/mod.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/policy/mod.rs <<'RS' || exit 1
 pub mod lean;
 use super::entity::Module;
 RS
@@ -947,15 +923,15 @@ crates/domain/src/linked_dir: 読めない参照の形(シンボリックリン�
   'L9 ファイルとディレクトリへのシンボリックリンクを出し、tests/fixtures/ の下のものは出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'mod inner { use super::super::policy::Lean; }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'mod inner { use super::super::policy::Lean; }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)' \
   'L10 inline の mod の中の super は数えず、誤検知の側にずれる' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/tests/fixtures/main.rs <<<'use std::fs;' || exit 1
-place_file crates/domain/tests/fixtures/mod.rs <<<'pub mod deep;' || exit 1
-place_file crates/domain/tests/fixtures/deep.rs <<<'use std::fs;' || exit 1
-place_file crates/domain/tests/fixtures/sub/main.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/main.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/mod.rs <<<'pub mod deep;' || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/deep.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/sub/main.rs <<<'use std::fs;' || exit 1
 run_case deny 'crates/domain/tests/fixtures/main.rs: 読めない参照の形(tests/fixtures の main.rs か mod.rs)
 crates/domain/tests/fixtures/mod.rs: 読めない参照の形(tests/fixtures の main.rs か mod.rs)' \
   'L11 tests/fixtures の直下の main.rs と mod.rs は読めない形で、その他の fixtures は見ない' run_with_root "$tree"
@@ -969,14 +945,14 @@ run_case deny 'crates/domain/tests/fixtures/main.rs: 読めない参照の形(�
 
 place_tree_b || exit 1
 place_member "$tree/crates/extra" extra || exit 1
-place_file crates/extra/tests/x.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/extra/tests/x.rs <<<'use std::fs;' || exit 1
 run_case deny 'extra/tests: 許可表に行が無い場所' \
   'L13 表に無いメンバーの tests/ は、src の行が 1 つも無いので許可表に行が無い場所' run_with_root "$tree"
 
 # 読めない形
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std as standard;
 use crate as this;
 use super::super as up;
@@ -993,7 +969,7 @@ crates/domain/src/entity/r1.rs:6: 読めない参照の形(根の別名)' \
   'U1 根そのものを use する 6 つの形(as の有無を問わない)は読めない形' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::*;
 use crate::*;
 use super::super::*;
@@ -1006,17 +982,17 @@ crates/domain/src/entity/r1.rs:4: 読めない参照の形(根の glob)' \
   'U2 根の glob の 4 つの形は読めない形' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use super::super::super::Module;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use super::super::super::Module;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(根より上の super)' \
   'U3 根より上へ上がる super は読めない形' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'extern crate std as standard;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'extern crate std as standard;' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(extern crate)' \
   'U4 extern crate は読めない形' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 #[path = "x.rs"] mod a;
 #[cfg_attr(unix, path = "y.rs")] mod b;
 fn f() { let path = 1; }
@@ -1026,17 +1002,17 @@ crates/domain/src/entity/r1.rs:2: 読めない参照の形(#[path])' \
   'U5 #[path] と cfg_attr の中の path は読めない形で、let path = 1; は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'include!("x.rs");' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'include!("x.rs");' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(include!)' \
   'U6 include! は読めない形' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'macro_rules! reexport { ($p:path) => { use $p; } }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'macro_rules! reexport { ($p:path) => { use $p; } }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(use の木)' \
   'U7 macro_rules! の中の use $p; は use の木' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 pub use std;
 pub use std::fs as f;
 pub(crate) use std::process::Command;
@@ -1050,7 +1026,7 @@ crates/infrastructure/src/driver/r1.rs:4: 読めない参照の形(I/O か serde
   'U8 driver が pub の付いた use で I/O を再エクスポートする形は読めない形で、use std::fs::read; は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 pub use std::io::stdin;
 pub use std::future_module::Thing;
 pub use std::io::Cursor;
@@ -1061,13 +1037,13 @@ crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde
   'U12 driver が pub use で std::io の I/O を伴う項目(std::io::stdin)と std に後から足されるモジュール(std::future_module)を再エクスポートする形は読めない形で、I/O を伴わない項目(pub use std::io::Cursor;)は出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/application/src/dto/r1.rs <<<'pub use serde::Serialize;' || exit 1
-place_file crates/domain/src/aggregate/r1.rs <<<'pub use crate::entity::Module;' || exit 1
+place_file_under "$tree" crates/application/src/dto/r1.rs <<<'pub use serde::Serialize;' || exit 1
+place_file_under "$tree" crates/domain/src/aggregate/r1.rs <<<'pub use crate::entity::Module;' || exit 1
 run_case deny 'crates/application/src/dto/r1.rs:1: 読めない参照の形(I/O か serde の再エクスポート)' \
   'U9 dto の pub use serde::Serialize; は読めない形で、フォルダの再エクスポートは出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/tightrope/src/sink/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/tightrope/src/sink/r1.rs <<'RS' || exit 1
 use std as standard;
 pub use std::fs;
 RS
@@ -1076,7 +1052,7 @@ crates/tightrope/src/sink/r1.rs:2: 読めない参照の形(I/O か serde の再
   'U10 相手の列が * の場所でも読めない形は出す' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::{self as s};
 use crate::{self as c};
 RS
@@ -1087,17 +1063,17 @@ crates/domain/src/entity/r1.rs:2: 読めない参照の形(根の別名)' \
 # 字句を読まないこと
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn f() -> &'"'"'static str { "crate::policy" }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() -> &'"'"'static str { "crate::policy" }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)' \
   'S1 文字列の中のパスも参照に数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn f() -> &'"'"'static str { "please use the --x flag" }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() -> &'"'"'static str { "please use the --x flag" }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(use の木)' \
   'S2 文字列の中の use は use の木' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 // use crate::policy::Lean;
 /// crate::policy::Lean
 //! std::fs
@@ -1109,7 +1085,7 @@ crates/domain/src/entity/r1.rs:5: domain::policy(許可表の行 domain/src/enti
   'S3 行頭(字下げを除く)が // の行は数えず、行末の // の後ろは数える' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f<'a>(x: &'a u8) -> impl Sized + use<'a> { x }
 fn g() { crate::policy::Lean; }
 RS
@@ -1117,12 +1093,12 @@ run_case deny 'crates/domain/src/entity/r1.rs:2: domain::policy(許可表の行 
   'S4 impl Sized + use<'"'"'a> は use の宣言と読まない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn r#use() {} fn g() { r#serde(); }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn r#use() {} fn g() { r#serde(); }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: serde(許可表の行 domain/src/entity|domain::value_object)' \
   'S5 r#use は use と読まず、r#serde は serde と読む' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn 名前() -> &'static str { let 値 = "あいう"; crate::policy::値::std::fs::read(); 値 }
 fn g(c: char) -> bool { c == 'あ' }
 RS
@@ -1177,7 +1153,7 @@ run_unavailable_case '^folder-deps: (.*/)?Cargo\.toml に依存の別名\(packag
   'E9 根の [workspace.dependencies] に依存の別名があれば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^folder-deps: .*走査に失敗' \
   'E10 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 
@@ -1299,7 +1275,7 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] 
   'E32 [package] の name が無ければ、name が無いことを出して検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
-failing_symlink_find_prefix="$(failing_symlink_find_path_prefix "$work")" || exit 1
+failing_symlink_find_prefix="$(failing_program_path_prefix "$work" find '-type l')" || exit 1
 run_unavailable_case '^folder-deps: .*crates のシンボリックリンクの走査に失敗しました' \
   'E33 シンボリックリンクを探す find が落ちれば、その走査に失敗したことを出して検査できない' \
   env PATH="$failing_symlink_find_prefix$PATH" bash "$script" "$tree"
@@ -1350,7 +1326,7 @@ run_unavailable_case '^folder-deps: allowed_dependencies の相手\(std::fmt\)�
   bash "$edited_script" "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
 edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
   "$(heredoc_with_second_line_of io_module_exceptions std::i::Thing)")" || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
@@ -1367,21 +1343,21 @@ run_unavailable_case '^folder-deps: .*rust-lexical\.sh を読み込めません'
 # 見ない形
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<<'macro_rules! read_all { () => { std::fs::read("x") } }' || exit 1
-place_file crates/infrastructure/src/translation/r1.rs <<<'fn f() { let _ = read_all!(); }' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<<'macro_rules! read_all { () => { std::fs::read("x") } }' || exit 1
+place_file_under "$tree" crates/infrastructure/src/translation/r1.rs <<<'fn f() { let _ = read_all!(); }' || exit 1
 run_case miss '' 'M1 #[macro_use] で他のフォルダのマクロが展開する I/O は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'fn f(p: &std::path::Path) -> bool { p.exists() }' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f(p: &std::path::Path) -> bool { p.exists() }' || exit 1
 run_case miss '' 'M2 名前に出ない I/O(Path::exists などのメソッド)は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<<'pub type Handle = std::fs::File;' || exit 1
-place_file crates/infrastructure/src/adapter/r1.rs <<<'use crate::driver::Handle;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<<'pub type Handle = std::fs::File;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/adapter/r1.rs <<<'use crate::driver::Handle;' || exit 1
 run_case miss '' 'M3 driver の pub type を経由した I/O の型は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 /// ```
 /// use std::fs;
 /// ```
@@ -1390,7 +1366,7 @@ RS
 run_case miss '' 'M4 doc の中の例(行頭が // の行の中身)は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<<'#[cfg_attr(feature = "]", path = "x.rs")] mod a;' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'#[cfg_attr(feature = "]", path = "x.rs")] mod a;' || exit 1
 run_case miss '' 'M5 属性の中の文字列が ] を含むとき、その後ろの path = は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -1398,36 +1374,36 @@ place_tree_b || exit 1
 run_case miss '' 'M6 許可表に行が無いフォルダの空のファイルは、行が無いことを出さない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
 use std::fs as x;
 pub use self::x as reexported;
 RS
 run_case miss '' 'M7 I/O に付けた別名を pub use で再エクスポートする形は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-printf 'use std\342\200\216::fs;\n' | place_file crates/domain/src/entity/r1.rs || exit 1
+printf 'use std\342\200\216::fs;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
 run_case miss '' 'M8 rustc が空白とみなす U+200E が識別子にくっついた語は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> &'static str { "a
 ///"; std::fs::write("x", "y"); "b" }
 RS
 run_case miss '' 'M9 複数行の文字列の中で行頭が // になった行の後ろのコードは見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 /*
 /// */ use std::fs;
 RS
 run_case miss '' 'M10 ブロックコメントの中で行頭が // になった行の後ろのコードは見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/infrastructure/src/driver/r1.rs <<<'pub/**/use std::fs::File;' || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<<'pub/**/use std::fs::File;' || exit 1
 run_case miss '' 'M11 pub と use の間にコメントを挟んだ再エクスポートは見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
-place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
 fn f() -> bool { std::net::Ipv4Addr::connect_somewhere() }
 fn g() -> bool { std::env::var("HOME").is_ok() }
 RS

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・落ちる検出器・
-# 失敗する awk・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・落ちる検出器・
+# 失敗するプログラム・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
@@ -45,6 +45,15 @@ place_program() {
   chmod +x "$1"
 }
 
+# ディレクトリの下に、そこからのパスでファイルを置く。中身は標準入力から読んだもの。親のディレクトリが無ければ作る。
+#
+# $1 置き場のディレクトリ
+# $2 置き場からのパス
+place_file_under() {
+  mkdir -p "$(dirname "$1/$2")" || return 1
+  cat >"$1/$2"
+}
+
 # clippy の設定ファイルを持たない空のディレクトリと、`CLIPPY_CONF_DIR` をそのディレクトリに差し替えてから受け取った
 # 引数のまま次のプログラムを起動する rustc のラッパを置く。
 #
@@ -59,21 +68,29 @@ place_empty_config_wrapper() {
 #
 # $1 `.cargo/` を置くディレクトリ
 place_cargo_config() {
-  mkdir -p "$1/.cargo" || return 1
-  cat >"$1/.cargo/config.toml"
+  place_file_under "$1" .cargo/config.toml
 }
 
-# 起動すると読めなかったと言って 2 で落ちる awk を置き、PATH の先頭に足す値を返す。
+# 起動すると読めなかったと言って 2 で落ちるプログラムを置き、PATH の先頭に足す値を返す。落ちる引数の綴りを渡せば、
+# その綴りを空白で区切った引数の並びに含むときだけ落ち、それ以外は置いた時点の PATH で見つかる同じ名前のプログラムへ
+# そのまま渡す。置いた時点の PATH に同じ名前のプログラムが無ければ、何も置かずに 1 を返す。
 #
-# Why(awk を差し替える): 走査の失敗を作りたいが、root で走るとパーミッションでファイルを読めなくできない。
+# Why(プログラムを差し替える): 走査の失敗を作りたいが、root で走るとパーミッションでファイルを読めなくできない。
 #
-# $1 置き場のディレクトリ(その下の `failing-bin/` に置く)
-failing_awk_path_prefix() {
-  place_program "$1/failing-bin/awk" <<'SH'
-echo "awk: cannot open" >&2
-exit 2
+# $1 置き場のディレクトリ(その下の `failing-<名前>-bin/` に置く)
+# $2 プログラムの名前
+# $3 落ちる引数の綴り(省くと、どの引数でも落ちる)
+failing_program_path_prefix() {
+  local directory="$1/failing-$2-bin" failing_arguments='*' real_program
+  [ "$#" -lt 3 ] || failing_arguments="*$(printf '%q' " $3 ")*"
+  real_program="$(command -v "$2")" || return 1
+  place_program "$directory/$2" <<SH || return 1
+case " \$* " in
+  $failing_arguments) echo $(printf '%q' "$2: cannot open") >&2; exit 2 ;;
+esac
+exec $(printf '%q' "$real_program") "\$@"
 SH
-  printf '%s:' "$1/failing-bin"
+  printf '%s:' "$directory"
 }
 
 # 深さの違う 2 つの `__tests__/`(`a/__tests__/` と `b/c/__tests__/`)の `setup.ts` に、本体が同じヘルパーを置く。

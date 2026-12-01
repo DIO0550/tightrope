@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API の検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並びの検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す。根を決める
@@ -65,6 +65,10 @@ mkdir -p "$repo/.cargo" || exit 1
 printf '[build]\nrustflags = ["-A", "warnings"]\n' >"$repo/.cargo/config.toml"
 mkdir -p "$repo/crates/infrastructure/src/driver" "$repo/crates/infrastructure/tests" || exit 1
 printf 'pub fn list() -> std::fs::ReadDir { loop {} }\n' >"$repo/crates/infrastructure/src/driver.rs"
+# 空の toolchain ファイル。rustup は空のファイルを読むと exit 1 で止まるので、この木の下で cargo が走っても別の toolchain へは切り替わらない。
+: >"$repo/rust-toolchain.toml"
+mkdir -p "$repo/.github/workflows" || exit 1
+printf 'jobs:\n  late:\n    steps:\n      - run: cargo build\n' >"$repo/.github/workflows/ci.yml"
 
 enter_repo "$repo"
 written="$(bash harness/githooks/pre-push)"
@@ -136,6 +140,8 @@ cargo_config_script=harness/githooks/lib/cargo-config-keys.sh
 io_outside_driver_script=harness/githooks/lib/io-outside-driver.sh
 macro_rules_script=harness/githooks/lib/macro-rules.sh
 driver_public_api_script=harness/githooks/lib/driver-public-api.sh
+toolchain_files_script=harness/githooks/lib/toolchain-files.sh
+toolchain_order_script=harness/githooks/lib/toolchain-check-order.sh
 
 report "$(joined_sorted "$(per_crate_checks_of テストのファイルの行数 "$length_script")")" \
   "$(joined_sorted "$(checks_of "$length_script" | to_report_form)")" \
@@ -196,6 +202,20 @@ report "crates/infrastructure/src/driver.rs:1" \
   "pre-push の呼び方で、crates/infrastructure/src/driver.rs の公開 API が報告される"
 report 1 "$(joined_sorted "$(exit_statuses_of "$driver_public_api_script")")" \
   "pre-push の呼び方で、違反のある木では driver の公開 API の検査が exit 1 で終わる"
+
+report "rustup の toolchain ファイル|bash $toolchain_files_script" \
+  "$(checks_of "$toolchain_files_script" | to_report_form)" \
+  "rustup の toolchain ファイルの検査は根を渡さずに 1 回だけ走る"
+report "rustup の toolchain ファイル|bash $toolchain_files_script" \
+  "$(head -n 1 <<<"$written" | to_report_form)" \
+  "rustup の toolchain ファイルの検査は、pre-push の最初の検査として走る"
+report 1 "$(joined_sorted "$(exit_statuses_of "$toolchain_files_script")")" \
+  "pre-push の呼び方で、違反のある木では rustup の toolchain ファイルの検査が exit 1 で終わる"
+report "CI の toolchain ファイルの検査の並び|bash $toolchain_order_script" \
+  "$(checks_of "$toolchain_order_script" | to_report_form)" \
+  "CI の toolchain ファイルの検査の並びの検査は根を渡さずに 1 回だけ走る"
+report 1 "$(joined_sorted "$(exit_statuses_of "$toolchain_order_script")")" \
+  "pre-push の呼び方で、違反のある木では CI の toolchain ファイルの検査の並びの検査が exit 1 で終わる"
 
 mkdir -p "$repo/crates/c/tests/support" || exit 1
 printf '// helper\n' >"$repo/crates/c/tests/support/helper.rs"
