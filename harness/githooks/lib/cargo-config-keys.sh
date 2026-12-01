@@ -22,8 +22,9 @@
 #   - 許したキーの行: ちょうど `<キー> = true` か `<キー> = "<文字列>"`(<文字列> は `"` も `\` も含まない)で、
 #     直前の見出しの表と組んだ `<表>.<キー>` が `allowed_keys` にあり、`=` の右がその行の許す値に当たる
 #   表とキーの名前は、英数字・`_`・`-` だけ
-# - 許す値に当たる: 許す値が `"<日数> days"`(<日数> は 0 で始まらない数字の並び)なら、値も同じ形で、日数を数として
-#   比べて許す値の日数(下限)以上。それ以外の許す値なら、許す値とちょうど同じ
+# - 許す値に当たる: 許す値が `"<日数> days"`(<日数> は 0 で始まらない数字の並び)なら、値も同じ形で、日数の桁数が
+#   `max_days_digits`(上限)以下で、日数を数として比べて許す値の日数(下限)以上。それ以外の許す値なら、許す値と
+#   ちょうど同じ
 # - 見出しの行はどれも、そこから先の表を切り替える。許していない見出し(`[[unstable]]`・`[unstable.gitoxide]` を含む)の
 #   下と、ファイルの最初の見出しより前では、許したキーの名前でも拾う
 # - `.cargo` と、`.cargo/config.toml` / `.cargo/config` がシンボリックリンクなら、リンク先を開かずにその場所を出す
@@ -37,6 +38,8 @@
 # - 許したキーの値も、許す側を `allowed_keys` の 2 列目で書く。2 列目を欠いた行とキーの行の形に無い値は、どの値も
 #   許さない側へ倒れる。days 以外の単位と 0 で始まる日数は、cargo が下限以上と読む書き方(`"336 hours"`・
 #   `"014 days"`)でも落ちる
+# - 桁数が上限を超える日数は、cargo が期間として読む値でも落ちる。cargo は日数を秒に直すときに桁があふれ、
+#   `"144115188075855872 days"` は cooldown を 0 に、`"213503982334602 days"` は 17 時間にする
 # - コメント行を読み飛ばしても漏れない。許した行(見出し・キーの行)はどれもその行で閉じて複数行の値(複数行の文字列・
 #   配列・インラインの表)を開かないので、複数行の値は必ず許していない行が開き、そのファイルは落ちる。複数行の値の
 #   途中にある `#` で始まる行はコメントではないが、読み飛ばしてもファイルは通らない
@@ -49,6 +52,7 @@
 # - 許したキーの別の書き方(上の「漏れの倒れる向き」) → `[<表>]` の見出しの下に `<キー> = <値>` の形で書き、
 #   行末にコメントを置かない
 # - 下限以上の期間の別の書き方(days 以外の単位・0 で始まる日数) → `"<日数> days"` の形で書く
+# - 桁数が上限を超える期間 → 桁数を `max_days_digits` 以内にして書く
 # - 期間を下限より縮める → `allowed_keys` の下限も同じ差分で下げる
 # - 期間内の版を緊急で取り込む → 設定ファイルを書き換えず、`--config` の引数で渡す(手順は `harness/deps/README.md`
 #   「前提として引き受けること」)
@@ -95,24 +99,33 @@ resolver.incompatible-publish-age "deny"
 allowed_keys
 )"
 
+# `"<日数> days"` の値で許す日数の桁数の上限。どの値に当たるかは上の「拾う行」。判定表がこの `max_days_digits=<数>` の
+# 行から読む。
+max_days_digits=5
+
 # 許した見出しの形。表の名前が `allowed_keys` にあるかは awk が見る。
 header_pattern='^\[[A-Za-z0-9_-]+\]$'
 # 許したキーの行の形。`<表>.<キー>` が `allowed_keys` にあるかと、値が許す値に当たるかは awk が見る。
 key_line_pattern='^[A-Za-z0-9_-]+ = (true|"[^"\\]*")$'
 
 # 許したキーと値の行・空行・コメント行のどれでもない行を `<根からのパス>:<行>: <行の中身>` で出す awk。
-# 一覧と式は環境変数 `ALLOWED_KEYS` / `HEADER_PATTERN` / `KEY_LINE_PATTERN` で受け取る(`-v` で渡すと awk が
-# エスケープを読み替える)。今の表はファイルの頭(`FNR == 1`)と見出しの行で空に戻す。
+# 一覧・上限・式は環境変数 `ALLOWED_KEYS` / `MAX_DAYS_DIGITS` / `HEADER_PATTERN` / `KEY_LINE_PATTERN` で受け取る
+# (`-v` で渡すと awk がエスケープを読み替える)。今の表はファイルの頭(`FNR == 1`)と見出しの行で空に戻す。
 found_awk='
-function is_allowed_value(listed_value, value,    days_shape) {
-  days_shape = "^\"[1-9][0-9]* days\"$"
-  if (listed_value !~ days_shape) {
-    return (value == listed_value)
+function is_allowed_value(listed, value,    days_pattern, days) {
+  days_pattern = "^\"[1-9][0-9]* days\"$"
+  if (listed !~ days_pattern) {
+    return (value == listed)
   }
-  if (value !~ days_shape) {
+  if (value !~ days_pattern) {
     return 0
   }
-  return (substr(value, 2) + 0) >= (substr(listed_value, 2) + 0)
+  days = substr(value, 2)
+  sub(/ days"$/, "", days)
+  if (length(days) > ENVIRON["MAX_DAYS_DIGITS"] + 0) {
+    return 0
+  }
+  return (days + 0) >= (substr(listed, 2) + 0)
 }
 BEGIN {
   count = split(ENVIRON["ALLOWED_KEYS"], keys, "\n")
@@ -122,7 +135,7 @@ BEGIN {
     }
     listed_key = keys[i]
     sub(/ .*$/, "", listed_key)
-    allowed_value[listed_key] = substr(keys[i], length(listed_key) + 2)
+    listed_value[listed_key] = substr(keys[i], length(listed_key) + 2)
     table_name = listed_key
     sub(/\.[^.]*$/, "", table_name)
     allowed_table[table_name] = 1
@@ -149,8 +162,8 @@ FNR == 1 {
   key = $0
   sub(/ = .*$/, "", key)
   value = substr($0, length(key) + 4)
-  is_listed_key_line = ($0 ~ ENVIRON["KEY_LINE_PATTERN"] && ((table "." key) in allowed_value))
-  is_allowed_key_line = (is_listed_key_line && is_allowed_value(allowed_value[table "." key], value))
+  is_listed_key_line = ($0 ~ ENVIRON["KEY_LINE_PATTERN"] && ((table "." key) in listed_value))
+  is_allowed_key_line = (is_listed_key_line && is_allowed_value(listed_value[table "." key], value))
   if (is_allowed_key_line) {
     next
   }
@@ -173,7 +186,8 @@ if [ ! -d "$root" ]; then
 fi
 
 found="$(
-  export ALLOWED_KEYS="$allowed_keys" HEADER_PATTERN="$header_pattern" KEY_LINE_PATTERN="$key_line_pattern" LC_ALL=C
+  export ALLOWED_KEYS="$allowed_keys" MAX_DAYS_DIGITS="$max_days_digits" HEADER_PATTERN="$header_pattern" \
+    KEY_LINE_PATTERN="$key_line_pattern" LC_ALL=C
   CDPATH= cd -- "$root" &&
     find . \( -path ./target -o -path ./.git \) -prune -o \
       -type l \( -name .cargo -o -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \

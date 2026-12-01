@@ -15,6 +15,7 @@
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 # C56 と P5 は、期間の下限を検査のスクリプトの `allowed_keys` から読んで(`heredoc_of`)値を組む。
+# C64 と P7 は、日数の桁数の上限を検査のスクリプトの `max_days_digits` から読んで値を組む。
 #
 # 使い方: bash harness/githooks/lib/cargo-config-keys-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -42,6 +43,11 @@ config_toml="$tree/.cargo/config.toml"
 # 期間の下限。検査の `allowed_keys` の `registry.global-min-publish-age` の行の 2 列目(`"<日数> days"`)の日数で、読めなければ空。
 lower_bound_days="$(heredoc_of "$script" allowed_keys 2>/dev/null |
   sed -n 's/^registry\.global-min-publish-age "\([1-9][0-9]*\) days"$/\1/p')"
+[ -n "$lower_bound_days" ] || { printf '%s\n' 'cargo-config-keys-cases: allowed_keys から下限を読めない' >&2; exit 1; }
+
+# 日数の桁数の上限。検査の `max_days_digits` の値。
+max_days_digits="$(sed -n 's/^max_days_digits=\([1-9][0-9]*\)$/\1/p' "$script" 2>/dev/null)"
+[ -n "$max_days_digits" ] || { printf '%s\n' 'cargo-config-keys-cases: max_days_digits から上限を読めない' >&2; exit 1; }
 
 # 前のケースの木を消し、空の `.cargo/` だけを持つ根を置く。
 place_tree() {
@@ -338,6 +344,16 @@ printf '[resolver]\nincompatible-publish-age = "30 days"\n' >"$config_toml" || e
 run_case deny '.cargo/config.toml:2: incompatible-publish-age = "30 days"' \
   'C62 期間の下限の比べ方を、global-min-publish-age のほかのキーに当てない' run_with_root "$tree"
 
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "144115188075855872 days"\n' >"$config_toml" || exit 1
+run_case deny '.cargo/config.toml:2: global-min-publish-age = "144115188075855872 days"' \
+  'C63 桁数の上限を超える日数は、下限以上でも落とす' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((10 ** max_days_digits))" >"$config_toml" || exit 1
+run_case deny ".cargo/config.toml:2: global-min-publish-age = \"$((10 ** max_days_digits)) days\"" \
+  'C64 桁数が上限より 1 桁多い最小の日数を落とす' run_with_root "$tree"
+
 # 落とす形: コメントと複数行
 
 place_tree || exit 1
@@ -478,6 +494,10 @@ run_case pass '' 'P5 下限ちょうどの期間なら exit 0 で何も出さな
 place_tree || exit 1
 printf '[registry]\nglobal-min-publish-age = "100 days"\n' >"$config_toml" || exit 1
 run_case pass '' 'P6 下限より桁の多い長い期間なら、日数を数として比べて exit 0 で何も出さない' run_with_root "$tree"
+
+place_tree || exit 1
+printf '[registry]\nglobal-min-publish-age = "%s days"\n' "$((10 ** max_days_digits - 1))" >"$config_toml" || exit 1
+run_case pass '' 'P7 桁数が上限ちょうどの最大の日数なら exit 0 で何も出さない' run_with_root "$tree"
 
 # 見ない形
 

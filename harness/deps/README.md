@@ -10,9 +10,8 @@ bash harness/deps/resolve.sh update -p clap
 ```
 
 cooldown の長さは `.cargo/config.toml` の `global-min-publish-age`（14 日）。仕組みと移植元は dryguard。
-縮められる下限は `harness/githooks/lib/cargo-config-keys.sh` の `allowed_keys` の `registry.global-min-publish-age` の
-行が持つ。下限より短い期間・days 以外の単位で書いた期間など、cooldown のキーに書いた切る・弱める値は pre-push と CI が
-落とす（落とす値は `cargo-config-keys.sh` の冒頭）。
+cooldown のキーに書いた切る・弱める値は pre-push と CI が落とす。下限と落とす値は
+`harness/githooks/lib/cargo-config-keys.sh` の冒頭。
 
 ## 依存を足す
 
@@ -136,8 +135,8 @@ bash .github/scripts/lock-publish-age-cases.sh              # 判定表
   経た後に rebase して時刻を新しくすると通る
 - **main への直接 push は見ない。** 走るのは PR だけ
 - **判定は PR 自身の設定・スクリプト・コミットで行う。** 期間を縮める・スクリプトを変える・committer の時刻を
-  未来にする、のどれでも通せるので、それらを変えた PR は人が差分を見る。期間を `allowed_keys` の下限より縮めるには、
-  同じ PR で `cargo-config-keys.sh` の下限も下げる
+  未来にする、のどれでも通せるので、それらを変えた PR は人が差分を見る。下限を下げる差分も人が見る差分に出る
+  （下げ方は `cargo-config-keys.sh` の冒頭）
 
 ## 前提として引き受けること
 
