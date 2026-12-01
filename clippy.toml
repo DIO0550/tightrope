@@ -5,6 +5,11 @@
 # disallowed-types に並べる。一覧に無い項目は通るので漏れなく並べる。写し漏れ・並べ漏れ・表に無い余分な項目・綴りの
 # 誤りは clippy-config-cases.sh が落とす。禁止は crate 自身のソースにだけ効き、依存先の crate の中(clap がプロセスの
 # 引数を読み、使い方を書き出す)は見ない。
+#
+# 落とす側へ倒した代償と、避け方
+# - std::io の Read / BufRead / Write / Seek は stable なメソッドをすべて trait のパスで並べるので、メモリ上の値(Vec<u8>・
+#   &[u8]・Cursor)への読み書きも落ちる → 文字列へは std::fmt::Write(write! / writeln!)で書き、バイト列は Vec とスライスの
+#   メソッドで扱う
 
 # Cargo.toml が deny している unwrap / expect を、テストコード内でだけ許可する。
 # 禁止の対象は本番コードのみで、テストは失敗理由が分かるほうが優先される
