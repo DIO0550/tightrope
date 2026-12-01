@@ -1,0 +1,38 @@
+use crate::driver::config_file::{ConfigFileError, config_text_of};
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+/// `tests/fixtures/config/` 配下のディレクトリ。マニフェストの位置から組み立てる。
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/config")
+        .join(name)
+}
+
+#[test]
+fn test_config_text_of_a_directory_as_the_file_holds_the_kind_reading_it_returned() {
+    let root = fixture("directory");
+    let expected = fs::read_to_string(root.join("tightrope.toml"))
+        .expect_err("ディレクトリは文字列として読めない")
+        .kind();
+
+    let result = config_text_of(&root);
+
+    let Err(ConfigFileError::FileUnreadable { kind, .. }) = result else {
+        panic!("読めない設定は FileUnreadable になる: {result:?}");
+    };
+    assert_eq!(kind, expected);
+}
+
+#[test]
+fn test_config_text_of_a_file_not_in_utf8_holds_the_invalid_data_kind() {
+    let root = fixture("not-utf8");
+
+    let result = config_text_of(&root);
+
+    let Err(ConfigFileError::FileUnreadable { kind, .. }) = result else {
+        panic!("UTF-8 でない設定は FileUnreadable になる: {result:?}");
+    };
+    assert_eq!(kind, io::ErrorKind::InvalidData);
+}

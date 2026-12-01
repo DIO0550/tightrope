@@ -1,6 +1,5 @@
 use super::fixture::fixture;
 use crate::driver::filesystem::{CodebaseError, typescript_paths_of};
-use std::error::Error;
 use std::io;
 
 #[test]
@@ -41,14 +40,28 @@ fn test_codebase_error_of_a_missing_root_displays_the_root() {
 }
 
 #[test]
-fn test_codebase_error_of_a_missing_root_has_the_not_found_io_error_as_its_source() {
+fn test_codebase_error_of_a_missing_root_holds_the_not_found_kind() {
     let root = fixture("missing");
 
-    let error = typescript_paths_of(&root).expect_err("存在しない根は走査できない");
+    let result = typescript_paths_of(&root);
 
-    let cause = error
-        .source()
-        .and_then(|source| source.downcast_ref::<io::Error>())
-        .expect("原因の io::Error を持つ");
-    assert_eq!(cause.kind(), io::ErrorKind::NotFound);
+    let Err(CodebaseError::DirectoryUnreadable { kind, .. }) = result else {
+        panic!("存在しない根は DirectoryUnreadable になる");
+    };
+    assert_eq!(kind, io::ErrorKind::NotFound);
+}
+
+#[test]
+fn test_codebase_error_of_a_file_as_the_root_holds_the_kind_reading_it_returned() {
+    let root = fixture("extensions/a.ts");
+    let expected = std::fs::read_dir(&root)
+        .expect_err("ファイルはディレクトリとして読めない")
+        .kind();
+
+    let result = typescript_paths_of(&root);
+
+    let Err(CodebaseError::DirectoryUnreadable { kind, .. }) = result else {
+        panic!("ディレクトリでない根は DirectoryUnreadable になる");
+    };
+    assert_eq!(kind, expected);
 }

@@ -24,3 +24,6 @@ pub fn config_text_of(root: &Path) -> io::Result<Option<String>> {
         Err(error) => Err(error),
     }
 }
+
+#[cfg(test)]
+mod tests;
