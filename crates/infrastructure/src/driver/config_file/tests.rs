@@ -1,4 +1,5 @@
 use crate::driver::config_file::{ConfigFileError, config_text_of};
+use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -47,4 +48,15 @@ fn test_config_file_error_of_an_unreadable_file_displays_what_reading_it_returne
     let error = config_text_of(&root).expect_err("ディレクトリの設定は読めない");
 
     assert_eq!(error.to_string(), read_message);
+}
+
+#[test]
+fn test_config_file_error_of_an_unreadable_file_can_be_used_as_a_std_error() {
+    let root = fixture("directory");
+    let error = config_text_of(&root).expect_err("ディレクトリの設定は読めない");
+    let displayed = error.to_string();
+
+    let as_std_error: &dyn Error = &error;
+
+    assert_eq!(as_std_error.to_string(), displayed);
 }

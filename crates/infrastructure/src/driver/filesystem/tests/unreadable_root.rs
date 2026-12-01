@@ -1,5 +1,6 @@
 use super::fixture::fixture;
 use crate::driver::filesystem::{CodebaseError, typescript_paths_of};
+use std::error::Error;
 use std::io;
 
 #[test]
@@ -80,4 +81,15 @@ fn test_codebase_error_of_a_missing_root_displays_why_the_root_could_not_be_read
         message.contains(&read_dir_message),
         "読めなかった理由({read_dir_message})が文に出ていない: {message}"
     );
+}
+
+#[test]
+fn test_codebase_error_of_a_missing_root_can_be_used_as_a_std_error() {
+    let root = fixture("missing");
+    let error = typescript_paths_of(&root).expect_err("存在しない根は走査できない");
+    let displayed = error.to_string();
+
+    let as_std_error: &dyn Error = &error;
+
+    assert_eq!(as_std_error.to_string(), displayed);
 }
