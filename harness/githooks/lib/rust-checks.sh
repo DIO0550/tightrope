@@ -32,7 +32,8 @@
 #   (`rustfmt.toml` / `.rustfmt.toml`。ソースのファイルから上へ探すものと、ホームディレクトリ・利用者の設定ディレクトリのもの)
 # - doc / test: PATH の rustdoc の差し替え(`RUSTDOC=rustdoc` でも、何も渡さないときと同じく PATH の先頭の rustdoc を起動する)
 # - doc: 同じ target に残った、差し替えた rustdoc で作った doc(test の doctest は、cargo が同じ target でも走らせ直す)
-# - fmt / doc / test: rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`・toolchain ファイル)による道具の差し替え
+# - fmt / doc / test: rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`)による道具の差し替え。toolchain ファイルに
+#   よるものは `toolchain-files.sh` の冒頭
 # - test: rustdocflags の入口(上の doc の段落に並べたもの)に `--test-args` を渡して doctest を走らせない形(`--skip` で外す・
 #   `--list` で一覧だけ出す)。塞ぐかは決めていない
 # - test: rustc のラッパと rustc の差し替え(どちらも入口の形は `isolated-clippy.sh`)・テストを走らせる runner(設定ファイルの

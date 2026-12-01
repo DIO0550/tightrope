@@ -25,6 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
+      # checkout の直後に置く。理由と、この並びの検査は harness/githooks/lib/toolchain-files.sh の冒頭「置き場所」。
+      - name: rustup の toolchain ファイル
+        run: bash harness/githooks/lib/toolchain-files.sh
+
       # tomllib を使うため、ランナーの既定 Python に依存させない。
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
@@ -56,6 +60,10 @@ jobs:
       # ここは無条件のゲートなので、何が走るかを固定できないと検査そのものが信用できない。
       # 更新するときは hash とコメントの版を両方直す。
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # checkout の直後に置く。理由と、この並びの検査は harness/githooks/lib/toolchain-files.sh の冒頭「置き場所」。
+      - name: rustup の toolchain ファイル
+        run: bash harness/githooks/lib/toolchain-files.sh
 
       # Why not（dtolnay/rust-toolchain）: 公式ではないため。
       # ランナーには rustup が入っているので、直接呼べば足りる。

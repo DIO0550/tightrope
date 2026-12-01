@@ -13,7 +13,11 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 # (harness/githooks/README.md「結果の読み方」)。
 . harness/githooks/lib/check-tally.sh || exit 1
 
+# rustup の toolchain ファイル(harness/githooks/lib/toolchain-files.sh)。cargo を起動する検査より前の、最初の検査に置く
+# (理由はそちらの冒頭「置き場所」)。その判定表と、CI のジョブでの並びの検査とその判定表も、bash だけで走るので飛ばさない。
+run_check "rustup の toolchain ファイル" bash harness/githooks/lib/toolchain-files.sh
 run_check "rustup の toolchain ファイルの判定表" bash harness/githooks/lib/toolchain-files-cases.sh
+run_check "CI の toolchain ファイルの検査の並び" bash harness/githooks/lib/toolchain-check-order.sh
 run_check "CI の toolchain ファイルの検査の並びの判定表" bash harness/githooks/lib/toolchain-check-order-cases.sh
 
 # ツールが無い環境では、そのツールを使う検査を飛ばして通す。検査できないことを理由に
@@ -112,6 +116,11 @@ run_check "crate の依存の許可表" bash harness/githooks/lib/crate-deps.sh
 run_check "crate の依存の許可表の判定表" bash harness/githooks/lib/crate-deps-cases.sh
 run_check "workspace の lints の継承" bash harness/githooks/lib/lints-inheritance.sh
 run_check "workspace の lints の継承の判定表" bash harness/githooks/lib/lints-inheritance-cases.sh
+resume_checks
+
+# rustup が選ぶ toolchain で cargo の検査の道具が差し替わる形の判定表は、rustup の cargo を走らせるので、cargo と rustup の両方が要る。
+{ command -v cargo >/dev/null 2>&1 && command -v rustup >/dev/null 2>&1; } || skip_following_checks "cargo か rustup が無い"
+run_check "cargo の検査の、rustup が選ぶ toolchain の判定表" bash harness/githooks/lib/rust-checks-toolchain-cases.sh
 resume_checks
 
 # この文の終了コードがフックの終了コードになる(後ろに文を足すと、失敗しても push が通る)。
