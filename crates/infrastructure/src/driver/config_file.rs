@@ -18,8 +18,8 @@ const CONFIG_FILE_NAME: &str = "tightrope.toml";
 ///
 /// # Errors
 ///
-/// ファイルはあるが読めないとき(ディレクトリである・権限が無い・UTF-8 でない等)に
-/// [`ConfigFileError::FileUnreadable`] を返す。
+/// `NotFound` 以外の理由で設定ファイルのパスを読めなかったとき(ディレクトリである・権限が
+/// 無い・UTF-8 でない等)に [`ConfigFileError::FileUnreadable`] を返す。
 pub fn config_text_of(root: &Path) -> Result<Option<String>, ConfigFileError> {
     match fs::read_to_string(root.join(CONFIG_FILE_NAME)) {
         Ok(text) => Ok(Some(text)),
@@ -34,7 +34,8 @@ pub fn config_text_of(root: &Path) -> Result<Option<String>, ConfigFileError> {
 /// `tightrope.toml` を読めなかった理由。
 #[derive(Debug)]
 pub enum ConfigFileError {
-    /// ファイルはあるが読めなかった。
+    /// `NotFound` 以外の理由で設定ファイルのパスを読めなかった(ディレクトリである・権限が無い・
+    /// UTF-8 でない等)。
     FileUnreadable {
         /// 読もうとして返ったエラーの種類。
         kind: io::ErrorKind,

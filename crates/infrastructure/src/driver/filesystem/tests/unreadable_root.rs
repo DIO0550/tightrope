@@ -76,10 +76,9 @@ fn test_codebase_error_of_a_missing_root_displays_why_the_root_could_not_be_read
 
     let error = typescript_paths_of(&root).expect_err("存在しない根は走査できない");
 
-    let message = error.to_string();
-    assert!(
-        message.contains(&read_dir_message),
-        "読めなかった理由({read_dir_message})が文に出ていない: {message}"
+    assert_eq!(
+        error.to_string(),
+        format!("{} を読めません: {read_dir_message}", root.display())
     );
 }
 
