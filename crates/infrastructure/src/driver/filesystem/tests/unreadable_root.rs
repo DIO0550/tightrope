@@ -65,3 +65,19 @@ fn test_codebase_error_of_a_file_as_the_root_holds_the_kind_reading_it_returned(
     };
     assert_eq!(kind, expected);
 }
+
+#[test]
+fn test_codebase_error_of_a_missing_root_displays_why_the_root_could_not_be_read() {
+    let root = fixture("missing");
+    let read_dir_message = std::fs::read_dir(&root)
+        .expect_err("存在しない根は読めない")
+        .to_string();
+
+    let error = typescript_paths_of(&root).expect_err("存在しない根は走査できない");
+
+    let message = error.to_string();
+    assert!(
+        message.contains(&read_dir_message),
+        "読めなかった理由({read_dir_message})が文に出ていない: {message}"
+    );
+}

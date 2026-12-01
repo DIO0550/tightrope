@@ -36,3 +36,15 @@ fn test_config_text_of_a_file_not_in_utf8_holds_the_invalid_data_kind() {
     };
     assert_eq!(kind, io::ErrorKind::InvalidData);
 }
+
+#[test]
+fn test_config_file_error_of_an_unreadable_file_displays_what_reading_it_returned() {
+    let root = fixture("directory");
+    let read_message = fs::read_to_string(root.join("tightrope.toml"))
+        .expect_err("ディレクトリは文字列として読めない")
+        .to_string();
+
+    let error = config_text_of(&root).expect_err("ディレクトリの設定は読めない");
+
+    assert_eq!(error.to_string(), read_message);
+}
