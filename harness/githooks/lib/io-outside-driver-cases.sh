@@ -181,8 +181,8 @@ run_case deny 'crates/infrastructure/src/translation.rs:5: use of a disallowed m
 
 place_case_tree D3 || exit 1
 append_translation D3 $'pub fn input() -> bool {\n    std::io::stdin().lines().next().is_some()\n}'
-run_case deny 'crates/infrastructure/src/translation.rs:5: use of a disallowed method `std::io::stdin`' \
-  'D3 std::io::stdin を呼ぶと報告する' run_with_case_root D3
+run_case deny $'crates/infrastructure/src/translation.rs:5: use of a disallowed method `std::io::Stdin::lines`\ncrates/infrastructure/src/translation.rs:5: use of a disallowed method `std::io::stdin`' \
+  'D3 std::io::stdin を呼ぶと報告し、戻り値に型名を書かずに呼んだ lines も Stdin::lines として報告する' run_with_case_root D3
 
 place_case_tree D4 || exit 1
 append_translation D4 $'pub fn shown() {\n    println!("x");\n}'
@@ -202,8 +202,8 @@ run_case deny 'crates/infrastructure/src/translation.rs:5: use of a disallowed t
 place_case_tree D7 || exit 1
 printf 'pub mod adapter;\n' >>"$(infrastructure_dir_of D7)/src/lib.rs"
 printf 'use std::io::*;\n\npub fn flushed() -> Result<()> {\n    stdout().flush()\n}\n' >"$(infrastructure_dir_of D7)/src/adapter.rs"
-run_case deny 'crates/infrastructure/src/adapter.rs:4: use of a disallowed method `std::io::stdout`' \
-  'D7 adapter で use std::io::*; の後に stdout() を呼ぶと報告する' run_with_case_root D7
+run_case deny $'crates/infrastructure/src/adapter.rs:4: use of a disallowed method `std::io::Write::flush`\ncrates/infrastructure/src/adapter.rs:4: use of a disallowed method `std::io::stdout`' \
+  'D7 adapter で use std::io::*; の後に stdout() を呼ぶと報告し、glob で取り込んだ Write の flush も報告する' run_with_case_root D7
 
 place_case_tree D8 || exit 1
 append_io_function "$(infrastructure_dir_of D8)/src/lib.rs" is_file
@@ -229,6 +229,27 @@ place_case_tree D11 || exit 1
 append_translation D11 $'pub fn both(p: &std::path::Path, q: &std::path::Path) -> bool {\n    p.exists() && q.exists()\n}'
 run_case deny 'crates/infrastructure/src/translation.rs:5: use of a disallowed method `std::path::Path::exists`' \
   'D11 同じ行に同じ項目の呼び出しが 2 つあっても 1 行だけ出す' run_with_case_root D11
+
+place_case_tree D12 || exit 1
+printf '\npub fn entries_of(p: &std::path::Path) -> std::io::Result<std::fs::ReadDir> {\n    std::fs::read_dir(p)\n}\n' \
+  >>"$(infrastructure_dir_of D12)/src/driver.rs"
+append_translation D12 $'pub fn total(p: &std::path::Path) -> std::io::Result<u64> {\n    let mut total = 0;\n    for entry in crate::driver::entries_of(p)? {\n        total += entry?.metadata()?.len();\n    }\n    Ok(total)\n}'
+run_case deny 'crates/infrastructure/src/translation.rs:7: use of a disallowed method `std::fs::DirEntry::metadata`' \
+  'D12 driver から受け取った ReadDir の要素に、型名を書かずに metadata を呼ぶと DirEntry::metadata として報告し、for の行(ReadDir の Iterator::next)は報告しない' \
+  run_with_case_root D12
+
+place_case_tree D13 || exit 1
+printf '\npub fn reader_of() -> Box<dyn std::io::Read> {\n    Box::new(std::io::empty())\n}\n' >>"$(infrastructure_dir_of D13)/src/driver.rs"
+append_translation D13 $'pub fn text() -> std::io::Result<String> {\n    use std::io::Read as _;\n    let mut text = String::new();\n    crate::driver::reader_of().read_to_string(&mut text)?;\n    Ok(text)\n}'
+run_case deny 'crates/infrastructure/src/translation.rs:7: use of a disallowed method `std::io::Read::read_to_string`' \
+  'D13 driver から受け取った dyn Read に、型名を書かずに read_to_string を呼ぶと Read::read_to_string として報告する' \
+  run_with_case_root D13
+
+place_case_tree D14 && place_control D14 || exit 1
+append_translation D14 $'pub fn written() -> std::io::Result<Vec<u8>> {\n    use std::io::Write as _;\n    let mut out = Vec::new();\n    writeln!(out, "x")?;\n    Ok(out)\n}\npub fn text() -> Result<String, std::fmt::Error> {\n    use std::fmt::Write as _;\n    let mut text = String::new();\n    writeln!(text, "x")?;\n    Ok(text)\n}'
+run_case deny "$control_line"$'\ncrates/infrastructure/src/translation.rs:10: use of a disallowed method `std::io::Write::write_fmt`' \
+  'D14 Vec<u8> への writeln! は展開した Write::write_fmt として報告し、String への writeln!(std::fmt::Write)は報告しない' \
+  run_with_case_root D14
 
 place_case_tree E1 && place_control E1 || exit 1
 run_case deny "$control_line" 'E1 RUSTFLAGS に --cap-lints allow があっても報告する' \

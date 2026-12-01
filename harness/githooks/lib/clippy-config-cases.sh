@@ -116,6 +116,7 @@ std::dbg|pub fn probe() -> i32 { dbg!(1) }
 std::io::stdin|pub fn probe() -> bool { std::io::stdin().lines().next().is_some() }
 std::io::stdout|pub fn probe() -> std::io::Result<()> { std::io::Write::flush(&mut std::io::stdout()) }
 std::io::stderr|pub fn probe() -> std::io::Result<()> { std::io::Write::flush(&mut std::io::stderr()) }
+std::io::pipe|pub fn probe() -> bool { std::io::pipe().is_ok() }
 std::io::IsTerminal::is_terminal|pub fn probe(fd: std::os::fd::BorrowedFd<'_>) -> bool { use std::io::*; fd.is_terminal() }
 std::env::current_dir|pub fn probe() -> bool { std::env::current_dir().is_ok() }
 std::env::set_current_dir|pub fn probe() -> std::io::Result<()> { std::env::set_current_dir("probe") }
@@ -158,6 +159,72 @@ std::os::unix::net::UnixListener|pub fn probe() -> bool { std::os::unix::net::Un
 std::os::unix::net::UnixDatagram|pub fn probe() -> bool { std::os::unix::net::UnixDatagram::unbound().is_ok() }
 std::os::unix::net::Incoming|pub fn probe(_: std::os::unix::net::Incoming<'_>) {}
 std::os::unix::net::SocketAddr|pub fn probe(_: std::os::unix::net::SocketAddr) {}
+std::fs::DirEntry::metadata|pub fn probe(e: &std::fs::DirEntry) -> bool { e.metadata().is_ok() }
+std::fs::DirEntry::file_type|pub fn probe(e: &std::fs::DirEntry) -> bool { e.file_type().is_ok() }
+std::fs::File::sync_all|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.sync_all() }
+std::fs::File::sync_data|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.sync_data() }
+std::fs::File::lock|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.lock() }
+std::fs::File::lock_shared|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.lock_shared() }
+std::fs::File::try_lock|pub fn probe(f: &std::fs::File) -> bool { f.try_lock().is_ok() }
+std::fs::File::try_lock_shared|pub fn probe(f: &std::fs::File) -> bool { f.try_lock_shared().is_ok() }
+std::fs::File::unlock|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.unlock() }
+std::fs::File::set_len|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.set_len(0) }
+std::fs::File::metadata|pub fn probe(f: &std::fs::File) -> bool { f.metadata().is_ok() }
+std::fs::File::try_clone|pub fn probe(f: &std::fs::File) -> bool { f.try_clone().is_ok() }
+std::fs::File::set_permissions|pub fn probe(f: &std::fs::File, p: std::fs::Permissions) -> std::io::Result<()> { f.set_permissions(p) }
+std::fs::File::set_times|pub fn probe(f: &std::fs::File, t: std::fs::FileTimes) -> std::io::Result<()> { f.set_times(t) }
+std::fs::File::set_modified|pub fn probe(f: &std::fs::File) -> std::io::Result<()> { f.set_modified(std::time::SystemTime::UNIX_EPOCH) }
+std::os::unix::fs::FileExt::read_at|pub fn probe<F: std::os::unix::fs::FileExt>(f: &F) -> std::io::Result<usize> { f.read_at(&mut [0; 1], 0) }
+std::os::unix::fs::FileExt::read_exact_at|pub fn probe<F: std::os::unix::fs::FileExt>(f: &F) -> std::io::Result<()> { f.read_exact_at(&mut [0; 1], 0) }
+std::os::unix::fs::FileExt::write_at|pub fn probe<F: std::os::unix::fs::FileExt>(f: &F) -> std::io::Result<usize> { f.write_at(b"x", 0) }
+std::os::unix::fs::FileExt::write_all_at|pub fn probe<F: std::os::unix::fs::FileExt>(f: &F) -> std::io::Result<()> { f.write_all_at(b"x", 0) }
+std::fs::OpenOptions::open|pub fn probe(o: &std::fs::OpenOptions) -> bool { o.open("probe").is_ok() }
+std::fs::DirBuilder::create|pub fn probe(b: &std::fs::DirBuilder) -> std::io::Result<()> { b.create("probe") }
+std::process::Command::spawn|pub fn probe(c: &mut std::process::Command) -> bool { c.spawn().is_ok() }
+std::process::Command::output|pub fn probe(c: &mut std::process::Command) -> bool { c.output().is_ok() }
+std::process::Command::status|pub fn probe(c: &mut std::process::Command) -> bool { c.status().is_ok() }
+std::os::unix::process::CommandExt::exec|pub fn probe<C: std::os::unix::process::CommandExt>(c: &mut C) -> std::io::Error { c.exec() }
+std::process::Child::kill|pub fn probe(c: &mut std::process::Child) -> std::io::Result<()> { c.kill() }
+std::process::Child::wait|pub fn probe(c: &mut std::process::Child) -> bool { c.wait().is_ok() }
+std::process::Child::try_wait|pub fn probe(c: &mut std::process::Child) -> bool { c.try_wait().is_ok() }
+std::process::Child::wait_with_output|pub fn probe(c: std::process::Child) -> bool { c.wait_with_output().is_ok() }
+std::io::Stdin::read_line|pub fn probe(i: &std::io::Stdin) -> std::io::Result<usize> { i.read_line(&mut String::new()) }
+std::io::Stdin::lines|pub fn probe(i: std::io::Stdin) -> usize { i.lines().count() }
+std::io::Read::read|pub fn probe<R: std::io::Read>(mut r: R) -> std::io::Result<usize> { r.read(&mut [0; 1]) }
+std::io::Read::read_vectored|pub fn probe<R: std::io::Read>(mut r: R) -> std::io::Result<usize> { r.read_vectored(&mut []) }
+std::io::Read::read_to_end|pub fn probe<R: std::io::Read>(mut r: R) -> std::io::Result<usize> { r.read_to_end(&mut Vec::new()) }
+std::io::Read::read_to_string|pub fn probe<R: std::io::Read>(mut r: R) -> std::io::Result<usize> { r.read_to_string(&mut String::new()) }
+std::io::Read::read_exact|pub fn probe<R: std::io::Read>(mut r: R) -> std::io::Result<()> { r.read_exact(&mut [0; 1]) }
+std::io::Read::by_ref|pub fn probe<R: std::io::Read>(mut r: R) { let _ = std::io::Read::by_ref(&mut r); }
+std::io::Read::bytes|pub fn probe<R: std::io::Read>(r: R) -> usize { r.bytes().count() }
+std::io::Read::chain|pub fn probe<R: std::io::Read>(r: R) { let _ = r.chain(std::io::empty()); }
+std::io::Read::take|pub fn probe<R: std::io::Read>(r: R) { let _ = std::io::Read::take(r, 1); }
+std::io::BufRead::fill_buf|pub fn probe<R: std::io::BufRead>(mut r: R) -> bool { r.fill_buf().is_ok() }
+std::io::BufRead::consume|pub fn probe<R: std::io::BufRead>(mut r: R) { r.consume(1) }
+std::io::BufRead::read_until|pub fn probe<R: std::io::BufRead>(mut r: R) -> std::io::Result<usize> { r.read_until(b'\n', &mut Vec::new()) }
+std::io::BufRead::skip_until|pub fn probe<R: std::io::BufRead>(mut r: R) -> std::io::Result<usize> { r.skip_until(b'\n') }
+std::io::BufRead::read_line|pub fn probe<R: std::io::BufRead>(mut r: R) -> std::io::Result<usize> { r.read_line(&mut String::new()) }
+std::io::BufRead::split|pub fn probe<R: std::io::BufRead>(r: R) -> usize { r.split(b'\n').count() }
+std::io::BufRead::lines|pub fn probe<R: std::io::BufRead>(r: R) -> usize { r.lines().count() }
+std::io::Write::write|pub fn probe<W: std::io::Write>(mut w: W) -> std::io::Result<usize> { w.write(b"x") }
+std::io::Write::write_vectored|pub fn probe<W: std::io::Write>(mut w: W) -> std::io::Result<usize> { w.write_vectored(&[]) }
+std::io::Write::flush|pub fn probe<W: std::io::Write>(mut w: W) -> std::io::Result<()> { w.flush() }
+std::io::Write::write_all|pub fn probe<W: std::io::Write>(mut w: W) -> std::io::Result<()> { w.write_all(b"x") }
+std::io::Write::write_fmt|pub fn probe<W: std::io::Write>(mut w: W) -> std::io::Result<()> { write!(w, "x") }
+std::io::Write::by_ref|pub fn probe<W: std::io::Write>(mut w: W) { let _ = std::io::Write::by_ref(&mut w); }
+std::io::Seek::seek|pub fn probe<S: std::io::Seek>(mut s: S) -> std::io::Result<u64> { s.seek(std::io::SeekFrom::Start(0)) }
+std::io::Seek::rewind|pub fn probe<S: std::io::Seek>(mut s: S) -> std::io::Result<()> { s.rewind() }
+std::io::Seek::stream_position|pub fn probe<S: std::io::Seek>(mut s: S) -> std::io::Result<u64> { s.stream_position() }
+std::io::Seek::seek_relative|pub fn probe<S: std::io::Seek>(mut s: S) -> std::io::Result<()> { s.seek_relative(0) }
+std::io::copy|pub fn probe<R: std::io::Read, W: std::io::Write>(mut r: R, mut w: W) -> std::io::Result<u64> { std::io::copy(&mut r, &mut w) }
+std::io::read_to_string|pub fn probe<R: std::io::Read>(r: R) -> std::io::Result<String> { std::io::read_to_string(r) }
+std::io::BufReader::seek_relative|pub fn probe<R: std::io::Seek>(r: &mut std::io::BufReader<R>) -> std::io::Result<()> { r.seek_relative(0) }
+std::io::BufWriter::into_inner|pub fn probe<W: std::io::Write>(w: std::io::BufWriter<W>) -> bool { w.into_inner().is_ok() }
+std::io::LineWriter::into_inner|pub fn probe<W: std::io::Write>(w: std::io::LineWriter<W>) -> bool { w.into_inner().is_ok() }
+std::io::PipeReader::try_clone|pub fn probe(r: &std::io::PipeReader) -> bool { r.try_clone().is_ok() }
+std::io::PipeWriter::try_clone|pub fn probe(w: &std::io::PipeWriter) -> bool { w.try_clone().is_ok() }
+std::os::fd::OwnedFd::try_clone|pub fn probe(f: &std::os::fd::OwnedFd) -> bool { f.try_clone().is_ok() }
+std::os::fd::BorrowedFd::try_clone_to_owned|pub fn probe(f: std::os::fd::BorrowedFd<'_>) -> bool { f.try_clone_to_owned().is_ok() }
 PROBES
 
 # crate が I/O を持ってよい側(io_crates)に入っているか。
@@ -234,19 +301,17 @@ pub fn expected() -> i32 {
 EOF
   printf 'pub mod panics_outside_tests;\n' >>"$crate_dir/src/lib.rs"
   cat >"$crate_dir/src/io_free_std_items.rs" <<'EOF'
-use std::io::Write as _;
+use std::fmt::Write as _;
 
-pub fn written() -> std::io::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    out.write_all(b"x")?;
-    writeln!(out, "y")?;
-    Ok(out)
+pub fn written() -> Result<String, std::fmt::Error> {
+    let mut text = String::new();
+    write!(text, "x")?;
+    writeln!(text, "y")?;
+    Ok(text)
 }
 
-pub fn read() -> std::io::Result<String> {
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut std::io::Cursor::new(b"x"), &mut text)?;
-    Ok(text)
+pub fn position() -> u64 {
+    std::io::Cursor::new(b"x").position()
 }
 
 pub fn os() -> &'static str {
@@ -524,7 +589,7 @@ for index in "${!crate_names[@]}"; do
     io_free_std_items_file="crates/$crate/src/io_free_std_items.rs"
     io_free_std_items_decisions="$(heading_decision_of "$headings" "$io_free_std_items_file" 'error: used `unwrap()`') $(heading_decision_of "$headings" "$io_free_std_items_file" "$disallowed_heading_start")"
     report 'deny pass' "$io_free_std_items_decisions" \
-      "T13 I/O を持たない $crate で、I/O を伴わない std の項目(Vec<u8> への std::io::Write・std::io::Cursor・std::env::consts・std::net::Ipv4Addr)を使っても、同じファイルの unwrap() の見出しだけが出て禁止の見出しは出ない"
+      "T13 I/O を持たない $crate で、I/O を伴わない std の項目(String への std::fmt::Write の write! / writeln!・std::io::Cursor・std::env::consts・std::net::Ipv4Addr)を使っても、同じファイルの unwrap() の見出しだけが出て禁止の見出しは出ない"
   fi
 
   exception_result=pass
