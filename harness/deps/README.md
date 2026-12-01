@@ -10,6 +10,9 @@ bash harness/deps/resolve.sh update -p clap
 ```
 
 cooldown の長さは `.cargo/config.toml` の `global-min-publish-age`（14 日）。仕組みと移植元は dryguard。
+縮められる下限は `harness/githooks/lib/cargo-config-keys.sh` の `allowed_keys` の `registry.global-min-publish-age` の
+行が持つ。下限より短い期間・days 以外の単位で書いた期間など、cooldown のキーに書いた切る・弱める値は pre-push と CI が
+落とす（落とす値は `cargo-config-keys.sh` の冒頭）。
 
 ## 依存を足す
 
@@ -133,7 +136,8 @@ bash .github/scripts/lock-publish-age-cases.sh              # 判定表
   経た後に rebase して時刻を新しくすると通る
 - **main への直接 push は見ない。** 走るのは PR だけ
 - **判定は PR 自身の設定・スクリプト・コミットで行う。** 期間を縮める・スクリプトを変える・committer の時刻を
-  未来にする、のどれでも通せるので、それらを変えた PR は人が差分を見る
+  未来にする、のどれでも通せるので、それらを変えた PR は人が差分を見る。期間を `allowed_keys` の下限より縮めるには、
+  同じ PR で `cargo-config-keys.sh` の下限も下げる
 
 ## 前提として引き受けること
 
@@ -143,10 +147,15 @@ bash .github/scripts/lock-publish-age-cases.sh              # 判定表
 - **cooldown は検知しない。** 発見・yank されるまでの時間を稼ぐだけなので、これ単体を拠り所にしない。
   抜けた版を PR の上で見つけるのは「lock の公開からの期間（PR での事後の検知）」で、こちらも事後に見えるだけ
   （防御にならない理由は「なぜ入口を 1 つにするか」）
-- **緊急のセキュリティ修正は逃げ道を使う。** `incompatible-publish-age` を `allow` にして
-  `cargo update --precise` で取り込む。**使ったことを PR に書く**（黙って抜けると、なぜ期間内の
-  バージョンが lock に入ったのかが後から読めない）。逃げ道で期間内の版を足した PR は、lock の公開からの
-  期間の検査が赤くなる。例外を書くファイルは置かない。必須チェックにした場合は、管理者が理由を PR に書いてマージする
+- **緊急のセキュリティ修正は逃げ道を使う。** `.cargo/config.toml` は書き換えず（`allow` に書き換えると
+  `cargo-config-keys.sh` が落とす）、下のとおり `--config` で `allow` を渡して `--precise` で取り込む。
+  **使ったことを PR に書く**（黙って抜けると、なぜ期間内のバージョンが lock に入ったのかが後から読めない）。
+  逃げ道で期間内の版を足した PR は、lock の公開からの期間の検査が赤くなる。例外を書くファイルは置かない。
+  必須チェックにした場合は、管理者が理由を PR に書いてマージする
+
+  ```bash
+  bash harness/deps/resolve.sh update -p <crate> --precise <版> --config 'resolver.incompatible-publish-age="allow"'
+  ```
 
 ## まだ置いていないもの
 

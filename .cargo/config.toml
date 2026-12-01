@@ -18,5 +18,5 @@ global-min-publish-age = "14 days"
 
 [resolver]
 # 期間内のバージョンは、lock に既にある場合を除いて無視する。
-# 緊急時は `allow` + `cargo update --precise` で意図的に抜ける（RFC 3923 が想定する逃げ道）。
+# 緊急時はここを書き換えず、`resolve.sh` に `--config` で `allow` を渡して `--precise` で抜ける（harness/deps/README.md）。
 incompatible-publish-age = "deny"
