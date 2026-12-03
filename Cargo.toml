@@ -13,6 +13,7 @@ license = "MIT"
 # テストコード内は clippy.toml の allow-unwrap-in-tests / allow-expect-in-tests で許可する
 # (rules/coding.md「エラーと不在の表現」/ rules/testing.md「テスト内の unwrap / expect」)。
 # 各 crate は [lints] の下の workspace = true で受ける。抜けは harness/githooks/lib/lints-inheritance.sh が落とす。
+# 水準は deny / forbid だけを、harness/githooks/lib/workspace-lint-levels.sh の冒頭の書き方で書く。
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
