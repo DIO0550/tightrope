@@ -3,8 +3,8 @@
 # infrastructure の中で I/O を持ってよい場所(隣の `io-places.sh` の `io_places`)のファイルが、公開 API に許可表(下の
 # `exposable_spellings`)に無い型を出していないかの検査(`rules/architecture.md`「依存方向のルール（必須要件）」の表)。
 # driver の外は、driver から受け取った I/O の値(`ReadDir`・`File`・`impl Iterator` など)の I/O のメソッドを、型名を
-# 書かずに呼べる。その呼び出しは `io-outside-driver.sh` と `folder-deps.sh` が見ないので、driver の公開 API に出せる型を
-# 許可表の綴りに絞る。
+# 書かずに呼べる。`io-outside-driver.sh` はそのうち `crates/domain` の clippy の一覧に並ぶメソッドだけを落とし、残るもの
+# (その「見ない形」)は `folder-deps.sh` も見ないので、driver の公開 API に出せる型を許可表の綴りに絞る。
 #
 # 使い方: bash harness/githooks/lib/driver-public-api.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。

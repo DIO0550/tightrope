@@ -742,19 +742,17 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)' \
-  'F33 clippy の一覧に無い std::io の I/O を伴う項目(std::io::pipe・std::io::PipeReader)と std に無い名前も I/O と数える' run_with_root "$tree"
+  'F33 clippy の一覧に無い std::io の I/O を伴う項目(std::io::PipeReader)と、一覧に並ぶ std::io::pipe も名前で数え、std に無い名前も I/O と数える' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
-use std::io::Write as _;
-fn written() -> std::io::Result<Vec<u8>> { let mut out = Vec::new(); out.write_all(b"x")?; Ok(out) }
-fn read() -> std::io::Result<usize> { std::io::Read::read(&mut std::io::Cursor::new(b"x"), &mut [0]) }
-use std::io::{Error, ErrorKind, BufRead, BufReader, Seek, SeekFrom};
+fn position() -> std::io::Result<u64> { Ok(std::io::Cursor::new(b"x").position()) }
+use std::io::{Error, ErrorKind, SeekFrom};
 fn kind(e: &std::io::Error) -> std::io::ErrorKind { e.kind() }
 fn input() -> std::io::Stdin { std::io::stdin() }
 RS
-run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/src/entity|domain::value_object)' \
-  'F34 I/O を伴わない std::io の項目(T13 の Write・Read・Cursor・Result と Error など)とその下の名前は数えず、同じファイルの std::io::stdin だけを出す' \
+run_case deny 'crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F34 I/O を伴わない std::io の項目(T13 の Cursor と、Result・Error など)とその下の名前は数えず、同じファイルの std::io::stdin だけを出す' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -822,34 +820,34 @@ crates/domain/src/entity/r1.rs:2: std::f(許可表の行 domain/src/entity|domai
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
 use std::path::Path;
-use std::io::Read;
+use std::io::Cursor;
 use std::fmt;
 fn f() { std::fs::write("a", "b"); }
 RS
 run_case deny 'crates/domain/src/entity/r1.rs:4: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
-  'F41 non_io_modules のモジュール(std::path・std::fmt)と、std::io の I/O を伴わない項目(std::io::Read)は照らさない' run_with_root "$tree"
+  'F41 non_io_modules のモジュール(std::path・std::fmt)と、std::io の I/O を伴わない項目(std::io::Cursor)は照らさない' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
-use std::io::Read;
+use std::io::Cursor;
 use std::io::prelude::*;
 fn f(r: &mut dyn std::io::prelude::Read) {}
 RS
 run_case deny 'crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)' \
-  'F42 std::io::prelude とその下は(glob も、prelude を通した Read も)I/O と数え、同じファイルの std::io::Read は数えない' run_with_root "$tree"
+  'F42 std::io::prelude とその下は(glob も、prelude を通した Read も)I/O と数え、同じファイルの std::io::Cursor は数えない' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
-use std::io::{BufWriter, Bytes, Chain, Empty, IntoInnerError, IoSlice, IoSliceMut};
-fn a(_: std::io::LineWriter<Vec<u8>>, _: std::io::Lines<&[u8]>, _: std::io::Repeat, _: std::io::Sink) {}
+use std::io::{Bytes, Chain, Empty, IntoInnerError, IoSlice, IoSliceMut};
+fn a(_: std::io::Lines<&[u8]>, _: std::io::Repeat, _: std::io::Sink) {}
 use std::io::{Split, Take, WriterPanicked};
-fn b() { let _ = std::io::copy(&mut std::io::empty(), &mut std::io::sink()); }
-fn c() { let _ = std::io::read_to_string(std::io::repeat(0)); }
+fn b() -> (std::io::Empty, std::io::Sink) { (std::io::empty(), std::io::sink()) }
+fn c() -> std::io::Repeat { std::io::repeat(0) }
 fn input() -> std::io::Stdin { std::io::stdin() }
 RS
 run_case deny 'crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/src/entity|domain::value_object)' \
-  'F43 F34 が名指ししない I/O を伴わない std::io の項目(BufWriter・LineWriter・Sink・copy・read_to_string・sink など 19 項目)は数えず、同じファイルの std::io::stdin だけを出す' \
+  'F43 I/O と数えない(io_module_exceptions に残す)std::io の項目のうち F34 が名指ししないもの(Bytes・Lines・Sink・empty・sink など 15 項目)は数えず、同じファイルの std::io::stdin だけを出す' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -860,6 +858,31 @@ use std::future_module::Thing;
 RS
 run_case deny 'crates/domain/src/entity/r1.rs:3: std::future_module(許可表の行 domain/src/entity|domain::value_object)' \
   'F44 non_io_modules の先頭と末尾の行のモジュール(std::alloc・std::vec)の下は数えず、同じファイルの一覧に無いモジュールだけを出す' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use std::io::Read;
+use std::io::Write;
+use std::io::BufRead;
+fn f(_: &mut dyn std::io::Seek) {}
+fn g(_: std::io::BufReader<&[u8]>) {}
+fn h() { let _ = std::io::read_to_string(std::io::empty()); }
+fn i() { let _ = std::io::copy(&mut std::io::empty(), &mut std::io::sink()); }
+fn j(_: std::io::BufWriter<Vec<u8>>) {}
+fn k(_: std::io::LineWriter<Vec<u8>>) {}
+fn position() -> std::io::Result<u64> { Ok(std::io::Cursor::new(b"x").position()) }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:5: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:6: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:7: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:8: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:9: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F45 clippy の一覧に並ぶ、またはメソッドを並べた std::io の項目(Read・Write・BufRead・Seek・BufReader・read_to_string・copy・BufWriter・LineWriter)は 1 行ずつ I/O と数え、同じファイルの std::io::Cursor と Result は数えない' \
   run_with_root "$tree"
 
 # 場所
