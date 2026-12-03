@@ -208,9 +208,6 @@ non_io_modules
 # T13 のプローブ(`io_free_std_items.rs`)は clippy が落とさないことを見る別の組で、この一覧とは照らし合わせない。
 io_module_exceptions="$(cat <<'io_module_exceptions'
 std::env::consts
-std::io::BufRead
-std::io::BufReader
-std::io::BufWriter
 std::io::Bytes
 std::io::Chain
 std::io::Cursor
@@ -220,21 +217,15 @@ std::io::ErrorKind
 std::io::IntoInnerError
 std::io::IoSlice
 std::io::IoSliceMut
-std::io::LineWriter
 std::io::Lines
-std::io::Read
 std::io::Repeat
 std::io::Result
-std::io::Seek
 std::io::SeekFrom
 std::io::Sink
 std::io::Split
 std::io::Take
-std::io::Write
 std::io::WriterPanicked
-std::io::copy
 std::io::empty
-std::io::read_to_string
 std::io::repeat
 std::io::sink
 std::net::AddrParseError

@@ -66,7 +66,8 @@ fn has_typescript_extension(path: &Path) -> bool {
 fn entries_of(directory: &Path) -> Result<Vec<(PathBuf, FileType)>, CodebaseError> {
     let unreadable = |cause: io::Error| CodebaseError::DirectoryUnreadable {
         directory: directory.to_path_buf(),
-        cause,
+        kind: cause.kind(),
+        message: cause.to_string(),
     };
 
     fs::read_dir(directory)
@@ -86,28 +87,26 @@ pub enum CodebaseError {
     DirectoryUnreadable {
         /// 読めなかったディレクトリ。
         directory: PathBuf,
-        /// 読もうとして返ったエラー。
-        cause: io::Error,
+        /// 読もうとして返ったエラーの種類。
+        kind: io::ErrorKind,
+        /// 読もうとして返ったエラーの文。
+        message: String,
     },
 }
 
 impl fmt::Display for CodebaseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DirectoryUnreadable { directory, cause } => {
-                write!(formatter, "{} を読めません: {cause}", directory.display())
+            Self::DirectoryUnreadable {
+                directory, message, ..
+            } => {
+                write!(formatter, "{} を読めません: {message}", directory.display())
             }
         }
     }
 }
 
-impl Error for CodebaseError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::DirectoryUnreadable { cause, .. } => Some(cause),
-        }
-    }
-}
+impl Error for CodebaseError {}
 
 #[cfg(test)]
 mod tests;

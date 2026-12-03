@@ -32,8 +32,14 @@
 #   これらを allow にしても報告する
 #
 # 見ない形
-# - 一覧に無い std の項目(driver から受け取った I/O の値の、一覧に無いメソッドを含む。driver の公開 API から I/O の値を
-#   受け取れる形は、`driver-public-api.sh` の「見ない形」)
+# - 一覧に無い std の項目。driver から受け取った I/O の値(driver の公開 API から受け取れる形は、`driver-public-api.sh` の
+#   「見ない形」)に型名を書かずに呼ぶものでは、次が残る
+#   - `Iterator::next`(`ReadDir`・`std::net::Incoming`・`std::os::unix::net::Incoming`・`Read::bytes` / `BufRead::lines` / `BufRead::split` / `Stdin::lines` が
+#     返すイテレータ)。一覧は trait のメソッドを trait のパスでしか並べられず、impl のパス(`<ReadDir as Iterator>::next`)は
+#     効かない。trait のパスで並べると I/O を伴わない `.next()` まで落ち、`for` の行はそれでも報告されない
+#   - `Drop` で走る I/O(`File` を閉じる・書き込み済みの `BufWriter` / `LineWriter` を書き出すなど)
+#   - `std::net` / `std::os::unix::net` の型の inherent なメソッド
+#   - stable でないメソッドと、std に後から足される(安定化される)メソッド
 # - マクロを通した I/O(報告は I/O のトークンを書いた行に付き、driver で書いて外で展開すると外れる。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - driver で付けた型の別名(`pub type`)を通した I/O(`pub type Handle = std::fs::File;` の `Handle::open` など)。
 #   別名の右辺の I/O の型は `driver-public-api.sh` が落とす

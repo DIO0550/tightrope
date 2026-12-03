@@ -3,8 +3,8 @@
 # infrastructure の中で I/O を持ってよい場所(隣の `io-places.sh` の `io_places`)のファイルが、公開 API に許可表(下の
 # `exposable_spellings`)に無い型を出していないかの検査(`rules/architecture.md`「依存方向のルール（必須要件）」の表)。
 # driver の外は、driver から受け取った I/O の値(`ReadDir`・`File`・`impl Iterator` など)の I/O のメソッドを、型名を
-# 書かずに呼べる。その呼び出しは `io-outside-driver.sh` と `folder-deps.sh` が見ないので、driver の公開 API に出せる型を
-# 許可表の綴りに絞る。
+# 書かずに呼べる。`io-outside-driver.sh` はそのうち `crates/domain` の clippy の一覧に並ぶメソッドだけを落とし、残るもの
+# (その「見ない形」)は `folder-deps.sh` も見ないので、driver の公開 API に出せる型を許可表の綴りに絞る。
 #
 # 使い方: bash harness/githooks/lib/driver-public-api.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
@@ -88,11 +88,11 @@
 #   する(`rules/testing.md`「段をまたぐテストと単体のテストを分ける」)
 # - `impl 'a + Trait` と、`::` で始まるパスの `impl ::std::io::Read` は、`impl a` / `impl ::` と後ろの綴りの 2 行を出す
 #   → `impl` の後ろはパスから書き始める(`impl Trait + 'a`)
-# - 許可表と違う綴り(`std::path::PathBuf`・`dyn std::error::Error`・`::std::io::Result`・`self::Path`)を出す → 許可表の綴りで
+# - 許可表と違う綴り(`std::path::PathBuf`・`std::io::ErrorKind`・`::std::fmt::Result`・`self::Path`)を出す → 許可表の綴りで
 #   書くか、許可表に行を足す
 # - 型引数・const 引数を宣言した照らす項目を出す → driver の公開 API を型引数で開かない
-# - 照らす名前と同じ名前の mod・型・trait の定義(`mod io`・`struct Error`)、照らす名前を別のパスへ結ぶ use
-#   (`use std::io::Error;`・`use super::io;`)、`driver` の名前を use で結ぶ形(`use super::filesystem::CodebaseError;`)を出す
+# - 照らす名前と同じ名前の mod・型・trait の定義(`mod io`・`struct Result`)、照らす名前を別のパスへ結ぶ use
+#   (`use std::io::Result;`・`use super::io;`)、`driver` の名前を use で結ぶ形(`use super::filesystem::CodebaseError;`)を出す
 #   → 名前を変えるか、許可表の結ぶものに合わせる
 # - glob の use(`#[cfg(test)]` の inline の mod の中の `use super::*;` を含む)を出す → 名前を並べて use する
 #
@@ -106,11 +106,8 @@
 # - `io_places` の外
 # - テストのパスに当たるファイル(`#[cfg(test)]` を付けた mod からしか取り込めない。test のビルドでは、pub なら adapter の
 #   テストからも使える)
-# - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::Result` がその crate を指す。依存は
+# - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
-# - 許可表の型に、型を消して入れた値(`io::Error::other` に渡した値・`dyn Error` / `dyn Any` の中身)。取り出すメソッド
-#   (`io::Error::into_inner` / `get_ref` / `get_mut`、`downcast*`)を driver の外で止めるのは、`crates/domain/clippy.toml` の
-#   一覧で照らす `io-outside-driver.sh` の側
 #
 # 隣の lib の一覧を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword` と
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`is_test_file_path` は `test-file-path.sh`)。
@@ -144,9 +141,9 @@ root="$(CDPATH= cd -- "$root_argument" 2>/dev/null && pwd -P)" || exit_unavailab
 #   結ばない)/ `driver`(io_places のファイルで定義する。use では結ばない)/ `::` を含むパス(その use だけが結ぶ)
 # 行を足してよいのは、綴りの型が「足さない型」に当たらず、結ぶものごとの条件を満たすときだけ。
 # - 足さない型: メソッドを呼ぶと std の中で I/O が走る型(`File`・`ReadDir` など)と、中身を任意の型で運べる型(`io::Error`・
-#   `dyn Error`・`Box<dyn Any>` など。今ある `io::Error` / `dyn Error` は例外で、入れた値は冒頭の「見ない形」)
-# - 結ぶものが `::` を含むパス: そのパスが std のパスで、綴りの最初の段をそのパスに置き換えたもの(`io::Error std::io` なら
-#   `std::io::Error`)が、綴りの型の std のパス
+#   `dyn Error`・`Box<dyn Any>` など)
+# - 結ぶものが `::` を含むパス: そのパスが std のパスで、綴りの最初の段をそのパスに置き換えたもの(`io::ErrorKind std::io` なら
+#   `std::io::ErrorKind`)が、綴りの型の std のパス
 # - 結ぶものが `prelude`: 最初の段が std の prelude の名前
 # - 結ぶものが `driver`: 最初の段が io_places の中で定義する型
 # 許可表は許す側の表なので、今の driver が使わない綴りを残さない(`driver-public-api-cases.sh` の C1 が照らす)。
@@ -154,17 +151,16 @@ root="$(CDPATH= cd -- "$root_argument" 2>/dev/null && pwd -P)" || exit_unavailab
 # 照らし、許可表の綴りが許可表の型を指すことを保つ。
 exposable_spellings="$(cat <<'exposable_spellings'
 CodebaseError driver
+ConfigFileError driver
 Option prelude
 Result prelude
 String prelude
 Vec prelude
 Path std::path::Path
 PathBuf std::path::PathBuf
-io::Error std::io
-io::Result std::io
+io::ErrorKind std::io
 fmt::Formatter std::fmt
 fmt::Result std::fmt
-dyn Error std::error::Error
 exposable_spellings
 )"
 

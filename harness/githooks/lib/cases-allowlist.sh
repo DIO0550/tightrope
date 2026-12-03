@@ -2,7 +2,7 @@
 #
 # 検査の判定表(`crate-deps-cases.sh` / `folder-deps-cases.sh` / `lints-inheritance-cases.sh` / `lint-level-attributes-cases.sh` /
 # `test-placement-cases.sh` / `test-file-length-cases.sh` / `comment-style-cases.sh` / `cargo-config-keys-cases.sh` /
-# `io-outside-driver-cases.sh` / `macro-rules-cases.sh` / `driver-public-api-cases.sh` / `toolchain-files-cases.sh` / `toolchain-check-order-cases.sh`)が共有する、
+# `io-outside-driver-cases.sh` / `macro-rules-cases.sh` / `driver-public-api-cases.sh` / `workspace-lint-levels-cases.sh` / `toolchain-files-cases.sh` / `toolchain-check-order-cases.sh`)が共有する、
 # 1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
 #
 # 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` は `cases-fixtures.sh` を source した
