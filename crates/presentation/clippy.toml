@@ -132,6 +132,10 @@ disallowed-methods = [
   "std::io::PipeWriter::try_clone",
   "std::os::fd::OwnedFd::try_clone",
   "std::os::fd::BorrowedFd::try_clone_to_owned",
+  "std::backtrace::Backtrace::capture",
+  "std::backtrace::Backtrace::force_capture",
+  "std::path::absolute",
+  "std::thread::available_parallelism",
 ]
 disallowed-types = [
   "std::fs::File",
