@@ -9,10 +9,10 @@
 # `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
+# 許可表を変えるケース(P3・P11・P24・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
 # 呼ぶ。E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
-# 許可表に行を足す U12 も、P3・P11・U9・U10 と同じく検査の写しを呼ぶ。
+# 許可表に行を足す U12 も、P3・P11・P24・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -64,9 +64,22 @@ use std::path::{Path, PathBuf};
 
 pub mod control;
 
-pub fn config_text_of(root: &Path) -> io::Result<Option<String>> {
+pub fn config_text_of(root: &Path) -> Result<Option<String>, ConfigFileError> {
     loop {}
 }
+
+#[derive(Debug)]
+pub enum ConfigFileError {
+    FileUnreadable { kind: io::ErrorKind, message: String },
+}
+
+impl fmt::Display for ConfigFileError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Ok(())
+    }
+}
+
+impl Error for ConfigFileError {}
 
 pub fn typescript_paths_of(root: &Path) -> Result<Vec<PathBuf>, CodebaseError> {
     loop {}
@@ -74,7 +87,7 @@ pub fn typescript_paths_of(root: &Path) -> Result<Vec<PathBuf>, CodebaseError> {
 
 #[derive(Debug)]
 pub enum CodebaseError {
-    DirectoryUnreadable { directory: PathBuf, cause: io::Error },
+    DirectoryUnreadable { directory: PathBuf, kind: io::ErrorKind, message: String },
 }
 
 impl fmt::Display for CodebaseError {
@@ -83,11 +96,7 @@ impl fmt::Display for CodebaseError {
     }
 }
 
-impl Error for CodebaseError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for CodebaseError {}
 RS
   : >"$infrastructure/src/driver/control.rs"
   printf 'pub fn translated(text: &str) -> usize {\n    text.len()\n}\n' >"$infrastructure/src/translation.rs"
@@ -172,6 +181,7 @@ unused_exposable_spellings_of() {
 }
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
+display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
 
 # 出さない
 
@@ -264,17 +274,13 @@ run_case deny "$control_line" "P14 ライフタイムだけの宣言(pub fn f<'a
 
 place_tree && place_control || exit 1
 place_case <<'RS' || exit 1
-use std::io;
 use std::path::PathBuf;
-impl TryFrom<PathBuf> for CodebaseError {
-    type Error = io::Error;
-    fn try_from(p: PathBuf) -> Result<Self, Self::Error> {
-        loop {}
-    }
+impl Opened for CodebaseError {
+    type Path = PathBuf;
 }
 RS
 run_case deny "$control_line" \
-  'P16 impl の中の関連型の名前(impl TryFrom<PathBuf> for CodebaseError の type Error)は、許可表の名前を定義した項目として出さない' \
+  'P16 impl の中の関連型の名前(impl Opened for CodebaseError の type Path)は、許可表の名前を定義した項目として出さない' \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
@@ -312,11 +318,20 @@ run_case deny "$control_line" \
   'P23 pub なフィールドの型の <…> を閉じたところで終え(Result<String, PathBuf>)、pub でない次のフィールドの std::fs::File は出さない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+use std::fmt;
+pub fn shown(value: &(dyn fmt::Display + 'static)) {}
+RS
+run_case deny "$control_line" \
+  "P24 dyn で始まる許可表の綴り(写しに dyn fmt::Display std::fmt)は、後ろの + 'static ごと出さない(&(dyn fmt::Display + 'static))" \
+  bash "$display_script" "$tree"
+
 # 落とす
 
 place_tree || exit 1
-place_case <<<'pub fn list(p: &Path) -> io::Result<ReadDir> { loop {} }' || exit 1
-run_case deny "$r1:1: ReadDir" 'D1 pub な fn の -> io::Result<ReadDir> は ReadDir を出す' run_with_root "$tree"
+place_case <<<'pub fn list(p: &Path) -> Option<ReadDir> { loop {} }' || exit 1
+run_case deny "$r1:1: ReadDir" 'D1 pub な fn の -> Option<ReadDir> は ReadDir を出す' run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'pub fn paths() -> impl Iterator<Item = PathBuf> { std::iter::empty() }' || exit 1
@@ -351,7 +366,7 @@ place_tree || exit 1
 place_case <<'RS' || exit 1
 pub fn list(
     root: &Path,
-) -> io::Result<ReadDir> {
+) -> Option<ReadDir> {
     loop {}
 }
 RS
@@ -501,7 +516,7 @@ run_case deny "$r1:2: impl Future"$'\n'"$r1:5: impl Future" \
   'D35 pub な trait の中と trait impl の中の async fn は、それぞれの行に impl Future を出す' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'use std::fs::File as r#gen;\npub fn opened(path: &Path) -> io::Result<r#gen> { loop {} }\n' | place_case || exit 1
+printf 'use std::fs::File as r#gen;\npub fn opened(path: &Path) -> Option<r#gen> { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:2: r#gen" 'D36 キーワードの生の識別子(r#gen)は r# のまま名前として照らし、r#gen を出す' run_with_root "$tree"
 
 place_tree || exit 1
@@ -519,21 +534,21 @@ printf 'use std::thread::*;\npub fn opened() -> Result<()> { loop {} }\n' | plac
 run_case deny "$r1:1: *" 'D39 private な use std::thread::*; も * を出す' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'use std::thread as io;\npub fn opened() -> io::Result<()> { loop {} }\n' | place_case || exit 1
+printf 'use std::thread as io;\npub fn opened() -> io::ErrorKind { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io" \
   'D40 use std::thread as io; は 許可表と違うパスへ結んだ名前 io を出す' run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<'RS' || exit 1
 use std::path::Path;
-struct Error(pub std::fs::ReadDir);
-pub fn entries_of(p: &Path) -> Option<Error> { loop {} }
+struct Result(pub std::fs::ReadDir);
+pub fn entries_of(p: &Path) -> Option<Result> { loop {} }
 RS
-run_case deny "$r1:2: 許可表の名前を定義した項目 Error"$'\n'"$r1:3: Error" \
-  'D41 struct Error(..) は 許可表の名前を定義した項目 Error を出し、-> Option<Error> の Error も出す' run_with_root "$tree"
+run_case deny "$r1:2: 許可表の名前を定義した項目 Result" \
+  'D41 struct Result(..) は 許可表の名前を定義した項目 Result を出す' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'mod io { pub use std::thread::Result; }\npub fn opened() -> io::Result<()> { loop {} }\n' | place_case || exit 1
+printf 'mod io { pub use std::thread::Result; }\npub fn opened() -> io::ErrorKind { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 許可表の名前を定義した項目 io"$'\n'"$r1:1: 許可表と違うパスへ結んだ名前 Result" \
   'D42 mod io { pub use std::thread::Result; } は 許可表の名前を定義した項目 io と 許可表と違うパスへ結んだ名前 Result を出す' \
   run_with_root "$tree"
@@ -578,9 +593,9 @@ run_case deny "$r1:4: std::fs::File"$'\n'"$r1:4: u8"$'\n'"$r1:4: _"$'\n'"$r1:4: 
   run_with_root "$tree"
 
 place_tree || exit 1
-printf 'mod std { pub use ::std::thread as io; }\nuse std::io;\npub fn f() -> io::Result<()> { loop {} }\n' | place_case || exit 1
+printf 'mod std { pub use ::std::thread as io; }\nuse std::io;\npub fn f() -> io::ErrorKind { loop {} }\n' | place_case || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs"
-printf 'use crate::fake as std;\nuse std::io;\npub fn g() -> io::Result<()> { loop {} }\n' | place_driver_file r2.rs || exit 1
+printf 'use crate::fake as std;\nuse std::io;\npub fn g() -> io::ErrorKind { loop {} }\n' | place_driver_file r2.rs || exit 1
 run_case deny "$r1:1: 許可表の名前を定義した項目 std"$'\n'"$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"crates/infrastructure/src/driver/r2.rs:1: 許可表と違うパスへ結んだ名前 std" \
   'D49 結ぶものに書いたパスの最初の段(std)を結び直す mod std { … } と use crate::fake as std; を出す' run_with_root "$tree"
 
@@ -613,9 +628,9 @@ run_case deny "$r1:1: 許可表の名前を定義した項目 Path" \
   'D53 private な enum Path { A(std::fs::File) } は 許可表の名前を定義した項目 Path を出す' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'trait Error { fn f(&self) -> std::fs::File; }\npub fn f(e: &dyn Error) {}\n' | place_case || exit 1
-run_case deny "$r1:1: 許可表の名前を定義した項目 Error" \
-  'D54 private な trait Error { fn f(&self) -> std::fs::File; } は 許可表の名前を定義した項目 Error を出す' run_with_root "$tree"
+printf 'trait Result { fn f(&self) -> std::fs::File; }\npub fn f(e: &dyn Result) {}\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表の名前を定義した項目 Result"$'\n'"$r1:2: dyn Result" \
+  'D54 private な trait Result { fn f(&self) -> std::fs::File; } は 許可表の名前を定義した項目 Result を出す' run_with_root "$tree"
 
 place_tree || exit 1
 printf 'mod inner {\n    struct Path(std::fs::File);\n    pub fn f(p: &Path) {}\n}\n' | place_case || exit 1
@@ -623,7 +638,7 @@ run_case deny "$r1:2: 許可表の名前を定義した項目 Path" \
   'D55 inline の mod の中の struct Path(std::fs::File); は 許可表の名前を定義した項目 Path を出す' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'use crate::fake::io::{self};\npub fn f() -> io::Result<()> { loop {} }\n' | place_case || exit 1
+printf 'use crate::fake::io::{self};\npub fn f() -> io::ErrorKind { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io" \
   'D56 use crate::fake::io::{self}; は self の前の段 io を結んだとして 許可表と違うパスへ結んだ名前 io を出す' run_with_root "$tree"
 
@@ -708,6 +723,45 @@ place_tree || exit 1
 place_case <<<'pub struct Opened(pub(crate) std::fs::File, pub(in crate::driver) std::fs::File);' || exit 1
 run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::File" \
   'D68 可視性の範囲(pub(crate) と pub(in crate::driver))を飛ばし、それぞれのフィールドの std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn config_text(path: &Path) -> io::Result<String> {
+    let reader: Box<dyn std::io::Read + Send + Sync> = Box::new(std::io::empty());
+    Err(io::Error::other(std::sync::PoisonError::new(reader)))
+}
+RS
+run_case deny "$r1:1: io::Result" \
+  'D69 -> io::Result<String> は、型を消して入れた値(io::Error::other(PoisonError::new(reader)))を運べる io::Result を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn paths_of(root: &Path) -> Result<Vec<PathBuf>, CodebaseError> {
+    let reader: Box<dyn std::io::Read + Send> = Box::new(std::io::empty());
+    let cause = io::Error::other(std::sync::PoisonError::new(std::sync::Mutex::new(reader)));
+    Err(CodebaseError::DirectoryUnreadable { directory: root.to_path_buf(), cause })
+}
+pub enum CodebaseError {
+    DirectoryUnreadable { directory: PathBuf, cause: io::Error },
+}
+RS
+run_case deny "$r1:7: io::Error" \
+  'D70 driver の名前(CodebaseError)のフィールドの io::Error は、型を消して入れた値(io::Error::other(PoisonError::new(Mutex::new(reader))))を運べるので出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::error::Error;
+impl Error for CodebaseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
+}
+RS
+run_case deny "$r1:3: dyn Error" \
+  'D71 driver の名前(CodebaseError)の impl Error の source() の dyn Error は、中身を任意の型で運べるので出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -827,9 +881,9 @@ run_unavailable_case '^driver-public-api: exposable_spellings の行\(Path\)が 
 
 place_tree || exit 1
 copied_script="$(script_copy_of "$work/two-binders" exposable_spellings \
-  "$(printf '%s\n' "$exposable_rows" | sed 's/^io::Result std::io$/io::Result prelude/')")" || exit 1
-run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(io\)に結ぶものが 2 つあります$' \
-  'U10 exposable_spellings の io::Result の結ぶものを prelude にすると、最初の段 io に結ぶものが 2 つあるので検査できない' \
+  "$(printf '%s\n' "$exposable_rows" | sed 's/^fmt::Result std::fmt$/fmt::Result prelude/')")" || exit 1
+run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(fmt\)に結ぶものが 2 つあります$' \
+  'U10 exposable_spellings の fmt::Result の結ぶものを prelude にすると、最初の段 fmt に結ぶものが 2 つあるので検査できない' \
   bash "$copied_script" "$tree"
 
 place_tree || exit 1
@@ -854,28 +908,6 @@ run_case deny "$control_line" 'E1 根をカレントにして引数なしで呼�
 place_tree || exit 1
 place_case <<<'pub extern crate std as stdlib;' || exit 1
 run_case miss '' 'M3 pub extern crate std as stdlib; は見ない(folder-deps.sh が落とす)' run_with_root "$tree"
-
-place_tree || exit 1
-place_case <<'RS' || exit 1
-pub fn config_text(path: &Path) -> io::Result<String> {
-    let reader: Box<dyn std::io::Read + Send + Sync> = Box::new(std::io::empty());
-    Err(io::Error::other(std::sync::PoisonError::new(reader)))
-}
-RS
-run_case miss '' 'M4 -> io::Result<String> の io::Error に、型を消して入れた値(io::Error::other(PoisonError::new(reader)))は見ない' \
-  run_with_root "$tree"
-
-place_tree || exit 1
-place_case <<'RS' || exit 1
-pub fn paths_of(root: &Path) -> Result<Vec<PathBuf>, CodebaseError> {
-    let reader: Box<dyn std::io::Read + Send> = Box::new(std::io::empty());
-    let cause = io::Error::other(std::sync::PoisonError::new(std::sync::Mutex::new(reader)));
-    Err(CodebaseError::DirectoryUnreadable { directory: root.to_path_buf(), cause })
-}
-RS
-run_case miss '' \
-  'M5 CodebaseError の cause の io::Error に、型を消して入れた値(io::Error::other(PoisonError::new(Mutex::new(reader))))は見ない' \
-  run_with_root "$tree"
 
 # 許可表の照合
 
