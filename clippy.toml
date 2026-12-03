@@ -13,7 +13,8 @@
 # - std::path::absolute は絶対パスを渡しても(作業ディレクトリを読まなくても)落ちる → 絶対パスと分かっている値は
 #   Path::components で組み直す(== では等しいが、末尾の / と先頭の // の綴りは残らない)
 # - std::backtrace::Backtrace::force_capture は値を作るだけでも(書き出さなくても)落ちる → バックトレースは I/O を持って
-#   よい場所(tightrope crate と、infrastructure では harness/githooks/lib/io-places.sh の io_places)で取る
+#   よい場所(clippy-config-cases.sh の io_crates のうち infrastructure 以外の crate と、infrastructure では
+#   harness/githooks/lib/io-places.sh の io_places)で取る
 
 # Cargo.toml が deny している unwrap / expect を、テストコード内でだけ許可する。
 # 禁止の対象は本番コードのみで、テストは失敗理由が分かるほうが優先される
