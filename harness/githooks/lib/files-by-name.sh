@@ -1,0 +1,54 @@
+# shellcheck shell=bash
+#
+# 決まった名前のものが根の下に無いかを、中身を読まずに名前だけで照らす検査(`toolchain-files.sh` / `rustfmt-config-files.sh`)が
+# 共有する本体 `show_files_by_name`。どれも source し、名前の一覧・見出し・標準エラーの理由の頭を渡して呼ぶ。何を・なぜ落とすか・
+# 避け方・置き場所は、呼ぶ検査の冒頭が持つ。
+#
+# 拾うもの
+# - <根> の下(下の「見ない形」を除く)の、名前が大文字小文字を問わず渡した名前のどれかと同じもの。ファイル・シンボリックリンク
+#   (リンク切れを含む)・ディレクトリのどれでも同じで、開かない
+#
+# 見ない形
+# - `<根>/target` と `<根>/.git` の下(commit したものも見ない。`cargo-config-keys.sh` と同じ範囲で、範囲を決め直すときは
+#   2 つをまとめて直す)
+# - 名前の違うディレクトリへのシンボリックリンクの下(`find` は辿らない)
+
+# <根> の下で名前が一致するものを探し、見つかれば見出しの下に根からのパスを並べ替えて出す。
+#
+# 戻り値: 見つからなければ何も出さずに 0、見つかれば 1。検査できないとき(<根> がディレクトリでない / 走査(find か sed)に
+# 失敗した)は、理由を `<理由の頭>: <理由>` で標準エラーへ出し、標準出力へは何も出さずに 2。
+#
+# $1   理由の頭(呼ぶ検査の名前)
+# $2   見出し(見つかったときに、パスの並びの前に 1 行で出す)
+# $3   根
+# $4.. 探す名前(そのまま find の `-iname` に渡す)
+show_files_by_name() {
+  local prefix="$1" heading="$2" root="$3"
+  shift 3
+  local name_tests=() name found scan_status
+  for name in "$@"; do
+    [ "${#name_tests[@]}" -eq 0 ] || name_tests+=(-o)
+    name_tests+=(-iname "$name")
+  done
+
+  if [ ! -d "$root" ]; then
+    printf '%s: %s はディレクトリではありません\n' "$prefix" "$root" >&2
+    return 2
+  fi
+
+  found="$(
+    export LC_ALL=C
+    CDPATH= cd -- "$root" &&
+      find . \( -path ./target -o -path ./.git \) -prune -o \( "${name_tests[@]}" \) -print | sed 's|^\./||'
+  )"
+  scan_status=$?
+  if [ "$scan_status" -ne 0 ]; then
+    printf '%s: %s の走査に失敗しました(終了コード %s)\n' "$prefix" "$root" "$scan_status" >&2
+    return 2
+  fi
+  [ -n "$found" ] || return 0
+
+  printf '%s\n' "$heading"
+  printf '%s\n' "$found" | LC_ALL=C sort
+  return 1
+}
