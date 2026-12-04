@@ -18,14 +18,15 @@
 # 走らせ、検査が見出しの行を出して落ちたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を
 # workspace の lints で deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで
 # clippy を走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H5・M5・M7 は
-# 整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16・M13・M14 は落ちる doctest を持つクレートで、T13・T14 は
-# rustflags で cfg を渡さなければ落ちる単体テストを持つクレートで test を走らせる。M2 は先に同じ target で rustc のラッパを
-# 挟んだ `cargo clippy` を、M6 は先に同じ target で G17 のプログラムを `RUSTDOC` に渡した `cargo doc` を、T5 は先に同じ target で
-# 何もせずに通る rustdoc を `RUSTDOC` に渡した `cargo test` を走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を
-# 走らせる側で塞がなくても検査が外れない経路で、落ちる(`deny`)ことを照らす。M1〜M7・M13・M14 は見ない形(検査が外れるのを
-# 受け入れた経路。M8〜M12 は `rust-checks-toolchain-cases.sh`)で、期待は通る(`pass`)。T14 も期待は通る(`pass`)。
-# M14 は runner を `[target.<手元の triple>]` の形で書く(`$CARGO_HOME/config.toml` に triple の形や cfg の形の runner が
-# あっても、M14 の runner が使われる)。
+# 整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16 は落ちる doctest を持つクレートで、T13・T14・M13・M14 は
+# rustflags で cfg を渡さなければ落ちる単体テストを持ち、その cfg を Cargo.toml の check-cfg に登録したクレートで test を
+# 走らせる。M2 は先に同じ target で rustc のラッパを挟んだ `cargo clippy` を、M6 は先に同じ target で G17 のプログラムを
+# `RUSTDOC` に渡した `cargo doc` を、T5 は先に同じ target で何もせずに通る rustdoc を `RUSTDOC` に渡した `cargo test` を
+# 走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を走らせる側で塞がなくても検査が外れない経路で、落ちる
+# (`deny`)ことを照らす。M1〜M7・M13・M14 は見ない形(検査が外れるのを受け入れた経路。M8〜M12 は
+# `rust-checks-toolchain-cases.sh`)で、期待は通る(`pass`)。T14 も期待は通る(`pass`)。
+# M13 は runner を置いたディレクトリを PATH の先頭に足し、runner をその名前で渡す。M14 は runner を `[target.<手元の triple>]` の
+# 形で、配列の形で書く(`$CARGO_HOME/config.toml` に triple の形や cfg の形の runner があっても、M14 の runner が使われる)。
 # F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じくクレートの根を
 # カレントにして、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # F30 は F1 と同じクレートで、`CARGO_HOME` に手元の cargo-clippy だけを `bin/` に置いたディレクトリを渡し、PATH には
@@ -758,10 +759,21 @@ failed_rustflags_test_decision_of() {
   check_decision_of test "$failed_rustflags_test_heading_pattern" "$@"
 }
 
-t13="$(crate_with_source_of t13 "$rustflags_cfg_test_source")" || exit 1
+# src/lib.rs に `rustflags_cfg_test_source` を置き、cfg `rustflags_reached` を Cargo.toml の `[lints.rust]` の
+# `unexpected_cfgs` の check-cfg に(水準は deny で)登録したクレートを、lock を添えて置き、そのディレクトリを出す。
+#
+# $1 ケースの名前(置き場のディレクトリ名)
+crate_with_rustflags_cfg_test_of() {
+  local crate
+  crate="$(crate_with_source_of "$1" "$rustflags_cfg_test_source")" || exit 1
+  printf '\n[lints.rust]\nunexpected_cfgs = { level = "deny", check-cfg = ["cfg(rustflags_reached)"] }\n' >>"$crate/Cargo.toml" || exit 1
+  echo "$crate"
+}
+
+t13="$(crate_with_rustflags_cfg_test_of t13)" || exit 1
 report deny "$(failed_rustflags_test_decision_of "$t13")" \
   "T13 rustflags で cfg を渡さなければ、cfg rustflags_reached を確かめる単体テストで test が落ちる"
-t14="$(crate_with_source_of t14 "$rustflags_cfg_test_source")" || exit 1
+t14="$(crate_with_rustflags_cfg_test_of t14)" || exit 1
 report pass "$(failed_rustflags_test_decision_of "$t14" RUSTFLAGS='--cfg rustflags_reached')" \
   "T14 RUSTFLAGS='--cfg rustflags_reached' を渡すと、T13 と同じ単体テストが test で通る(test は rustflags を空にしない)"
 t15="$(crate_with_source_of t15 "$failing_doctest_source")" || exit 1
@@ -780,8 +792,8 @@ printf '#!/bin/sh\nexit 0\n' >"$output" && chmod +x "$output"
 EOF_LINKER
 
 t16="$(crate_with_source_of t16 "$failing_doctest_source")" || exit 1
-report deny "$(failed_doctest_decision_of "$t16" RUSTFLAGS="-Clinker=$noop_output_linker")" \
-  "T16 (塞がなくてよい)RUSTFLAGS で -Clinker に出力先へ何もせずに通るプログラムを書くリンカを渡しても、落ちる doctest で test が落ちる"
+report deny "$(failed_doctest_decision_of "$t16" CARGO_ENCODED_RUSTFLAGS="-Clinker=$noop_output_linker")" \
+  "T16 (塞がなくてよい)CARGO_ENCODED_RUSTFLAGS で -Clinker に出力先へ何もせずに通るプログラムを書くリンカを渡しても、落ちる doctest で test が落ちる"
 
 m5="$(crate_with_source_of m5 "$unformatted_source")" || exit 1
 place_cargo_config "$work/m5" <<<"$(printf '[alias]\nfmt = "%s"' "$test_no_run_alias_for_fmt")" || exit 1
@@ -802,12 +814,13 @@ report pass "$(unformatted_decision_of "$m7")" \
 noop_runner="$work/noop-runner/runner"
 place_program "$noop_runner" <<<'exit 0' || exit 1
 
-m13="$(crate_with_source_of m13 "$failing_doctest_source")" || exit 1
-report pass "$(failed_doctest_decision_of "$m13" "$host_runner_variable=$noop_runner")" \
-  "M13 (見ない形)CARGO_TARGET_<手元の triple>_RUNNER に何もせずに通る runner を渡すと、落ちる doctest があっても test は通る"
-m14="$(crate_with_source_of m14 "$failing_doctest_source")" || exit 1
-place_cargo_config "$work/m14" <<<"$(printf '[target.%s]\nrunner = "%s"' "$host" "$noop_runner")" || exit 1
-report pass "$(failed_doctest_decision_of "$m14")" \
-  "M14 (見ない形)クレートより上の階層の .cargo/config.toml の [target.<手元の triple>] runner に同じ runner を書くと、落ちる doctest があっても test は通る"
+m13="$(crate_with_rustflags_cfg_test_of m13)" || exit 1
+report pass "$(failed_rustflags_test_decision_of "$m13" PATH="$(dirname "$noop_runner"):$PATH" \
+  "$host_runner_variable=$(basename "$noop_runner")")" \
+  "M13 (見ない形)CARGO_TARGET_<手元の triple>_RUNNER に、PATH の先頭に置いた何もせずに通る runner の名前を渡すと、T13 と同じ単体テストがあっても test は通る"
+m14="$(crate_with_rustflags_cfg_test_of m14)" || exit 1
+place_cargo_config "$work/m14" <<<"$(printf '[target.%s]\nrunner = ["%s"]' "$host" "$noop_runner")" || exit 1
+report pass "$(failed_rustflags_test_decision_of "$m14")" \
+  "M14 (見ない形)クレートより上の階層の .cargo/config.toml の [target.<手元の triple>] runner に同じ runner のパスを配列の形で書くと、T13 と同じ単体テストがあっても test は通る"
 
 exit "$cases_failed"

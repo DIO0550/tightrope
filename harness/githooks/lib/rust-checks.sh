@@ -40,9 +40,9 @@
 # - test: rustc のラッパと rustc の差し替え(どちらも入口の形は `isolated-clippy.sh`)・リンカの差し替え(設定ファイルの
 #   `target.<triple>.linker` / `target.<cfg>.linker`・`CARGO_TARGET_<triple>_LINKER`・rustflags の `-Clinker`)・テストを
 #   走らせる runner(設定ファイルの `target.<triple>.runner` / `target.<cfg>.runner`・`CARGO_TARGET_<triple>_RUNNER`)を
-#   外さずに走る。runner と rustflags の外のリンカの指定は、単体テストにも doctest にも効き、doctest へは rustdocflags を
-#   通らずに届く(cargo が rustdoc の `--test-runtool` と `-C linker=` に渡す)。rustflags の `-Clinker` は doctest には効かない
-#   (理由は上の `CARGO_ENCODED_RUSTDOCFLAGS` の段落の rustflags)
+#   外さずに走る。runner と rustflags の外のリンカの指定は、単体テストに効き、cargo 1.89 以降は手元の triple の doctest にも
+#   効く。doctest へは rustdocflags を通らずに届く(cargo が rustdoc の `--test-runtool` と `-C linker=` に渡す)。rustflags の
+#   `-Clinker` は doctest には効かない(理由は上の `CARGO_ENCODED_RUSTDOCFLAGS` の段落の rustflags)
 # - このうち設定ファイルの `[alias] fmt`・`build.rustc-wrapper`・`build.rustc`・`target.<triple>.linker` /
 #   `target.<cfg>.linker`・`target.<triple>.runner` / `target.<cfg>.runner` は、リポジトリの中の設定ファイル(根の
 #   `target/` と `.git/` の下を除く)なら pre-push で `cargo-config-keys.sh` が落とす
