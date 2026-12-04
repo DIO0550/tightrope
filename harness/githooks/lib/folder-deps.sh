@@ -132,8 +132,9 @@ allowed_dependencies
 # 書く。`std::` の直下の段がこの一覧に無いパスを I/O と数える(除く項目は `io_module_exceptions`)ので、std に後から
 # 足されるモジュールと unstable のモジュールは誤検知の側に倒れる(空なら `std` の直下はすべて I/O)。並べたモジュールの
 # 下の名前は照らさず clippy の一覧(infrastructure では `io-outside-driver.sh` が `crates/domain` の一覧で見る)に任せる
-# ので、並べたモジュールの下にある I/O の項目のうち、その一覧に無いもの(`std::backtrace` の下で環境変数を、`std::path`
-# の下で作業ディレクトリを、`std::thread` の下でファイルを読む項目など)は見逃す。誤検知は、I/O を伴わないモジュールを
+# ので、並べたモジュールの下にある I/O の項目のうち、その一覧に無いもの(環境変数 `RUST_MIN_STACK` を読む
+# `std::thread::spawn`、既定のフックが環境変数 `RUST_BACKTRACE` を読んで標準エラーへ書く `std::panic::panic_any`、stable で
+# ない項目と std に後から足される項目など)は見逃す。誤検知は、I/O を伴わないモジュールを
 # ここへ足して直す(許可表の相手には書かない)。ただし `std` の直下のマクロを use で取り込む形(`use std::format;`)も
 # ここに無い名前として I/O と数えるので、マクロは足さず、呼び出しを `std::format!(…)` と書いて直す。識別子でない行があるか、許可表の相手の `std::<モジュール>` のモジュールがここにあれば
 # 検査できない。

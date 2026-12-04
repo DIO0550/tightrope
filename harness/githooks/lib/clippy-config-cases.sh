@@ -225,6 +225,10 @@ std::io::PipeReader::try_clone|pub fn probe(r: &std::io::PipeReader) -> bool { r
 std::io::PipeWriter::try_clone|pub fn probe(w: &std::io::PipeWriter) -> bool { w.try_clone().is_ok() }
 std::os::fd::OwnedFd::try_clone|pub fn probe(f: &std::os::fd::OwnedFd) -> bool { f.try_clone().is_ok() }
 std::os::fd::BorrowedFd::try_clone_to_owned|pub fn probe(f: std::os::fd::BorrowedFd<'_>) -> bool { f.try_clone_to_owned().is_ok() }
+std::backtrace::Backtrace::capture|pub fn probe() -> std::backtrace::Backtrace { std::backtrace::Backtrace::capture() }
+std::backtrace::Backtrace::force_capture|pub fn probe() -> std::backtrace::Backtrace { std::backtrace::Backtrace::force_capture() }
+std::path::absolute|pub fn probe() -> bool { std::path::absolute("probe").is_ok() }
+std::thread::available_parallelism|pub fn probe() -> bool { std::thread::available_parallelism().is_ok() }
 PROBES
 
 # crate が I/O を持ってよい側(io_crates)に入っているか。
@@ -320,6 +324,14 @@ pub fn os() -> &'static str {
 
 pub fn localhost() -> std::net::Ipv4Addr {
     std::net::Ipv4Addr::LOCALHOST
+}
+
+pub fn backtrace_status() -> std::backtrace::BacktraceStatus {
+    std::backtrace::Backtrace::disabled().status()
+}
+
+pub fn rebuilt_path() -> std::path::PathBuf {
+    std::path::Path::new("/a").components().collect::<std::path::PathBuf>()
 }
 
 pub fn unwrapped() -> i32 {
@@ -589,7 +601,7 @@ for index in "${!crate_names[@]}"; do
     io_free_std_items_file="crates/$crate/src/io_free_std_items.rs"
     io_free_std_items_decisions="$(heading_decision_of "$headings" "$io_free_std_items_file" 'error: used `unwrap()`') $(heading_decision_of "$headings" "$io_free_std_items_file" "$disallowed_heading_start")"
     report 'deny pass' "$io_free_std_items_decisions" \
-      "T13 I/O を持たない $crate で、I/O を伴わない std の項目(String への std::fmt::Write の write! / writeln!・std::io::Cursor・std::env::consts・std::net::Ipv4Addr)を使っても、同じファイルの unwrap() の見出しだけが出て禁止の見出しは出ない"
+      "T13 I/O を持たない $crate で、I/O を伴わない std の項目(String への std::fmt::Write の write! / writeln!・std::io::Cursor・std::env::consts・std::net::Ipv4Addr・std::backtrace::Backtrace::disabled・std::path::Path::components)を使っても、同じファイルの unwrap() の見出しだけが出て禁止の見出しは出ない"
   fi
 
   exception_result=pass
