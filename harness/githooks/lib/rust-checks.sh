@@ -20,7 +20,7 @@
 # ほかの rustdocflags の入口(`RUSTDOCFLAGS`・`CARGO_BUILD_RUSTDOCFLAGS`・`CARGO_TARGET_<triple>_RUSTDOCFLAGS`・設定ファイルの
 # `build.rustdocflags` / `target.<triple>.rustdocflags`)を読まない。test は rustdocflags を固定しない(この入口から doctest を
 # 走らせない形は、下の見ない形)。doc / test は rustflags を空にしない(リポジトリの中の設定ファイルの rustflags は
-# `cargo-config-keys.sh` が落とす)。
+# pre-push で `cargo-config-keys.sh` が落とす)。
 #
 # doc / test は `RUSTDOC=rustdoc` で走らせる。cargo は `RUSTDOC` を、`CARGO_BUILD_RUSTDOC` と設定ファイルの `build.rustdoc` より
 # 先に読む。fmt は `RUSTFMT` と `CARGO_ALIAS_FMT` を外して走らせる(cargo-fmt は `RUSTFMT` が無ければ PATH の先頭に置いた
@@ -28,8 +28,9 @@
 # `CARGO_ALIAS_DOC` / `CARGO_ALIAS_TEST`)は塞がない(理由は `isolated-clippy.sh` の check の別名と同じ)。
 #
 # 見ない形
-# - fmt: 設定ファイルの `[alias] fmt`・PATH と `$CARGO_HOME/bin` の cargo-fmt の差し替え・rustfmt の設定ファイル
-#   (`rustfmt.toml` / `.rustfmt.toml`。ソースのファイルから上へ探すものと、ホームディレクトリ・利用者の設定ディレクトリのもの)
+# - fmt: 設定ファイルの `[alias] fmt`・PATH と `$CARGO_HOME/bin` の cargo-fmt の差し替え・rustfmt の設定ファイル(fmt は
+#   リポジトリより上の階層のものも、上へ探して無ければホームディレクトリ・利用者の設定ディレクトリのものも読む)。リポジトリの
+#   中の rustfmt の設定ファイルによるものは `rustfmt-config-files.sh` の冒頭
 # - doc / test: PATH の rustdoc の差し替え(`RUSTDOC=rustdoc` でも、何も渡さないときと同じく PATH の先頭の rustdoc を起動する)
 # - doc: 同じ target に残った、差し替えた rustdoc で作った doc(test の doctest は、cargo が同じ target でも走らせ直す)
 # - fmt / doc / test: rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`)による道具の差し替え。toolchain ファイルに
@@ -40,7 +41,7 @@
 #   `target.<triple>.runner`・`CARGO_TARGET_<triple>_RUNNER`。doctest にも効く)を外さずに走る
 # - このうち設定ファイルの `[alias] fmt`・`build.rustc-wrapper`・`build.rustc`・`target.<triple>.runner`・`build.rustdocflags` /
 #   `target.<triple>.rustdocflags` は、リポジトリの中の設定ファイル(根の `target/` と `.git/` の下を除く)なら
-#   `cargo-config-keys.sh` が落とす
+#   pre-push で `cargo-config-keys.sh` が落とす
 
 set -uo pipefail
 

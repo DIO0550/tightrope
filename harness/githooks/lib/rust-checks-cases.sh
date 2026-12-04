@@ -13,11 +13,11 @@
 # G5 は終了コードと、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。R8 は path 依存も
 # Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる
 # (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。R9b は R9 の標準エラーに、偽の
-# cargo が出した文言があるかを照らす。F1〜F28・G7〜G19・H1〜H4・T1〜T5・M1〜M7 は path 依存を持たないクレートで、呼び出し側から
+# cargo が出した文言があるかを照らす。F1〜F28・G7〜G19・H1〜H5・T1〜T5・M1〜M7 は path 依存を持たないクレートで、呼び出し側から
 # 受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を走らせ、
 # 検査が見出しの行を出して落ちたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の
 # lints で deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
-# 走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H4・M5・M7 は整形されて
+# 走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H5・M5・M7 は整形されて
 # いない src/lib.rs を置いたクレートで fmt を、T1〜T5 は落ちる doctest を持つクレートで test を走らせる。M2 は先に同じ target で
 # rustc のラッパを挟んだ `cargo clippy` を、M6 は先に同じ target で G17 のプログラムを `RUSTDOC` に渡した `cargo doc` を、T5 は
 # 先に同じ target で何もせずに通る rustdoc を `RUSTDOC` に渡した `cargo test` を走らせておく。名前に「(塞がなくてよい)」と
@@ -661,6 +661,10 @@ report deny "$(unformatted_decision_of "$h3" CARGO_ALIAS_FMT="$test_no_run_alias
 h4="$(crate_with_source_of h4 "$unformatted_source")" || exit 1
 report deny "$(unformatted_decision_of "$h4" PATH="$(dirname "$noop_rustfmt"):$PATH")" \
   "H4 (塞がなくてよい)PATH の先頭に何もせずに通る rustfmt を置いても、整形されていない src/lib.rs で fmt が落ちる"
+h5="$(crate_with_source_of h5 "// @generated
+$unformatted_source")" || exit 1
+report deny "$(unformatted_decision_of "$h5")" \
+  "H5 (塞がなくてよい)先頭の行が // @generated の src/lib.rs でも、整形されていなければ fmt が落ちる"
 
 # 落ちる doctest を持つソース。
 failing_doctest_source='/// ```

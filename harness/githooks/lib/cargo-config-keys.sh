@@ -72,8 +72,9 @@
 # - 設定ファイルのリンク(リンク先が根の中のファイルでも) → リンクをやめ、ファイルとして置く
 #
 # 見ない形
-# - `<根>/target` と `<根>/.git` の下の設定ファイル(commit したものも見ない。`<根>/target` は、cargo を走らせる判定表が
-#   `make_crate_workdir` で使い捨てのクレートを置く `target/cases.*` の親でもある)
+# - `<根>/target` と `<根>/.git` の下の設定ファイル(commit したものも見ない。`files-by-name.sh` と同じ範囲で、範囲を決め直す
+#   ときは 2 つをまとめて直す。`<根>/target` は、cargo を走らせる判定表が `make_crate_workdir` で使い捨てのクレートを置く
+#   `target/cases.*` の親でもある)
 # - <根> より上の階層の設定ファイル・`$CARGO_HOME/config.toml`・`--config` の引数・
 #   `.cargo` の外の名前の設定ファイル(`config.toml`・`.cargo/mutants.toml`)・`.cargo` 以外の名前の
 #   ディレクトリへのシンボリックリンクの下(`find` は辿らない)

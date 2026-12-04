@@ -5,14 +5,10 @@
 # 起動するので、PR が入れたファイル 1 つで検査の道具がすべて差し替わる。中身は読まず、名前だけで落とす。
 #
 # 使い方: bash harness/githooks/lib/toolchain-files.sh [<根>]   (<根> の既定は .)
-# 見つからなければ何も出さずに exit 0。
-# 見つかれば、見出しの下に根からのパスを並べ替えて出し、exit 1。
-# 検査できないときは、理由を `toolchain-files: <理由>` で標準エラーへ出して exit 2。理由は <根> がディレクトリでない /
-# 走査(find か sed)に失敗した、のどちらか。
+# 探し方・出力・終了コードは `files-by-name.sh` の `show_files_by_name`(理由の頭は `toolchain-files`)。隣の `files-by-name.sh` を
+# 読み込めないときも、そのことを同じ形で標準エラーへ出して exit 2。
 #
-# 拾うもの
-# - <根> の下(下の「見ない形」の 1 つ目を除く)の、名前が大文字小文字を問わず `rust-toolchain.toml` か `rust-toolchain` の
-#   もの。ファイル・シンボリックリンク(リンク切れを含む)・ディレクトリのどれでも同じで、開かない
+# 拾う名前: `rust-toolchain.toml` / `rust-toolchain`(大文字小文字を問わない。拾う種類と見ない場所は `files-by-name.sh` の冒頭)
 #
 # 漏れの倒れる向き
 # - 中身(`path` / `channel`)と種類を見ずに落とす。読み分けの一覧を持たないので、rustup が読む書き方が増えても通る側に漏れない
@@ -23,11 +19,10 @@
 # - stable を指すだけのファイル・crate の下のファイル → 1 つ目と同じ
 #
 # 見ない形
-# - `<根>/target` と `<根>/.git` の下(commit したものも見ない。`cargo-config-keys.sh` と同じ範囲)
+# - `files-by-name.sh` の冒頭「見ない形」の場所
 # - <根> より上の階層のファイル・`rustup override`・`RUSTUP_TOOLCHAIN`・`cargo +<toolchain>`(どれもリポジトリの中のファイルではない)
-# - 名前の違うディレクトリへのシンボリックリンクの下(`find` は辿らない)
 # - 検査より後に、PR のコード(build.rs・テスト・proc macro)が作るファイル
-# - PR がこの検査・pre-push・CI のワークフローを書き換えて外す形(`toolchain-check-order.sh` の冒頭「守る範囲」)
+# - PR がこの検査・`files-by-name.sh`・pre-push・CI のワークフローを書き換えて外す形(`toolchain-check-order.sh` の冒頭「守る範囲」)
 #
 # 置き場所
 # - pre-push の最初の検査と、CI のジョブのうち pre-push を走らせずに cargo を起動するものの、cargo より前のステップ。
@@ -38,27 +33,12 @@
 
 set -uo pipefail
 
-# 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
-#
-# $1 理由
-exit_unavailable() {
-  printf 'toolchain-files: %s\n' "$1" >&2
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if ! . "$here/files-by-name.sh"; then
+  printf 'toolchain-files: %s を読み込めません\n' "$here/files-by-name.sh" >&2
   exit 2
-}
+fi
 
-root="${1:-.}"
-[ -d "$root" ] || exit_unavailable "$root はディレクトリではありません"
-
-found="$(
-  export LC_ALL=C
-  CDPATH= cd -- "$root" &&
-    find . \( -path ./target -o -path ./.git \) -prune -o \
-      \( -iname rust-toolchain.toml -o -iname rust-toolchain \) -print | sed 's|^\./||'
-)"
-scan_status=$?
-[ "$scan_status" -eq 0 ] || exit_unavailable "$root の走査に失敗しました(終了コード $scan_status)"
-[ -n "$found" ] || exit 0
-
-echo 'rustup の toolchain ファイルがあります(手元の toolchain は rustup override set か RUSTUP_TOOLCHAIN で選んでください):'
-printf '%s\n' "$found" | LC_ALL=C sort
-exit 1
+show_files_by_name toolchain-files \
+  'rustup の toolchain ファイルがあります(手元の toolchain は rustup override set か RUSTUP_TOOLCHAIN で選んでください):' \
+  "${1:-.}" rust-toolchain.toml rust-toolchain
