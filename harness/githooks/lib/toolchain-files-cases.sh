@@ -6,6 +6,7 @@
 # 検査を走らせる。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。走らせ方は根を引数に渡す `run_with_root` で、例外は 2 つ。D1 は根をカレントにして引数なしで
 # 呼び(`run_in_root`)、E2 は失敗する find を PATH の先頭に置く。
+# E3 は最後のケースで、検査のスクリプトだけを別のディレクトリへ写し、`script` をその写しへ向け直してから `run_with_root` で呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす。見出し「見ない形」の下の
 # ケースは検査が見ない形で、期待は `miss`。
 #
@@ -115,5 +116,13 @@ place_empty_tree "$tree" "$work/outer" || exit 1
 failing_find_prefix="$(failing_program_path_prefix "$work" find)" || exit 1
 run_unavailable_case '^toolchain-files: .*走査に失敗' \
   'E2 find が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_find_prefix$PATH" bash "$script" "$tree"
+
+place_empty_tree "$tree" "$work/outer" || exit 1
+mkdir -p "$work/script-alone" || exit 1
+# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす。
+[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
+script="$work/script-alone/toolchain-files.sh"
+run_unavailable_case '^toolchain-files: .*files-by-name\.sh を読み込めません' \
+  'E3 隣の files-by-name.sh を読み込めなければ、そのことを出して検査できない' run_with_root "$tree"
 
 exit "$cases_failed"
