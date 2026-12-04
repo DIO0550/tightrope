@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並びの検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイルの検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
-# だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す。根を決める
+# だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す(後ろの検査を飛ばす
+# `skip_following_checks` は、`skip_following_checks` と理由をタブ区切りで 1 行に書き出す)。根を決める
 # 処理は `check-tally.sh` 以外に置く前提(ここに置くと偽物に差し替わって見えなくなる)。
 # crate の名前は、このリポジトリの `crates/*/Cargo.toml` から読んだものに a・b・c を足して決める。
 # 使い捨ての workspace にはその名前ごとに `Cargo.toml` と `src/` を置き、期待も同じ名前から組む。
@@ -48,7 +49,7 @@ run_check() {
   printf '\t%s' "$@"
   printf '\n'
 }
-skip_following_checks() { :; }
+skip_following_checks() { printf 'skip_following_checks\t%s\n' "$1"; }
 resume_checks() { :; }
 finish_checks() { return 0; }
 TALLY
@@ -68,22 +69,32 @@ mkdir -p "$repo/crates/infrastructure/src/driver" "$repo/crates/infrastructure/t
 printf 'pub fn list() -> std::fs::ReadDir { loop {} }\n' >"$repo/crates/infrastructure/src/driver.rs"
 # 空の toolchain ファイル。rustup は空のファイルを読むと exit 1 で止まるので、この木の下で cargo が走っても別の toolchain へは切り替わらない。
 : >"$repo/rust-toolchain.toml"
+# 空の rustfmt の設定ファイル。rustfmt の設定ファイルの検査は中身を読まずに名前で落とすので、空でもこの木の違反になる。
+: >"$repo/rustfmt.toml"
 mkdir -p "$repo/.github/workflows" || exit 1
 printf 'jobs:\n  late:\n    steps:\n      - run: cargo build\n' >"$repo/.github/workflows/ci.yml"
 
+# git だけを置いた PATH。pre-push を cargo の無い手元と同じ形で流し、道具が無ければ後ろの検査を飛ばす区間の印(偽の
+# `skip_following_checks` の行)を書き出させる。pre-push の `run_check` の外は、bash の組み込みと git だけで書く前提。
+git_only_bin="$work/git-only-bin"
+mkdir -p "$git_only_bin" && ln -s "$(command -v git)" "$git_only_bin/git" || exit 1
+
 enter_repo "$repo"
-written="$(bash harness/githooks/pre-push)"
+written="$(PATH="$git_only_bin" "$BASH" harness/githooks/pre-push)"
+
+# 書き出した行のうち、走らせるスクリプト(3 つ目の欄)が $1 のものを、`<書き出した中での行の番号><タブ><書き出したままの行>` の
+# 形で 1 行ずつ出す。
+#
+# $1 走らせるスクリプト(リポジトリのルートからのパス)
+numbered_checks_of() {
+  awk -F '\t' -v script="$1" '$3 == script { print NR "\t" $0 }' <<<"$written"
+}
 
 # 書き出した行のうち、走らせるスクリプト(3 つ目の欄)が $1 のものを、書き出したままの形で 1 行ずつ出す。
 #
 # $1 走らせるスクリプト(リポジトリのルートからのパス)
 checks_of() {
-  local line fields
-  while IFS= read -r line; do
-    IFS=$'\t' read -r -a fields <<<"$line"
-    [ "${fields[2]:-}" = "$1" ] || continue
-    printf '%s\n' "$line"
-  done <<<"$written"
+  numbered_checks_of "$1" | cut -f 2-
 }
 
 # 標準入力の書き出した行を、1 つ目のタブを `|`、残りのタブを空白にした `<名前>|<コマンド>` の形で出す。
@@ -132,6 +143,30 @@ exit_statuses_of() {
   done < <(checks_of "$1")
 }
 
+# 書き出した行のうち、cargo が無ければ後ろの検査を飛ばす最初の行(偽の `skip_following_checks` が書き出した行のうち、
+# 理由に `cargo` を含むもの)の、書き出した中での行の番号を出す。無ければ何も出さない。
+cargo_skip_line_number() {
+  awk -F '\t' '
+    { skips_without_cargo = $1 == "skip_following_checks" && index($2, "cargo") > 0 }
+    skips_without_cargo { print NR; exit }
+  ' <<<"$written"
+}
+
+# 書き出した行のうち、走らせるスクリプト(3 つ目の欄)が $1 の最初の行が、cargo が無ければ後ろの検査を飛ばす最初の行
+# (`cargo_skip_line_number`)より前にあれば `yes`、それ以外は `no` を出す。どちらかの行が無ければ `no`。飛ばす区間の外に
+# 置いた cargo の起動は見ない。
+#
+# $1 走らせるスクリプト(リポジトリのルートからのパス)
+runs_before_cargo_skip() {
+  local check_line skip_line
+  check_line="$(numbered_checks_of "$1" | head -n 1 | cut -f 1)"
+  skip_line="$(cargo_skip_line_number)"
+  [ -n "$check_line" ] || { echo no; return 0; }
+  [ -n "$skip_line" ] || { echo no; return 0; }
+  [ "$check_line" -lt "$skip_line" ] || { echo no; return 0; }
+  echo yes
+}
+
 length_script=harness/githooks/lib/test-file-length.sh
 placement_script=harness/githooks/lib/test-placement.sh
 comment_script=harness/githooks/lib/comment-style.sh
@@ -144,6 +179,7 @@ driver_public_api_script=harness/githooks/lib/driver-public-api.sh
 workspace_lint_levels_script=harness/githooks/lib/workspace-lint-levels.sh
 toolchain_files_script=harness/githooks/lib/toolchain-files.sh
 toolchain_order_script=harness/githooks/lib/toolchain-check-order.sh
+rustfmt_config_script=harness/githooks/lib/rustfmt-config-files.sh
 
 report "$(joined_sorted "$(per_crate_checks_of テストのファイルの行数 "$length_script")")" \
   "$(joined_sorted "$(checks_of "$length_script" | to_report_form)")" \
@@ -226,6 +262,13 @@ report "CI の toolchain ファイルの検査の並び|bash $toolchain_order_sc
   "CI の toolchain ファイルの検査の並びの検査は根を渡さずに 1 回だけ走る"
 report 1 "$(joined_sorted "$(exit_statuses_of "$toolchain_order_script")")" \
   "pre-push の呼び方で、違反のある木では CI の toolchain ファイルの検査の並びの検査が exit 1 で終わる"
+report "rustfmt の設定ファイル|bash $rustfmt_config_script" \
+  "$(checks_of "$rustfmt_config_script" | to_report_form)" \
+  "rustfmt の設定ファイルの検査は根を渡さずに 1 回だけ走る"
+report 1 "$(joined_sorted "$(exit_statuses_of "$rustfmt_config_script")")" \
+  "pre-push の呼び方で、違反のある木では rustfmt の設定ファイルの検査が exit 1 で終わる"
+report yes "$(runs_before_cargo_skip "$rustfmt_config_script")" \
+  "rustfmt の設定ファイルの検査は、pre-push の cargo が無ければ飛ばす区間より前に走る"
 
 mkdir -p "$repo/crates/c/tests/support" || exit 1
 printf '// helper\n' >"$repo/crates/c/tests/support/helper.rs"

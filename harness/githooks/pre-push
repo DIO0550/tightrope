@@ -19,6 +19,7 @@ run_check "rustup の toolchain ファイル" bash harness/githooks/lib/toolchai
 run_check "rustup の toolchain ファイルの判定表" bash harness/githooks/lib/toolchain-files-cases.sh
 run_check "CI の toolchain ファイルの検査の並び" bash harness/githooks/lib/toolchain-check-order.sh
 run_check "CI の toolchain ファイルの検査の並びの判定表" bash harness/githooks/lib/toolchain-check-order-cases.sh
+run_check "rustfmt の設定ファイルの判定表" bash harness/githooks/lib/rustfmt-config-files-cases.sh
 
 # ツールが無い環境では、そのツールを使う検査を飛ばして通す。検査できないことを理由に
 # push を止めても検査の質は上がらない。無条件のゲートは CI（層 1）にある。
