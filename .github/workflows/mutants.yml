@@ -35,6 +35,10 @@ jobs:
         with:
           fetch-depth: 2
 
+      # checkout の直後に置く。理由と、この並びの検査は harness/githooks/lib/toolchain-files.sh の冒頭「置き場所」。
+      - name: rustup の toolchain ファイル
+        run: bash harness/githooks/lib/toolchain-files.sh
+
       # rust.yml の check ジョブと同じ入れ方（理由もそちら）。
       - name: Rust ツールチェーン
         run: |

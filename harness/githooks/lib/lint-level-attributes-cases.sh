@@ -295,7 +295,7 @@ run_unavailable_case '^lint-level-attributes: .*crates はディレクトリで�
   'E1 <根>/crates が無ければ検査できない' run_with_root "$tree"
 
 place_tree || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^lint-level-attributes: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 

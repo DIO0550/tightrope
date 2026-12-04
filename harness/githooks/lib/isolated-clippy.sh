@@ -37,8 +37,8 @@
 #   リポジトリの中の設定ファイルの `build.target-dir` で target を向け直す形は `cargo-config-keys.sh` が落とす
 # - PATH と `$CARGO_HOME/bin` の差し替え(`cargo`・`cargo-clippy`・clippy-driver・rustc そのもの)
 # - `CARGO_HOME` も `HOME` も無いか空のときの、cargo の既定の `$CARGO_HOME/bin`(このときは PATH だけを探す)
-# - toolchain ファイル(`rust-toolchain.toml` の `[toolchain]` の `path` / `channel`)による道具の差し替え(rustup の
-#   `cargo-clippy` は、指された toolchain の `cargo-clippy` を起動する)
+# - rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`)による道具の差し替え(rustup の `cargo-clippy` は、選んだ
+#   toolchain の `cargo-clippy` を起動する)。toolchain ファイルによるものは `toolchain-files.sh` の冒頭
 
 # パスを `/` で区切った成分のうち、空のものと先頭以外の `.` を除いてつなぎ直して出す(先頭の `/` か `./` は残す)。
 # cargo が PATH の要素と `$CARGO_HOME/bin` を比べるときに同じとみなす綴り(`//`・途中の `.`・末尾の `/`)を揃える。

@@ -333,7 +333,7 @@ run_unavailable_case '^workspace-lint-levels: .*Cargo\.toml を読めません' 
 
 place_tree || exit 1
 cp "$real_manifest" "$manifest" || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^workspace-lint-levels: .*走査に失敗' \
   'E3 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 

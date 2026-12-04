@@ -162,17 +162,14 @@ rm -rf "$tree/crates" || exit 1
 run_unavailable_case '^macro-rules: .*crates はディレクトリではありません' 'E1 <根>/crates が無ければ検査できない' run_with_root "$tree"
 
 place_tree && place_control || exit 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^macro-rules: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 
 place_tree && place_control || exit 1
-place_program "$work/failing-sort-bin/sort" <<'SH' || exit 1
-echo "sort: cannot read" >&2
-exit 2
-SH
+failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
 run_unavailable_case '^macro-rules: .*走査に失敗' \
-  'E3 sort が落ちれば、違反の行があっても走査に失敗したことを出して検査できない' env PATH="$work/failing-sort-bin:$PATH" bash "$script" "$tree"
+  'E3 sort が落ちれば、違反の行があっても走査に失敗したことを出して検査できない' env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
 
 place_tree || exit 1
 mkdir -p "$work/script-alone" || exit 1

@@ -141,7 +141,7 @@ run_unavailable_case "$two_roots_usage_line" \
 # 走査そのものの失敗。
 mkdir -p "$work/scan-fails/a"
 write_lines "$work/scan-fails/a/tests.rs" 1
-failing_awk_prefix="$(failing_awk_path_prefix "$work")" || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^test-file-length: .+/scan-fails の走査に失敗しました\(終了コード [1-9][0-9]*\)$' \
   "走査に失敗したら、失敗したことを出して検査できない" \
   env PATH="$failing_awk_prefix$PATH" bash "$script" "$work/scan-fails"
