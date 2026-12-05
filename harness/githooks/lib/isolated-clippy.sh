@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # clippy を、外から渡された rustc のラッパ・cargo の別名・rustflags・`CARGO` からだけ切り離して走らせる(`[env]`・PATH・`$CARGO_HOME/bin` は切り離さない)。
-# 検査の clippy(`rust-checks.sh` と `io-outside-driver.sh`)が同じ切り離し方で走るよう、ここにだけ置く。
+# 検査の clippy(`rust-checks.sh` と `disallowed-clippy.sh`)が同じ切り離し方で走るよう、ここにだけ置く。
 #
 # 使い方: bash harness/githooks/lib/isolated-clippy.sh <cargo clippy に渡す引数…>
 # カレントディレクトリで `<cargo-clippy の実行ファイル> clippy <引数…>` を走らせる。終了コードは cargo-clippy のもの。

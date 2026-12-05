@@ -225,7 +225,7 @@ done <<<"$exposable_spellings"
 # 照らすファイルの字句を読み、公開 API を許可表と照らして、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
 # ファイルごとに字句を溜め、次のファイルを読み始める前か最後(`end_file`)にまとめて読む。許可表は環境変数
 # `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの最初の段は、
-# 結ぶものが `::` を含まなければ空)、空白とみなす字の式は `DRIVER_PUBLIC_API_WHITESPACE`、照らす場所は `IO_PLACES` で
+# 結ぶものが `::` を含まなければ空)、空白とみなす字の式は `DRIVER_PUBLIC_API_WHITESPACE`、照らす場所は `LISTED_PLACES` で
 # 受け取る(`-v` で渡すと awk がエスケープを読み替える)。
 violations_awk='
 BEGIN {
@@ -763,7 +763,7 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
 }
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
-  in_scope = is_io_place(path) && !is_test_file_path(path)
+  in_scope = is_listed_place(path) && !is_test_file_path(path)
   ntok = 0
   split("", tok); split("", tkind); split("", tline)
   split("", item_list); split("", generic)
@@ -787,9 +787,9 @@ FNR == 1 { if (in_scope) end_file(); begin_file() }
 END { if (in_scope) end_file() }
 '
 
-scan="$(IO_PLACES="$io_places" DRIVER_PUBLIC_API_EXPOSABLE="$exposable_table" \
+scan="$(LISTED_PLACES="$io_places" DRIVER_PUBLIC_API_EXPOSABLE="$exposable_table" \
   DRIVER_PUBLIC_API_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$io_place_awk$rust_lexical_awk$violations_awk")"
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$listed_place_awk$rust_lexical_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
 
