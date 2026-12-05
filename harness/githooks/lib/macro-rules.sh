@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # crate の src の Rust に `macro_rules` が無いかの検査(`rules/architecture.md`「依存方向のルール（必須要件）」)。
-# `io-outside-driver.sh`・`spawn-outside-thread-driver.sh`・`folder-deps.sh` の「見ない形」のマクロの項を、crate の src でマクロを
-# 定義させないことで塞ぐ。
+# `disallowed-clippy.sh`(を使う検査)・`folder-deps.sh` の「見ない形」のマクロの項を、crate の src でマクロを定義させない
+# ことで塞ぐ。
 #
 # 使い方: bash harness/githooks/lib/macro-rules.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。

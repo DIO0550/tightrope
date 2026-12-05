@@ -4,9 +4,8 @@
 # (`harness/githooks/pre-commit`)・push 前の検査(`harness/githooks/pre-push`)・CI の check ジョブ
 # (`.github/workflows/rust.yml`)・編集後のフック(`.claude/hooks/post-edit-rust.sh`)が同じ引数で走るよう、
 # 検査ごとの cargo の引数はここ(下の `case`)にだけ置く。`cargo-clippy` の起動と、検査の clippy で共通に切り離す
-# 環境変数は `isolated-clippy.sh` が持つ。clippy の出力を場所でふるい分ける検査(`io-outside-driver.sh` と
-# `spawn-outside-thread-driver.sh`)は、cargo の終了コードと出力をそのまま返すこのファイルを通せないので、cargo の引数を
-# 共有の `disallowed-clippy.sh` に持つ。
+# 環境変数は `isolated-clippy.sh` が持つ。clippy の出力を場所でふるい分ける検査(`disallowed-clippy.sh` を使う検査。使う側は
+# その冒頭)は、cargo の終了コードと出力をそのまま返すこのファイルを通せないので、cargo の引数を `disallowed-clippy.sh` に持つ。
 #
 # 使い方: bash harness/githooks/lib/rust-checks.sh <fmt|clippy|doc|test>
 # カレントディレクトリのクレートで走る。終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
