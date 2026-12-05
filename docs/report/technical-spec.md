@@ -31,7 +31,7 @@ tightrope（bin）→ すべて（組み立てるだけ）
 | | `mapping/` | `inbound` = DTO → domain（持ち場は `rules/architecture.md`「段の構成」）、`outbound` = domain → DTO |
 | | `usecase/` | I/O の殻。port を呼ぶ → `mapping::inbound` → `domain::workflow` → `mapping::outbound` |
 | | `error/` | 始められない失敗（終了コード 2）の種類 |
-| `infrastructure` | `driver/` | 外部とのやり取り（ファイル・子プロセス・stdio）。文字列・バイト・パスで返し、application の型を知らない |
+| `infrastructure` | `driver/` | 外部とのやり取り（ファイル・子プロセス・stdio・スレッド）。読んだものは文字列・バイト・パスで返し、application の型を知らない |
 | | `translation/` | 腐敗防止。外部の形式（TOML・`git log` の出力・LSP の応答・構文木）→ `application::dto::inbound`。純粋 |
 | | `adapter/` | port の実装。`driver` で取り、`translation` で直して返す |
 | `presentation` | `controller/` | 引数の受け口（clap）と `ReportRequest` への変換 |
@@ -98,7 +98,7 @@ tightrope（bin）→ すべて（組み立てるだけ）
 | `infrastructure/translation/syntax` | 入力のソースと期待する構文の事実（import・参照箇所・宣言の種類） |
 | `infrastructure/translation/git_log` | `git log` の出力の文字列から期待する回数 |
 | `infrastructure/translation/lsp_definition` | 応答の JSON から期待する型 |
-| `infrastructure/driver` | `crates/infrastructure/tests/` のフィクスチャに対して実物の I/O で見る |
+| `infrastructure/driver` | 実物の I/O で見る。driver ごとの振る舞いは `src/driver/<名前>/` の下の単体テスト（ファイルを読むものは `crates/infrastructure/tests/fixtures/` のフィクスチャに対して）、driver と translation をつないだ結果は `crates/infrastructure/tests/` の統合テスト |
 | `application/usecase` | 戻り値・出力 DTO に出る「取れなかった」の扱いを見る。フェイクを差すのは外部の境界（LSP・git・ファイル）の port だけ |
 | `presentation/controller` | 引数の並びと期待する解釈 |
 | 段をつないだ結果 | `crates/tightrope/tests/` にフィクスチャのディレクトリを置いて `coupling.json` を見る |
