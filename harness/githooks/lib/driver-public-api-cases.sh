@@ -773,6 +773,12 @@ run_case deny "$r1:3: dyn Error" \
   'D71 driver の名前(CodebaseError)の impl Error の source() の dyn Error は、中身を任意の型で運べるので出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf 'pub fn f(t: impl FnOnce(std::fs::File)) {}\npub fn g(t: impl FnOnce() -> std::fs::File) {}\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: std::fs::File" \
+  'D72 許可表の impl FnOnce の括弧の中(impl FnOnce(std::fs::File))と -> の後ろ(impl FnOnce() -> std::fs::File)の std::fs::File を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1

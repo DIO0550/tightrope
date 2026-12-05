@@ -31,11 +31,13 @@ fn test_run_detached_returns_before_the_task_finishes() {
         report_sender.send(received_go).expect("受け手は待っている");
     })
     .expect("スレッドを起こせる");
+
     let go_sent = go_sender.send(()).is_ok();
 
     let received_go = report_receiver
         .recv()
         .expect("仕事は合図を受け取れたかを送る");
+
     let task_waited_for_the_caller = go_sent && received_go;
     assert!(
         task_waited_for_the_caller,
