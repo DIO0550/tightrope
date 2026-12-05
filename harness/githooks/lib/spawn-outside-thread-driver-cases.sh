@@ -191,6 +191,13 @@ run_case deny "$control_line"$'\ncrates/infrastructure/src/driver/other.rs:6: us
   'D9 domain の一覧に足した std::thread:: の項目(std::thread::sleep)は、non_spawning_thread_items に無ければ報告する' \
   run_with_case_root D9
 
+place_case_tree D10 && place_control D10 || exit 1
+append_lines "$work/D10/Cargo.toml" 'default-members = ["crates/infrastructure"]'
+append_lines "$(bin_dir_of D10)/src/lib.rs" $'pub fn plain() -> bool {\n    std::thread::spawn(|| ()).join().is_ok()\n}'
+place_lockfile "$work/D10" || exit 1
+run_case deny "$control_line"$'\ncrates/tightrope/src/lib.rs:5: use of a disallowed method `std::thread::spawn`' \
+  'D10 根の default-members が infrastructure だけを選んでいても、bin の thread::spawn を報告する' run_with_case_root D10
+
 place_case_tree N1 && place_control N1 || exit 1
 append_lines "$(bin_dir_of N1)/src/lib.rs" $'pub fn io() -> bool {\n    println!("x");\n    std::fs::read("x").is_ok()\n}'
 run_case deny "$control_line" 'N1 bin の println! と std::fs::read は報告しない' run_with_case_root N1
