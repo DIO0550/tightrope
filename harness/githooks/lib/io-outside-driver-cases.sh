@@ -251,6 +251,12 @@ run_case deny "$control_line"$'\ncrates/infrastructure/src/translation.rs:10: us
   'D14 Vec<u8> への writeln! は展開した Write::write_fmt として報告し、String への writeln!(std::fmt::Write)は報告しない' \
   run_with_case_root D14
 
+place_case_tree D15 || exit 1
+append_translation D15 $'pub fn spawned() -> bool {\n    let plain = std::thread::spawn(|| ()).join().is_ok();\n    let built = std::thread::Builder::new().stack_size(1 << 16).spawn(|| ()).is_ok();\n    std::thread::scope(|s| {\n        s.spawn(|| ());\n        plain && built && std::thread::Builder::new().stack_size(1 << 16).spawn_scoped(s, || ()).is_ok()\n    })\n}'
+run_case deny $'crates/infrastructure/src/translation.rs:5: use of a disallowed method `std::thread::spawn`\ncrates/infrastructure/src/translation.rs:6: use of a disallowed method `std::thread::Builder::spawn`\ncrates/infrastructure/src/translation.rs:8: use of a disallowed method `std::thread::Scope::spawn`\ncrates/infrastructure/src/translation.rs:9: use of a disallowed method `std::thread::Builder::spawn_scoped`' \
+  'D15 スレッドを起こす std::thread::spawn・Scope::spawn・Builder::spawn・Builder::spawn_scoped を報告し、stack_size を指定した Builder の spawn / spawn_scoped も報告する' \
+  run_with_case_root D15
+
 place_case_tree E1 && place_control E1 || exit 1
 run_case deny "$control_line" 'E1 RUSTFLAGS に --cap-lints allow があっても報告する' \
   run_with_case_root E1 RUSTFLAGS='--cap-lints allow'

@@ -229,6 +229,10 @@ std::backtrace::Backtrace::capture|pub fn probe() -> std::backtrace::Backtrace {
 std::backtrace::Backtrace::force_capture|pub fn probe() -> std::backtrace::Backtrace { std::backtrace::Backtrace::force_capture() }
 std::path::absolute|pub fn probe() -> bool { std::path::absolute("probe").is_ok() }
 std::thread::available_parallelism|pub fn probe() -> bool { std::thread::available_parallelism().is_ok() }
+std::thread::spawn|pub fn probe() -> bool { std::thread::spawn(|| ()).join().is_ok() }
+std::thread::Scope::spawn|pub fn probe() { std::thread::scope(|s| { s.spawn(|| ()); }) }
+std::thread::Builder::spawn|pub fn probe() -> bool { std::thread::Builder::new().stack_size(1 << 16).spawn(|| ()).is_ok() }
+std::thread::Builder::spawn_scoped|pub fn probe() -> bool { std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 16).spawn_scoped(s, || ()).is_ok()) }
 PROBES
 
 # crate が I/O を持ってよい側(io_crates)に入っているか。
