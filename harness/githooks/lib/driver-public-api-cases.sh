@@ -97,6 +97,23 @@ impl fmt::Display for CodebaseError {
 }
 
 impl Error for CodebaseError {}
+
+pub fn run_detached(task: impl FnOnce() + Send + 'static) -> Result<(), ThreadError> {
+    loop {}
+}
+
+#[derive(Debug)]
+pub enum ThreadError {
+    NotSpawned { kind: io::ErrorKind, message: String },
+}
+
+impl fmt::Display for ThreadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Ok(())
+    }
+}
+
+impl Error for ThreadError {}
 RS
   : >"$infrastructure/src/driver/control.rs"
   printf 'pub fn translated(text: &str) -> usize {\n    text.len()\n}\n' >"$infrastructure/src/translation.rs"
