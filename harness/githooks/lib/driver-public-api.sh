@@ -152,10 +152,13 @@ root="$(CDPATH= cd -- "$root_argument" 2>/dev/null && pwd -P)" || exit_unavailab
 exposable_spellings="$(cat <<'exposable_spellings'
 CodebaseError driver
 ConfigFileError driver
+ThreadError driver
 Option prelude
 Result prelude
 String prelude
 Vec prelude
+Send prelude
+impl FnOnce prelude
 Path std::path::Path
 PathBuf std::path::PathBuf
 io::ErrorKind std::io

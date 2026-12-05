@@ -31,7 +31,7 @@ tightrope（bin）→ すべて（組み立てるだけ）
 | | `mapping/` | `inbound` = DTO → domain（持ち場は `rules/architecture.md`「段の構成」）、`outbound` = domain → DTO |
 | | `usecase/` | I/O の殻。port を呼ぶ → `mapping::inbound` → `domain::workflow` → `mapping::outbound` |
 | | `error/` | 始められない失敗（終了コード 2）の種類 |
-| `infrastructure` | `driver/` | 外部とのやり取り（ファイル・子プロセス・stdio）。文字列・バイト・パスで返し、application の型を知らない |
+| `infrastructure` | `driver/` | 外部とのやり取り（ファイル・子プロセス・stdio・スレッド）。読んだものは文字列・バイト・パスで返し、application の型を知らない |
 | | `translation/` | 腐敗防止。外部の形式（TOML・`git log` の出力・LSP の応答・構文木）→ `application::dto::inbound`。純粋 |
 | | `adapter/` | port の実装。`driver` で取り、`translation` で直して返す |
 | `presentation` | `controller/` | 引数の受け口（clap）と `ReportRequest` への変換 |
