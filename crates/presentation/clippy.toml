@@ -136,6 +136,10 @@ disallowed-methods = [
   "std::backtrace::Backtrace::force_capture",
   "std::path::absolute",
   "std::thread::available_parallelism",
+  "std::thread::spawn",
+  "std::thread::Scope::spawn",
+  "std::thread::Builder::spawn",
+  "std::thread::Builder::spawn_scoped",
 ]
 disallowed-types = [
   "std::fs::File",
