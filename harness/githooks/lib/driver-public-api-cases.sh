@@ -7,12 +7,14 @@
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
 # `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
 # `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。
+# R12〜R14 は `driver/r1.rs` と `driver/r2.rs` に同じ 2 行を置き(`place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # 許可表を変えるケース(P3・P11・P24・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
 # 呼ぶ。E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
 # 許可表に行を足す U12 も、P3・P11・P24・U9・U10 と同じく検査の写しを呼ぶ。
+# 隣の rust-tokens.sh を消す U13 も、U4〜U6 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -44,6 +46,9 @@ infrastructure="$tree/crates/infrastructure"
 
 # 多くのケースが形を置くファイルの、根からのパス。
 r1='crates/infrastructure/src/driver/r1.rs'
+
+# 2 つのファイルに同じ形を置くケース(`place_unclosed_pair`)が、2 つ目の形を置くファイルの、根からのパス。
+r2='crates/infrastructure/src/driver/r2.rs'
 
 # `place_control` が置く対照を報告する行。
 control_line='crates/infrastructure/src/driver/control.rs:1: std::fs::ReadDir'
@@ -128,6 +133,19 @@ place_control() {
 place_case() {
   place_file_under "$infrastructure/src/driver" r1.rs || return 1
   printf 'pub mod r1;\n' >>"$infrastructure/src/driver.rs"
+}
+
+# `driver/r1.rs` と `driver/r2.rs` に、1 行目が `std::fs::ReadDir` を返す pub な fn、2 行目が開いたままの字句で終わる
+# pub な const の同じ 2 行を置き、driver.rs の末尾に `pub mod r1;` と `pub mod r2;` を足す。
+#
+# $1 2 行目の `pub const S: String = ` の後ろに置く、開いたままの字句
+place_unclosed_pair() {
+  local file
+  for file in r1.rs r2.rs; do
+    printf 'pub fn a() -> std::fs::ReadDir { loop {} }\npub const S: String = %s\n' "$1" |
+      place_file_under "$infrastructure/src/driver" "$file" || return 1
+  done
+  printf 'pub mod r1;\npub mod r2;\n' >>"$infrastructure/src/driver.rs"
 }
 
 # 検査の写しを置き、その `exposable_spellings` を、今の中身に行を 1 つ足したものにして、写しのパスを出す。
@@ -847,6 +865,34 @@ run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r1:2
   'R9 impl の後ろの U+0085・U+200E・U+200F・U+2028・U+2029 を空白と読み、どの行の const _ の中の impl も 読めない形(項目の並びの外の impl)を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub const S: String = r#"x;' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない文字列かコメント)" \
+  'R10 閉じない raw 文字列は 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const S: String = /* x;' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない文字列かコメント)" \
+  'R11 閉じないブロックコメントは 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair '"x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R12 閉じない文字列で終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair 'r#"x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R13 閉じない raw 文字列で終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair '/* x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R14 閉じないブロックコメントで終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -912,6 +958,12 @@ copied_script="$(script_copy_with_row_of "$work/row-with-unknown-binder" 'Foo ba
 run_unavailable_case '^driver-public-api: exposable_spellings の行\(Foo bar\)が <綴り> <結ぶもの> の形ではありません$' \
   'U12 exposable_spellings に結ぶもの(bar)が prelude・driver・:: を含むパスのどれでもない行(Foo bar)があれば、その行を出して検査できない' \
   bash "$copied_script" "$tree"
+
+place_tree || exit 1
+copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
+rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
+run_unavailable_case '^driver-public-api: .*rust-tokens\.sh を読み込めません' \
+  'U13 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
 
 # 走らせ方
 
