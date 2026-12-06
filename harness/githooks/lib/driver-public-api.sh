@@ -21,8 +21,8 @@
 #   <ファイル>:<行>: 読めない形(<形>)
 #     形は 項目の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない括弧 / 閉じない文字列かコメント / 文字
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` を読み込めない / 根を 2 つ以上受け取った / 根が空 /
-#   根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外はファイルとして探す) /
+#   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / 根を 2 つ以上受け取った /
+#   根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外はファイルとして探す) /
 #   `exposable_spellings` の行が `<綴り> <結ぶもの>` の形でない / `exposable_spellings` の同じ最初の段に違う結ぶものが 2 つある /
 #   走査(find か awk)か sort に失敗した
 #
@@ -73,10 +73,7 @@
 # `<>` の中(あいだに `(`・`[`・`{` を挟まない)の 1 段の名前で `=` が続くもの(関連型の束縛)・`Self::` の次の名前・
 # 宣言した型引数・項目名とバリアント名。
 #
-# 字句: rustc が空白とみなす字(`rust-lexical.sh` の `rustc_whitespace_pattern`)を空白 1 つに置き換えてから読む。`//` と
-# 入れ子の `/* */` を読み飛ばし、文字列・raw 文字列・バイト文字列・C 文字列・文字を 1 字句、数字で始まる字句を数の
-# リテラルとして 1 字句にし、複数行にまたがるものは次の行へ持ち越す。生の識別子 `r#<語>` は、`rust-lexical.sh` の
-# `raw_ident_token` の 1 字句にする。awk は `LC_ALL=C` で走らせる。
+# 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 #
 # 落とす側へ倒した代償と、避け方
 # - impl の中の pub でない fn・引数のパターン(`(a, b): (T, U)` の `a`)・`pub use` の葉・境界の trait の名前(`T: Read`)・
@@ -109,8 +106,9 @@
 # - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
 #
-# 隣の lib の一覧を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword` と
-# `rustc_whitespace_pattern` は `rust-lexical.sh`、`is_test_file_path` は `test-file-path.sh`)。
+# 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword` と
+# `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` は `rust-tokens.sh`、`is_test_file_path` は
+# `test-file-path.sh`)。
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
@@ -128,6 +126,7 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
 . "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
+. "$here/rust-tokens.sh" || exit_unavailable "$here/rust-tokens.sh を読み込めません"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
@@ -223,13 +222,12 @@ while IFS= read -r row; do
 done <<<"$exposable_spellings"
 
 # 照らすファイルの字句を読み、公開 API を許可表と照らして、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
-# ファイルごとに字句を溜め、次のファイルを読み始める前か最後(`end_file`)にまとめて読む。許可表は環境変数
-# `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの最初の段は、
-# 結ぶものが `::` を含まなければ空)、空白とみなす字の式は `DRIVER_PUBLIC_API_WHITESPACE`、照らす場所は `LISTED_PLACES` で
-# 受け取る(`-v` で渡すと awk がエスケープを読み替える)。
+# ファイルごとに `rust_tokens_awk` の字句の列を溜め、次のファイルを読み始める前か最後(`end_file`)にまとめて読む。許可表は
+# 環境変数 `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの
+# 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
+# 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
-  whitespace_pattern = ENVIRON["DRIVER_PUBLIC_API_WHITESPACE"]
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
   for (r = 1; r <= row_count; r++) add_exposable_row(rows[r])
 }
@@ -243,143 +241,7 @@ function add_exposable_row(row,   fields) {
 }
 function report(ln, message) { print path ":" ln ": " message }
 function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
-function emit(t, kind) { ntok++; tok[ntok] = t; tkind[ntok] = kind; tline[ntok] = FNR }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
-function string_end(line, i,   n, c) {
-  n = length(line)
-  for (; i <= n; i++) {
-    c = substr(line, i, 1)
-    if (c == "\\") { i++; continue }
-    if (c == "\"") return i + 1
-  }
-  return 0
-}
-function string_token_end(line, i) {
-  i = string_end(line, i)
-  if (i) return i
-  in_string = 1
-  return length(line) + 1
-}
-function raw_closer_of(hashes,   closer) {
-  closer = "\""
-  for (; hashes > 0; hashes--) closer = closer "#"
-  return closer
-}
-function raw_end(line, i,   at) {
-  at = index(substr(line, i), raw_closer)
-  if (!at) return 0
-  return i + at - 1 + length(raw_closer)
-}
-function block_comment_end(line, i,   n, two) {
-  n = length(line)
-  for (; i <= n; i++) {
-    two = substr(line, i, 2)
-    if (two == "/*") { block_depth++; i++; continue }
-    if (two != "*/") continue
-    block_depth--
-    i++
-    if (block_depth == 0) return i + 1
-  }
-  return 0
-}
-function block_comment_token_end(line, i) {
-  block_depth = 1
-  i = block_comment_end(line, i)
-  if (i) return i
-  return length(line) + 1
-}
-function escaped_char_end(line, i,   k) {
-  k = index(substr(line, i + 3), "\047")
-  if (!k) { report_unreadable(FNR, "文字"); return length(line) + 1 }
-  emit("CHAR", "S")
-  return i + 3 + k
-}
-function quoted_word_end(line, i,   k) {
-  k = ident_end(line, i + 1)
-  if (substr(line, k, 1) == "\047") { emit("CHAR", "S"); return k + 1 }
-  emit(substr(line, i + 1, k - i - 1), "L")
-  return k
-}
-function quote_end(line, i,   c) {
-  c = substr(line, i + 1, 1)
-  if (c == "\\") return escaped_char_end(line, i)
-  if (is_ident_char(c)) return quoted_word_end(line, i)
-  if (substr(line, i + 2, 1) == "\047") { emit("CHAR", "S"); return i + 3 }
-  report_unreadable(FNR, "文字")
-  return length(line) + 1
-}
-function hashes_end(line, j) {
-  while (substr(line, j, 1) == "#") j++
-  return j
-}
-function opens_raw_string(line, w, j,   raw_prefix) {
-  raw_prefix = w == "r" || w == "br" || w == "cr"
-  if (!raw_prefix) return 0
-  return substr(line, hashes_end(line, j), 1) == "\""
-}
-function raw_string_end(line, j,   h, i) {
-  h = hashes_end(line, j)
-  raw_closer = raw_closer_of(h - j)
-  emit("STR", "S")
-  i = raw_end(line, h + 1)
-  if (i) return i
-  in_raw = 1
-  return length(line) + 1
-}
-function raw_ident_end(line, j,   k) {
-  k = ident_end(line, j + 1)
-  emit(raw_ident_token(substr(line, j + 1, k - j - 1)), "I")
-  return k
-}
-function opens_prefixed_string(line, w, j,   string_prefix) {
-  string_prefix = w == "b" || w == "c"
-  if (!string_prefix) return 0
-  return substr(line, j, 1) == "\""
-}
-function opens_byte_char(line, w, j) {
-  if (w != "b") return 0
-  return substr(line, j, 1) == "\047"
-}
-function word_end(line, i,   j, w) {
-  j = ident_end(line, i)
-  w = substr(line, i, j - i)
-  if (opens_raw_string(line, w, j)) return raw_string_end(line, j)
-  if (opens_raw_ident(line, w, j)) return raw_ident_end(line, j)
-  if (opens_prefixed_string(line, w, j)) { emit("STR", "S"); return string_token_end(line, j + 1) }
-  if (opens_byte_char(line, w, j)) return quote_end(line, j)
-  emit(w, "I")
-  return j
-}
-function token_end(line, i,   c, two, joined_punctuation, j) {
-  c = substr(line, i, 1)
-  two = substr(line, i, 2)
-  if (two == "//") return length(line) + 1
-  if (two == "/*") return block_comment_token_end(line, i + 2)
-  if (c == "\"") { emit("STR", "S"); return string_token_end(line, i + 1) }
-  if (c == "\047") return quote_end(line, i)
-  if (c ~ /[0-9]/) { j = ident_end(line, i); emit(substr(line, i, j - i), "N"); return j }
-  if (is_ident_char(c)) return word_end(line, i)
-  joined_punctuation = two == "::" || two == "->"
-  if (joined_punctuation) { emit(two, "P"); return i + 2 }
-  if (c == " ") return i + 1
-  emit(c, "P")
-  return i + 1
-}
-function resume_at(line,   i) {
-  if (block_depth > 0) return block_comment_end(line, 1)
-  if (in_string) { i = string_end(line, 1); if (i) in_string = 0; return i }
-  if (in_raw) { i = raw_end(line, 1); if (i) in_raw = 0; return i }
-  return 1
-}
-function lex_line(line,   n, i) {
-  gsub(whitespace_pattern, " ", line)
-  n = length(line)
-  i = resume_at(line)
-  if (!i) return
-  while (i <= n) i = token_end(line, i)
-}
-function is_opener(t) { return t == "(" || t == "[" || t == "{" }
-function is_closer(t) { return t == ")" || t == "]" || t == "}" }
 function group_end(k,   depth) {
   depth = 0
   for (; k <= ntok; k++) {
@@ -764,16 +626,13 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
   in_scope = is_listed_place(path) && !is_test_file_path(path)
-  ntok = 0
-  split("", tok); split("", tkind); split("", tline)
+  reset_lexing()
   split("", item_list); split("", generic)
   generic_count = 0
   cfg_test_depth = 0
-  in_string = 0; in_raw = 0; block_depth = 0
 }
-function end_file(   k, left_open) {
-  left_open = in_string || in_raw || block_depth > 0
-  if (left_open) report_unreadable(last_line, "閉じない文字列かコメント")
+function end_file(   k) {
+  if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
   mod_prefix = path
   sub(/\.rs$/, "/", mod_prefix)
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
@@ -788,8 +647,8 @@ END { if (in_scope) end_file() }
 '
 
 scan="$(LISTED_PLACES="$io_places" DRIVER_PUBLIC_API_EXPOSABLE="$exposable_table" \
-  DRIVER_PUBLIC_API_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$listed_place_awk$rust_lexical_awk$violations_awk")"
+  RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$listed_place_awk$rust_lexical_awk$rust_tokens_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
 

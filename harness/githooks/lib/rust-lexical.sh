@@ -18,15 +18,18 @@
 #
 # 使う側(どれも source する。awk は、使う側の awk のプログラムの前に連結して渡す)
 # - folder-deps.sh: `rust_lexical_awk` だけ。`rust_keyword` は、その語の後ろの段をパスの途中の段と読まないのに使う
-# - driver-public-api.sh: すべて。`is_keyword` は、名前として照らさない語に使う
+# - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
+#   語)と `is_relative_path_root`(パスの最初の段)。`rustc_whitespace_pattern` は `rust-tokens.sh` の awk へ渡す
 # - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ
+# `rust-tokens.sh` の `rust_tokens_awk` は `is_ident_char`・`ident_end`・`opens_raw_ident`・`raw_ident_token` を呼ぶので、使う側は
+# `rust_lexical_awk` をその前に連結する。
 #
 # Why(`rust_keyword` と生の識別子の読み方を folder-deps.sh と driver-public-api.sh で使い回す。`rules/coding.md`「同じ
 # 一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧からキーワードが漏れたときの倒れ方は 2 つの検査で
 # 逆になる。folder-deps.sh は漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる。driver-public-api.sh は漏れた語を
 # 名前として照らし、誤検知へ倒れる。それでも、どちらの検査も「この語は Rust のキーワードか」を問うていて、一覧を直す先は
 # 言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子に `r#` を残すかも、同じ一覧で決める。
-# Why(`rustc_whitespace_pattern` を lint-level-attributes.sh と driver-public-api.sh で使い回す): どちらも「rustc が
+# Why(`rustc_whitespace_pattern` を lint-level-attributes.sh と `rust-tokens.sh` の awk で使い回す): どちらも「rustc が
 # この字を空白と読むか」を問うていて、直す先は言語仕様の 1 つしかない。folder-deps.sh はこの式を使わない(空白の字が
 # 識別子にくっついた語は、folder-deps.sh の「見ない形」)。
 

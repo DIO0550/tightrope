@@ -14,6 +14,7 @@
 # 呼ぶ。E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
 # 許可表に行を足す U12 も、P3・P11・P24・U9・U10 と同じく検査の写しを呼ぶ。
+# 隣の rust-tokens.sh を消す U13 も、U4〜U6 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -957,6 +958,12 @@ copied_script="$(script_copy_with_row_of "$work/row-with-unknown-binder" 'Foo ba
 run_unavailable_case '^driver-public-api: exposable_spellings の行\(Foo bar\)が <綴り> <結ぶもの> の形ではありません$' \
   'U12 exposable_spellings に結ぶもの(bar)が prelude・driver・:: を含むパスのどれでもない行(Foo bar)があれば、その行を出して検査できない' \
   bash "$copied_script" "$tree"
+
+place_tree || exit 1
+copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
+rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
+run_unavailable_case '^driver-public-api: .*rust-tokens\.sh を読み込めません' \
+  'U13 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
 
 # 走らせ方
 

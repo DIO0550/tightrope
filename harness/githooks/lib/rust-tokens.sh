@@ -1,0 +1,205 @@
+# shellcheck shell=bash
+#
+# Rust のソースを 1 行ずつ字句に分け、ファイルごとの字句の列に溜める awk `rust_tokens_awk`。
+#
+# 使える関数
+# - `lex_line(line)`: ファイルの 1 行 line を字句に分け、字句の列の後ろへ足す。行をまたぐ文字列・raw 文字列・ブロック
+#   コメントは、開いたまま次の `lex_line` へ持ち越す
+# - `reset_lexing()`: 字句の列を空にし、持ち越していた文字列・raw 文字列・ブロックコメントを閉じた状態に戻す
+# - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
+# - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
+#
+# 結果(字句の列。添字 k は 1 から `ntok` まで、読んだ順)
+# - `ntok`: 字句の数
+# - `tok[k]`: 字句の綴り。文字列(下の S のうち文字でないもの)は `STR`、文字は `CHAR`
+# - `tkind[k]`: 字句の種類(下)
+# - `tline[k]`: 字句が始まった行(`FNR`)
+#
+# 字句の種類
+# - I: 識別子とキーワード。生の識別子 `r#<語>` は `rust-lexical.sh` の `raw_ident_token` で読んだ綴り
+# - P: 記号。`::` と `->` は 2 字で 1 字句、それ以外は 1 字で 1 字句
+# - S: 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字
+# - N: 数字で始まる字句(数のリテラル。続く識別子の字を含む)
+# - L: ライフタイム(ループのラベルを含む)。綴りは `'` を除いた名前
+#
+# 読み方: rustc が空白とみなす字(環境変数 `RUST_TOKENS_WHITESPACE` の式)を空白 1 つに置き換えてから読む。`//` と入れ子の
+# `/* */` を読み飛ばし、文字列・raw 文字列・バイト文字列・C 文字列・文字を 1 字句、数字で始まる字句を数のリテラルとして
+# 1 字句にし、複数行にまたがるものは次の行へ持ち越す。生の識別子 `r#<語>` は、`rust-lexical.sh` の `raw_ident_token` の
+# 1 字句にする。文字にもライフタイムにも読めない `'` は、読めない形として `report_unreadable(FNR, "文字")` を呼び、その行の
+# 残りを読まない。
+#
+# 使う側との約束
+# - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
+#   `opens_raw_ident`・`raw_ident_token` を呼ぶ
+# - 関数 `report_unreadable(ln, form)` を定義する(ln は行、form は読めない形の名前)
+# - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
+#   (式を `-v` で渡すと awk がエスケープを読み替える)
+# - ファイルの 1 行目を `lex_line` へ渡す前に `reset_lexing()` を呼ぶ
+# - ファイルのすべての行を、その行を読んでいる主規則の中で順に `lex_line` へ渡す(`tline` と読めない形の行は `FNR`)
+#
+# 大域の名前
+# - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline`
+# - 使う側が使わないもの(読む途中の状態): `in_string` `in_raw` `block_depth` `raw_closer` `whitespace_pattern`
+# - 使う側が定義しない関数名: `emit` `string_end` `string_token_end` `raw_closer_of` `raw_end` `block_comment_end`
+#   `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end` `opens_raw_string`
+#   `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char` `word_end` `token_end` `resume_at` `lex_line`
+#   `is_opener` `is_closer` `reset_lexing` `has_unclosed_string_or_comment`
+#
+# 使う側(source し、`rust_lexical_awk` の後ろ、自分の awk のプログラムの前に連結して渡す)
+# - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む
+#
+# Why(`rust-lexical.sh` の `rust_lexical_awk` に入れず、別の lib にする): folder-deps.sh は `rust_lexical_awk` を連結した
+# うえで自前の関数 `emit(t, ln)` を定義していて、awk は同じ名前の関数を 2 度定義したプログラムを読まない。
+# Why(`rust_tokens_awk` に `rust_lexical_awk` を含めない): folder-deps.sh は `rust_lexical_awk` だけを連結し、
+# lint-level-attributes.sh は `rustc_whitespace_pattern` だけを使う。`rust_tokens_awk` が `rust_lexical_awk` を抱えると、
+# どの使う側が何を連結するのかが暗黙になり、両方を連結した使う側は関数の二重定義で読めなくなる。
+# Why(`is_opener` / `is_closer` をここに置く): 字句の列で括弧の対応を見るのは、字句の列を読む使う側のどれにも要る。
+# 使う側ごとに写すと、括弧の字句を直す先が使う側の数だけできる。
+
+rust_tokens_awk='
+BEGIN {
+  whitespace_pattern = ENVIRON["RUST_TOKENS_WHITESPACE"]
+}
+function emit(t, kind) { ntok++; tok[ntok] = t; tkind[ntok] = kind; tline[ntok] = FNR }
+function string_end(line, i,   n, c) {
+  n = length(line)
+  for (; i <= n; i++) {
+    c = substr(line, i, 1)
+    if (c == "\\") { i++; continue }
+    if (c == "\"") return i + 1
+  }
+  return 0
+}
+function string_token_end(line, i) {
+  i = string_end(line, i)
+  if (i) return i
+  in_string = 1
+  return length(line) + 1
+}
+function raw_closer_of(hashes,   closer) {
+  closer = "\""
+  for (; hashes > 0; hashes--) closer = closer "#"
+  return closer
+}
+function raw_end(line, i,   at) {
+  at = index(substr(line, i), raw_closer)
+  if (!at) return 0
+  return i + at - 1 + length(raw_closer)
+}
+function block_comment_end(line, i,   n, two) {
+  n = length(line)
+  for (; i <= n; i++) {
+    two = substr(line, i, 2)
+    if (two == "/*") { block_depth++; i++; continue }
+    if (two != "*/") continue
+    block_depth--
+    i++
+    if (block_depth == 0) return i + 1
+  }
+  return 0
+}
+function block_comment_token_end(line, i) {
+  block_depth = 1
+  i = block_comment_end(line, i)
+  if (i) return i
+  return length(line) + 1
+}
+function escaped_char_end(line, i,   k) {
+  k = index(substr(line, i + 3), "\047")
+  if (!k) { report_unreadable(FNR, "文字"); return length(line) + 1 }
+  emit("CHAR", "S")
+  return i + 3 + k
+}
+function quoted_word_end(line, i,   k) {
+  k = ident_end(line, i + 1)
+  if (substr(line, k, 1) == "\047") { emit("CHAR", "S"); return k + 1 }
+  emit(substr(line, i + 1, k - i - 1), "L")
+  return k
+}
+function quote_end(line, i,   c) {
+  c = substr(line, i + 1, 1)
+  if (c == "\\") return escaped_char_end(line, i)
+  if (is_ident_char(c)) return quoted_word_end(line, i)
+  if (substr(line, i + 2, 1) == "\047") { emit("CHAR", "S"); return i + 3 }
+  report_unreadable(FNR, "文字")
+  return length(line) + 1
+}
+function hashes_end(line, j) {
+  while (substr(line, j, 1) == "#") j++
+  return j
+}
+function opens_raw_string(line, w, j,   raw_prefix) {
+  raw_prefix = w == "r" || w == "br" || w == "cr"
+  if (!raw_prefix) return 0
+  return substr(line, hashes_end(line, j), 1) == "\""
+}
+function raw_string_end(line, j,   h, i) {
+  h = hashes_end(line, j)
+  raw_closer = raw_closer_of(h - j)
+  emit("STR", "S")
+  i = raw_end(line, h + 1)
+  if (i) return i
+  in_raw = 1
+  return length(line) + 1
+}
+function raw_ident_end(line, j,   k) {
+  k = ident_end(line, j + 1)
+  emit(raw_ident_token(substr(line, j + 1, k - j - 1)), "I")
+  return k
+}
+function opens_prefixed_string(line, w, j,   string_prefix) {
+  string_prefix = w == "b" || w == "c"
+  if (!string_prefix) return 0
+  return substr(line, j, 1) == "\""
+}
+function opens_byte_char(line, w, j) {
+  if (w != "b") return 0
+  return substr(line, j, 1) == "\047"
+}
+function word_end(line, i,   j, w) {
+  j = ident_end(line, i)
+  w = substr(line, i, j - i)
+  if (opens_raw_string(line, w, j)) return raw_string_end(line, j)
+  if (opens_raw_ident(line, w, j)) return raw_ident_end(line, j)
+  if (opens_prefixed_string(line, w, j)) { emit("STR", "S"); return string_token_end(line, j + 1) }
+  if (opens_byte_char(line, w, j)) return quote_end(line, j)
+  emit(w, "I")
+  return j
+}
+function token_end(line, i,   c, two, joined_punctuation, j) {
+  c = substr(line, i, 1)
+  two = substr(line, i, 2)
+  if (two == "//") return length(line) + 1
+  if (two == "/*") return block_comment_token_end(line, i + 2)
+  if (c == "\"") { emit("STR", "S"); return string_token_end(line, i + 1) }
+  if (c == "\047") return quote_end(line, i)
+  if (c ~ /[0-9]/) { j = ident_end(line, i); emit(substr(line, i, j - i), "N"); return j }
+  if (is_ident_char(c)) return word_end(line, i)
+  joined_punctuation = two == "::" || two == "->"
+  if (joined_punctuation) { emit(two, "P"); return i + 2 }
+  if (c == " ") return i + 1
+  emit(c, "P")
+  return i + 1
+}
+function resume_at(line,   i) {
+  if (block_depth > 0) return block_comment_end(line, 1)
+  if (in_string) { i = string_end(line, 1); if (i) in_string = 0; return i }
+  if (in_raw) { i = raw_end(line, 1); if (i) in_raw = 0; return i }
+  return 1
+}
+function lex_line(line,   n, i) {
+  gsub(whitespace_pattern, " ", line)
+  n = length(line)
+  i = resume_at(line)
+  if (!i) return
+  while (i <= n) i = token_end(line, i)
+}
+function is_opener(t) { return t == "(" || t == "[" || t == "{" }
+function is_closer(t) { return t == ")" || t == "]" || t == "}" }
+function reset_lexing() {
+  ntok = 0
+  split("", tok); split("", tkind); split("", tline)
+  in_string = 0; in_raw = 0; block_depth = 0
+}
+function has_unclosed_string_or_comment() { return in_string || in_raw || block_depth > 0 }
+'
