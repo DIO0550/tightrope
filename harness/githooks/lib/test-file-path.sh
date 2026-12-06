@@ -8,7 +8,7 @@
 # 照らさないファイルと、`#[cfg(test)]` を求める mod)/ folder-deps.sh と lint-level-attributes.sh と macro-rules.sh と
 # cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)。どれも source する。
 # cargo-config-keys.sh 以外は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイル
-# ごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh` の awk を使う側は、それを <プログラム> の前に連結する)。cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
+# ごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する。`rust-tokens.sh` の awk の連結の順は `rust-tokens.sh` の冒頭の約束)。cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
 #
 # Why(`is_test_file_path` の 1 つの一覧を test-placement.sh・test-file-length.sh・driver-public-api.sh の 3 つの検査で
 # 使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる):
