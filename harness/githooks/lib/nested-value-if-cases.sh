@@ -12,6 +12,7 @@
 # PATH の先頭に置いて、E4〜E6 は隣の lib を 1 つ消した検査の写し(`script_copy_of`)を呼ぶ。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行だけが出る `deny`(P17 だけは、違反の無い
 # 木で何も出さない `pass`)。見出し「落とす側へ倒した代償」の下のケースは、検査が値として使う if の中の if と読んで出す `deny`。
+# 見出し「大きな入力」の下のケースは、同じ段に if を `many` 個並べた違反の無い木で何も出さない `pass`。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。
 #
@@ -46,6 +47,9 @@ r1='crates/infrastructure/src/r1.rs'
 # `place_control` が置く対照を報告する行。
 control_line='crates/infrastructure/src/control.rs:1: 値として使う if の else if'
 
+# 見出し「大きな入力」の下のケースが同じ段に並べる if の数。
+many=500
+
 # 前のケースの木を消し、値として使う if の無い infrastructure を置く。
 place_tree() {
   rm -rf "$tree" || return 1
@@ -61,6 +65,45 @@ place_control() {
 # `r1.rs` を置く。中身は標準入力から読んだもの。
 place_case() {
   place_file_under "$infrastructure/src" r1.rs
+}
+
+# ガードの if を $1 本持つ match を 1 行で出す。
+#
+# $1 ガードの数
+match_with_guards() {
+  local i=0
+  printf 'fn l(n: u32) -> u32 { match n {'
+  while [ "$i" -lt "$1" ]; do
+    printf ' %d if c%d => %d,' "$i" "$i" "$i"
+    i=$((i + 1))
+  done
+  printf ' _ => 0 } }\n'
+}
+
+# else の無い if を $1 個並べた呼び出しを 1 行で出す。
+#
+# $1 if の数
+call_with_ifs() {
+  local i=0
+  printf 'fn l() { f('
+  while [ "$i" -lt "$1" ]; do
+    printf 'if c%d { h() }, ' "$i"
+    i=$((i + 1))
+  done
+  printf '); }\n'
+}
+
+# 本体が else の無い if の腕を $1 本持つ match を 1 行で出す。
+#
+# $1 腕の数
+match_with_if_arms() {
+  local i=0
+  printf 'fn l(n: u32) { match n {'
+  while [ "$i" -lt "$1" ]; do
+    printf ' %d => if c%d { h() },' "$i" "$i"
+    i=$((i + 1))
+  done
+  printf ' _ => {} } }\n'
 }
 
 # 落とす形
@@ -247,6 +290,17 @@ printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$
 run_case deny 'crates/added/src/lib.rs:1: 値として使う if の else if' \
   'R17 実物の workspace に無い名前の crate(crates/added/src)の値として使う if の else if も出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if if c { true }
+    else if d { false } else { true } { 1 } else { 2 };
+    x
+}
+RS
+run_case deny "$r1:2: 値として使う if の中の if"$'\n'"$r1:3: 値として使う if の中の if" \
+  'R18 値として使う if の条件に置いた if の連鎖の else if は、外側の if の else if と読まず、中の if として出す' run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
@@ -361,6 +415,27 @@ place_tree || exit 1
 place_case <<<'fn p() -> u8 { let x = if a { 1 } else { 2 }; x }' || exit 1
 run_case pass '' 'P17 値として使う if の入れ子と else if の連鎖の無い木なら exit 0 で何も出さない' run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn p() { let _ = if a { g() } + if b { h() }; let Some(y) = o else { if c { h() } return; }; }' || exit 1
+run_case deny "$control_line" \
+  'P18 同じ段に出た else の無い if の読みが ; で終わったら外側の if の範囲もそこで終え、後ろの let … else の else を外側の if の else と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+# 大きな入力
+
+place_tree || exit 1
+match_with_guards "$many" | place_case || exit 1
+run_case pass '' "L1 ガードの if を $many 本持つ match は、検査できなくならずに exit 0 で何も出さない" run_with_root "$tree"
+
+place_tree || exit 1
+call_with_ifs "$many" | place_case || exit 1
+run_case pass '' "L2 else の無い if を $many 個並べた呼び出しは、検査できなくならずに exit 0 で何も出さない" run_with_root "$tree"
+
+place_tree || exit 1
+match_with_if_arms "$many" | place_case || exit 1
+run_case pass '' "L3 本体が else の無い if の腕を $many 本持つ match は、検査できなくならずに exit 0 で何も出さない" \
+  run_with_root "$tree"
+
 # 見ない形
 
 place_tree && place_control || exit 1
@@ -389,7 +464,8 @@ place_tree && place_control || exit 1
 printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/main.rs" || exit 1
 printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/mod.rs" || exit 1
 run_case deny "$control_line" \
-  'M4 tests/fixtures の直下の main.rs と mod.rs は照らさず(folder-deps.sh が落とす)、対照の 1 行だけを出す' run_with_root "$tree"
+  'M4 tests/fixtures の直下の main.rs と mod.rs も tests/fixtures の下として照らさず(この 2 つは folder-deps.sh が別に落とす)、対照の 1 行だけを出す' \
+  run_with_root "$tree"
 
 # 落とす側へ倒した代償
 

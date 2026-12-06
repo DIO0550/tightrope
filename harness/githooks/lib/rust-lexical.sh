@@ -29,13 +29,16 @@
 # `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼ぶ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。
 #
 # Why(`rust_keyword` と生の識別子の読み方を folder-deps.sh と driver-public-api.sh と chained-conditions.sh と
-# nested-value-if.sh(後ろの 3 つは `rust-tokens.sh` の awk を連結して)で使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が
-# 違う 2 箇所で使い回さない」から外れる): 一覧からキーワードが漏れたときの倒れ方は検査ごとに違う。folder-deps.sh は漏れた語の
-# 後ろの段をパスの途中の段と読み、見逃しへ倒れる。driver-public-api.sh は漏れた語を名前として照らし、誤検知へ倒れる。
-# chained-conditions.sh は漏れた語の直後の `(` を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる。nested-value-if.sh は
-# `if` が漏れると、`raw_ident_token` が `r#if` から `r#` を外してキーワードの `if` と読み、誤検知へ倒れる。それでも、どの検査も
-# 「この語は Rust のキーワードか」を問うていて、一覧を直す先は言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。
-# 生の識別子に `r#` を残すかも、同じ一覧で決める。
+# nested-value-if.sh で使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧を
+# 読む道は 2 つある。folder-deps.sh・driver-public-api.sh・chained-conditions.sh は一覧(`rust_keyword` か `is_keyword`)を
+# 自分で読み、nested-value-if.sh は自分では読まない。生の識別子は 4 つとも `raw_ident_token` で読み、`is_keyword` に当たる語
+# だけ `r#` を残す(folder-deps.sh は自分で呼び、後ろの 3 つは `rust-tokens.sh` の awk を連結して、その awk が呼ぶ)。一覧から
+# キーワードが漏れたときの倒れ方は検査ごとに違う。自分で読む道では、folder-deps.sh は漏れた語の後ろの段をパスの途中の段と
+# 読み、見逃しへ倒れる。driver-public-api.sh は漏れた語を名前として照らし、誤検知へ倒れる。chained-conditions.sh は漏れた語の
+# 直後の `(` を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる。`raw_ident_token` の道だけを通る nested-value-if.sh は、
+# `if` が漏れると `r#if` から `r#` が外れてキーワードの `if` と読み、誤検知へ倒れる。それでも、どの検査も「この語は Rust の
+# キーワードか」を問うていて、一覧を直す先は言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子に
+# `r#` を残すかも、同じ一覧で決める。
 # Why(`rustc_whitespace_pattern` を lint-level-attributes.sh と `rust-tokens.sh` の awk で使い回す): どちらも「rustc が
 # この字を空白と読むか」を問うていて、直す先は言語仕様の 1 つしかない。folder-deps.sh はこの式を使わない(空白の字が
 # 識別子にくっついた語は、folder-deps.sh の「見ない形」)。

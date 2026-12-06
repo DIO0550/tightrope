@@ -3,7 +3,8 @@
 # crates の Rust に、値として使う if(三項演算子に当たる式)の中の if と、値として使う if の else if の連鎖が無いかの検査。
 #
 # 直し方
-# - else if の連鎖は、`match` か、早期 return で枝を並べた関数へ出す
+# - else if の連鎖は、`match` か、早期 return で枝を並べた関数へ出す。関数の末尾に else if の連鎖のまま移すと、ブロックの
+#   末尾の if なので検査は見ない(下の「見ない形」)が、直したことにはならない
 # - 枝の中の if(条件に置いた if を含む)は、名前を付けた変数か関数へ出す。外側の条件に守られた内側の if
 #   (`if i < v.len() { if v[i] == 0 { 1 } else { 2 } } else { 3 }`。前へ出して変数に分けると、守りの外で評価する)は関数へ出す
 #
@@ -26,39 +27,45 @@
 # (doc・コメント・文字列・raw 文字列の中は字句にならない)。
 #
 # 値として使う if の読み方
-# - キーワードの `if`(生の識別子 `r#if` は数えない)のうち、直前の字句が下の `statement_separator` の一覧(文の区切り)に
-#   無いもの(ファイルの先頭の `if` を含む)から先を読む
+# - キーワードの `if`(生の識別子 `r#if` は数えない)のうち、`else` の直後でなく、直前の字句が下の `statement_separator` の
+#   一覧(文の区切り)に無いもの(ファイルの先頭の `if` を含む)から先を読む。`else` の直後の `if` は前の if の連鎖の続きで、
+#   ここからは読まない
 # - 範囲の終わり(`;` か、その if を囲む括弧の閉じ)より前に `else {` が来たら、値として使う if と読む。範囲は if から、
 #   その `else` のブロックの閉じまで。`else` の無い if は値を選ばないので見ない
 # - 先を読む途中の開き括弧は、対の閉じまで飛ばす(括弧の対は、ファイルの字句を 1 回走査して作る表で決める)
-# - `else` の直後の `if` は、連鎖の続きとして読み進める。それ以外の `if` が同じ段に出たら(条件に置いた if など)、その if を
-#   同じ規則で読んだ終わりまで飛ばし、その読みが `;` か閉じで終わったら外側もそこで終える
+# - `else` の直後の `if` は、連鎖の続きとして読み進め、読んでいる if の連鎖の if と記録する。それ以外の `if` が同じ段に
+#   出たら(条件に置いた if など)、その if を同じ規則で読んだ終わりまで飛ばし(飛ばした中の `else` の直後の `if` は、
+#   飛ばした if の連鎖の if)、その読みが `;` か閉じで終わったら外側もそこで終える
 #
 # 出す if(1 つの if は 1 回だけ出す)
-# - 値として使う if の範囲の中の `if`(始まりの if を除く)。値として使う if と同じ括弧の段で `else` の直後にあるものは
-#   「else if」、それ以外(枝の中・条件の中。文の位置・クロージャ・入れ子の関数・match のガードを問わない)は「中の if」
+# - 値として使う if の範囲の中の `if`(始まりの if を除く)。その値として使う if 自身の連鎖の if(範囲を読むときに連鎖の
+#   続きとして通った if)は「else if」、それ以外(枝の中・条件の中。文の位置・クロージャ・入れ子の関数・match のガードを
+#   問わず、条件に置いた if の連鎖の else if も含む)は「中の if」
 # - 両方に当たる if(値として使う if の枝の中にあり、それ自身が別の値として使う if の連鎖の else if)は「中の if」で出す
 #
 # 漏れの倒れる向き
 # - 文の区切りの一覧(`statement_separator`)は拒否リストで、漏れると文の if を値の位置の if と読み、落とす側へ倒れる(一覧を
 #   空にすると、else を持つ文の if の else if と、枝の中の if をすべて出す)
 # - 範囲の終わり(`;` と閉じ括弧。`ends_range`)は、漏れると範囲が延びて後ろの `else {` を拾い、落とす側へ倒れる
-# - 2 つの一覧は中身が違う(`{` と `else` は文の区切りだけ、`)` は範囲の終わりだけ)ので使い回さない
+# - 2 つの一覧は中身が違う(`{` は文の区切りだけ、`)` は範囲の終わりだけ)ので使い回さない
 # - 生の識別子を読むのは `rust-lexical.sh` の `raw_ident_token`(`rust_keyword` から `if` が漏れたときの倒れ方は
 #   `rust-lexical.sh` の冒頭の Why)
 #
-# 落とす側へ倒した代償と、避け方
+# 落とす側へ倒した代償と、避け方(避け方は、値を返さない unit の if にだけ使う。値を返す if を `{ … }` で包むと、ブロックの
+# 末尾の if になって検査は見ない(下の「見ない形」)が、直したことにはならない。値を返す if は上の「直し方」で直す)
 # - match の腕の `=>` の後ろの、else を持つ文のような if(`0 => if a { if b { h() } } else { g() },`)を、値として使う if と
 #   読んで出す → 腕の本体を `{ … }` で包む
 # - クロージャの本体の、else を持つ文のような if(`|| if a { if b { h() } } else { g() }`)を、値として使う if と読んで出す
 #   → 本体を `{ … }` で包む
 #
 # 見ない形
-# - ブロックの末尾の if(関数の本体・ブロック式・`=> {`・`|x| {` の中)。直前が文の区切りなので、文の if と読む
+# - ブロックの末尾の if(関数の本体・ブロック式・`=> {`・`|x| {` の中)。直前が文の区切りなので、文の if と読む。値として
+#   使う if でも見ないので、値として使う if の入れ子や else if の連鎖をここへ移しても、直したことにはならない
 # - 括弧の種類の食い違い(`(` を `]` で閉じる)。どの閉じ括弧も、一番内側の開き括弧を閉じたと読む
 # - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
 #   `folder-deps.sh` が落とす)
-# - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` は `folder-deps.sh` が落とす)
+# - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` も照らさない。この 2 つは
+#   `folder-deps.sh` が別に落とす)
 # - doc のコードブロック(doctest)の中・マクロの展開先(crate の src の `macro_rules` は `macro-rules.sh` が落とす)
 # - ハーネスの bash
 #
@@ -83,37 +90,43 @@ root="${1:-.}"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出します。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
-# 照らすファイルを字句に分け、ファイルを読み終えたら(`end_file`)字句の列から括弧の対の表(`bracket_partner`)と字句ごとの
-# 括弧の段(`bracket_depth_at`)を作り、値として使う if の範囲の中の if に出す文を決めて(`nested_if_message`)、違反の行を
-# `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。`if_range_end(k)` は k の if の範囲の終わりの字句を返し、その if が
-# `else {` を持つか(値として使う if か)を `selects_value` に置く。空白とみなす字の式は `rust_tokens_awk` が
+# 照らすファイルを字句に分け、ファイルを読み終えたら(`end_file`)字句の列から括弧の対の表(`bracket_partner`)を作り、
+# 連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作って(`read_if_ranges`)、値として使う if の範囲の中の if に
+# 出す文を決め(`nested_if_message`)、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k
+# ごとに、範囲の終わりの字句(`range_end_at[k]`)と、その if が `else {` を持つか(値として使う if か。`selects_value_at[k]`)を
+# 持ち、範囲を読むときに連鎖の続きとして通った if j に、その連鎖の始まりの if の位置(`chain_head_at[j]`)を置く。後ろの if から
+# 順に読むので、範囲の中の同じ段に出た別の if は表を引くだけで飛ばせる。空白とみなす字の式は `rust_tokens_awk` が
 # `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
-  split("; { } ] else", statement_separator_words, " ")
+  split("; { } ]", statement_separator_words, " ")
   for (w in statement_separator_words) statement_separator[statement_separator_words[w]] = 1
 }
 function report(ln, message) { print path ":" ln ": " message }
 function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
-function is_if_keyword(k) { return tok[k] == "if" }
+function is_if_at(k) { return tok[k] == "if" }
+function follows_else(k) { return tok[k - 1] == "else" }
+function is_chain_head_at(k) {
+  if (!is_if_at(k)) return 0
+  return !follows_else(k)
+}
 function open_bracket(k) {
-  open_count++
-  open_at[open_count] = k
+  bracket_depth++
+  open_at[bracket_depth] = k
 }
 function close_bracket(k) {
-  if (open_count == 0) { report_unreadable(tline[k], "余分な閉じ括弧"); return }
-  bracket_partner[open_at[open_count]] = k
-  open_count--
+  if (bracket_depth == 0) { report_unreadable(tline[k], "余分な閉じ括弧"); return }
+  bracket_partner[open_at[bracket_depth]] = k
+  bracket_depth--
 }
 function pair_brackets(   k) {
   split("", bracket_partner)
-  open_count = 0
+  bracket_depth = 0
   for (k = 1; k <= ntok; k++) {
     if (is_opener(tok[k])) open_bracket(k)
     else if (is_closer(tok[k])) close_bracket(k)
-    bracket_depth_at[k] = open_count
   }
-  if (open_count > 0) report_unreadable(tline[open_at[1]], "閉じない括弧")
+  if (bracket_depth > 0) report_unreadable(tline[open_at[1]], "閉じない括弧")
 }
 function group_end(k) {
   if (k in bracket_partner) return bracket_partner[k]
@@ -128,43 +141,51 @@ function opens_else_block(j) {
   if (tok[j] != "else") return 0
   return tok[j + 1] == "{"
 }
-function starts_another_if(j) {
-  if (!is_if_keyword(j)) return 0
-  return tok[j - 1] != "else"
+function set_if_range(k, last, selects_value) {
+  range_end_at[k] = last
+  selects_value_at[k] = selects_value
 }
-function if_range_end(k,   j) {
+function read_if_range(k,   j) {
   for (j = k + 1; j <= ntok; j++) {
-    if (ends_range(j)) { selects_value = 0; return j }
+    if (ends_range(j)) { set_if_range(k, j, 0); return }
     if (is_opener(tok[j])) { j = group_end(j); continue }
-    if (opens_else_block(j)) { selects_value = 1; return group_end(j + 1) }
-    if (!starts_another_if(j)) continue
-    j = if_range_end(j)
-    if (!selects_value) return j
+    if (opens_else_block(j)) { set_if_range(k, group_end(j + 1), 1); return }
+    if (!is_if_at(j)) continue
+    if (follows_else(j)) { chain_head_at[j] = k; continue }
+    if (!selects_value_at[j]) { set_if_range(k, range_end_at[j], 0); return }
+    j = range_end_at[j]
   }
-  selects_value = 0
-  return ntok
+  set_if_range(k, ntok, 0)
 }
-function continues_chain_of(k, j) {
-  if (tok[j - 1] != "else") return 0
-  return bracket_depth_at[j] == bracket_depth_at[k]
+function read_if_ranges(   k) {
+  split("", range_end_at)
+  split("", selects_value_at)
+  split("", chain_head_at)
+  for (k = ntok; k >= 1; k--) {
+    if (is_chain_head_at(k)) read_if_range(k)
+  }
+}
+function is_value_if_at(k) {
+  if (!(k in selects_value_at)) return 0
+  if (follows_statement_separator(k)) return 0
+  return selects_value_at[k]
+}
+function is_chained_to(j, k) {
+  if (!(j in chain_head_at)) return 0
+  return chain_head_at[j] == k
 }
 function mark_inner_if(j) { nested_if_message[j] = "値として使う if の中の if" }
 function mark_chained_if(j) {
   if (j in nested_if_message) return
   nested_if_message[j] = "値として使う if の else if"
 }
-function mark_ifs_in_range(k, last,   j) {
-  for (j = k + 1; j <= last; j++) {
-    if (!is_if_keyword(j)) continue
-    if (continues_chain_of(k, j)) mark_chained_if(j)
+function mark_ifs_in_value_if(k,   j) {
+  if (!is_value_if_at(k)) return
+  for (j = k + 1; j <= range_end_at[k]; j++) {
+    if (!is_if_at(j)) continue
+    if (is_chained_to(j, k)) mark_chained_if(j)
     else mark_inner_if(j)
   }
-}
-function mark_ifs_in_value_if(k,   last) {
-  if (!is_if_keyword(k)) return
-  if (follows_statement_separator(k)) return
-  last = if_range_end(k)
-  if (selects_value) mark_ifs_in_range(k, last)
 }
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
@@ -174,6 +195,7 @@ function begin_file() {
 function end_file(   k) {
   if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
   pair_brackets()
+  read_if_ranges()
   split("", nested_if_message)
   for (k = 1; k <= ntok; k++) mark_ifs_in_value_if(k)
   for (k in nested_if_message) report(tline[k], nested_if_message[k])
