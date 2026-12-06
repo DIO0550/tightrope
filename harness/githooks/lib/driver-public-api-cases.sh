@@ -797,6 +797,11 @@ run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: std::fs::File" \
   'D72 許可表の impl FnOnce の括弧の中(impl FnOnce(std::fs::File))と -> の後ろ(impl FnOnce() -> std::fs::File)の std::fs::File を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub fn f(x: &&std::fs::File) {}' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D73 参照の参照の型(&&std::fs::File)の && を 1 字句に読んでも、後ろの std::fs::File を出す' run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1

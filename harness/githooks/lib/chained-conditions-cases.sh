@@ -301,6 +301,71 @@ place_case <<<'fn p() { let t = (a && b, c && d); let s = S { x: a && b, y: c &&
 run_case deny "$control_line" \
   'P14 タプルと構造体の式の , で式を終え、要素とフィールドに 2 つずつの式は出さない' run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'const S: &CStr = cr#"a" && b && c"#;' || exit 1
+run_case deny "$control_line" 'P15 C の raw 文字列(cr#"…"#)の中の && は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+# 見ない形
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> bool { a && { b } && c }' || exit 1
+run_case deny "$control_line" \
+  'M1 ブロックの式を被演算子に置いた a && { b } && c は、{ で式を終えるので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> bool { a && S { x: 1 } == s && c }' || exit 1
+run_case deny "$control_line" \
+  'M2 構造体の式を被演算子に置いた a && S { x: 1 } == s && c は、{ で式を終えるので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> bool { a && f::<A, B>() && c }' || exit 1
+run_case deny "$control_line" \
+  'M3 型引数の中の , (a && f::<A, B>() && c)で式を終えるので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> bool { a && b == PhantomData::<u8> && c }' || exit 1
+run_case deny "$control_line" \
+  'M4 > の直後の && (a && b == PhantomData::<u8> && c)は単項と読むので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn m() -> bool { a && b && c }\n' >"$tree/linked.rs" || exit 1
+ln -s "$tree/linked.rs" "$infrastructure/src/linked.rs" || exit 1
+run_case deny "$control_line" \
+  'M5 crates の下のシンボリックリンク(src/linked.rs)の先は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn m() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/main.rs" || exit 1
+printf 'fn m() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/mod.rs" || exit 1
+run_case deny "$control_line" \
+  'M6 tests/fixtures の直下の main.rs と mod.rs は照らさず(folder-deps.sh が落とす)、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> bool { a && (b, c) == t && d }' || exit 1
+run_case deny "$control_line" \
+  'M7 グループの中の , (a && (b, c) == t && d)で式を終えるので出さない' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+/// ```
+/// assert!(a && b && c);
+/// ```
+fn m() {}
+RS
+run_case deny "$control_line" \
+  'M8 doc のコードブロック(doctest)の中の a && b && c は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
+
+# 落とす側へ倒した代償
+
+place_tree || exit 1
+place_case <<<'fn o() -> bool { (a && b) == (c && d) }' || exit 1
+run_case deny "$r1:1: 3 つ以上の条件をつないだ式" \
+  'O1 比較の両辺に置いた 2 つの鎖((a && b) == (c && d))を 1 つの式と数えて出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn o() -> bool { f::<T>(a && b) && c }' || exit 1
+run_case deny "$r1:1: 3 つ以上の条件をつないだ式" \
+  'O2 ターボフィッシュの呼び出し(f::<T>(a && b) && c)の括弧をグループと読み、3 つと数えて出す' run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
