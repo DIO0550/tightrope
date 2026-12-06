@@ -32,7 +32,7 @@
 #   `tests/<観点>.rs`)もそのフォルダの場所。`<crate>/src/tests.rs` は `<crate>/src/tests`
 # - `<crate>/tests/` の下(結合テスト)は、その crate の `<crate>/src/` の行の相手をすべて合わせたものに、
 #   各フォルダ `<crate>::<フォルダ>` を足して照らす。`crate::` / `self::` / `super::` で始まる参照は照らさない。
-#   `<crate>/tests/fixtures/` の下は見ない(`fixtures_pattern`)。ただしその直下の `main.rs` と `mod.rs` は
+#   `<crate>/tests/fixtures/` の下は見ない(`test-file-path.sh` の `is_crate_fixtures_path`)。ただしその直下の `main.rs` と `mod.rs` は
 #   読めない参照の形として出す
 # - それ以外は `<crate>/<最初の段>`(`build.rs` / `examples` など)。Cargo.toml の無いディレクトリも
 #   `<ディレクトリ>/<最初の段>`
@@ -56,7 +56,7 @@
 #   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` は除く)/
 #   I/O か serde の再エクスポート(`pub` の付いた use の葉が I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照か、段に `serde` を持つ)/
 #   tests/fixtures の main.rs か mod.rs(Cargo が結合テストとして拾うか、`mod fixtures;` で取り込める)/
-#   シンボリックリンク(`fixtures_pattern` の下は、直下の `main.rs` と `mod.rs` だけ)
+#   シンボリックリンク(`test-file-path.sh` の `crate_fixtures_pattern` の下は、直下の `main.rs` と `mod.rs` だけ)
 #
 # 見ない形
 # - マクロの展開先(`$crate::` は定義した側で拾う。crate の src の `macro_rules` は `macro-rules.sh` が落とす)
@@ -240,16 +240,16 @@ io_module_exceptions
 
 heading='フォルダの依存が許可表にありません(許可表は harness/githooks/lib/folder-deps.sh の allowed_dependencies)'
 
-# 見ない結合テストの置き場(`crates/` から始まるパスに当てる拡張正規表現)。
-fixtures_pattern='^crates/[^/]+/tests/fixtures/'
-# 見ない置き場の中で、Cargo が結合テストとして拾うか `mod fixtures;` で取り込めるファイル。
-fixtures_entry_pattern="${fixtures_pattern}(main|mod)[.]rs\$"
+# 見ない結合テストの置き場(`test-file-path.sh` の `crate_fixtures_pattern`)の中で、Cargo が結合テストとして拾うか
+# `mod fixtures;` で取り込めるファイル。
+fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 
 # 参照を拾い、場所を決め、許可表と照らして、違反の行を 1 行 1 件で出す awk。ファイルごとに字句を溜め、
 # 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、I/O と数えない
 # モジュールと I/O の例外は改行区切りの `FOLDER_DEPS_NON_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
-# 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場は `FOLDER_DEPS_FIXTURES` と `FOLDER_DEPS_FIXTURES_ENTRY` で
-# 受け取る。識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方は `rust-lexical.sh` の `rust_lexical_awk` が持つ。
+# 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY` で受け取る。見ない置き場は
+# `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方は
+# `rust-lexical.sh` の `rust_lexical_awk` が持つ。
 # 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 function is_ident(t,   head) {
@@ -296,7 +296,7 @@ function emit_tokens_of(line,   n, i) {
 function begin_file() {
   ntok = 0
   path = "crates/" relative_path_of(FILENAME)
-  skipping = (path ~ fixtures_pattern)
+  skipping = is_crate_fixtures_path(path)
   if (path ~ fixtures_entry_pattern) print path ": 読めない参照の形(tests/fixtures の main.rs か mod.rs)"
 }
 FNR == 1 { if (current != "") end_file(); current = FILENAME; begin_file() }
@@ -515,7 +515,6 @@ BEGIN {
   }
   nc = split(ENVIRON["FOLDER_DEPS_CRATES"], names, " ")
   for (r = 1; r <= nc; r++) crate_names[names[r]] = 1
-  fixtures_pattern = ENVIRON["FOLDER_DEPS_FIXTURES"]
   fixtures_entry_pattern = ENVIRON["FOLDER_DEPS_FIXTURES_ENTRY"]
   reexport_form = "I/O か serde の再エクスポート"
   nm = split(ENVIRON["FOLDER_DEPS_NON_IO_MODULES"], modules, "\n")
@@ -707,14 +706,14 @@ symlink_status=$?
 
 violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
   FOLDER_DEPS_NON_IO_MODULES="$non_io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
-  FOLDER_DEPS_FIXTURES="$fixtures_pattern" FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" LC_ALL=C \
+  FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" LC_ALL=C \
   awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
 
 symlink_violations="$(
   {
-    printf '%s\n' "$symlinks" | grep -Ev -e '^$' -e "$fixtures_pattern"
+    printf '%s\n' "$symlinks" | grep -Ev -e '^$' -e "$crate_fixtures_pattern"
     printf '%s\n' "$symlinks" | grep -E -e "$fixtures_entry_pattern"
   } | sed 's/$/: 読めない参照の形(シンボリックリンク)/'
 )"

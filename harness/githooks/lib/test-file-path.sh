@@ -3,10 +3,15 @@
 # 単体テストのファイルか(`rules/testing.md`「段をまたぐテストと単体のテストを分ける」)を <根> からの相対パスで
 # 決める awk の関数 `is_test_file_path(path)` と、<根> の下の `*.rs` を awk へ渡す走査 `awk_rs_files_under`。
 # テストのファイルは、名前がちょうど `tests.rs` のファイルと、`tests/` の下。
+# crate の結合テストの置き場 `tests/fixtures/` の下かは、根からのパス(`crates/…`)に当てる拡張正規表現
+# `crate_fixtures_pattern` と、それで照らす awk の関数 `is_crate_fixtures_path(path)` で決める。
 #
 # 使う側: test-placement.sh(テストを置いてよい場所)/ test-file-length.sh(行数を測る場所)/ driver-public-api.sh(公開 API を
-# 照らさないファイルと、`#[cfg(test)]` を求める mod)/ folder-deps.sh と lint-level-attributes.sh と macro-rules.sh と
-# cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)。どれも source する。
+# 照らさないファイルと、`#[cfg(test)]` を求める mod)/ lint-level-attributes.sh と macro-rules.sh と cargo-config-keys.sh
+# (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)/ folder-deps.sh と chained-conditions.sh
+# (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。folder-deps.sh は
+# `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む)。
+# どれも source する。
 # cargo-config-keys.sh 以外は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイル
 # ごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する。`rust-tokens.sh` の awk の連結の順は `rust-tokens.sh` の冒頭の約束)。cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
 #
@@ -18,6 +23,11 @@
 #   は、テストのパスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を求めるので、照らさない
 #   ファイルは test のビルドにしか入らない
 # - 広げるときは置き場所の側で決める
+# Why(`crate_fixtures_pattern` を folder-deps.sh と chained-conditions.sh で使い回す): どちらもその下を照らさないのに使い、
+# 式を広げても狭めても 2 つの検査は同じ向き(広げると見逃し、狭めると照らすファイルが増える)に倒れる。式を直す先は
+# 「crate の結合テストが入力に使うファイルの置き場はどこか」の 1 つしかない。
+
+crate_fixtures_pattern='^crates/[^/]+/tests/fixtures/'
 
 test_file_path_awk='
 function relative_path_of(filename) {
@@ -26,6 +36,9 @@ function relative_path_of(filename) {
 }
 function is_test_file_path(path) {
   return path ~ /(^|\/)tests\.rs$/ || path ~ /(^|\/)tests\//
+}
+function is_crate_fixtures_path(path) {
+  return path ~ "'"$crate_fixtures_pattern"'"
 }
 '
 

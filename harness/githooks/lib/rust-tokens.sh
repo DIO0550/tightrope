@@ -17,7 +17,7 @@
 #
 # 字句の種類
 # - I: 識別子とキーワード。生の識別子 `r#<語>` は `rust-lexical.sh` の `raw_ident_token` で読んだ綴り
-# - P: 記号。`::` と `->` は 2 字で 1 字句、それ以外は 1 字で 1 字句
+# - P: 記号。`::`・`->`・`&&`・`||` は 2 字で 1 字句、それ以外は 1 字で 1 字句(`& &` と離した 2 つの `&` は 2 字句)
 # - S: 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字
 # - N: 数字で始まり、識別子の字が続く並び。数のリテラルは小数点と指数部の符号で分かれる(`1e-3` は N `1e`・P `-`・
 #   N `3`、`0.25` は N `0`・P `.`・N `25`)
@@ -46,7 +46,9 @@
 #   `resume_at`
 #
 # 使う側(source し、上の約束のとおりに連結して渡す)
-# - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む
+# - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
+#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない
+# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -177,7 +179,7 @@ function token_end(line, i,   c, two, joined_punctuation, j) {
   if (c == "\047") return quote_end(line, i)
   if (c ~ /[0-9]/) { j = ident_end(line, i); emit(substr(line, i, j - i), "N"); return j }
   if (is_ident_char(c)) return word_end(line, i)
-  joined_punctuation = two == "::" || two == "->"
+  joined_punctuation = two ~ /^(::|->|&&|[|][|])$/
   if (joined_punctuation) { emit(two, "P"); return i + 2 }
   if (c == " ") return i + 1
   emit(c, "P")
