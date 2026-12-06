@@ -1,0 +1,429 @@
+#!/usr/bin/env bash
+#
+# 値として使う if の入れ子・else if の連鎖の検査(`nested-value-if.sh`)の判定表。
+#
+# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
+# 置く木(値として使う if の無い `crates/infrastructure/src/lib.rs` と、空の `crates/infrastructure/tests/fixtures`)に手を
+# 入れて組む。多くのケースは `crates/infrastructure/src/r1.rs` に形を置き(`place_case`)、違反の行は `r1` の行で書く。
+# 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
+# 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
+# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
+# 例外は D1 と E2〜E6 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を、E3 は失敗する sort を
+# PATH の先頭に置いて、E4〜E6 は隣の lib を 1 つ消した検査の写し(`script_copy_of`)を呼ぶ。
+# 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行だけが出る `deny`(P17 だけは、違反の無い
+# 木で何も出さない `pass`)。見出し「落とす側へ倒した代償」の下のケースは、検査が値として使う if の中の if と読んで出す `deny`。
+# 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
+# `run_unavailable_case`)。
+#
+# 使い方: bash harness/githooks/lib/nested-value-if-cases.sh
+# 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
+
+set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$here/../../.." && pwd)"
+script="$here/nested-value-if.sh"
+
+source "$repo_root/.claude/hooks/lib/cases-report.sh"
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$here/cases-allowlist.sh"
+
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "$work"' EXIT
+
+tree="$work/tree"
+
+# 検査が違反を報告するときの見出し(続く `(三項演算子に当たる式)` まで書くと、`grep -E` は括弧をグループと読み、見出しに
+# 当たらない)。
+heading='^値として使う if'
+
+# 木の infrastructure の crate のディレクトリ。
+infrastructure="$tree/crates/infrastructure"
+
+# 多くのケースが形を置くファイルの、根からのパス。
+r1='crates/infrastructure/src/r1.rs'
+
+# `place_control` が置く対照を報告する行。
+control_line='crates/infrastructure/src/control.rs:1: 値として使う if の else if'
+
+# 前のケースの木を消し、値として使う if の無い infrastructure を置く。
+place_tree() {
+  rm -rf "$tree" || return 1
+  mkdir -p "$infrastructure/src" "$infrastructure/tests/fixtures" || return 1
+  printf 'pub mod control;\npub mod r1;\n' >"$infrastructure/src/lib.rs"
+}
+
+# else if の連鎖を持つ値の if を `control.rs` の 1 行目に置く(報告は `control_line`)。
+place_control() {
+  printf 'fn control() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/control.rs"
+}
+
+# `r1.rs` を置く。中身は標準入力から読んだもの。
+place_case() {
+  place_file_under "$infrastructure/src" r1.rs
+}
+
+# 落とす形
+
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if a { if b { 1 } else { 2 } } else { 3 }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" 'R1 値として使う if の then の枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if a { 1 } else { if b { 2 } else { 3 } }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" 'R2 値として使う if の else の枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の else if" 'R3 値として使う if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if a {
+        1
+    } else if b {
+        2
+    } else {
+        3
+    };
+    let y = if c { 1 } else {
+        if d { 2 } else { 3 }
+    };
+    x + y
+}
+RS
+run_case deny "$r1:4: 値として使う if の else if"$'\n'"$r1:10: 値として使う if の中の if" \
+  'R4 複数の行にわたる 2 つの値として使う if は、内側の if の行(else if の行と、枝の中の if の行)で出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() { let x = if a { 1 } else if b { 2 } else { 3 }; }
+const C: u8 = if A { 1 } else if B { 2 } else { 3 };
+fn s() -> bool { y == if a { 1 } else if b { 2 } else { 3 } }
+fn t() { z += if a { 1 } else if b { 2 } else { 3 }; }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if" \
+  'R5 let の =・const の初期化式・==・+= の後ろの値として使う if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() { f(if a { 1 } else if b { 2 } else { 3 }); }
+fn s() { f(x, if a { 1 } else if b { 2 } else { 3 }); }
+fn t() { let v = [if a { 1 } else if b { 2 } else { 3 }]; }
+fn u() { let s = S { x: if a { 1 } else if b { 2 } else { 3 } }; }
+fn v(n: u8) -> u8 { match n { 0 => if a { 1 } else if b { 2 } else { 3 }, _ => 4 } }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if"$'\n'"$r1:5: 値として使う if の else if" \
+  'R6 呼び出しの ( ・, ・配列の [ ・構造体の式の x: ・match の => の後ろの値として使う if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 { return if a { 1 } else if b { 2 } else { 3 }; }
+fn s() -> u8 { loop { break if a { 1 } else if b { 2 } else { 3 }; } }
+fn t() -> u8 { 'a: loop { break 'a if a { 1 } else if b { 2 } else { 3 }; } }
+fn u() { for i in if a { x } else if b { y } else { z } {} }
+fn v() { match if a { 1 } else if b { 2 } else { 3 } { _ => {} } }
+fn w() { if if a { true } else if b { false } else { c } {} }
+fn x() { while if a { true } else if b { false } else { c } {} }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if"$'\n'"$r1:5: 値として使う if の else if"$'\n'"$r1:6: 値として使う if の else if"$'\n'"$r1:7: 値として使う if の else if" \
+  "R7 キーワード(return・break・break 'a・for … in・match・if・while)の後ろの値として使う if の else if を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() { let x = !if a { b } else if c { d } else { e }; }
+fn s() { let x = -if a { 1 } else if c { 2 } else { 3 }; }
+fn t() { let x = 1 + if a { 1 } else if c { 2 } else { 3 }; }
+fn u() { let x = &if a { 1 } else if c { 2 } else { 3 }; }
+fn v() { let x = 0..if a { 1 } else if c { 2 } else { 3 }; }
+fn w() { let f = |x| if a { 1 } else if c { 2 } else { 3 }; }
+fn x() { let f = || if a { 1 } else if c { 2 } else { 3 }; }
+fn y() { let x = c && if a { true } else if b { false } else { d }; }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if"$'\n'"$r1:5: 値として使う if の else if"$'\n'"$r1:6: 値として使う if の else if"$'\n'"$r1:7: 値として使う if の else if"$'\n'"$r1:8: 値として使う if の else if" \
+  'R8 演算子(!・-・+・&・..・&&)とクロージャの |x| ・|| の後ろの値として使う if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 { let x = if let Some(a) = o { 1 } else if let Some(b) = p { 2 } else { 3 }; x }
+fn s() -> u8 { let x = if let S { a } = s { if let Some(b) = a { b } else { 0 } } else { 3 }; x }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の中の if" \
+  'R9 if let の値として使う if の else if let と、枝の中の if let を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if a {
+        if b { g() }
+        let f = |y: u8| if y > 0 { 1 } else { 2 };
+        let m = match n { 0 if c => 1, _ => 2 };
+        fn h() -> u8 { if d { 1 } else { 2 } }
+        let z = if e { 1 } else { 2 };
+        f(m) + h() + z
+    } else { 0 };
+    x
+}
+RS
+run_case deny "$r1:3: 値として使う if の中の if"$'\n'"$r1:4: 値として使う if の中の if"$'\n'"$r1:5: 値として使う if の中の if"$'\n'"$r1:6: 値として使う if の中の if"$'\n'"$r1:7: 値として使う if の中の if" \
+  'R10 値として使う if の枝の中の if は、文の位置・クロージャ・match のガード・入れ子の関数・let の値の位置を問わず出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if a {
+        let y = if c { 1 }
+        else if d { 2 } else { 3 };
+        if e { f() }
+        else if g { h() }
+        y
+    } else { 4 };
+    x
+}
+RS
+run_case deny "$r1:3: 値として使う if の中の if"$'\n'"$r1:4: 値として使う if の中の if"$'\n'"$r1:5: 値として使う if の中の if"$'\n'"$r1:6: 値として使う if の中の if" \
+  'R11 値として使う if の枝の中の else if は、中の if として 1 回だけ出し、else if としては出さない' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if a {
+        let y = if b {
+            let z = if c { 1 } else { 2 };
+            z
+        } else { 3 };
+        y
+    } else { 4 };
+    x
+}
+RS
+run_case deny "$r1:3: 値として使う if の中の if"$'\n'"$r1:4: 値として使う if の中の if" \
+  'R12 3 段に入れ子にした値として使う if は、2 段目と 3 段目の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if
+        if a { b } else { c }
+    {
+        if d { 1 } else { 2 }
+    } else { 3 };
+    x
+}
+RS
+run_case deny "$r1:3: 値として使う if の中の if"$'\n'"$r1:5: 値として使う if の中の if" \
+  'R13 条件に置いた値として使う if を飛ばして読み進め、条件の if と後ろの枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if a { if b { 1 } else { if c { 2 } else { 3 } } } else { 4 }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'R14 1 行に値として使う if の中の if が 2 つあっても、その行を 1 行だけ出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 {
+    let x = if a { 1 } /* ; */ else if b { 2 } else { 3 };
+    let y = if c { 1 } // ;
+        else if d { 2 } else { 3 };
+    x + y
+}
+RS
+run_case deny "$r1:2: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if" \
+  'R15 ブロックコメントの中の ; と行末のコメントの中の ; で範囲を終えず、else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+mkdir -p "$infrastructure/src/r1" || exit 1
+printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/r1/tests.rs" || exit 1
+printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/r1.rs" || exit 1
+run_case deny $'crates/infrastructure/src/r1/tests.rs:1: 値として使う if の else if\ncrates/infrastructure/tests/r1.rs:1: 値として使う if の else if' \
+  'R16 単体テスト(src/r1/tests.rs)と結合テスト(tests/r1.rs)の値として使う if の else if も出す' run_with_root "$tree"
+
+place_tree || exit 1
+mkdir -p "$tree/crates/added/src" || exit 1
+printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/crates/added/src/lib.rs" || exit 1
+run_case deny 'crates/added/src/lib.rs:1: 値として使う if の else if' \
+  'R17 実物の workspace に無い名前の crate(crates/added/src)の値として使う if の else if も出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
+
+# 通す形
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { g(); if a { if b { h() } } else {} }' || exit 1
+run_case deny "$control_line" \
+  'P1 ; の後ろの if を文と読み、else を持つ文の if の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { if a { if b { h() } } else {} }' || exit 1
+run_case deny "$control_line" \
+  'P2 { の後ろの if を文と読み、else を持つ文の if の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { { g(); } if a { if b { h() } } else {} }' || exit 1
+run_case deny "$control_line" \
+  'P3 } の後ろの if を文と読み、else を持つ文の if の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { #[cfg(x)] if a { if b { h() } } else {} }' || exit 1
+run_case deny "$control_line" \
+  'P4 属性の ] の後ろの if を文と読み、else を持つ文の if の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { if x { g() } else if a { if b { h() } } else {} }' || exit 1
+run_case deny "$control_line" \
+  'P5 文の if の else の後ろの if を文の連鎖と読み、その中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { let x = if a { if b { g() } }; f(if c { if d { h() } }); }' || exit 1
+run_case deny "$control_line" \
+  'P6 else の無い if は値の位置(let の =・呼び出しの ( の後ろ)にあっても見ず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { f(if a { g() }, if b { 1 } else { 2 }); }' || exit 1
+run_case deny "$control_line" \
+  'P7 else の無い if の後ろの , の先にある別の値として使う if の else を、前の if の else と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { let _ = if a { g() }; let Some(x) = o else { if b { h() } return; }; }' || exit 1
+run_case deny "$control_line" \
+  'P8 ; で範囲を終え、else の無い if の後ろの let … else の else を、その if の else と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p(n: u8) -> u8 { let x = match n { 0 => if a { 1 } else { 2 }, _ => if b { 3 } else { 4 } }; x }' || exit 1
+run_case deny "$control_line" \
+  'P9 match の腕に並べた値として使う if は else のブロックの閉じで範囲を終え、後ろの腕の if を前の if の中の if と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { if x { f(if a { g() }) } else { if b { h() } } }' || exit 1
+run_case deny "$control_line" \
+  'P10 囲む括弧の閉じで範囲を終え、括弧の外の else を中の else の無い if の else と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() -> usize { let x = if a { 1 } else { 2 } + if b { 3 } else { 4 }; let y = if c { "a" } else { "b" }.len(); x + y }' || exit 1
+run_case deny "$control_line" \
+  'P11 並んだ値として使う if(… + if …)と else の後ろのメソッド(else { … }.len())は、else のブロックの閉じで範囲を終えて出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p(r#if: u8) -> u8 { let x = if a { r#if + 1 } else { 2 }; x }' || exit 1
+run_case deny "$control_line" \
+  'P12 生の識別子 r#if をキーワードの if と読まず、値として使う if の枝の中の r#if は出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+/// let x = if a { if b { 1 } else { 2 } } else { 3 };
+fn p() -> u8 {
+    // let x = if a { if b { 1 } else { 2 } } else { 3 };
+    let s = "if b { 1 } else { 2 }";
+    let r = r#"if c { 1 } else { 2 }"#;
+    let x = if a { /* if b {} else {} */ 1 } else { 2 };
+    x
+}
+RS
+run_case deny "$control_line" \
+  'P13 doc・コメント・文字列・raw 文字列・ブロックコメントの中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p(n: u8) -> u8 { match n { 0 if a => if b { 1 } else { 2 }, _ => 3 } }' || exit 1
+run_case deny "$control_line" \
+  'P14 match のガードの if の後ろの => の先にある値として使う if を、ガードの if の中の if と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+mkdir -p "$infrastructure/tests/fixtures/project/src" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/sample.rs" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' \
+  >"$infrastructure/tests/fixtures/project/src/lib.rs" || exit 1
+run_case deny "$control_line" \
+  'P15 crate の tests/fixtures の下(fixtures/sample.rs・fixtures/project/src/lib.rs)は照らさず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+mkdir -p "$tree/src" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/outside.rs" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/src/lib.rs" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/sample.rs.txt" || exit 1
+printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/README.md" || exit 1
+run_case deny "$control_line" \
+  'P16 <根>/crates の外の .rs(outside.rs・src/lib.rs)と .rs 以外のファイル(.rs.txt・.md)は照らさず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn p() -> u8 { let x = if a { 1 } else { 2 }; x }' || exit 1
+run_case pass '' 'P17 値として使う if の入れ子と else if の連鎖の無い木なら exit 0 で何も出さない' run_with_root "$tree"
+
+# 読めない形
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+const S: &str = "x;
+fn f() {}
+RS
+run_case deny "$r1:2: 読めない形(閉じない文字列かコメント)" \
+  'U1 閉じない文字列は、ファイルの最後の行に 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn a() {}\n}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(余分な閉じ括弧)" \
+  'U2 余分な } は、その行に 読めない形(余分な閉じ括弧)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn a() {
+    if b {
+        c();
+RS
+run_case deny "$r1:1: 読めない形(閉じない括弧)" \
+  'U3 閉じない { は、閉じていない開き括弧のうち一番外側のものの行に 読めない形(閉じない括弧)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf "fn a() {}\nconst C: char = '';\n" | place_case || exit 1
+run_case deny "$r1:2: 読めない形(文字)" \
+  "U4 文字にもライフタイムにも読めない ' は、その行に 読めない形(文字)を出す" run_with_root "$tree"
+
+# 検査できない
+
+place_tree || exit 1
+rm -rf "$tree/crates" || exit 1
+run_unavailable_case '^nested-value-if: .*crates はディレクトリではありません' 'E1 <根>/crates が無ければ検査できない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
+run_unavailable_case '^nested-value-if: .*走査に失敗' \
+  'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
+
+place_tree && place_control || exit 1
+failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
+run_unavailable_case '^nested-value-if: .*走査に失敗' \
+  'E3 sort が落ちれば、違反の行があっても走査に失敗したことを出して検査できない' \
+  env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
+
+place_tree && place_control || exit 1
+copied_script="$(script_copy_of "$work/no-test-file-path")" || exit 1
+rm -f "$work/no-test-file-path/test-file-path.sh" || exit 1
+run_unavailable_case '^nested-value-if: .*test-file-path\.sh を読み込めません' \
+  'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+
+place_tree && place_control || exit 1
+copied_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
+rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
+run_unavailable_case '^nested-value-if: .*rust-lexical\.sh を読み込めません' \
+  'E5 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+
+place_tree && place_control || exit 1
+copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
+rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
+run_unavailable_case '^nested-value-if: .*rust-tokens\.sh を読み込めません' \
+  'E6 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+
+exit "$cases_failed"

@@ -91,6 +91,8 @@ run_check "macro_rules の定義の判定表" bash harness/githooks/lib/macro-ru
 run_check "3 つ以上の条件をつないだ式" bash harness/githooks/lib/chained-conditions.sh
 run_check "3 つ以上の条件をつないだ式の判定表" bash harness/githooks/lib/chained-conditions-cases.sh
 
+run_check "値として使う if の入れ子の判定表" bash harness/githooks/lib/nested-value-if-cases.sh
+
 # cargo の設定のキー(harness/githooks/lib/cargo-config-keys.sh)と、その判定表。
 run_check "cargo の設定のキー" bash harness/githooks/lib/cargo-config-keys.sh
 run_check "cargo の設定のキーの判定表" bash harness/githooks/lib/cargo-config-keys-cases.sh
