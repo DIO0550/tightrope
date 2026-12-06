@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・macro_rules の定義・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイルの検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・driver のスレッドのラッパーの外のスレッドの起動・macro_rules の定義・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイルの検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す(後ろの検査を飛ばす
@@ -174,6 +174,7 @@ folder_script=harness/githooks/lib/folder-deps.sh
 lint_level_script=harness/githooks/lib/lint-level-attributes.sh
 cargo_config_script=harness/githooks/lib/cargo-config-keys.sh
 io_outside_driver_script=harness/githooks/lib/io-outside-driver.sh
+spawn_outside_thread_driver_script=harness/githooks/lib/spawn-outside-thread-driver.sh
 macro_rules_script=harness/githooks/lib/macro-rules.sh
 driver_public_api_script=harness/githooks/lib/driver-public-api.sh
 workspace_lint_levels_script=harness/githooks/lib/workspace-lint-levels.sh
@@ -205,6 +206,9 @@ report "lint の水準の属性|bash $lint_level_script" \
 report "infrastructure の driver の外の I/O|bash $io_outside_driver_script" \
   "$(checks_of "$io_outside_driver_script" | to_report_form)" \
   "infrastructure の driver の外の I/O の検査は根を渡さずに 1 回だけ走る"
+report "driver のスレッドのラッパーの外のスレッドの起動|bash $spawn_outside_thread_driver_script" \
+  "$(checks_of "$spawn_outside_thread_driver_script" | to_report_form)" \
+  "driver のスレッドのラッパーの外のスレッドの起動の検査は根を渡さずに 1 回だけ走る"
 report "crates/a/src/m/x.rs:2,crates/c/tests/cli.rs:2,crates/c/tests/fixtures/sample.rs:2" \
   "$(joined_sorted "$(reported_locations_of "$lint_level_script")")" \
   "pre-push の呼び方で、crates/*/src・crates/*/tests・crate の tests/fixtures/ の lint の水準の属性が報告される"

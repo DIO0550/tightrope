@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # crate の src の Rust に `macro_rules` が無いかの検査(`rules/architecture.md`「依存方向のルール（必須要件）」)。
-# `io-outside-driver.sh` と `folder-deps.sh` の「見ない形」のマクロの項を、crate の src でマクロを定義させないことで塞ぐ。
+# `disallowed-clippy.sh`(を使う検査)・`folder-deps.sh` の「見ない形」のマクロの項を、crate の src でマクロを定義させない
+# ことで塞ぐ。
 #
 # 使い方: bash harness/githooks/lib/macro-rules.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
@@ -58,7 +59,7 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 root="${1:-.}"
 
-heading='crates の src の Rust に macro_rules があります(マクロを通すと、io-outside-driver.sh と folder-deps.sh が展開した先を見ないため。語はコメント・文字列の中でも落とします)'
+heading='crates の src の Rust に macro_rules があります(マクロを通すと、展開した先を他の検査が見ないため。どの検査かは harness/githooks/lib/macro-rules.sh の冒頭。語はコメント・文字列の中でも落とします)'
 
 # crate の src の下の行のうち、`macro_rules` を含む行を `crates/<パス>:<行>: <行の中身>` で出す awk。
 # crate の src の下かは、`<根>/crates` からのパスが `<crate>/src/` で始まるかで決める。
