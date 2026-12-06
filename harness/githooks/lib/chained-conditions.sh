@@ -31,9 +31,13 @@
 # - 式ごとに、二項の `&&` / `||` を数える。式を終えるときに 2 つ以上(条件が 3 つ以上)なら出す
 # - `(` は、直前の字句が `)` / `]` / 呼べる名前(識別子で `rust-lexical.sh` の `rust_keyword` に無い語。`Self` と生の識別子を
 #   含む)/ マクロの `!`(直前が呼べる名前の `!`)なら呼び出しの括弧で、中を別の式に数える。それ以外はグループの括弧で、
-#   中を外と同じ式に数える(`a && (b || c)` と `!(a && b) && c` は 3 つ)
+#   中の最初の字句が下の `own_expression_group_head` の字句(クロージャの頭の `|` / `||` / `move` と、条件を持つ式の `if` /
+#   `match` / `while`)なら、呼び出しの括弧と同じく中を別の式に数える(`a && (|| b && c)()` と
+#   `a && (if b && c { d } else { e })` は外も中も 2 つ)。それ以外は中を外と同じ式に数える(`a && (b || c)` と
+#   `!(a && b) && c` は 3 つ)
 # - `[` は中を別の式に数える。`{` は今の式を終え、中を別の式に数える(閉じた後の続きは、新しく始めた式に数える)
-# - `,` / `;` / `=>` は今の式を終える(クロージャの本体は、呼び出しの括弧・`,`・`;` で区切った範囲で数える)
+# - `,` / `;` / `=>` は今の式を終える(クロージャの本体は、呼び出しの括弧・クロージャの頭で始まるグループの括弧・`,`・`;`
+#   で区切った範囲で数える)
 # - `&&` / `||` は、直前がファイルの先頭・ライフタイム・下の `symbol_before_unary` の記号・下の `keyword_before_unary` の
 #   キーワードなら単項(参照の `&&x`・型の `&&str`・引数の無いクロージャの `|| x`)として数えず、それ以外は二項として数える
 #
@@ -43,12 +47,17 @@
 # - 呼び出しの括弧は「`rust_keyword` に無い語」で決める(キーワードが漏れたときの倒れ方は `rust-lexical.sh` の冒頭の Why)。
 #   呼ばれうる名前は列挙できないので、呼び出しの側を許可リストにはできない
 # - 2 つの単項の一覧と `rust_keyword` は、倒れる向きが違うので使い回さない
+# - 中を別の式に数えるグループの括弧の頭の一覧(`own_expression_group_head`)は、漏れるとその括弧の中を外と同じ式に数え、
+#   落とす側へ倒れる(一覧を空にすると、すべてのグループの括弧の中を外と同じ式に数える)
 #
 # 落とす側へ倒した代償と、避け方
 # - 比較の両辺に置いた 2 つの鎖(`(a && b) == (c && d)`)を 1 つの式と数えて出す → 片方を変数へ出す
 # - ターボフィッシュの呼び出し(`f::<T>(a && b) && c`)の括弧をグループと読み、3 つと数えて出す → 引数を変数へ出す
 # - `;` を置かない文の後ろの、引数の無いクロージャ(`if c {}` の次の行の `|| x && y`)の `||` を、`}` の後ろなので二項と読み、
 #   3 つと数えて出す → クロージャを `let` で変数へ出す
+# - 二項の `&&` / `||` を持つ式の中で、グループの括弧の頭以外に置いた条件を持つ式(`if` / `match` / `while`)の条件
+#   (`x || if b && c { d } else { e }`・`a == (x || if b && c { d } else { e })` の `b && c`)を外と同じ式に数え、3 つと数えて
+#   出す → その式を括弧で囲んでグループの頭に置く(`x || (if b && c { d } else { e })`)か、変数へ出す
 #
 # 見ない形
 # - ブロック・構造体の式を被演算子に置いた式(`a && { b } && c`・`a && S { x: 1 } == s && c`)。`{` で式を終える
@@ -93,6 +102,8 @@ BEGIN {
   for (w in symbol_before_unary_words) symbol_before_unary[symbol_before_unary_words[w]] = 1
   split("as async become box break const for if in let match move mut return static where while yield", keyword_before_unary_words, " ")
   for (w in keyword_before_unary_words) keyword_before_unary[keyword_before_unary_words[w]] = 1
+  split("| || move if match while", own_expression_group_head_words, " ")
+  for (w in own_expression_group_head_words) own_expression_group_head[own_expression_group_head_words[w]] = 1
 }
 function report(ln, message) { print path ":" ln ": " message }
 function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
@@ -128,6 +139,10 @@ function opens_call(k,   prev) {
   if (prev != "!") return 0
   return is_callable_name(k - 2)
 }
+function parenthesis_opens_expression(k) {
+  if (opens_call(k)) return 1
+  return tok[k + 1] in own_expression_group_head
+}
 function is_logical_operator_spelling(t) { return t == "&&" || t == "||" }
 function count_if_binary(k) {
   if (is_unary_position(k)) return
@@ -154,7 +169,7 @@ function separates_expressions(k,   t) {
 }
 function read_token(k,   t) {
   t = tok[k]
-  if (t == "(") { open_bracket(k, opens_call(k)); return }
+  if (t == "(") { open_bracket(k, parenthesis_opens_expression(k)); return }
   if (t == "[") { open_bracket(k, 1); return }
   if (t == "{") { end_expression(); open_bracket(k, 1); return }
   if (is_closer(t)) { close_bracket(k); return }

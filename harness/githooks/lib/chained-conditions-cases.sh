@@ -200,6 +200,25 @@ RS
 run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:2: 3 つ以上の条件をつないだ式"$'\n'"$r1:3: 3 つ以上の条件をつないだ式" \
   'R21 キーワード(if・return・while)のすぐ後ろの ( をグループの括弧と読み、中の条件も同じ式に数えて出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> bool {
+    x
+    && (|| a
+        && b
+        && c)()
+}
+fn s() -> bool {
+    x
+    && (if a
+        && b
+        && c { d } else { e })
+}
+RS
+run_case deny "$r1:4: 3 つ以上の条件をつないだ式"$'\n'"$r1:10: 3 つ以上の条件をつないだ式" \
+  'R22 クロージャの頭(||)と if で始まるグループの括弧の中を別の式に数え、中で 3 つつないだ式を中の 1 つ目の && の行で出す' \
+  run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
@@ -369,6 +388,19 @@ place_case <<<'fn p() -> bool { r#match(a && b) && c }' || exit 1
 run_case deny "$control_line" \
   'P18 生の識別子 r#match の後ろの ( を呼び出しの括弧と読み、外が 2 つ・引数が 2 つの式は出さない' run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p1() -> bool { a && (|| b && c)() }
+fn p2() -> bool { a && (if b && c { d } else { e }) }
+fn p3() -> bool { a && (|x| x && c)(b) }
+fn p4() -> bool { a && (move || b && c)() }
+fn p5() -> bool { a && (match b && c { _ => d }) }
+fn p6() -> bool { a && (while b && c {}) == () }
+RS
+run_case deny "$control_line" \
+  'P19 中の最初の字句が | ・ || ・ move ・ if ・ match ・ while のグループの括弧は別の式に数え、外が 2 つ・中が 2 つの式は出さない' \
+  run_with_root "$tree"
+
 # 見ない形
 
 place_tree && place_control || exit 1
@@ -439,6 +471,14 @@ fn o() {
 RS
 run_case deny "$r1:3: 3 つ以上の条件をつないだ式" \
   'O3 ; の無い if c {} の次の行の引数の無いクロージャ(|| x && y)の || を二項と読み、3 つと数えて出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn o() -> bool { x || if b && c { d } else { e } }
+fn p() -> bool { a == (x || if b && c { d } else { e }) }
+RS
+run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:2: 3 つ以上の条件をつないだ式" \
+  'O4 グループの括弧の頭以外に置いた if の条件(x || if b && c …)を外と同じ式に数え、3 つと数えて出す' run_with_root "$tree"
 
 # 読めない形
 
