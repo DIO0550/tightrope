@@ -5,6 +5,8 @@
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
 # 置く木(値として使う if の無い `crates/infrastructure/src/lib.rs` と、空の `crates/infrastructure/tests/fixtures`)に手を
 # 入れて組む。多くのケースは `crates/infrastructure/src/r1.rs` に形を置き(`place_case`)、違反の行は `r1` の行で書く。
+# R20・R21 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
+# 決まらない。どちらを先に読んでも、前のファイルの行と字句の位置が揃う行が後のファイルにある)。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
@@ -301,6 +303,38 @@ RS
 run_case deny "$r1:2: 値として使う if の中の if"$'\n'"$r1:3: 値として使う if の中の if" \
   'R18 値として使う if の条件に置いた if の連鎖の else if は、外側の if の else if と読まず、中の if として出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if v[0] { if b { 1 } else { 2 } } else { 3 }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'R19 条件の添字の [ … ] を対の ] まで飛ばし、その ] で範囲を終えず、値として使う if の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 { let x = if !a { 1 } else if !b { 2 } else { 3 }; x }
+fn s() -> u8 { let x = if a { 1 } else { if b { 2 } else { 3 } }; x }
+RS
+printf '%s\n' 'fn r() -> u8 { let x = if a { 1 } else { if b { 2 } else { 3 } }; x }' \
+  'fn s() -> u8 { let x = if !a { 1 } else if !b { 2 } else { 3 }; x }' >"$infrastructure/src/r2.rs" || exit 1
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の中の if"$'\n'"crates/infrastructure/src/r2.rs:1: 値として使う if の中の if"$'\n'"crates/infrastructure/src/r2.rs:2: 値として使う if の else if" \
+  'R20 前に読んだファイルの else if の連鎖の記録を、字句の位置が同じ後のファイルの枝の中の if に持ち越さず、中の if として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 { let x = if a { if b { 1 } else { 2 } } else { 3 }; x }
+fn s() -> u8 { let x = g + if b { 1 } else { 2 }; x + c.d() }
+RS
+printf '%s\n' 'fn r() -> u8 { let x = g + if b { 1 } else { 2 }; x + c.d() }' \
+  'fn s() -> u8 { let x = if a { if b { 1 } else { 2 } } else { 3 }; x }' >"$infrastructure/src/r2.rs" || exit 1
+run_case deny "$r1:1: 値として使う if の中の if"$'\n'"crates/infrastructure/src/r2.rs:2: 値として使う if の中の if" \
+  'R21 前に読んだファイルの値として使う if の範囲を、字句の位置が同じ後のファイルの if の無い位置に持ち越さず、その範囲の中の if を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn r() -> u8 { let x = if a == f::<A, B>() { if b { 1 } else { 2 } } else { 3 }; x }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'R22 条件のターボフィッシュの , で範囲を終えず、値として使う if の中の if を出す' run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
@@ -420,6 +454,22 @@ place_case <<<'fn p() { let _ = if a { g() } + if b { h() }; let Some(y) = o els
 run_case deny "$control_line" \
   'P18 同じ段に出た else の無い if の読みが ; で終わったら外側の if の範囲もそこで終え、後ろの let … else の else を外側の if の else と読まず、対照の 1 行だけを出す' \
   run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p() { if f(if a { g() }) { if b { h() } } else { k() } }
+fn q() { if v[if a { 0 }] { if b { h() } } else { k() } }
+RS
+run_case deny "$control_line" \
+  'P19 囲む ( ・[ の閉じで範囲を終え、括弧の外の else を中の else の無い if の else と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+//! let x = if a { if b { 1 } else { 2 } } else { 3 };
+fn p() -> u8 { 1 }
+RS
+run_case deny "$control_line" 'P20 内側の doc(//!)の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
 
 # 大きな入力
 
