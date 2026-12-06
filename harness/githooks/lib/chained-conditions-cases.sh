@@ -191,6 +191,15 @@ place_case <<<'fn r() -> bool { r#match && a && b }' || exit 1
 run_case deny "$r1:1: 3 つ以上の条件をつないだ式" \
   'R20 生の識別子 r#match をキーワードの match と読まず、その後ろの && を二項と数えて出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() { if (a || b) && c {} }
+fn s() -> bool { return (a && b) || c; }
+fn t() { while (a && b) || c {} }
+RS
+run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:2: 3 つ以上の条件をつないだ式"$'\n'"$r1:3: 3 つ以上の条件をつないだ式" \
+  'R21 キーワード(if・return・while)のすぐ後ろの ( をグループの括弧と読み、中の条件も同じ式に数えて出す' run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
@@ -304,6 +313,61 @@ run_case deny "$control_line" \
 place_tree && place_control || exit 1
 place_case <<<'const S: &CStr = cr#"a" && b && c"#;' || exit 1
 run_case deny "$control_line" 'P15 C の raw 文字列(cr#"…"#)の中の && は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p01() -> bool { g(|| a && b) }
+fn p02() { let v = [|| a && b]; }
+fn p03() -> impl Fn() -> bool { || a && b }
+fn p04() -> bool { f(x, || a && b) }
+fn p05() { x; || a && b; }
+fn p06() -> S { S { f: || a && b } }
+fn p07() { let f = || a && b; }
+fn p08() -> bool { !&&a == b && c }
+fn p09() { let f: &dyn Fn() -> bool = &|| a && b; }
+fn p10() { let f = |x: bool| || x && b; }
+fn p11() -> bool { a < &&b && c }
+fn p12() -> bool { a > &&b && c }
+fn p13() -> bool { a + &&b == c && d }
+fn p14() -> bool { a - &&b == c && d }
+fn p15() -> bool { **&&a && b }
+fn p16() -> bool { a / &&b == c && d }
+fn p17() -> bool { a % &&b == c && d }
+fn p18() -> bool { a ^ &&b == c && d }
+fn p19(r: &&bool) { if let x @ &&true = r && c {} }
+fn p20() { let r = a..&&b && c; }
+fn p21() -> bool { a && f == g as fn() -> &&u8 }
+fn p22() -> bool { a == &&&&b && c }
+fn p23() { let f = || || a && b; }
+RS
+run_case deny "$control_line" \
+  'P16 記号( ( [ { , ; : = ! & | < > + - * / % ^ @ . -> && || )のすぐ後ろの && / || を単項と読み、二項が 1 つの式は出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p01() -> bool { a == b as &&u8 && c }
+fn p02() { let f = async || a && b; }
+fn p03() { let f = loop { break || a && b; }; }
+fn p04() -> bool { a && p == q as *const &&u8 }
+fn p05() { for &&x in a && b {} }
+fn p06() { if &&a == b && c {} }
+fn p07() { for x in &&a && b {} }
+fn p08(r: &&bool) { if let &&x = r && c {} }
+fn p09() { match &&a == b && c { _ => {} } }
+fn p10() { let f = move || a && b; }
+fn p11() { let r = &mut &&a && b; }
+fn p12() { return || a && b; }
+fn p13() { while &&a == b && c {} }
+RS
+run_case deny "$control_line" \
+  'P17 キーワード(as async break const for if in let match move mut return while)のすぐ後ろの && / || を単項と読み、二項が 1 つの式は出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() -> bool { r#match(a && b) && c }' || exit 1
+run_case deny "$control_line" \
+  'P18 生の識別子 r#match の後ろの ( を呼び出しの括弧と読み、外が 2 つ・引数が 2 つの式は出さない' run_with_root "$tree"
 
 # 見ない形
 
