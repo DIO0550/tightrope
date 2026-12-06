@@ -8,8 +8,8 @@
 #
 # 使う側: test-placement.sh(テストを置いてよい場所)/ test-file-length.sh(行数を測る場所)/ driver-public-api.sh(公開 API を
 # 照らさないファイルと、`#[cfg(test)]` を求める mod)/ lint-level-attributes.sh と macro-rules.sh と cargo-config-keys.sh
-# (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)/ folder-deps.sh と chained-conditions.sh
-# (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。folder-deps.sh は
+# (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)/ folder-deps.sh と chained-conditions.sh と
+# nested-value-if.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。folder-deps.sh は
 # `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む)。
 # どれも source する。
 # cargo-config-keys.sh 以外は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイル
@@ -23,8 +23,8 @@
 #   は、テストのパスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を求めるので、照らさない
 #   ファイルは test のビルドにしか入らない
 # - 広げるときは置き場所の側で決める
-# Why(`crate_fixtures_pattern` を folder-deps.sh と chained-conditions.sh で使い回す): どちらもその下を照らさないのに使い、
-# 式を広げても狭めても 2 つの検査は同じ向き(広げると見逃し、狭めると照らすファイルが増える)に倒れる。式を直す先は
+# Why(`crate_fixtures_pattern` を folder-deps.sh と chained-conditions.sh と nested-value-if.sh で使い回す): どれもその下を
+# 照らさないのに使い、式を広げても狭めても 3 つの検査は同じ向き(広げると見逃し、狭めると照らすファイルが増える)に倒れる。式を直す先は
 # 「crate の結合テストが入力に使うファイルの置き場はどこか」の 1 つしかない。
 
 crate_fixtures_pattern='^crates/[^/]+/tests/fixtures/'

@@ -361,6 +361,48 @@ place_tree || exit 1
 place_case <<<'fn p() -> u8 { let x = if a { 1 } else { 2 }; x }' || exit 1
 run_case pass '' 'P17 値として使う if の入れ子と else if の連鎖の無い木なら exit 0 で何も出さない' run_with_root "$tree"
 
+# 見ない形
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn m() -> u8 { if a { if b { 1 } else { 2 } } else { 3 } }
+fn n() -> u8 { let y = { if a { if b { 1 } else { 2 } } else { 3 } }; y }
+fn o(v: u8) -> u8 { match v { 0 => { if a { if b { 1 } else { 2 } } else { 3 } } _ => 4 } }
+fn p() -> u8 { let f = |x: u8| { if x > 0 { if b { 1 } else { 2 } } else { 3 } }; f(1) }
+RS
+run_case deny "$control_line" \
+  'M1 ブロックの末尾の値として使う if(関数の本体・ブロック式・=> { ・|x| { の中)は文の if と読み、中の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> u8 { let x = (if a { 1 } else { 2 }]; x }' || exit 1
+run_case deny "$control_line" \
+  'M2 括弧の種類の食い違い(( を ] で閉じる)は読めない形と読まず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/linked.rs" || exit 1
+ln -s "$tree/linked.rs" "$infrastructure/src/linked.rs" || exit 1
+run_case deny "$control_line" \
+  'M3 crates の下のシンボリックリンク(src/linked.rs)の先は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/main.rs" || exit 1
+printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/mod.rs" || exit 1
+run_case deny "$control_line" \
+  'M4 tests/fixtures の直下の main.rs と mod.rs は照らさず(folder-deps.sh が落とす)、対照の 1 行だけを出す' run_with_root "$tree"
+
+# 落とす側へ倒した代償
+
+place_tree || exit 1
+place_case <<<'fn o(n: u8) { match n { 0 => if a { if b { h() } } else { g() }, _ => {} } }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'O1 match の腕の => の後ろの、else を持つ文のような if を値として使う if と読み、枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn o() { let f = || if a { if b { h() } } else { g() }; f(); }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'O2 クロージャの本体の、else を持つ文のような if を値として使う if と読み、枝の中の if を出す' run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
