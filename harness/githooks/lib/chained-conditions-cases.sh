@@ -366,6 +366,16 @@ place_case <<<'fn o() -> bool { f::<T>(a && b) && c }' || exit 1
 run_case deny "$r1:1: 3 つ以上の条件をつないだ式" \
   'O2 ターボフィッシュの呼び出し(f::<T>(a && b) && c)の括弧をグループと読み、3 つと数えて出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn o() {
+    if c {}
+    || x && y;
+}
+RS
+run_case deny "$r1:3: 3 つ以上の条件をつないだ式" \
+  'O3 ; の無い if c {} の次の行の引数の無いクロージャ(|| x && y)の || を二項と読み、3 つと数えて出す' run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
