@@ -7,6 +7,7 @@
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
 # `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
 # `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。
+# R12〜R14 は `driver/r1.rs` と `driver/r2.rs` に同じ 2 行を置き(`place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # 許可表を変えるケース(P3・P11・P24・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
@@ -44,6 +45,9 @@ infrastructure="$tree/crates/infrastructure"
 
 # 多くのケースが形を置くファイルの、根からのパス。
 r1='crates/infrastructure/src/driver/r1.rs'
+
+# 2 つのファイルに同じ形を置くケース(`place_unclosed_pair`)が、2 つ目の形を置くファイルの、根からのパス。
+r2='crates/infrastructure/src/driver/r2.rs'
 
 # `place_control` が置く対照を報告する行。
 control_line='crates/infrastructure/src/driver/control.rs:1: std::fs::ReadDir'
@@ -128,6 +132,19 @@ place_control() {
 place_case() {
   place_file_under "$infrastructure/src/driver" r1.rs || return 1
   printf 'pub mod r1;\n' >>"$infrastructure/src/driver.rs"
+}
+
+# `driver/r1.rs` と `driver/r2.rs` に、1 行目が `std::fs::ReadDir` を返す pub な fn、2 行目が開いたままの字句で終わる
+# pub な const の同じ 2 行を置き、driver.rs の末尾に `pub mod r1;` と `pub mod r2;` を足す。
+#
+# $1 2 行目の `pub const S: String = ` の後ろに置く、開いたままの字句
+place_unclosed_pair() {
+  local file
+  for file in r1.rs r2.rs; do
+    printf 'pub fn a() -> std::fs::ReadDir { loop {} }\npub const S: String = %s\n' "$1" |
+      place_file_under "$infrastructure/src/driver" "$file" || return 1
+  done
+  printf 'pub mod r1;\npub mod r2;\n' >>"$infrastructure/src/driver.rs"
 }
 
 # 検査の写しを置き、その `exposable_spellings` を、今の中身に行を 1 つ足したものにして、写しのパスを出す。
@@ -845,6 +862,34 @@ for whitespace in '\302\205' '\342\200\216' '\342\200\217' '\342\200\250' '\342\
 done | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r1:2: 読めない形(項目の並びの外の impl)"$'\n'"$r1:3: 読めない形(項目の並びの外の impl)"$'\n'"$r1:4: 読めない形(項目の並びの外の impl)"$'\n'"$r1:5: 読めない形(項目の並びの外の impl)" \
   'R9 impl の後ろの U+0085・U+200E・U+200F・U+2028・U+2029 を空白と読み、どの行の const _ の中の impl も 読めない形(項目の並びの外の impl)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const S: String = r#"x;' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない文字列かコメント)" \
+  'R10 閉じない raw 文字列は 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const S: String = /* x;' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない文字列かコメント)" \
+  'R11 閉じないブロックコメントは 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair '"x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R12 閉じない文字列で終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair 'r#"x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R13 閉じない raw 文字列で終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_unclosed_pair '/* x;' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない文字列かコメント)"$'\n'"$r2:1: std::fs::ReadDir"$'\n'"$r2:2: 読めない形(閉じない文字列かコメント)" \
+  'R14 閉じないブロックコメントで終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
   run_with_root "$tree"
 
 # 検査できない
