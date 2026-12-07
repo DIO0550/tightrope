@@ -898,6 +898,14 @@ run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない
   'R14 閉じないブロックコメントで終わるファイルの開いた状態を次のファイルへ持ち越さず、どちらのファイルにも std::fs::ReadDir と 読めない形(閉じない文字列かコメント)を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'fn a() { impl X {} } mod m {}' || exit 1
+place_file_under "$infrastructure/src/driver" r2.rs <<<'; ; mod m {} ; ; fn b() { impl X {} }' || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r2:1: 読めない形(項目の並びの外の impl)" \
+  'R15 前のファイルの項目の並びの波括弧の位置を次のファイルへ持ち越さず、どちらのファイルの fn の本体の中の impl も 読めない形(項目の並びの外の impl)を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
