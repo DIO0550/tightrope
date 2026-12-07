@@ -3,11 +3,13 @@
 # crates の Rust に、値として使う if(三項演算子に当たる式)の中の if と、値として使う if の else if の連鎖が無いかの検査。
 #
 # 直し方
-# - else if の連鎖は、`match` か、早期 return で枝を並べた関数へ出す。戻り値の型を書いた関数の本体の末尾に else if の連鎖の
-#   まま移しても、検査は落とす。ブロック式・クロージャ・`=> {` の末尾へ移すと、ブロックの末尾の if なので検査は見ない(下の
-#   「見ない形」)が、直したことにはならない
+# - else if の連鎖は、`match` か、早期 return で枝を並べた関数へ出す(ブロック式などの末尾へ移す形は、下の「見ない形」)
 # - 枝の中の if(条件に置いた if を含む)は、名前を付けた変数か関数へ出す。外側の条件に守られた内側の if
 #   (`if i < v.len() { if v[i] == 0 { 1 } else { 2 } } else { 3 }`。前へ出して変数に分けると、守りの外で評価する)は関数へ出す
+# - 戻り値の型を書いた関数の本体の末尾の if は、外側の if を早期 return に反転させ、残った if を本体の末尾に置く
+#   (`if a { if b { 1 } else { 2 } } else { 3 }` は `if !a { return 3; } if b { 1 } else { 2 }`、
+#   `if a { 1 } else if b { 2 } else { 3 }` は `if a { return 1; } if b { 2 } else { 3 }`)。本体の末尾に else if の連鎖か
+#   枝の中の if のまま残すと、検査は落とす
 #
 # 使い方: bash harness/githooks/lib/nested-value-if.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 違反が無ければ何も出さずに exit 0。
@@ -44,10 +46,12 @@
 # - キーワードの `fn` の 2 つ後ろの字句(名前の後ろ)から、`<` で始まるなら対の `>` までを飛ばした先が `(` なら、それを引数の
 #   括弧と読む。引数の `)` の直後の字句が `->` なら、戻り値の型を書いた関数と読む(ジェネリクス・引数・where 句の中の `->` は
 #   見ない)
-# - `->` の後ろから、`<` と `>` の数が釣り合った位置に来た最初の `{` を本体の開きと読み、その対の閉じ `}` を本体の閉じと読む。
-#   途中の開き括弧(`(`・`[`・`<` と `>` の数が釣り合わない位置の `{`)は対の閉じまで飛ばすので、`-> [u8; 2]` の `;` や
-#   `-> Foo<{ 1 }>`・`where Foo<{ N }>: Sized` の `{ … }` は本体と読まない
-# - 本体の開きより先に `;` が来たら、本体の無い宣言と読む
+# - `->` の後ろから先を読み、最初に出た `{` を本体の開きと読み、その対の閉じ `}` を本体の閉じと読む。途中の `<` は対の `>`
+#   まで(`angle_end`。中の括弧は対の閉じまで飛ばし、対の `>` より先に対の無い閉じ括弧(`<` を囲む括弧の閉じ)か括弧の外の `;`
+#   が来たら対の `>` が無いと読む)を、ほかの開き括弧(`(`・`[`)は対の閉じまでを飛ばすので、`-> [u8; 2]` の `;` や
+#   `-> Foo<{ 2 > 1 }>`・`where Foo<{ N > 1 }>: Sized` の `{ … }` は本体と読まない
+# - 本体の開きより先に `;` が来たら、本体の無い宣言と読む。対の無い `>`・対の無い閉じ括弧(`fn` を囲む括弧の閉じ)・対の `>` の
+#   無い `<` が来ても、本体を決めない(下の「漏れの倒れる向き」)
 # - 修飾子(`pub`・`const`・`async`・`unsafe`・`extern "C"`)・関数の名前・戻り値の型の綴りは見ない
 #
 # 出す if(1 つの if は 1 回だけ出す)
@@ -63,25 +67,31 @@
 # - 2 つの一覧は中身が違う(`{` は文の区切りだけ、`)` は範囲の終わりだけ)ので使い回さない
 # - 生の識別子を読むのは `rust-lexical.sh` の `raw_ident_token`(`rust_keyword` から `if` が漏れたときの倒れ方は
 #   `rust-lexical.sh` の冒頭の Why)
-# - 戻り値の型を書いた関数の本体の読み方の形に当たらない宣言(マクロの中の `fn $name`・`<` と `>` が釣り合わない並び)は、
-#   本体を決めず、その本体の末尾の if を文の if と読んで見逃しへ倒れる(落とす側へ倒すと、戻り値の型の無い unit の関数の
-#   末尾の文の if を出す)
+# - 戻り値の型を書いた関数の本体の読み方の形に当たらない宣言(マクロの中の `fn $name`・`->` の後ろの `<` と `>` が釣り合わない
+#   並び・`;` も本体も無いまま閉じ括弧で終わる宣言(`m! { fn f() -> u8 }`)。対の無い `>` と対の無い閉じ括弧はそこで読み終え、
+#   対の無い `<` は、対の `>` より先に `<` を囲む括弧の閉じ・括弧の外の `;`・字句の終わりのどれかが来たら読み終える)は、
+#   本体を決めず、その本体の末尾の if を文の if と読んで見逃しへ倒れる(落とす側へ倒すと、戻り値の型の無い unit の関数の末尾の
+#   文の if を出す)
+# - `,` では読み終えない(where 句の `T: A, U: B`)ので、マクロの中の `fn f() -> u8, { … }` は `{ … }` を本体と読み、落とす側へ倒れる
 #
-# 落とす側へ倒した代償と、避け方(避け方は、値を返さない unit の if にだけ使う。値を返す if を `{ … }` で包むと、ブロックの
-# 末尾の if になって検査は見ない(下の「見ない形」)が、直したことにはならない。値を返す if は上の「直し方」で直す)
+# 落とす側へ倒した代償と、避け方(避け方は、値を返さない unit の if にだけ使う。値を返す if は上の「直し方」で直す。値を返す
+# if を `{ … }` で包む形は、下の「見ない形」)
 # - match の腕の `=>` の後ろの、else を持つ文のような if(`0 => if a { if b { h() } } else { g() },`)を、値として使う if と
 #   読んで出す → 腕の本体を `{ … }` で包む
 # - クロージャの本体の、else を持つ文のような if(`|| if a { if b { h() } } else { g() }`)を、値として使う if と読んで出す
 #   → 本体を `{ … }` で包む
 # - 戻り値の型に `()` を書いた関数の本体の末尾の、unit の if(`fn o() -> () { if a { if b { h() } } else { g() } }`)を、値と
 #   して使う if と読んで出す。戻り値の型の綴りは見ないので、unit になりうるほかの型(`-> impl Sized`・実体が `()` の
-#   `-> Self`・`()` の型の別名・`-> !`)も同じ → `-> ()` は消す(clippy の `unused_unit` も落とす)。ほかの型は、末尾の if の
+#   `-> Self`・`()` の型の別名)も同じ → `-> ()` は消す(clippy の `unused_unit` も落とす)。ほかの型は、末尾の if の
 #   後ろに `;` を置く
 #
 # 見ない形
-# - 戻り値の型を書いた関数の本体の末尾でない、ブロックの末尾の if(戻り値の型の無い関数の本体・ブロック式・`=> {`・
-#   クロージャの本体(`|x| {`・戻り値の型を書いた `|x| -> u8 {`)の中)。直前が文の区切りなので、文の if と読む。値として
-#   使う if でも見ないので、値として使う if の入れ子や else if の連鎖をここへ移しても、直したことにはならない
+# - 戻り値の型の無い関数の本体の末尾の if。直前が文の区切りなので、文の if と読む
+# - ブロック式・`=> {`・クロージャの本体(`|x| {`・戻り値の型を書いた `|x| -> u8 {`)の末尾の if。直前が文の区切りなので、
+#   文の if と読む。値として使う if でも見ないので、値として使う if の入れ子や else if の連鎖をここへ移しても(値を返す if を
+#   `{ … }` で包んでも)、直したことにはならない
+# - `->` の後ろの `<` と `>` が釣り合わない宣言(マクロの中の `fn f() -> a > b { … }`・`fn f() -> a < b { … }` など)の後ろの
+#   `{ … }` の末尾の if(上の「漏れの倒れる向き」)
 # - 括弧の種類の食い違い(`(` を `]` で閉じる)。どの閉じ括弧も、一番内側の開き括弧を閉じたと読む
 # - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
 #   `folder-deps.sh` が落とす)
@@ -109,17 +119,19 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 root="${1:-.}"
 
-heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出します。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
+heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
 # 照らすファイルを字句に分け、ファイルを読み終えたら(`end_file`)字句の列から括弧の対の表(`bracket_partner`)を作り、
 # 連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り(`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の
-# 位置の表(`returning_fn_body_close`)を作って(`read_returning_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め
+# 位置の表(`typed_return_fn_body_close`)を作って(`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め
 # (`nested_if_message`)、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k ごとに、範囲の
 # 終わりの字句(`range_end_at[k]`)と、その if が `else {` を持つか(値として使う if か。`selects_value_at[k]`)を持ち、範囲を
 # 読むときに連鎖の続きとして通った if j に、その連鎖の始まりの if の位置(`chain_head_at[j]`)を置く。後ろの if から順に読むので、
 # 範囲の中の同じ段に出た別の if は表を引くだけで飛ばせる。本体の末尾の if かは、範囲の終わりの次の字句を本体の閉じの表で
-# 引いて決める(`is_returning_fn_tail_at`。if の終わりは範囲の表だけが決める)。`<` から対の `>` までを飛ばすのは
-# `angle_end`(driver-public-api.sh の同じ名前の関数の写し)。どちらの表も、ファイルを読み終えるたびに空にして作り直す。
+# 引いて決める(`is_typed_return_fn_tail_at`。if の終わりは範囲の表だけが決める)。`<` から対の `>` までを飛ばすのは、
+# 引数の括弧の前(`params_open_of`)も本体の開きの前(`fn_body_open_after`)も `angle_end`(driver-public-api.sh の同じ名前の
+# 関数の写しに、対の無い閉じ括弧と括弧の外の `;` で対の `>` が無いと読む判定を足したもの)。どちらの表も、ファイルを読み終える
+# たびに空にして作り直す。
 # 空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
@@ -193,6 +205,8 @@ function angle_end(k,   depth) {
   depth = 0
   for (; k <= ntok; k++) {
     if (is_opener(tok[k])) { k = group_end(k); continue }
+    if (is_closer(tok[k])) return ntok + 1
+    if (tok[k] == ";") return ntok + 1
     if (tok[k] == "<") depth++
     if (tok[k] != ">") continue
     depth--
@@ -206,39 +220,38 @@ function params_open_of(k,   j) {
   if (tok[j] != "(") return 0
   return j
 }
-function fn_body_open_after(j,   depth, opens_body) {
-  depth = 0
+function fn_body_open_after(j) {
   for (; j <= ntok; j++) {
     if (tok[j] == ";") return 0
-    opens_body = depth == 0 && tok[j] == "{"
-    if (opens_body) return j
-    if (is_opener(tok[j])) { j = group_end(j); continue }
-    if (tok[j] == "<") depth++
-    if (tok[j] == ">") depth--
+    if (tok[j] == ">") return 0
+    if (is_closer(tok[j])) return 0
+    if (tok[j] == "{") return j
+    if (tok[j] == "<") { j = angle_end(j); continue }
+    if (is_opener(tok[j])) j = group_end(j)
   }
   return 0
 }
-function read_returning_fn_body(k,   params_open, params_close, body_open) {
+function read_typed_return_fn_body(k,   params_open, params_close, body_open) {
   params_open = params_open_of(k)
   if (!params_open) return
   params_close = group_end(params_open)
   if (tok[params_close + 1] != "->") return
   body_open = fn_body_open_after(params_close + 2)
   if (!body_open) return
-  returning_fn_body_close[group_end(body_open)] = 1
+  typed_return_fn_body_close[group_end(body_open)] = 1
 }
-function read_returning_fn_bodies(   k) {
-  split("", returning_fn_body_close)
+function read_typed_return_fn_bodies(   k) {
+  split("", typed_return_fn_body_close)
   for (k = 1; k <= ntok; k++) {
-    if (tok[k] == "fn") read_returning_fn_body(k)
+    if (tok[k] == "fn") read_typed_return_fn_body(k)
   }
 }
-function is_returning_fn_tail_at(k) { return (range_end_at[k] + 1) in returning_fn_body_close }
+function is_typed_return_fn_tail_at(k) { return (range_end_at[k] + 1) in typed_return_fn_body_close }
 function is_value_if_at(k) {
   if (!(k in selects_value_at)) return 0
   if (!selects_value_at[k]) return 0
   if (!follows_statement_separator(k)) return 1
-  return is_returning_fn_tail_at(k)
+  return is_typed_return_fn_tail_at(k)
 }
 function is_chained_to(j, k) {
   if (!(j in chain_head_at)) return 0
@@ -266,7 +279,7 @@ function end_file(   k) {
   if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
   pair_brackets()
   read_if_ranges()
-  read_returning_fn_bodies()
+  read_typed_return_fn_bodies()
   split("", nested_if_message)
   for (k = 1; k <= ntok; k++) mark_ifs_in_value_if(k)
   for (k in nested_if_message) report(tline[k], nested_if_message[k])
