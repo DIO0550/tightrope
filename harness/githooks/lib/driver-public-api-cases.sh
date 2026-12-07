@@ -802,6 +802,78 @@ place_case <<<'pub fn f(x: &&std::fs::File) {}' || exit 1
 run_case deny "$r1:1: std::fs::File" \
   'D73 参照の参照の型(&&std::fs::File)の && を 1 字句に読んでも、後ろの std::fs::File を出す' run_with_root "$tree"
 
+place_tree || exit 1
+printf 'pub fn f() -> Foo<{ 1 }> { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:2: std::fs::File" \
+  'D74 戻り値の型の <…> の中の { 1 }(pub fn f() -> Foo<{ 1 }> { loop {} })を本体の開きと読まず、Foo を出して次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() where Foo<{ 1 }>: Sized { loop {} }' || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:1: Sized" \
+  'D75 fn の where 句の <…> の中の { 1 }(pub fn f() where Foo<{ 1 }>: Sized { loop {} })を本体の開きと読まず、Foo と Sized だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait Opened { fn opened() -> Foo<{ 1 }>; fn g() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:1: std::fs::File" \
+  'D76 trait の中の本体の無い fn の戻り値の型の <…> の中の { 1 }(fn opened() -> Foo<{ 1 }>;)を本体と読まず、; で読み終えて Foo と次の fn の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct Opened where Foo<{ 1 }>: Sized { pub value: u8 }' || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:1: Sized"$'\n'"$r1:1: u8" \
+  'D77 struct の where 句の <…> の中の { 1 }(pub struct Opened where Foo<{ 1 }>: Sized { pub value: u8 })をフィールドの開きと読まず、Foo・Sized・u8 だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub enum Opened where Foo<{ 1 }>: Sized { A }' || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:1: Sized" \
+  'D78 enum の where 句の <…> の中の { 1 }(pub enum Opened where Foo<{ 1 }>: Sized { A })をバリアントの開きと読まず、Foo と Sized だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait Opened: Foo<{ 1 }> {}' || exit 1
+run_case deny "$r1:1: Foo" \
+  'D79 trait の境界の <…> の中の { 1 }(pub trait Opened: Foo<{ 1 }> {})を項目の並びの開きと読まず、Foo だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub union Opened where Foo<{ 1 }>: Sized { pub value: u8 }' || exit 1
+run_case deny "$r1:1: Foo"$'\n'"$r1:1: Sized"$'\n'"$r1:1: u8" \
+  'D81 union の where 句の <…> の中の { 1 }(pub union Opened where Foo<{ 1 }>: Sized { pub value: u8 })をフィールドの開きと読まず、Foo・Sized・u8 だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() where Foo<u8>: Sized, Bar<{ 2 }>: Sized { loop {} }' || exit 1
+run_case deny "$r1:1: Bar"$'\n'"$r1:1: Foo"$'\n'"$r1:1: Sized"$'\n'"$r1:1: Sized"$'\n'"$r1:1: u8" \
+  'D82 見出しの 2 つ目の <…> の中の { 2 }(where Foo<u8>: Sized, Bar<{ 2 }>: Sized)も本体の開きと読まず、Bar・Foo・Sized・Sized・u8 だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Foo<Bar<{ 1 }>> { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: Bar"$'\n'"$r1:1: Foo"$'\n'"$r1:2: std::fs::File" \
+  'D83 入れ子の <…> の中の { 1 }(pub fn f() -> Foo<Bar<{ 1 }>> { loop {} })を本体の開きと読まず、Bar と Foo を出して次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const C: Option<Box<dyn Iterator<Item = std::fs::File>>> = None;' || exit 1
+run_case deny "$r1:1: Box"$'\n'"$r1:1: dyn Iterator"$'\n'"$r1:1: std::fs::File" \
+  'D84 pub const の型の <…> の中の =(Iterator<Item = std::fs::File>)で型を読み終えず、std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub static C: Option<Box<dyn Iterator<Item = std::fs::File>>> = None;' || exit 1
+run_case deny "$r1:1: Box"$'\n'"$r1:1: dyn Iterator"$'\n'"$r1:1: std::fs::File" \
+  'D85 pub static の型の <…> の中の =(Iterator<Item = std::fs::File>)で型を読み終えず、std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { pub const C: Option<Box<dyn Iterator<Item = std::fs::File>>> = None; }' || exit 1
+run_case deny "$r1:1: Box"$'\n'"$r1:1: dyn Iterator"$'\n'"$r1:1: std::fs::File" \
+  'D86 impl の関連 const の型の <…> の中の =(Iterator<Item = std::fs::File>)で型を読み終えず、std::fs::File も出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
