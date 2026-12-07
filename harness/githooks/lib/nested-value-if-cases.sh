@@ -8,6 +8,7 @@
 # R20・R21 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
 # 決まらない。どちらを先に読んでも、前のファイルの行と字句の位置が揃う行が後のファイルにある)。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
+# P21 だけは `place_control` を置かず、対照の 1 行を、同じ `r1.rs` に置いた値として使う if の中の if の行にする。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # 例外は D1 と E2〜E6 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を、E3 は失敗する sort を
@@ -470,6 +471,21 @@ place_case <<'RS' || exit 1
 fn p() -> u8 { 1 }
 RS
 run_case deny "$control_line" 'P20 内側の doc(//!)の中の if は出さず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn choose<'r#if>(a: bool, x: &'r#if str, y: &'r#if str) -> &'r#if str {
+    let value = if a {
+        let result: &'r#if str = x;
+        result
+    } else { y };
+    value
+}
+pub fn nested(a: bool, b: bool) -> u8 { let x = if a { if b { 1 } else { 2 } } else { 3 }; x }
+RS
+run_case deny "$r1:8: 値として使う if の中の if" \
+  "P21 生のライフタイム 'r#if をキーワードの if と読まず、値として使う if の枝の中の &'r#if str は出さず、同じファイルの値として使う if の中の if の 1 行だけを出す" \
+  run_with_root "$tree"
 
 # 大きな入力
 
