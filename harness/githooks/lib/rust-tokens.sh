@@ -71,7 +71,7 @@
 #   `last_line` は使わない。`bracket_partner` は `k in bracket_partner` で確かめてから引く(`bracket_partner[k]` と書くだけで
 #   要素ができ、対の無い開き括弧に対があるように見える)
 #
-# 使う側(source し、上の約束のとおりに連結して渡す。3 つとも `rust_token_check_awk` を連結する)
+# 使う側(source し、上の約束のとおりに連結して渡す。どれも `rust_token_check_awk` を連結する)
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。括弧の対は自前の関数で読み、`pair_brackets` を呼ばない
 # - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`pair_brackets` の表で、
@@ -84,17 +84,17 @@
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
-# Why(`rust-lexical.sh` の `rust_lexical_awk` に入れず、別の lib にする): folder-deps.sh は `rust_lexical_awk` を連結した
-# うえで自前の関数 `emit(t, ln)` を定義していて、awk は同じ名前の関数を 2 度定義したプログラムを読まない。
-# Why(`rust_tokens_awk` に `rust_lexical_awk` を含めない): folder-deps.sh は `rust_lexical_awk` だけを連結し、
-# lint-level-attributes.sh は `rustc_whitespace_pattern` だけを使う。`rust_tokens_awk` が `rust_lexical_awk` を抱えると、
-# どの使う側が何を連結するのかが暗黙になり、両方を連結した使う側は関数の二重定義で読めなくなる。
+# Why(`rust-lexical.sh` の `rust_lexical_awk` に入れず、別の lib にする): `rust_lexical_awk` を連結したうえで自前の関数
+# `emit` を定義する使う側があり(`rust-lexical.sh` の使う側の一覧)、awk は同じ名前の関数を 2 度定義したプログラムを読まない。
+# Why(`rust_tokens_awk` に `rust_lexical_awk` を含めない): `rust-lexical.sh` の使う側には、`rust_lexical_awk` だけを連結する
+# ものと `rustc_whitespace_pattern` だけを使うものがある(`rust-lexical.sh` の使う側の一覧)。`rust_tokens_awk` が
+# `rust_lexical_awk` を抱えると、どの使う側が何を連結するのかが暗黙になり、両方を連結した使う側は関数の二重定義で読めなくなる。
 # Why(`is_opener` / `is_closer` をここに置く): 字句の列で括弧の対応を見るのは、字句の列を読む使う側のどれにも要る。
 # 使う側ごとに写すと、括弧の字句を直す先が使う側の数だけできる。
 # Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く): どの使う側も、照らすファイルを
 # 決めて字句の列を溜め、読み終えたら閉じない文字列かコメントを報告して照らす、の同じ手順を持ち、括弧の対の表と読めない括弧の
-# 報告は chained-conditions.sh と nested-value-if.sh の両方が要る。使う側ごとに写すと、ファイルの区切りで状態を空にする行を
-# 直す先が使う側の数だけできる。
+# 報告は `pair_brackets` を呼ぶ使う側(上の一覧の項)が要り、そうした使う側は 1 つでない。使う側ごとに写すと、ファイルの区切りで
+# 状態を空にする行を直す先が使う側の数だけできる。
 # Why(`rust_token_check_awk` を `rust_tokens_awk` に入れない): 骨組みは `report_unreadable` を定義するので、入れると
 # `rust_tokens_awk` の約束(読めない形をどう報告し、見逃しと誤検知のどちらへ倒れるかは使う側が決める)が崩れる。
 # Why(`rust_token_check_awk` を新しい lib のファイルにしない): 使う側はすでにこのファイルを source しているので、同じファイルに

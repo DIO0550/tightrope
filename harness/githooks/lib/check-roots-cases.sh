@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・driver のスレッドのラッパーの外のスレッドの起動・macro_rules の定義・3 つ以上の条件をつないだ式・値として使う if の入れ子・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイルの検査に渡す根の判定表。
+# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・driver のスレッドのラッパーの外のスレッドの起動・macro_rules の定義・3 つ以上の条件をつないだ式・値として使う if の入れ子・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイル・lib の使う側の一覧の検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す(後ろの検査を飛ばす
@@ -187,6 +187,7 @@ workspace_lint_levels_script=harness/githooks/lib/workspace-lint-levels.sh
 toolchain_files_script=harness/githooks/lib/toolchain-files.sh
 toolchain_order_script=harness/githooks/lib/toolchain-check-order.sh
 rustfmt_config_script=harness/githooks/lib/rustfmt-config-files.sh
+lib_users_script=harness/githooks/lib/lib-users.sh
 
 report "$(joined_sorted "$(per_crate_checks_of テストのファイルの行数 "$length_script")")" \
   "$(joined_sorted "$(checks_of "$length_script" | to_report_form)")" \
@@ -304,5 +305,20 @@ report "crates/a/src/m/x.rs:1,crates/c/tests/cli.rs:1,crates/c/tests/support/hel
   "$(joined_sorted "$(reported_locations_of "$comment_script")")" \
   "コメントの検査に渡した根では、crate の tests/ の下の fixtures/ と同じ深さにある support/ の // も報告される"
 rm -r "$repo/crates/c/tests/support" || exit 1
+
+report "lib の使う側の一覧|bash $lib_users_script" \
+  "$(checks_of "$lib_users_script" | to_report_form)" \
+  "lib の使う側の一覧の検査は根を渡さずに 1 回だけ走る"
+
+# rust-lexical.sh の名前を読み、その一覧に無い使う側を置く。名前の綴りはこのファイルに置かない(置くと、本物の木を照らす
+# lib の使う側の一覧の検査がこのファイルを使う側に数える)。
+printf 'x="$%s_awk"\n' rust_lexical >"$repo/harness/githooks/lib/zz-user.sh" || exit 1
+lexical_heading_line="$(grep -nE -m 1 '^# 使う側(\(|$)' "$repo/harness/githooks/lib/rust-lexical.sh" | cut -d : -f 1)"
+report 1 "$(joined_sorted "$(exit_statuses_of "$lib_users_script")")" \
+  "pre-push の呼び方で、一覧に無い使う側(zz-user.sh)を置いた木では lib の使う側の一覧の検査が exit 1 で終わる"
+report "harness/githooks/lib/rust-lexical.sh:${lexical_heading_line:-見出しが無い}" \
+  "$(joined_sorted "$(reported_locations_of "$lib_users_script")")" \
+  "pre-push の呼び方で、一覧に無い使う側(zz-user.sh)を rust-lexical.sh の見出しの行に報告する"
+rm "$repo/harness/githooks/lib/zz-user.sh" || exit 1
 
 exit "$cases_failed"

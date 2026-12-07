@@ -9,7 +9,7 @@
 # 走査に失敗した・共有のファイル(test-file-path.sh・crate-src-root.sh)が読めないときは、理由を
 # `test-placement: <理由>` で標準エラーへ出して exit 2。
 #
-# テストを置いてよい場所の許可リストは `test-file-path.sh` が持ち、`test-file-length.sh` と共有する。
+# テストを置いてよい場所の許可リストは `test-file-path.sh` が持つ(一覧を共有する使う側は `test-file-path.sh` の冒頭)。
 # 一覧に無い置き場所は「外れた」側へ倒れる。
 #
 # 拾うのは、行頭(字下げは除く)のテストの属性(`#[test]` / `#[tokio::test]` のような道のついたもの /

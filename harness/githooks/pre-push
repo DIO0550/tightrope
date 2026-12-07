@@ -99,6 +99,10 @@ run_check "値として使う if の入れ子の判定表" bash harness/githooks
 run_check "cargo の設定のキー" bash harness/githooks/lib/cargo-config-keys.sh
 run_check "cargo の設定のキーの判定表" bash harness/githooks/lib/cargo-config-keys-cases.sh
 
+# 字句の lib の使う側の一覧を連結箇所と照らす検査(harness/githooks/lib/lib-users.sh)の判定表と、その検査。
+run_check "lib の使う側の一覧の判定表" bash harness/githooks/lib/lib-users-cases.sh
+run_check "lib の使う側の一覧" bash harness/githooks/lib/lib-users.sh
+
 # 根を受け取る検査に渡す根の判定表(対象の検査は check-roots-cases.sh の冒頭)。
 run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots-cases.sh
 
