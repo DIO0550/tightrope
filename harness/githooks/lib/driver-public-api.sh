@@ -107,8 +107,8 @@
 #   `crate-deps.sh` の許可表が縛る)
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword` と
-# `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` は `rust-tokens.sh`、`is_test_file_path` は
-# `test-file-path.sh`)。
+# `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
+# `is_test_file_path` は `test-file-path.sh`)。
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
@@ -222,7 +222,8 @@ while IFS= read -r row; do
 done <<<"$exposable_spellings"
 
 # 照らすファイルの字句を読み、公開 API を許可表と照らして、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
-# ファイルごとに `rust_tokens_awk` の字句の列を溜め、次のファイルを読み始める前か最後(`end_file`)にまとめて読む。許可表は
+# `rust-tokens.sh` の `rust_token_check_awk` の後ろに連結し、その awk がファイルごとに溜めた字句の列を、次のファイルを読み
+# 始める前か最後に(`check_tokens`)まとめて読む。照らすファイルは `is_checked_file` で決める。許可表は
 # 環境変数 `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの
 # 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
 # 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
@@ -239,8 +240,6 @@ function add_exposable_row(row,   fields) {
   binder[fields[3], fields[2]] = 1
   if (fields[4] != "") watched_name[fields[4]] = 1
 }
-function report(ln, message) { print path ":" ln ": " message }
-function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
 function group_end(k,   depth) {
   depth = 0
@@ -623,16 +622,11 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
     if (nested_impl) report_unreadable(tline[k], "項目の並びの外の impl")
   }
 }
-function begin_file() {
-  path = "crates/" relative_path_of(FILENAME)
-  in_scope = is_listed_place(path) && !is_test_file_path(path)
-  reset_lexing()
+function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
+function check_tokens(   k) {
   split("", item_list); split("", generic)
   generic_count = 0
   cfg_test_depth = 0
-}
-function end_file(   k) {
-  if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
   mod_prefix = path
   sub(/\.rs$/, "/", mod_prefix)
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
@@ -640,15 +634,11 @@ function end_file(   k) {
   for (k = 1; k <= ntok; k++) k = parse_item(k, 0)
   report_nested_impls()
 }
-FNR == 1 { if (in_scope) end_file(); begin_file() }
-!in_scope { next }
-{ last_line = FNR; lex_line($0) }
-END { if (in_scope) end_file() }
 '
 
 scan="$(LISTED_PLACES="$io_places" DRIVER_PUBLIC_API_EXPOSABLE="$exposable_table" \
   RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$listed_place_awk$rust_lexical_awk$rust_tokens_awk$violations_awk")"
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$listed_place_awk$rust_lexical_awk$rust_tokens_awk$rust_token_check_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
 

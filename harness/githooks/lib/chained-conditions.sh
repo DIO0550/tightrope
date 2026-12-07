@@ -17,8 +17,8 @@
 #   <ファイル>:<行>: 3 つ以上の条件をつないだ式
 #     行は、その式の 1 つ目の二項の `&&` / `||` の行
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 文字(文字にもライフタイムにも読めない `'` の行)/ 閉じない文字列かコメント(ファイルの最後の行)/
-#     閉じない括弧(閉じていない開き括弧のうち一番外側のものの行)/ 余分な閉じ括弧(その閉じ括弧の行)
+#     形は 文字 / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧(どの形をどの行に出すかは `rust-tokens.sh` の
+#     冒頭の `rust_tokens_awk` と `rust_token_check_awk`)
 # 検査できないときは、理由を `chained-conditions: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `test-file-path.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない /
 # 走査(find・awk・sort)に失敗した、のどれか。
@@ -65,7 +65,7 @@
 # - `>` の直後の `&&` / `||`(`a && b == PhantomData::<u8> && c`)。`a > &&b` の `&&` を参照と読むため、`>` を単項の直前の記号に
 #   数える
 # - `&` / `|` を 1 つずつ使った論理演算(`a & b & c`)。ビット演算と区別しない
-# - 括弧の種類の食い違い(`(` を `]` で閉じる)。どの閉じ括弧も、一番内側の開き括弧を閉じたと読む
+# - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
 # - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
 #   `folder-deps.sh` が落とす)
 # - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` は `folder-deps.sh` が落とす)
@@ -93,9 +93,11 @@ root="${1:-.}"
 
 heading='3 つ以上の条件を論理演算子(&& / ||)でつないだ式があります(左から 2 つずつ束ねて名前を付けた変数に分けます。前の条件に守られた条件や let chain のように左から束ねられない式は、関数・メソッドか if の入れ子へ出します。rules/naming.md「条件を組んだ式に名前を付ける」。直し方・数え方・見ない形は harness/githooks/lib/chained-conditions.sh の冒頭)'
 
-# 照らすファイルを字句に分け、ファイルを読み終えたら(`end_file`)字句の列で式ごとに二項の `&&` / `||` を数えて、違反の行を
-# `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。式は入れ子の段ごとに持ち(`expression_depth`)、括弧は開いた順に段ごとに持つ
-# (`bracket_depth`)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
+# 照らすファイル(`is_checked_file`)の字句の列を、ファイルを読み終えるたびに(`check_tokens`)式ごとに二項の `&&` / `||` を
+# 数えて、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。`rust-tokens.sh` の `rust_token_check_awk` の後ろに連結する
+# (ファイルごとに字句の列を溜める骨組みと、括弧の対の表 `bracket_partner` はその awk が持つ)。式は入れ子の段ごとに持ち
+# (`expression_depth`)、中を別の式に数える開き括弧の対の閉じ括弧の位置を表に持つ(`closes_expression_at`)。空白とみなす字の
+# 式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
   split("( [ { , ; : = ! & | < > + - * / % ^ @ . # $ ~ :: -> && ||", symbol_before_unary_words, " ")
@@ -105,8 +107,6 @@ BEGIN {
   split("| || move if match while", own_expression_group_head_words, " ")
   for (w in own_expression_group_head_words) own_expression_group_head[own_expression_group_head_words[w]] = 1
 }
-function report(ln, message) { print path ":" ln ": " message }
-function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
 function open_expression() {
   expression_depth++
   binary_count[expression_depth] = 0
@@ -150,15 +150,12 @@ function count_if_binary(k) {
   if (binary_count[expression_depth] == 1) first_binary_line[expression_depth] = tline[k]
 }
 function open_bracket(k, opens_expression) {
-  bracket_depth++
-  bracket_line[bracket_depth] = tline[k]
-  bracket_opens_expression[bracket_depth] = opens_expression
-  if (opens_expression) open_expression()
+  if (!opens_expression) return
+  open_expression()
+  if (k in bracket_partner) closes_expression_at[bracket_partner[k]] = 1
 }
 function close_bracket(k) {
-  if (bracket_depth == 0) { report_unreadable(tline[k], "余分な閉じ括弧"); return }
-  if (bracket_opens_expression[bracket_depth]) close_expression()
-  bracket_depth--
+  if (k in closes_expression_at) close_expression()
 }
 function separates_expressions(k,   t) {
   t = tok[k]
@@ -176,24 +173,15 @@ function read_token(k,   t) {
   if (separates_expressions(k)) { end_expression(); return }
   if (is_logical_operator_spelling(t)) count_if_binary(k)
 }
-function begin_file() {
-  path = "crates/" relative_path_of(FILENAME)
-  in_scope = !is_crate_fixtures_path(path)
-  reset_lexing()
-}
-function end_file(   k) {
-  if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
+function is_checked_file(p) { return !is_crate_fixtures_path(p) }
+function check_tokens(   k) {
+  pair_brackets()
+  split("", closes_expression_at)
   expression_depth = 0
-  bracket_depth = 0
   open_expression()
   for (k = 1; k <= ntok; k++) read_token(k)
-  if (bracket_depth > 0) report_unreadable(bracket_line[1], "閉じない括弧")
   while (expression_depth > 0) close_expression()
 }
-FNR == 1 { if (in_scope) end_file(); begin_file() }
-!in_scope { next }
-{ last_line = FNR; lex_line($0) }
-END { if (in_scope) end_file() }
 '
 
 if [ ! -d "$root/crates" ]; then
@@ -201,7 +189,7 @@ if [ ! -d "$root/crates" ]; then
 fi
 
 found="$(RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$violations_awk" | LC_ALL=C sort -u)"
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$rust_token_check_awk$violations_awk" | LC_ALL=C sort -u)"
 scan_status=$?
 if [ "$scan_status" -ne 0 ]; then
   exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"

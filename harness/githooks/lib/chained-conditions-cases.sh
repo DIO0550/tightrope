@@ -222,6 +222,18 @@ run_case deny "$r1:4: 3 つ以上の条件をつないだ式"$'\n'"$r1:10: 3 つ
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn p() -> bool { f(- a) }
+fn r() -> bool { ; x && (y) && z }
+RS
+place_file_under "$infrastructure/src" r2.rs <<'RS' || exit 1
+fn r() -> bool { x && (y) && z }
+fn p() -> bool { f(a) }
+RS
+run_case deny "$r1:2: 3 つ以上の条件をつないだ式"$'\n'"crates/infrastructure/src/r2.rs:1: 3 つ以上の条件をつないだ式" \
+  'R23 前のファイルの括弧の対を次のファイルへ持ち越さず、どちらのファイルの x && (y) && z も出す' run_with_root "$tree"
+
 # 通す形
 
 place_tree && place_control || exit 1
@@ -457,6 +469,11 @@ RS
 run_case deny "$control_line" \
   'M8 doc のコードブロック(doctest)の中の a && b && c は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
 
+place_tree && place_control || exit 1
+printf "const C: char = '';\n" >"$infrastructure/tests/fixtures/sample.rs" || exit 1
+run_case deny "$control_line" \
+  "M9 crate の tests/fixtures の下(fixtures/sample.rs)は字句に分けず、読めない ' も出さずに対照の 1 行だけを出す" run_with_root "$tree"
+
 # 落とす側へ倒した代償
 
 place_tree || exit 1
@@ -515,6 +532,22 @@ place_tree || exit 1
 printf "fn a() {}\nconst C: char = '';\n" | place_case || exit 1
 run_case deny "$r1:2: 読めない形(文字)" \
   "U4 文字にもライフタイムにも読めない ' は、その行に 読めない形(文字)を出す" run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn q() { g[x && (y) && z ; ; ; ; h(- - - a)' || exit 1
+place_file_under "$infrastructure/src" r2.rs <<<'fn p() { f(- - - a) } fn q() { g[x && (y) && z' || exit 1
+run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:1: 読めない形(閉じない括弧)"$'\n'"crates/infrastructure/src/r2.rs:1: 3 つ以上の条件をつないだ式"$'\n'"crates/infrastructure/src/r2.rs:1: 読めない形(閉じない括弧)" \
+  'U5 閉じない括弧のあるファイルの括弧の対を次のファイルへ持ち越さず、どちらのファイルの x && (y) && z と 読めない形(閉じない括弧)も出す' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn a() { } }\n}\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:2: 読めない形(余分な閉じ括弧)" \
+  'U6 余分な } が 2 つの行にあれば、どちらの行にも 読めない形(余分な閉じ括弧)を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'} fn a() {' || exit 1
+run_case deny "$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
+  'U7 余分な } の後ろに閉じない { が残れば、読めない形(余分な閉じ括弧)と 読めない形(閉じない括弧)の両方を出す' run_with_root "$tree"
 
 # 検査できない
 
