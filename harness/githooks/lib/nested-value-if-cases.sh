@@ -403,6 +403,16 @@ run_case deny "$r1:1: 値として使う if の中の if" \
   'R28 戻り値の型を書いた関数の本体の末尾の if の枝に置いた文のガード(if b { return 1; })も、値として使う if の中の if として出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn choose(a: bool, b: bool) -> ret! {} { if a { 1 } else if b { 2 } else { 3 } }
+fn pick(a: bool, b: bool) -> m::ret! {} { if a { 1 } else if b { 2 } else { 3 } }
+fn never(a: bool, b: bool) -> ! { if a { panic!() } else if b { panic!() } else { panic!() } }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if" \
+  'R29 戻り値の型の型マクロ(ret! {}・m::ret! {})の { … } を本体と読まずに飛ばし、never 型(-> !)の後ろの { … } は本体と読んで、その末尾の if の else if を出す' \
+  run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 

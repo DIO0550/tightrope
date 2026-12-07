@@ -50,6 +50,8 @@
 #   まで(`angle_end`。中の括弧は対の閉じまで飛ばし、対の `>` より先に対の無い閉じ括弧(`<` を囲む括弧の閉じ)か括弧の外の `;`
 #   が来たら対の `>` が無いと読む)を、ほかの開き括弧(`(`・`[`)は対の閉じまでを飛ばすので、`-> [u8; 2]` の `;` や
 #   `-> Foo<{ 2 > 1 }>`・`where Foo<{ N > 1 }>: Sized` の `{ … }` は本体と読まない
+# - 直前が `!` で、その前が識別子の `{`(型マクロ `-> ret! {}`・`-> m::ret! {}`)は対の `}` まで飛ばし、本体と読まない。`!` の
+#   前が `->` の `{`(never 型 `-> ! { … }`)は本体と読む
 # - 本体の開きより先に `;` が来たら、本体の無い宣言と読む。対の無い `>`・対の無い閉じ括弧(`fn` を囲む括弧の閉じ)・対の `>` の
 #   無い `<` が来ても、本体を決めない(下の「漏れの倒れる向き」)
 # - 修飾子(`pub`・`const`・`async`・`unsafe`・`extern "C"`)・関数の名前・戻り値の型の綴りは見ない
@@ -220,11 +222,17 @@ function params_open_of(k,   j) {
   if (tok[j] != "(") return 0
   return j
 }
+function opens_type_macro_at(j) {
+  if (tok[j] != "{") return 0
+  if (tok[j - 1] != "!") return 0
+  return tkind[j - 2] == "I"
+}
 function fn_body_open_after(j) {
   for (; j <= ntok; j++) {
     if (tok[j] == ";") return 0
     if (tok[j] == ">") return 0
     if (is_closer(tok[j])) return 0
+    if (opens_type_macro_at(j)) { j = group_end(j); continue }
     if (tok[j] == "{") return j
     if (tok[j] == "<") { j = angle_end(j); continue }
     if (is_opener(tok[j])) j = group_end(j)
