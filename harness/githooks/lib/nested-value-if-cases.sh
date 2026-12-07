@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
 # 置く木(値として使う if の無い `crates/infrastructure/src/lib.rs` と、空の `crates/infrastructure/tests/fixtures`)に手を
 # 入れて組む。多くのケースは `crates/infrastructure/src/r1.rs` に形を置き(`place_case`)、違反の行は `r1` の行で書く。
-# R20・R21 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
+# R20・R21・P26 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
 # 決まらない。どちらを先に読んでも、前のファイルの行と字句の位置が揃う行が後のファイルにある)。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # P21 だけは `place_control` を置かず、対照の 1 行を、同じ `r1.rs` に置いた値として使う if の中の if の行にする。
@@ -336,6 +336,83 @@ place_case <<<'fn r() -> u8 { let x = if a == f::<A, B>() { if b { 1 } else { 2 
 run_case deny "$r1:1: 値として使う if の中の if" \
   'R22 条件のターボフィッシュの , で範囲を終えず、値として使う if の中の if を出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+fn s() -> u8 { if a { if b { 1 } else { 2 } } else { 3 } }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の中の if" \
+  'R23 戻り値の型を書いた関数の本体の末尾の if を値として使う if と読み、else if と枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl S {
+    fn r(&self) -> u8 {
+        let c = self.c;
+        if a {
+            1
+        } else if c {
+            2
+        } else {
+            3
+        }
+    }
+}
+RS
+run_case deny "$r1:6: 値として使う if の else if" \
+  'R24 文(; の後ろ)に続けて置いた、impl のメソッドの本体の末尾の if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub const unsafe fn r() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+async fn s() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+extern "C" fn t() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+trait T { fn u(&self) -> u8 { if a { 1 } else if b { 2 } else { 3 } } }
+fn v() { fn w() -> u8 { if a { 1 } else if b { 2 } else { 3 } } w(); }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if"$'\n'"$r1:5: 値として使う if の else if" \
+  'R25 修飾子(pub const unsafe・async・extern "C")を付けた関数・トレイトの既定の本体・戻り値の型の無い関数の中の入れ子の関数でも、戻り値の型を書いた関数の本体の末尾の if の else if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn r<F: Fn(u8) -> u8>(f: F) -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+fn s<F>(f: F) -> u8 where F: Fn() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+fn t() -> Box<dyn Fn() -> u8> { if a { x } else if b { y } else { z } }
+fn u() -> Foo<{ 1 }> { if a { Foo } else if b { Foo } else { Foo } }
+fn v<const N: usize>() -> u8 where Foo<{ N }>: Sized { if a { 1 } else if b { 2 } else { 3 } }
+fn w() -> [u8; 2] { if a { [1, 2] } else if b { [3, 4] } else { [5, 6] } }
+fn x() -> u8 where [(); 2]: Sized { if a { 1 } else if b { 2 } else { 3 } }
+fn y<T: Tr<{ 2 > 1 }>>() -> u8 { if a { 1 } else if b { 2 } else { 3 } }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if"$'\n'"$r1:4: 値として使う if の else if"$'\n'"$r1:5: 値として使う if の else if"$'\n'"$r1:6: 値として使う if の else if"$'\n'"$r1:7: 値として使う if の else if"$'\n'"$r1:8: 値として使う if の else if" \
+  'R26 ジェネリクス・where 句・戻り値の型の中の -> と、< … > の中の { … }(その中の > も)と、[ … ] などの括弧の中の ; を飛ばして本体を決め、その末尾の if の else if を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn u() -> Foo<{ 2 > 1 }> { if a { if b {1} else {2} } else {3} }
+fn v<const N: usize>() -> u8 where Foo<{ N > 1 }>: Sized { if a { if b {1} else {2} } else {3} }
+RS
+run_case deny "$r1:1: 値として使う if の中の if"$'\n'"$r1:2: 値として使う if の中の if" \
+  'R27 戻り値の型と where 句の < … > の中に置いた { … } の > で読み終えず、本体を決めて、その末尾の if の枝の中の if を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn f() -> u8 { if a { if b { return 1; } 2 } else { 3 } }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'R28 戻り値の型を書いた関数の本体の末尾の if の枝に置いた文のガード(if b { return 1; })も、値として使う if の中の if として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn choose(a: bool, b: bool) -> ret! {} { if a { 1 } else if b { 2 } else { 3 } }
+fn pick(a: bool, b: bool) -> m::ret! {} { if a { 1 } else if b { 2 } else { 3 } }
+fn never(a: bool, b: bool) -> ! { if a { panic!() } else if b { panic!() } else { panic!() } }
+RS
+run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値として使う if の else if"$'\n'"$r1:3: 値として使う if の else if" \
+  'R29 戻り値の型の型マクロ(ret! {}・m::ret! {})の { … } を本体と読まずに飛ばし、never 型(-> !)の後ろの { … } は本体と読んで、その末尾の if の else if を出す' \
+  run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
@@ -487,6 +564,82 @@ run_case deny "$r1:8: 値として使う if の中の if" \
   "P21 生のライフタイム 'r#if をキーワードの if と読まず、値として使う if の枝の中の &'r#if str は出さず、同じファイルの値として使う if の中の if の 1 行だけを出す" \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p<F: Fn(u8) -> u8>(f: F) { if a { if b { h() } } else { k() } }
+fn q(f: impl Fn() -> u8) { if a { if b { h() } } else { k() } }
+fn r<F>(f: F) where F: Fn() -> u8 { if a { if b { h() } } else { k() } }
+RS
+run_case deny "$control_line" \
+  'P22 引数の ) の直後に -> の無い関数は、ジェネリクス・引数・where 句に -> があっても、本体の末尾の if を文の if と読み、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'trait T { fn f(&self) -> u8; fn g(&self) { if a { if b { h() } } else { k() } } }' || exit 1
+run_case deny "$control_line" \
+  'P23 本体の無い関数の宣言(fn f(&self) -> u8;)は ; で読み終え、後ろの戻り値の型の無い関数の本体をその宣言の本体と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn p() -> u8 { if a { if b { h() } } else { k() } 1 }
+fn q() -> u8 { if a { if b { h() } } else { k() }; 1 }
+RS
+run_case deny "$control_line" \
+  'P24 戻り値の型を書いた関数の本体でも、後ろに式か ; が続く(末尾でない)文の if は見ず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn p() { let f: fn() -> u8 = { if a { g } else if b { h } else { k } }; f(); }' || exit 1
+run_case deny "$control_line" \
+  'P25 関数ポインタの型(fn() -> u8)の後ろのブロック式を関数の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '%s\n' 'fn s() -> u8 { if a { h(1) } else { k(2) } }' 'fn t() { if a { if b { h() } } else { k() } }' >"$infrastructure/src/r1.rs" || exit 1
+printf '%s\n' 'fn t() { if a { if b { h() } } else { k() } }' 'fn s() -> u8 { if a { h(1) } else { k(2) } }' >"$infrastructure/src/r2.rs" || exit 1
+run_case deny "$control_line" \
+  'P26 前に読んだファイルの戻り値の型を書いた関数の本体の閉じを、字句の位置が同じ後のファイルの戻り値の型の無い関数の本体の閉じに持ち越さず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+trait T { fn f(&self) -> u8; }
+fn g() { if a { if b { h() } } else { k() } }
+RS
+run_case deny "$control_line" \
+  'P27 本体の無い宣言(fn f(&self) -> u8;)を最後の項目に置いた trait の後ろの、戻り値の型の無い関数の本体をその宣言の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+m! { fn f() -> a < b }
+fn g() { if a { if b { h() } } else { k() } }
+RS
+run_case deny "$control_line" \
+  'P28 マクロの中の対の無い <(fn f() -> a < b)の後ろの、戻り値の型の無い関数の本体をその宣言の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+m! { fn f() -> u8 }
+fn g() { if a { if b { h() } } else { k() } }
+RS
+run_case deny "$control_line" \
+  'P29 ; も本体も無いマクロの中の宣言(fn f() -> u8)は囲む括弧の閉じ } で読み終え、後ろの戻り値の型の無い関数の本体をその宣言の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'fn main() { m! { fn f() -> a < b } if x > y { if a { if b {1} else {2} } else {3} } }' || exit 1
+run_case deny "$control_line" \
+  'P30 マクロの中の対の無い <(fn f() -> a < b)は、囲む括弧の外の > (if x > y)を対と読まず、後ろの if のブロックをその宣言の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'m! { fn f() -> a < b; c > d { if a { if b {1} else {2} } else {3} } }' || exit 1
+run_case deny "$control_line" \
+  'P31 マクロの中の対の無い <(fn f() -> a < b;)は、; の後ろの > (c > d)を対と読まず、後ろの { … } をその宣言の本体と読まず、その末尾の if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
 # 大きな入力
 
 place_tree || exit 1
@@ -506,13 +659,12 @@ run_case pass '' "L3 本体が else の無い if の腕を $many 本持つ match
 
 place_tree && place_control || exit 1
 place_case <<'RS' || exit 1
-fn m() -> u8 { if a { if b { 1 } else { 2 } } else { 3 } }
 fn n() -> u8 { let y = { if a { if b { 1 } else { 2 } } else { 3 } }; y }
 fn o(v: u8) -> u8 { match v { 0 => { if a { if b { 1 } else { 2 } } else { 3 } } _ => 4 } }
 fn p() -> u8 { let f = |x: u8| { if x > 0 { if b { 1 } else { 2 } } else { 3 } }; f(1) }
 RS
 run_case deny "$control_line" \
-  'M1 ブロックの末尾の値として使う if(関数の本体・ブロック式・=> { ・|x| { の中)は文の if と読み、中の if を出さず、対照の 1 行だけを出す' \
+  'M1 ブロックの末尾の値として使う if(ブロック式・=> { ・|x| { の中)は文の if と読み、中の if を出さず、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
@@ -533,6 +685,17 @@ run_case deny "$control_line" \
   'M4 tests/fixtures の直下の main.rs と mod.rs も tests/fixtures の下として照らさず(この 2 つは folder-deps.sh が別に落とす)、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn m() -> u8 { let f = |x: u8| -> u8 { if x > 0 { if b { 1 } else { 2 } } else { 3 } }; f(1) }' || exit 1
+run_case deny "$control_line" \
+  'M5 戻り値の型を書いたクロージャ(|x: u8| -> u8 { … })の本体の末尾の値として使う if は見ず、対照の 1 行だけを出す' run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'m! { fn f() -> a > b { if a {1} else if b {2} else {3} } }' || exit 1
+run_case deny "$control_line" \
+  'M6 -> の後ろの対の無い >(マクロの中の fn f() -> a > b)で読み終えて本体を決めず、後ろの { … } の末尾の if を文の if と読み、else if を出さず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
 # 落とす側へ倒した代償
 
 place_tree || exit 1
@@ -544,6 +707,11 @@ place_tree || exit 1
 place_case <<<'fn o() { let f = || if a { if b { h() } } else { g() }; f(); }' || exit 1
 run_case deny "$r1:1: 値として使う if の中の if" \
   'O2 クロージャの本体の、else を持つ文のような if を値として使う if と読み、枝の中の if を出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn o() -> () { if a { if b { h() } } else { g() } }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'O3 戻り値の型に () を書いた関数の本体の末尾の、unit の if を値として使う if と読み、枝の中の if を出す' run_with_root "$tree"
 
 # 読めない形
 
