@@ -21,7 +21,8 @@
 # - S: 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字
 # - N: 数字で始まり、識別子の字が続く並び。数のリテラルは小数点と指数部の符号で分かれる(`1e-3` は N `1e`・P `-`・
 #   N `3`、`0.25` は N `0`・P `.`・N `25`)
-# - L: ライフタイム(ループのラベルを含む)。綴りは `'` を除いた名前
+# - L: ライフタイム(ループのラベルを含む)。綴りは `'` を除いた名前。生のライフタイム `'r#<語>` は、生の識別子と同じく
+#   `raw_ident_token` で読んだ綴り(`'r#if` は `r#if`、`'r#a` は `a`)。`'r#` の後ろが識別子の字でなければ、`'r` までを L と読む
 #
 # 読み方(字句の切り方): rustc が空白とみなす字を空白 1 つに置き換え、空白を字句の区切りにして読む。`//` から行末までと
 # 入れ子の `/* */` は読み飛ばす。文字にもライフタイムにも読めない `'` は読めない形として、その行の残りを読まない。
@@ -49,6 +50,8 @@
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない
 # - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える
+# - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if を読む。開き括弧と閉じ括弧を
+#   `is_opener` / `is_closer` で見分ける
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -114,10 +117,12 @@ function escaped_char_end(line, i,   k) {
   emit("CHAR", "S")
   return i + 3 + k
 }
-function quoted_word_end(line, i,   k) {
+function quoted_word_end(line, i,   k, w) {
   k = ident_end(line, i + 1)
   if (substr(line, k, 1) == "\047") { emit("CHAR", "S"); return k + 1 }
-  emit(substr(line, i + 1, k - i - 1), "L")
+  w = substr(line, i + 1, k - i - 1)
+  if (opens_raw_ident(line, w, k)) return raw_ident_end(line, k, "L")
+  emit(w, "L")
   return k
 }
 function quote_end(line, i,   c) {
@@ -146,9 +151,9 @@ function raw_string_end(line, j,   h, i) {
   lex_in_raw = 1
   return length(line) + 1
 }
-function raw_ident_end(line, j,   k) {
+function raw_ident_end(line, j, kind,   k) {
   k = ident_end(line, j + 1)
-  emit(raw_ident_token(substr(line, j + 1, k - j - 1)), "I")
+  emit(raw_ident_token(substr(line, j + 1, k - j - 1)), kind)
   return k
 }
 function opens_prefixed_string(line, w, j,   string_prefix) {
@@ -164,7 +169,7 @@ function word_end(line, i,   j, w) {
   j = ident_end(line, i)
   w = substr(line, i, j - i)
   if (opens_raw_string(line, w, j)) return raw_string_end(line, j)
-  if (opens_raw_ident(line, w, j)) return raw_ident_end(line, j)
+  if (opens_raw_ident(line, w, j)) return raw_ident_end(line, j, "I")
   if (opens_prefixed_string(line, w, j)) { emit("STR", "S"); return string_token_end(line, j + 1) }
   if (opens_byte_char(line, w, j)) return quote_end(line, j)
   emit(w, "I")

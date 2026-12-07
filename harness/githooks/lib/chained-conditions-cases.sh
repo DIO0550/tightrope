@@ -401,6 +401,13 @@ run_case deny "$control_line" \
   'P19 中の最初の字句が | ・ || ・ move ・ if ・ match ・ while のグループの括弧は別の式に数え、外が 2 つ・中が 2 つの式は出さない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+pub fn u<'r#x>(a: bool, b: &'r#x &'r#x &'r#x u8, c: &'r#x &'r#x &'r#x u8) -> bool { a && b == c as &'r#x &&u8 }
+RS
+run_case deny "$control_line" \
+  "P20 生のライフタイム 'r#x の後ろの && を単項と読み、二項が 1 つの式は出さず、対照の 1 行だけを出す" run_with_root "$tree"
+
 # 見ない形
 
 place_tree && place_control || exit 1
