@@ -20,13 +20,16 @@
 # - folder-deps.sh: `rust_lexical_awk` だけ。`rust_keyword` は、その語の後ろの段をパスの途中の段と読まないのに使う
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
 #   語)と `is_relative_path_root`(パスの最初の段)。`rustc_whitespace_pattern` は `rust-tokens.sh` の awk へ渡す
+# - chained-conditions.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で読むのは `rust_keyword`(`(` の直前の語が
+#   呼べる名前か)。`rustc_whitespace_pattern` は `rust-tokens.sh` の awk へ渡す
 # - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ
 # `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼ぶ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。
 #
-# Why(`rust_keyword` と生の識別子の読み方を folder-deps.sh と driver-public-api.sh(`rust-tokens.sh` の awk を連結して)で
-# 使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧からキーワードが漏れた
-# ときの倒れ方は 2 つの検査で逆になる。folder-deps.sh は漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる。
-# driver-public-api.sh は漏れた語を名前として照らし、誤検知へ倒れる。それでも、どちらの検査も「この語は Rust のキーワードか」
+# Why(`rust_keyword` と生の識別子の読み方を folder-deps.sh と driver-public-api.sh と chained-conditions.sh(後ろの 2 つは
+# `rust-tokens.sh` の awk を連結して)で使い回す。`rules/coding.md`「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から
+# 外れる): 一覧からキーワードが漏れたときの倒れ方は検査ごとに違う。folder-deps.sh は漏れた語の後ろの段をパスの途中の段と読み、
+# 見逃しへ倒れる。driver-public-api.sh は漏れた語を名前として照らし、誤検知へ倒れる。chained-conditions.sh は漏れた語の直後の
+# `(` を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる。それでも、どの検査も「この語は Rust のキーワードか」
 # を問うていて、一覧を直す先は言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子に `r#` を残すかも、
 # 同じ一覧で決める。
 # Why(`rustc_whitespace_pattern` を lint-level-attributes.sh と `rust-tokens.sh` の awk で使い回す): どちらも「rustc が

@@ -87,6 +87,10 @@ run_check "workspace の lint の水準の判定表" bash harness/githooks/lib/w
 run_check "macro_rules の定義" bash harness/githooks/lib/macro-rules.sh
 run_check "macro_rules の定義の判定表" bash harness/githooks/lib/macro-rules-cases.sh
 
+# 3 つ以上の条件をつないだ式(rules/naming.md「条件を組んだ式に名前を付ける」)と、その判定表。
+run_check "3 つ以上の条件をつないだ式" bash harness/githooks/lib/chained-conditions.sh
+run_check "3 つ以上の条件をつないだ式の判定表" bash harness/githooks/lib/chained-conditions-cases.sh
+
 # cargo の設定のキー(harness/githooks/lib/cargo-config-keys.sh)と、その判定表。
 run_check "cargo の設定のキー" bash harness/githooks/lib/cargo-config-keys.sh
 run_check "cargo の設定のキーの判定表" bash harness/githooks/lib/cargo-config-keys-cases.sh
