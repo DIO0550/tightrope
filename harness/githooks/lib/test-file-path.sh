@@ -11,9 +11,8 @@
 # cargo-config-keys.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` だけ)/ folder-deps.sh
 # (`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。`crate_fixtures_pattern`
 # から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む)/ chained-conditions.sh と
-# nested-value-if.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `is_crate_fixtures_path`)。driver-public-api.sh・
-# chained-conditions.sh・nested-value-if.sh の `relative_path_of` は、3 つが連結する `rust-tokens.sh` の `rust_token_check_awk` が
-# 呼ぶ。どれも source する。
+# nested-value-if.sh(`test_file_path_awk` を丸ごと連結して渡し、呼ぶのは `is_crate_fixtures_path`)。`relative_path_of` は
+# `rust-tokens.sh` の `rust_token_check_awk` も呼ぶ(それを連結する使う側は `rust-tokens.sh` の冒頭)。どれも source する。
 # cargo-config-keys.sh 以外は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` で走らせ、ファイル
 # ごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する。`rust-tokens.sh` の awk の連結の順は `rust-tokens.sh` の冒頭の約束)。cargo-config-keys.sh は `*.rs` ではなく `.cargo/config*` を読むので、find を自前で持つ。
 #

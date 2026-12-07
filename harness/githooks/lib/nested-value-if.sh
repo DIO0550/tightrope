@@ -19,8 +19,8 @@
 #   <ファイル>:<行>: 値として使う if の else if
 #     行は、内側の if(else if なら、その if)の行
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 文字(文字にもライフタイムにも読めない `'` の行)/ 閉じない文字列かコメント(ファイルの最後の行)/
-#     閉じない括弧(閉じていない開き括弧のうち一番外側のものの行)/ 余分な閉じ括弧(その閉じ括弧の行)
+#     形は 文字 / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧(どの形をどの行に出すかは `rust-tokens.sh` の
+#     冒頭の `rust_tokens_awk` と `rust_token_check_awk`)
 # 検査できないときは、理由を `nested-value-if: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `test-file-path.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない /
 # 走査(find・awk・sort)に失敗した、のどれか。
@@ -94,7 +94,7 @@
 #   `{ … }` で包んでも)、直したことにはならない
 # - `->` の後ろの `<` と `>` が釣り合わない宣言(マクロの中の `fn f() -> a > b { … }`・`fn f() -> a < b { … }` など)の後ろの
 #   `{ … }` の末尾の if(上の「漏れの倒れる向き」)
-# - 括弧の種類の食い違い(`(` を `]` で閉じる)。どの閉じ括弧も、一番内側の開き括弧を閉じたと読む
+# - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
 # - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
 #   `folder-deps.sh` が落とす)
 # - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` も照らさない。この 2 つは
@@ -123,7 +123,7 @@ root="${1:-.}"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
-# 照らすファイル(`is_checked_path`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`)括弧の対の表(`bracket_partner`)
+# 照らすファイル(`is_checked_file`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`)括弧の対の表(`bracket_partner`)
 # を `rust-tokens.sh` の `rust_token_check_awk` の `pair_brackets` で作り、
 # 連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り(`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の
 # 位置の表(`typed_return_fn_body_close`)を作って(`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め
@@ -259,7 +259,7 @@ function mark_ifs_in_value_if(k,   j) {
     else mark_inner_if(j)
   }
 }
-function is_checked_path(p) { return !is_crate_fixtures_path(p) }
+function is_checked_file(p) { return !is_crate_fixtures_path(p) }
 function check_tokens(   k) {
   pair_brackets()
   read_if_ranges()

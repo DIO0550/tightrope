@@ -31,13 +31,14 @@
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
 #   `opens_raw_ident`・`raw_ident_token` を呼ぶ
-# - 関数 `report_unreadable(ln, form)` を定義する(`rust_token_check_awk` を連結するなら、それが定義するので定義しない)。
+# - 関数 `report_unreadable(ln, form)` を定義する。
 #   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`)を渡して呼ぶ
 # - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
 #   (式を `-v` で渡すと awk がエスケープを読み替える)
 # - ファイルの 1 行目を `lex_line` へ渡す前に `reset_lexing()` を呼ぶ
 # - 照らすファイルの行を、その行を読んでいる主規則の中で順に `lex_line` へ渡す(`tline` と読めない形の行は `FNR`)
-# - `rust_token_check_awk` を連結するなら、上の 2 つはそれが受け持つ
+# - `rust_token_check_awk` を連結するなら、`report_unreadable` の定義・`reset_lexing()` の呼び出し・主規則で `lex_line` へ渡す
+#   ことの 3 つはそれが受け持つ(使う側は `report_unreadable` を定義しない)
 #
 # 大域の名前
 # - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline`
@@ -49,7 +50,7 @@
 #   `resume_at`
 #
 # 照らす骨組み `rust_token_check_awk`
-# - 主規則: 照らすファイル(`is_checked_path` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
+# - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
 #   最後に、読み終えたファイルの文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない文字列かコメント」(行はその
 #   ファイルの最後の行)を報告してから `check_tokens()` を呼ぶ。照らさないファイルの行は読まない
 # - `report(ln, message)`: 違反の行 `<path>:<ln>: <message>` を 1 行出す
@@ -62,7 +63,7 @@
 # `rust_token_check_awk` と使う側の約束
 # - `test-file-path.sh` の `test_file_path_awk`(この awk はその `relative_path_of` を呼ぶ)と `rust_tokens_awk` をこの awk の
 #   前に、使う側の awk を後ろに連結する(`$test_file_path_awk…$rust_tokens_awk$rust_token_check_awk$violations_awk`)
-# - 関数 `is_checked_path(path)`(根からのパス path(`crates/…`)のファイルを照らすか)と `check_tokens()`(読み終えた
+# - 関数 `is_checked_file(path)`(根からのパス path(`crates/…`)のファイルを照らすか)と `check_tokens()`(読み終えた
 #   ファイルの字句の列を照らして報告する)を定義する。mawk は呼ぶ関数が 1 つでも定義されていないプログラムを読まない
 # - 関数 `report` `report_unreadable` `pair_brackets` `begin_file` `end_file` を定義しない
 # - 主規則(パターンと動作の組。`BEGIN` を除く)を持たない
@@ -266,7 +267,7 @@ function pair_brackets(   k, depth, open_at) {
 }
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
-  in_scope = is_checked_path(path)
+  in_scope = is_checked_file(path)
   reset_lexing()
 }
 function end_file() {

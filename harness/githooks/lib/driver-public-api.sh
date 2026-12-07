@@ -223,7 +223,7 @@ done <<<"$exposable_spellings"
 
 # 照らすファイルの字句を読み、公開 API を許可表と照らして、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
 # `rust-tokens.sh` の `rust_token_check_awk` の後ろに連結し、その awk がファイルごとに溜めた字句の列を、次のファイルを読み
-# 始める前か最後に(`check_tokens`)まとめて読む。照らすファイルは `is_checked_path` で決める。許可表は
+# 始める前か最後に(`check_tokens`)まとめて読む。照らすファイルは `is_checked_file` で決める。許可表は
 # 環境変数 `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの
 # 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
 # 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
@@ -622,7 +622,7 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
     if (nested_impl) report_unreadable(tline[k], "項目の並びの外の impl")
   }
 }
-function is_checked_path(p) { return is_listed_place(p) && !is_test_file_path(p) }
+function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
 function check_tokens(   k) {
   split("", item_list); split("", generic)
   generic_count = 0
