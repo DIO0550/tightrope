@@ -40,9 +40,13 @@
 #   trait のパス(任意の `!`、`::` でつないだ名前の並び、その直後の `<…>`)の後ろに `for` があれば trait の impl で、trait の
 #   パスは `<…>` の中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。`for` が無ければ、型引数の
 #   後ろから `{` までを丸ごと照らす
-# - 項目の見出しの終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで)と、終わりの字句でない括弧
-#   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn は `{`・`;`、struct / union は `{`・`(`・
-#   `;`・`where`、その `where` の後ろは `{`・`;`、enum・trait・impl は `{`、`type` は `;`、const / static の型は `=`・`;`
+# - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで)と、終わりの字句でない括弧
+#   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは `{`・`;`、struct / union の
+#   見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は `{`、フィールドの型は `,`
+#   (並びの最後は閉じ括弧)、`type` の右辺は `;`、const / static の型は `=`・`;`。タプル struct の `)` の後ろの `where` は、
+#   括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す
+# - 対の `>` が無い `<` からは字句の終わりまでを読み、同じ並びの後ろの項目を項目として読まない(フィールドの型は並びの閉じ括弧
+#   まで、タプル struct の `where` は `;` まで、const / static は型だけを伸ばして後ろの項目も読む)
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
 #
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
@@ -59,8 +63,8 @@
 #   フィールドを可視性によらず照らす
 #
 # 型引数: 照らす項目(pub な fn・pub な trait と impl の中の fn・pub な struct / union / enum / trait・impl・`type`)が宣言した
-# ライフタイムでない型引数・const 引数を出す(`<…>` の中の `(…)`・`[…]`・`{…}` は飛ばして読む)。宣言した名前は、その項目の
-# 中では名前として照らさない。impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
+# ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む)。宣言した名前は、
+# その項目の中では名前として照らさない。impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
 #
 # mod: inline の mod は中を読む。mod のパスは、このファイルの段(ファイルのパスから `.rs` を除いたもの。mod.rs・lib.rs・
 # main.rs なら、そのディレクトリ)に、外側の inline の mod の名前と自身の名前(`r#` を外す)を `/` でつないだもの。
@@ -476,7 +480,7 @@ function parse_trait(k, checked,   e) {
   e = parse_header(k, checked, " { ")
   return parse_items_in(e, checked, 0)
 }
-function parse_impl(k,   g, e, path_start, path_end, header_end, is_trait_impl) {
+function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_impl) {
   g = declare_generics(k + 1, 1)
   e = stop_outside_angles(g + 1, " { ")
   check_region(k + 1, g + 1)
@@ -485,10 +489,10 @@ function parse_impl(k,   g, e, path_start, path_end, header_end, is_trait_impl) 
   if (tok[path_start] == "::") path_start++
   path_end = 0
   if (tkind[path_start] == "I") path_end = path_last(path_start) + 1
-  header_end = path_end
-  if (tok[header_end] == "<") header_end = angle_end(header_end) + 1
-  is_trait_impl = path_end > 0 && tok[header_end] == "for"
-  if (is_trait_impl) { check_region(path_end, header_end); check_region(header_end + 1, e) }
+  trait_path_end = path_end
+  if (tok[trait_path_end] == "<") trait_path_end = angle_end(trait_path_end) + 1
+  is_trait_impl = path_end > 0 && tok[trait_path_end] == "for"
+  if (is_trait_impl) { check_region(path_end, trait_path_end); check_region(trait_path_end + 1, e) }
   if (!is_trait_impl) check_region(g + 1, e)
   return parse_items_in(e, 1, 0)
 }
