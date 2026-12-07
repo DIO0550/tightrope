@@ -839,6 +839,12 @@ run_case deny "$r1:1: Foo" \
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'pub const B: bool = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: bool"$'\n'"$r1:2: std::fs::File" \
+  'D80 const の初期化式の比較の <(pub const B: bool = 1 < 2;)を <…> の開きと読まず、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 place_case <<<'pub union Opened where Foo<{ 1 }>: Sized { pub value: u8 }' || exit 1
 run_case deny "$r1:1: Foo"$'\n'"$r1:1: Sized"$'\n'"$r1:1: u8" \
   'D81 union の where 句の <…> の中の { 1 }(pub union Opened where Foo<{ 1 }>: Sized { pub value: u8 })をフィールドの開きと読まず、Foo・Sized・u8 だけを出す' \

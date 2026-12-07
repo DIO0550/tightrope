@@ -39,7 +39,10 @@
 # - impl(可視性によらない): 型引数と境界、self の型、`where`、中のすべての fn のシグネチャ・関連型・関連 const の型。
 #   trait のパス(任意の `!`、`::` でつないだ名前の並び、その直後の `<…>`)の後ろに `for` があれば trait の impl で、trait の
 #   パスは `<…>` の中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。`for` が無ければ、型引数の
-#   後ろから `{` までを丸ごと照らす。impl の本体は、`<…>` と `(…)`・`[…]` の外で最初の `{`
+#   後ろから `{` までを丸ごと照らす
+# - 項目の見出しの終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで)と、終わりの字句でない括弧
+#   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn は `{`・`;`、struct / union は `{`・`(`・
+#   `;`・`where`、その `where` の後ろは `{`・`;`、enum・trait・impl は `{`、`type` は `;`、const / static の型は `=`・`;`
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
 #
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
@@ -271,19 +274,11 @@ function angle_end(k,   depth) {
   }
   return ntok + 1
 }
-function field_end(k) {
-  k = stop_at(k, " , < ")
-  while (tok[k] == "<") k = stop_at(angle_end(k) + 1, " , < ")
+function stop_outside_angles(k, stops) {
+  stops = stops "< "
+  k = stop_at(k, stops)
+  while (tok[k] == "<") k = stop_at(angle_end(k) + 1, stops)
   return k
-}
-function impl_header_end(k,   t) {
-  for (; k <= ntok; k++) {
-    t = tok[k]
-    if (t == "{") return k
-    if (t == "<") { k = angle_end(k); continue }
-    if (is_opener(t)) k = group_end(k)
-  }
-  return ntok + 1
 }
 function continues_path(j) { return tok[j + 1] == "::" && tkind[j + 2] == "I" }
 function path_last(j) {
@@ -414,7 +409,7 @@ function skip_qualifiers(k) {
 }
 function parse_header(k, checked, stops,   g, e) {
   g = declare_generics(k + 2, checked)
-  e = stop_at(g + 1, stops)
+  e = stop_outside_angles(g + 1, stops)
   if (checked) check_region(k + 2, e)
   return e
 }
@@ -433,7 +428,7 @@ function parse_fields(k, pub_only,   e, f, fe, field_pub, restricted, checks_fie
     if (field_pub) f++
     restricted = field_pub && opens_visibility_scope(f)
     if (restricted) f = group_end(f) + 1
-    fe = field_end(f)
+    fe = stop_outside_angles(f, " , ")
     if (fe > e) fe = e
     checks_field = field_pub || !pub_only
     if (checks_field) check_region(f, fe)
@@ -449,7 +444,7 @@ function parse_tuple_fields(e, checked,   w) {
 }
 function parse_struct(k, checked,   e, w) {
   e = parse_header(k, checked, " { ( ; where ")
-  if (tok[e] == "where") { w = stop_at(e, " { ; "); if (checked) check_region(e + 1, w); e = w }
+  if (tok[e] == "where") { w = stop_outside_angles(e, " { ; "); if (checked) check_region(e + 1, w); e = w }
   if (tok[e] == ";") return e
   if (tok[e] == "(") return parse_tuple_fields(e, checked)
   if (checked) return parse_fields(e, !all_fields)
@@ -483,7 +478,7 @@ function parse_trait(k, checked,   e) {
 }
 function parse_impl(k,   g, e, path_start, path_end, header_end, is_trait_impl) {
   g = declare_generics(k + 1, 1)
-  e = impl_header_end(g + 1)
+  e = stop_outside_angles(g + 1, " { ")
   check_region(k + 1, g + 1)
   path_start = g + 1
   if (tok[path_start] == "!") path_start++
@@ -537,7 +532,7 @@ function parse_const(k, checked,   e, colon) {
   e = stop_at(k, " ; ")
   if (!checked) return e
   colon = stop_at(k, " : ")
-  if (colon < e) check_region(colon + 1, stop_at(colon, " = ; "))
+  if (colon < e) check_region(colon + 1, stop_outside_angles(colon, " = ; "))
   return e
 }
 function parse_type_alias(k) { return parse_header(k, 1, " ; ") }
