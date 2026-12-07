@@ -19,29 +19,25 @@
 #   決める。`is_test_file_path` の一覧から漏れたテストのファイルは測らず見逃しへ倒れるが、その `#[test]` を
 #   test-placement.sh が落とすので止まる。一覧を広げると測るファイルが増える
 # - driver-public-api.sh: `awk_rs_files_under` で走らせ、`is_test_file_path` で、公開 API を照らさないファイルと、
-#   `#[cfg(test)]` を求める mod を決める(`relative_path_of` は、連結する `rust_token_check_awk` が呼ぶ)。
-#   `is_test_file_path` の一覧から漏れたファイルを照らし、誤検知へ倒れる。一覧を広げると照らすファイルが減るが、テストの
-#   パスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を求めるので、照らさないファイルは test の
-#   ビルドにしか入らない
+#   `#[cfg(test)]` を求める mod を決める。`is_test_file_path` の一覧から漏れたファイルを照らし、誤検知へ倒れる。一覧を
+#   広げると照らすファイルが減るが、テストのパスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を
+#   求めるので、照らさないファイルは test のビルドにしか入らない
 # - lint-level-attributes.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` だけ
 # - macro-rules.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` だけ
 # - cargo-config-keys.sh: 呼ぶのは `relative_path_of` だけ。`*.rs` ではなく `.cargo/config*` を読むので、
 #   `awk_rs_files_under` を使わずに find を自前で持つ
-# - folder-deps.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`(当たるファイルを
-#   照らさない。式を広げると見逃しへ倒れ、狭めると照らすファイルが増える)。`crate_fixtures_pattern` から、シンボリック
-#   リンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む
-# - chained-conditions.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(当たるファイルを照らさない。式を
-#   広げると見逃しへ倒れ、狭めると照らすファイルが増える)。`relative_path_of` は、連結する `rust_token_check_awk` が呼ぶ
-# - nested-value-if.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(当たるファイルを照らさない。式を
-#   広げると見逃しへ倒れ、狭めると照らすファイルが増える)。`relative_path_of` は、連結する `rust_token_check_awk` が呼ぶ
+# - folder-deps.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。
+#   `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む
+# - chained-conditions.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`
+# - nested-value-if.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`
 #
 # Why(`is_test_file_path` の 1 つの一覧を、一覧から漏れたときと広げたときの倒れ方が違う使う側で使い回す。`rules/coding.md`
 # 「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 倒れ方は使う側ごとに違う(上の一覧の項)が、漏れて
 # 見逃す向きは別の使う側が止め、広げて照らさなくなるファイルは test のビルドにしか入らない。広げるかは、広げると緩む使う側で
 # 決める(上の一覧の項)。
-# Why(`crate_fixtures_pattern` を使い回す): `is_crate_fixtures_path` を呼ぶ使う側はどれも、その下を照らさないのに使い、式を
-# 広げても狭めても同じ向きに倒れる(上の一覧の項)。式を直す先は「crate の結合テストが入力に使うファイルの置き場はどこか」の
-# 1 つしかない。
+# Why(`crate_fixtures_pattern` を使い回す): `is_crate_fixtures_path` を呼ぶ使う側(上の一覧の項)はどれも、当たるファイルを
+# 照らさないのに使い、式を広げると見逃しへ倒れ、狭めると照らすファイルが増える。式を直す先は「crate の結合テストが入力に
+# 使うファイルの置き場はどこか」の 1 つしかない。
 
 crate_fixtures_pattern='^crates/[^/]+/tests/fixtures/'
 

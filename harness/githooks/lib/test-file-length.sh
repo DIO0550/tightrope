@@ -9,7 +9,7 @@
 # 走査に失敗した・共有のファイル(test-file-path.sh・crate-src-root.sh)が読めないときは、理由を
 # `test-file-length: <理由>` で標準エラーへ出して exit 2。
 #
-# 測るのは `test-file-path.sh` の一覧に当たる `*.rs`(test-placement.sh と共有)。行数は物理行で数え、
+# 測るのは `test-file-path.sh` の一覧に当たる `*.rs`(一覧を共有する使う側は `test-file-path.sh` の冒頭)。行数は物理行で数え、
 # 末尾に改行の無い最後の行も 1 行、0 バイトのファイルは 0 行とする。上限は引数・環境変数で変えさせない。
 
 set -uo pipefail
