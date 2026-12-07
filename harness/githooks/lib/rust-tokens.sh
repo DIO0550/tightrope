@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 #
-# Rust のソースを 1 行ずつ字句に分け、ファイルごとの字句の列に溜める awk `rust_tokens_awk`。
+# Rust のソースを 1 行ずつ字句に分け、ファイルごとの字句の列に溜める awk `rust_tokens_awk` と、溜めた字句の列をファイルごとに
+# 照らす検査の骨組みの awk `rust_token_check_awk`(下の「照らす骨組み」)。
 #
 # 使える関数
 # - `lex_line(line)`: ファイルの 1 行 line を字句に分け、字句の列の後ろへ足す。行をまたぐ文字列・raw 文字列・ブロック
@@ -30,12 +31,13 @@
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
 #   `opens_raw_ident`・`raw_ident_token` を呼ぶ
-# - 関数 `report_unreadable(ln, form)` を定義する。この awk は読めない形を見つけると、その行 ln と形の名前 form
-#   (上の読み方の読めない `'` なら `文字`)を渡して呼ぶ
+# - 関数 `report_unreadable(ln, form)` を定義する(`rust_token_check_awk` を連結するなら、それが定義するので定義しない)。
+#   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`)を渡して呼ぶ
 # - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
 #   (式を `-v` で渡すと awk がエスケープを読み替える)
 # - ファイルの 1 行目を `lex_line` へ渡す前に `reset_lexing()` を呼ぶ
 # - 照らすファイルの行を、その行を読んでいる主規則の中で順に `lex_line` へ渡す(`tline` と読めない形の行は `FNR`)
+# - `rust_token_check_awk` を連結するなら、上の 2 つはそれが受け持つ
 #
 # 大域の名前
 # - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline`
@@ -46,15 +48,38 @@
 #   `opens_raw_string` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char` `word_end` `token_end`
 #   `resume_at`
 #
-# 使う側(source し、上の約束のとおりに連結して渡す)
+# 照らす骨組み `rust_token_check_awk`
+# - 主規則: 照らすファイル(`is_checked_path` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
+#   最後に、読み終えたファイルの文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない文字列かコメント」(行はその
+#   ファイルの最後の行)を報告してから `check_tokens()` を呼ぶ。照らさないファイルの行は読まない
+# - `report(ln, message)`: 違反の行 `<path>:<ln>: <message>` を 1 行出す
+# - `report_unreadable(ln, form)`: `<path>:<ln>: 読めない形(<form>)` を出す
+# - `pair_brackets()`: 字句の列から括弧の対の表 `bracket_partner`(開き括弧の位置 k → 対の閉じ括弧の位置)を作り直す。どの
+#   閉じ括弧も、一番内側の開き括弧を閉じたと読む(括弧の種類の食い違いを見ない)。対の無い閉じ括弧はその行で「余分な
+#   閉じ括弧」を、閉じない開き括弧が残れば、そのうち一番外側のものの行で「閉じない括弧」を 1 回だけ報告する。対の無い
+#   括弧は表に入らない
+#
+# `rust_token_check_awk` と使う側の約束
+# - `test-file-path.sh` の `test_file_path_awk`(この awk はその `relative_path_of` を呼ぶ)と `rust_tokens_awk` をこの awk の
+#   前に、使う側の awk を後ろに連結する(`$test_file_path_awk…$rust_tokens_awk$rust_token_check_awk$violations_awk`)
+# - 関数 `is_checked_path(path)`(根からのパス path(`crates/…`)のファイルを照らすか)と `check_tokens()`(読み終えた
+#   ファイルの字句の列を照らして報告する)を定義する。mawk は呼ぶ関数が 1 つでも定義されていないプログラムを読まない
+# - 関数 `report` `report_unreadable` `pair_brackets` `begin_file` `end_file` を定義しない
+# - 主規則(パターンと動作の組。`BEGIN` を除く)を持たない
+# - 大域の名前のうち、`path`(照らしているファイルの根からのパス)と `bracket_partner` は読むだけにし、`in_scope` と
+#   `last_line` は使わない。`bracket_partner` は `k in bracket_partner` で確かめてから引く(`bracket_partner[k]` と書くだけで
+#   要素ができ、対の無い開き括弧に対があるように見える)
+#
+# 使う側(source し、上の約束のとおりに連結して渡す。3 つとも `rust_token_check_awk` を連結する)
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
-#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない
-# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える
+#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。括弧の対は自前の関数で読み、`pair_brackets` を呼ばない
+# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`pair_brackets` の表で、
+#   中を別の式に数える括弧の閉じを決める
 # - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if と、戻り値の型を書いた関数の本体を
-#   読む。開き括弧と閉じ括弧を `is_opener` / `is_closer` で見分ける。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・
-#   `<<` にまとめない)であることに頼る(`->` を 2 字句に分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句に
-#   まとめると `-> Vec<Vec<u8>>` の、`<<` を 1 字句にまとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも
-#   戻り値の型を書いた関数の本体の末尾の if を見逃す)
+#   読む。`pair_brackets` の表で、開き括弧から対の閉じ括弧までを飛ばす。開き括弧と閉じ括弧を `is_opener` / `is_closer` で
+#   見分ける。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る(`->` を 2 字句に
+#   分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を 1 字句に
+#   まとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を見逃す)
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -65,6 +90,14 @@
 # どの使う側が何を連結するのかが暗黙になり、両方を連結した使う側は関数の二重定義で読めなくなる。
 # Why(`is_opener` / `is_closer` をここに置く): 字句の列で括弧の対応を見るのは、字句の列を読む使う側のどれにも要る。
 # 使う側ごとに写すと、括弧の字句を直す先が使う側の数だけできる。
+# Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く): どの使う側も、照らすファイルを
+# 決めて字句の列を溜め、読み終えたら閉じない文字列かコメントを報告して照らす、の同じ手順を持ち、括弧の対の表と読めない括弧の
+# 報告は chained-conditions.sh と nested-value-if.sh の両方が要る。使う側ごとに写すと、ファイルの区切りで状態を空にする行を
+# 直す先が使う側の数だけできる。
+# Why(`rust_token_check_awk` を `rust_tokens_awk` に入れない): 骨組みは `report_unreadable` を定義するので、入れると
+# `rust_tokens_awk` の約束(読めない形をどう報告し、見逃しと誤検知のどちらへ倒れるかは使う側が決める)が崩れる。
+# Why(`rust_token_check_awk` を新しい lib のファイルにしない): 使う側はすでにこのファイルを source しているので、同じファイルに
+# 置けば、隣の lib を読み込めないときの経路(exit 2)が使う側ごとに 1 つ増えない。
 
 rust_tokens_awk='
 BEGIN {
@@ -214,4 +247,34 @@ function reset_lexing() {
   lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0
 }
 function has_unclosed_string_or_comment() { return lex_in_string || lex_in_raw || lex_block_depth > 0 }
+'
+
+rust_token_check_awk='
+function report(ln, message) { print path ":" ln ": " message }
+function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
+function pair_brackets(   k, depth, open_at) {
+  split("", bracket_partner)
+  depth = 0
+  for (k = 1; k <= ntok; k++) {
+    if (is_opener(tok[k])) { depth++; open_at[depth] = k; continue }
+    if (!is_closer(tok[k])) continue
+    if (depth == 0) { report_unreadable(tline[k], "余分な閉じ括弧"); continue }
+    bracket_partner[open_at[depth]] = k
+    depth--
+  }
+  if (depth > 0) report_unreadable(tline[open_at[1]], "閉じない括弧")
+}
+function begin_file() {
+  path = "crates/" relative_path_of(FILENAME)
+  in_scope = is_checked_path(path)
+  reset_lexing()
+}
+function end_file() {
+  if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
+  check_tokens()
+}
+FNR == 1 { if (in_scope) end_file(); begin_file() }
+!in_scope { next }
+{ last_line = FNR; lex_line($0) }
+END { if (in_scope) end_file() }
 '

@@ -123,7 +123,8 @@ root="${1:-.}"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
-# 照らすファイルを字句に分け、ファイルを読み終えたら(`end_file`)字句の列から括弧の対の表(`bracket_partner`)を作り、
+# 照らすファイル(`is_checked_path`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`)括弧の対の表(`bracket_partner`)
+# を `rust-tokens.sh` の `rust_token_check_awk` の `pair_brackets` で作り、
 # 連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り(`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の
 # 位置の表(`typed_return_fn_body_close`)を作って(`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め
 # (`nested_if_message`)、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k ごとに、範囲の
@@ -140,31 +141,11 @@ BEGIN {
   split("; { } ]", statement_separator_words, " ")
   for (w in statement_separator_words) statement_separator[statement_separator_words[w]] = 1
 }
-function report(ln, message) { print path ":" ln ": " message }
-function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
 function is_if_at(k) { return tok[k] == "if" }
 function follows_else(k) { return tok[k - 1] == "else" }
 function is_chain_head_at(k) {
   if (!is_if_at(k)) return 0
   return !follows_else(k)
-}
-function open_bracket(k) {
-  bracket_depth++
-  open_at[bracket_depth] = k
-}
-function close_bracket(k) {
-  if (bracket_depth == 0) { report_unreadable(tline[k], "余分な閉じ括弧"); return }
-  bracket_partner[open_at[bracket_depth]] = k
-  bracket_depth--
-}
-function pair_brackets(   k) {
-  split("", bracket_partner)
-  bracket_depth = 0
-  for (k = 1; k <= ntok; k++) {
-    if (is_opener(tok[k])) open_bracket(k)
-    else if (is_closer(tok[k])) close_bracket(k)
-  }
-  if (bracket_depth > 0) report_unreadable(tline[open_at[1]], "閉じない括弧")
 }
 function group_end(k) {
   if (k in bracket_partner) return bracket_partner[k]
@@ -278,13 +259,8 @@ function mark_ifs_in_value_if(k,   j) {
     else mark_inner_if(j)
   }
 }
-function begin_file() {
-  path = "crates/" relative_path_of(FILENAME)
-  in_scope = !is_crate_fixtures_path(path)
-  reset_lexing()
-}
-function end_file(   k) {
-  if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
+function is_checked_path(p) { return !is_crate_fixtures_path(p) }
+function check_tokens(   k) {
   pair_brackets()
   read_if_ranges()
   read_typed_return_fn_bodies()
@@ -292,10 +268,6 @@ function end_file(   k) {
   for (k = 1; k <= ntok; k++) mark_ifs_in_value_if(k)
   for (k in nested_if_message) report(tline[k], nested_if_message[k])
 }
-FNR == 1 { if (in_scope) end_file(); begin_file() }
-!in_scope { next }
-{ last_line = FNR; lex_line($0) }
-END { if (in_scope) end_file() }
 '
 
 if [ ! -d "$root/crates" ]; then
@@ -303,7 +275,7 @@ if [ ! -d "$root/crates" ]; then
 fi
 
 found="$(RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$violations_awk" | LC_ALL=C sort -u)"
+  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$rust_token_check_awk$violations_awk" | LC_ALL=C sort -u)"
 scan_status=$?
 if [ "$scan_status" -ne 0 ]; then
   exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
