@@ -360,6 +360,12 @@ run_case deny "$control_line" \
   'P25 private な fn の戻り値の型の位置のマクロ(fn f() -> ret! {} { loop {} })の {} を本体と読まず、何も出さない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+printf 'pub fn f() -> ! { loop {} }\nfn g() -> u8 { 0 }\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'P26 never 型の戻り値(pub fn f() -> ! { loop {} })の後ろの { … } は本体と読み、次の行の private な fn も照らさない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -1120,6 +1126,12 @@ place_tree || exit 1
 place_case <<<'pub fn f() -> ret! { ;' || exit 1
 run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
   'R33 閉じない型の位置のマクロ(-> ret! { ;)は 読めない形(型の位置のマクロ)と 読めない形(閉じない括弧)を 1 行ずつ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'thread_local! { static X: u8 = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R34 項目の位置のマクロ(thread_local! { … })の後ろの項目も読み、次の行の -> std::fs::File を出す' \
   run_with_root "$tree"
 
 # 検査できない

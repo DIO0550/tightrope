@@ -19,7 +19,8 @@
 #     照らす項目が宣言した、ライフタイムでない型引数・const 引数
 #   <ファイル>:<行>: cfg(test) の無い、テストのパスに当たる mod
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 項目の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない括弧 / 閉じない文字列かコメント / 文字
+#     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない括弧 /
+#     閉じない文字列かコメント / 文字
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / 根を 2 つ以上受け取った /
 #   根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外はファイルとして探す) /
@@ -44,7 +45,8 @@
 #   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは `{`・`;`、struct / union の
 #   見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は `{`、フィールドの型は `,`
 #   (並びの最後は閉じ括弧)、`type` の右辺は `;`、const / static の型は `=`・`;`。タプル struct の `)` の後ろの `where` は、
-#   括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す
+#   括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す。マクロの呼び出しの括弧(下の
+#   「マクロ」)は、終わりの字句でも対の閉じまで飛ばす
 # - 対の `>` が無い `<` からは字句の終わりまでを読み、同じ並びの後ろの項目を項目として読まない(フィールドの型は並びの閉じ括弧
 #   まで、タプル struct の `where` は `;` まで、const / static は型だけを伸ばして後ろの項目も読む)
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
@@ -52,6 +54,10 @@
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
 # `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろのパス全体を綴りにして
 # `impl <綴り>` / `dyn <綴り>` で照らす。
+#
+# マクロ: 照らす範囲で、パスの直後の `!` に開き括弧が続く形(`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`)は、パスを
+# 名前として照らさず、パスの最初の段の行に「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。`!` の前がパスでない形
+# (never 型の `-> ! { … }`)はマクロと読まない。開き括弧をマクロの呼び出しと読むかは `rust-tokens.sh` の `opens_macro_call_at`。
 #
 # 最初の段を結ぶもの: 照らすファイルのすべての項目の並び(ファイルと inline の mod。`#[cfg(test)]` の mod を含み、impl・
 # trait の中を除く)で、可視性によらず次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの最初の段と、
@@ -78,7 +84,7 @@
 # 名前として照らさない字句: キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの。`crate` / `self` / `super` は
 # 後ろに `::` が続けば綴りの最初の段)・ライフタイム・数のリテラル・1 段の名前で `:` が続くもの(引数・フィールドの名前)・
 # `<>` の中(あいだに `(`・`[`・`{` を挟まない)の 1 段の名前で `=` が続くもの(関連型の束縛)・`Self::` の次の名前・
-# 宣言した型引数・項目名とバリアント名。
+# 宣言した型引数・項目名とバリアント名・マクロの呼び出しのパスと括弧の中(上の「マクロ」)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 #
@@ -99,6 +105,10 @@
 #   (`use std::io::Result;`・`use super::io;`)、`driver` の名前を use で結ぶ形(`use super::filesystem::CodebaseError;`)を出す
 #   → 名前を変えるか、許可表の結ぶものに合わせる
 # - glob の use(`#[cfg(test)]` の inline の mod の中の `use super::*;` を含む)を出す → 名前を並べて use する
+# - 照らす範囲の中の式の位置のマクロ(配列の長さの `[u8; m!()]`・`Foo<{ m!() }>`)も「型の位置のマクロ」で出す → driver の
+#   公開 API の型にマクロを書かない
+# - マクロの括弧の中の `impl`(`-> ret! { impl X for Y {} }`)は、型の位置のマクロに加えて、項目の並びの外の impl も出す
+#   → driver の公開 API の型にマクロを書かない
 #
 # 見ない形
 # - `Path` のメソッドの I/O(`io-outside-driver.sh` が `crates/domain` の clippy の一覧で見る)
@@ -248,7 +258,7 @@ function add_exposable_row(row,   fields) {
   if (fields[4] != "") watched_name[fields[4]] = 1
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
-function group_end(k,   depth) {
+function closer_of(k,   depth) {
   depth = 0
   for (; k <= ntok; k++) {
     if (is_opener(tok[k])) depth++
@@ -256,8 +266,12 @@ function group_end(k,   depth) {
     depth--
     if (depth == 0) return k
   }
-  report_unreadable(tline[ntok], "閉じない括弧")
   return ntok + 1
+}
+function group_end(k,   e) {
+  e = closer_of(k)
+  if (e > ntok) report_unreadable(tline[ntok], "閉じない括弧")
+  return e
 }
 function stop_at(k, stops,   t) {
   for (; k <= ntok; k++) {
@@ -281,8 +295,11 @@ function angle_end(k,   depth) {
 function stop_outside_angles(k, stops) {
   stops = stops "< "
   k = stop_at(k, stops)
-  while (tok[k] == "<") k = stop_at(angle_end(k) + 1, stops)
-  return k
+  while (1) {
+    if (tok[k] == "<") { k = stop_at(angle_end(k) + 1, stops); continue }
+    if (!opens_macro_call_at(k)) return k
+    k = stop_at(group_end(k) + 1, stops)
+  }
 }
 function continues_path(j) { return tok[j + 1] == "::" && tkind[j + 2] == "I" }
 function path_last(j) {
@@ -310,6 +327,7 @@ function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, s
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
   if (follows_self) return path_last(j)
   last = path_last(j)
+  if (opens_macro_call_at(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closer_of(last + 2) }
   unchecked_name = last == j && is_unchecked_single_name(j, angle_depth)
   if (unchecked_name) return j
   spelling = spelling_of(j, last)

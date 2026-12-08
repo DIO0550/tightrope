@@ -30,9 +30,10 @@
 # 数え方
 # - 式ごとに、二項の `&&` / `||` を数える。式を終えるときに 2 つ以上(条件が 3 つ以上)なら出す
 # - `(` は、直前の字句が `)` / `]` / 呼べる名前(識別子で `rust-lexical.sh` の `rust_keyword` に無い語。`Self` と生の識別子を
-#   含む)/ マクロの `!`(直前が呼べる名前の `!`)なら呼び出しの括弧で、中を別の式に数える。それ以外はグループの括弧で、
-#   中の最初の字句が下の `own_expression_group_head` の字句(クロージャの頭の `|` / `||` / `move` と、条件を持つ式の `if` /
-#   `match` / `while`)なら、呼び出しの括弧と同じく中を別の式に数える(`a && (|| b && c)()` と
+#   含む)のとき、またはマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call_at`。直前が `!` で、その前が呼べる
+#   名前)のときは呼び出しの括弧で、中を別の式に数える。それ以外はグループの括弧で、中の最初の字句が下の
+#   `own_expression_group_head` の字句(クロージャの頭の `|` / `||` / `move` と、条件を持つ式の `if` / `match` / `while`)なら、
+#   呼び出しの括弧と同じく中を別の式に数える(`a && (|| b && c)()` と
 #   `a && (if b && c { d } else { e })` は外も中も 2 つ)。それ以外は中を外と同じ式に数える(`a && (b || c)` と
 #   `!(a && b) && c` は 3 つ)
 # - `[` は中を別の式に数える。`{` は今の式を終え、中を別の式に数える(閉じた後の続きは、新しく始めた式に数える)
@@ -136,8 +137,7 @@ function opens_call(k,   prev) {
   if (prev == ")") return 1
   if (prev == "]") return 1
   if (is_callable_name(k - 1)) return 1
-  if (prev != "!") return 0
-  return is_callable_name(k - 2)
+  return opens_macro_call_at(k)
 }
 function parenthesis_opens_expression(k) {
   if (opens_call(k)) return 1
