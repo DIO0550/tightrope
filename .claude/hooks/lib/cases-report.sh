@@ -33,6 +33,12 @@
 #
 # 判定は終了コードと報告の見出しを突き合わせて決める（`decide`）。終了コードを見る理由は
 # `.claude/hooks/README.md`「終了コードまで見る」。
+#
+# このファイルと、これを source する判定表では、終了コードで結果を決める grep（`-q` の有無を問わない）へ出力を
+# 渡すときは、パイプでなく here-string で渡す。結果が、grep が入力を最後まで読むかどうかに左右されないようにする
+# ため（`set -o pipefail` の下では、一致で読むのをやめる `-q` のように grep が途中で閉じると、書いている側が
+# SIGPIPE で落ちてパイプラインが失敗し、一致を不一致と読む）。here-string を一時ファイルに書けないとリダイレクトが
+# 失敗し、grep は走らずに不一致と同じ終了コード 1 で終わりうるので、その 1 を反転して成功と読む形（`! grep …`）にしない。
 
 # 食い違ったケースがあれば 1 になる。
 cases_failed=0
@@ -96,9 +102,10 @@ hook_verdict_by_permission() {
 # $1 検出器の報告
 # $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す）
 all_in_category() {
-  local output="$1" heading="$2"
+  local output="$1" heading="$2" unmatched
   [ -n "$output" ] || return 1
-  ! printf '%s\n' "$output" | grep -vE "$heading" >/dev/null
+  unmatched="$(grep -cvE "$heading" <<<"$output")"
+  [ "$unmatched" = "0" ]
 }
 
 # 意図した取りこぼしは pass になるのが正解なので、表の綴りへ戻す。
@@ -171,7 +178,7 @@ reporting_verdict_of() {
   )"
   failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
   output="$(printf '%s\n' "$output" | grep -v '^failed=')"
-  [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG ' && failed_with_ng=yes
+  [ "$failed" = "1" ] && grep -q '^NG ' <<<"$output" && failed_with_ng=yes
   [ "$failed" = "0" ] && all_in_category "$output" '^ok ' && passed_with_only_ok=yes
   if [ "$failed_with_ng" = "yes" ]; then
     reported="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]+([^[:space:]]+:[0-9]+): .*$/\1/p' | paste -sd ' ' -)"
@@ -256,7 +263,7 @@ report_covered_kinds() {
   local detector="$1" covered="$2" kind
   while IFS= read -r kind; do
     [ -n "$kind" ] || continue
-    if printf '%s\n' "$covered" | grep -qxF -- "$kind"; then
+    if grep -qxF -- "$kind" <<<"$covered"; then
       printf 'ok   %s を期待するケースがある\n' "$kind"
     else
       printf 'NG   %s を期待するケースが表に無い\n' "$kind"
