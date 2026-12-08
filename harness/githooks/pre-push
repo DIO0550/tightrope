@@ -103,7 +103,7 @@ run_check "cargo の設定のキーの判定表" bash harness/githooks/lib/cargo
 run_check "lib の使う側の一覧の判定表" bash harness/githooks/lib/lib-users-cases.sh
 run_check "lib の使う側の一覧" bash harness/githooks/lib/lib-users.sh
 
-# 根を受け取る検査に渡す根の判定表(対象の検査は check-roots-cases.sh の冒頭)。
+# 根を受け取る検査に渡す根の判定表(対象の検査は check-roots-cases.sh の `*_script`)。
 run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots-cases.sh
 
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
