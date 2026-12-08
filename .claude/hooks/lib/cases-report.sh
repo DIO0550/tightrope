@@ -15,11 +15,16 @@
 # そこは各判定表が持つ。検出器の種別を docstring の一覧と照合するなら
 # `report_documented_kinds <検出器>`、表の期待がすべての種別を含むかも見るなら
 # `report_covered_kinds <検出器> <期待に出た種別>` を呼ぶ。期待に出た種別を表の分類の欄から取るなら
-# `kinds_in_categories <表> <接頭辞>` を使う。
+# `kinds_in_categories <表> <接頭辞>` を使う。判定表の最後の文が `exit "$cases_failed"` かを照合するなら
+# `report_exits_with_cases_failed <判定表> <報告に出す名前>` を呼ぶ（コメント行と空行を除いた最後の行だけを
+# 読むなら `last_statement <ファイル>`）。
+#
+# 使う側は、このファイルを source する判定表（集めるのは `cases-report-cases.sh` の
+# `tables_sourcing_cases_report`）と、判定表がこのファイルの後に source する
+# `harness/githooks/lib/cases-allowlist.sh`。どの判定表がどの関数を呼ぶかは持たない（関数の名前で grep して引く）。
 #
 # **共有先を作ったのは、`.claude/hooks/lib/` の中に同じ関数が 2 本並んだため**
-# （`rules/coding.md`「同じ処理が2箇所に現れたら共通化する」）。どの判定表がどの関数を使っているかは
-# `.claude/hooks/README.md`「配線」の `lib/cases-report.sh` の行が持つ。
+# （`rules/coding.md`「同じ処理が2箇所に現れたら共通化する」）。
 #
 # 判定は終了コードと報告の見出しを突き合わせて決める（`decide`）。終了コードを見る理由は
 # `.claude/hooks/README.md`「終了コードまで見る」。
