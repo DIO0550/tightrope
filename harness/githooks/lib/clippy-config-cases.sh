@@ -459,10 +459,15 @@ heading_decision_of() {
   echo pass
 }
 
-# 件数を、0 なら `なし`、それ以外なら `<件数>件` にして出す。
+# 件数を、0 なら `なし`、それ以外なら `<件数>件` にして出す。件数が非負の整数でない(件数を数える側が何も
+# 出さなかったときの空を含む)ときは `確かめられない` を出す。
 #
 # $1 件数
 count_label_of() {
+  if ! [[ "$1" =~ ^[0-9]+$ ]]; then
+    echo 確かめられない
+    return 0
+  fi
   if [ "$1" -eq 0 ]; then
     echo なし
     return 0
@@ -470,25 +475,33 @@ count_label_of() {
   echo "$1件"
 }
 
-# 見出しの一覧のうち、clippy.toml / .clippy.toml を指すものの件数を出す。
+# 見出しの一覧のうち、clippy.toml / .clippy.toml を指すものの件数を出す。件数を確かめられない(awk が失敗した。
+# `set -o pipefail` の下で、wc へ渡すパイプの awk の失敗を拾う)ときは何も出さずに 1 を返す。
 #
 # $1 見出しの一覧を書いたファイル
 config_heading_count_of() {
-  awk -F '\t' '$1 ~ /clippy\.toml$/' "$1" | wc -l
+  local count
+  count="$(awk -F '\t' '$1 ~ /clippy\.toml$/' "$1" | wc -l)" || return 1
+  printf '%s\n' "${count//[[:space:]]/}"
 }
 
 # 見出しの一覧のうち、禁止した項目の使用を報告するもの(disallowed_heading_start で始まる見出し)の件数を出す。
+# 件数を確かめられない(awk が失敗した。`set -o pipefail` の下で、wc へ渡すパイプの awk の失敗を拾う)ときは
+# 何も出さずに 1 を返す。
 #
 # $1 見出しの一覧を書いたファイル
 disallowed_heading_count_of() {
-  awk -F '\t' -v start="$disallowed_heading_start" 'index($2, start) == 1' "$1" | wc -l
+  local count
+  count="$(awk -F '\t' -v start="$disallowed_heading_start" 'index($2, start) == 1' "$1" | wc -l)" || return 1
+  printf '%s\n' "${count//[[:space:]]/}"
 }
 
-# clippy の出力にあるコンパイルエラー(`error[E`)の件数を出す。
+# clippy の出力にあるコンパイルエラー(`error[E`)の件数を出す。件数を確かめられない(`selected_line_count_of` が
+# 1 を返す)ときは何も出さずに 1 を返す。
 #
 # $1 clippy の出力を書いたファイル
 compile_error_count_of() {
-  grep -c '^error\[E' "$1"
+  selected_line_count_of '^error\[E' "$1"
 }
 
 # crate の clippy の設定ファイル(config_names)のうち、clippy が読むもののパスを出す。無ければ何も出さない。
