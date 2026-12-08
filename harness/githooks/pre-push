@@ -47,6 +47,7 @@ run_check "行数のラチェット" bash harness/records/count.sh --ratchet
 
 # 上の数え方そのものの判定表。
 run_check "集計の判定表" bash harness/records/count-cases.sh
+run_check "集計の判定表の判定表" bash harness/records/count-cases-cases.sh
 
 # 各 crate のソースのディレクトリ。
 crate_sources=(crates/*/src)

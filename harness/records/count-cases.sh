@@ -77,6 +77,27 @@ run_count() {
   bash "$work/harness/records/count.sh" "$@"
 }
 
+# 合成したツリーの count.sh --shrink を 1 回走らせ、その終了コードを 1 行出す(--shrink の出力は捨てる)。
+shrink_exit_status() {
+  run_count --shrink >/dev/null 2>&1
+  echo "$?"
+}
+
+# 合成したツリーの count.sh --shrink を 1 回走らせ、その出力のうち正規表現に当たる行の件数を返す。
+# --shrink が 0 以外で終われば `終了コード <終了コード>`、件数を確かめられなければ(`selected_line_count_of` が
+# 失敗する) `確かめられない` を返す。
+# 引数: <正規表現(`grep -E` に渡す)>
+shrink_count_verdict_of() {
+  local output status
+  output="$(run_count --shrink)"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "終了コード $status"
+    return 0
+  fi
+  selected_line_count_of -E "$1" <<<"$output" || echo "確かめられない"
+}
+
 # `.claude/agents/` に装置の定義を置く(count.sh は名前しか見ないので中身は空)。
 # 引数: <名前>
 write_agent() {
@@ -461,18 +482,23 @@ report "表= 定義の無い名前=1 本 1 件" \
 build_reviewer_tree 10
 write_finding 1 comment-alpha "レビュー（人）"
 report "alpha-reviewer= 定義の無い名前=0" \
-  "alpha-reviewer=$(reviewer_row alpha-reviewer) 定義の無い名前=$(run_count --shrink | grep -c '定義の無い名前')" \
+  "alpha-reviewer=$(reviewer_row alpha-reviewer) 定義の無い名前=$(shrink_count_verdict_of '定義の無い名前')" \
   "レビュー（人） はどの装置にも「定義の無い名前」にも数えない"
+report "alpha-reviewer" "$(under_heading 'まだ指摘を残していない' | paste -sd' ' -)" \
+  "レビュー（人） だけを残した記録でも、定義のある alpha-reviewer は「まだ指摘を残していない」に出る"
 build_reviewer_tree 10
 append_line 1 '- 出どころ: `レビュー（alpha-reviewer）`'
-report "" "$(reviewer_row alpha-reviewer)" "分類の行が先行しない出どころの行は数えない(既定の表と同じ門)"
+report "終了コード 0 行=" "終了コード $(shrink_exit_status) 行=$(reviewer_row alpha-reviewer)" \
+  "分類の行が先行しない出どころの行は数えない(既定の表と同じ門)"
+report "alpha-reviewer" "$(under_heading 'まだ指摘を残していない' | paste -sd' ' -)" \
+  "分類の行が先行しない出どころの行しか持たない alpha-reviewer は「まだ指摘を残していない」に出る"
 # 見出しが出ないことまで見るのは、正規表現を緩めると alpha の行は変わらず「定義の無い名前」に
 # `alpha-reviewer の 2 巡目` が入る形で通ってしまうため。
 build_reviewer_tree 10
 write_finding 1 comment-alpha "レビュー（alpha-reviewer の 2 巡目）"
 write_finding 2 comment-alpha "レビュー（alpha-reviewer）"
 report "alpha-reviewer=1 本 1 件 最後=pr-2 以降=8 1.0 件/本 定義の無い名前=0" \
-  "alpha-reviewer=$(reviewer_row alpha-reviewer) 定義の無い名前=$(run_count --shrink | grep -c '定義の無い名前')" \
+  "alpha-reviewer=$(reviewer_row alpha-reviewer) 定義の無い名前=$(shrink_count_verdict_of '定義の無い名前')" \
   "括弧の中に名前以外の語を持つ レビュー（alpha-reviewer の 2 巡目） はどの装置にも「定義の無い名前」にも数えない"
 build_reviewer_tree 10
 write_agent a11y-reviewer
@@ -540,8 +566,10 @@ report "候補=該当なし 表=15 本 15 件 最後=pr-15 以降=0 1.0 件/本 
 # 「まだ指摘を残していない」に出る。
 build_tree 0 0
 open_records 10
-report 0 "$(run_count --shrink | grep -c 'まだ指摘を残していない')" \
+report 0 "$(shrink_count_verdict_of 'まだ指摘を残していない')" \
   "定義が 1 つも無ければ「まだ指摘を残していない」の見出しも出ない"
+report 1 "$(shrink_count_verdict_of '^   3-2\. ')" \
+  "定義が 1 つも無くても、「まだ指摘を残していない」の見出しより後ろの 3-2. の見出しは出る"
 
 # 段 2 の「発火 0 のスキル」にはスキルだけが出て、エージェントは出ない(エージェントは段 1 が数える)。
 # 段 2 の門(発火を計測できた記録 10 本)を越えるため、記録 10 本に `- 発火:` の行を置く。

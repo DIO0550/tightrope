@@ -4,6 +4,7 @@
 # `cases_failed` を立て、ok なら立てない）と、表のケースが走ったかの照合（`report_cases_ran`）と、
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
+# grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
 # 判定の取り出し（`reporting_verdict_of`）の判定表。照合の表は一時ディレクトリへ小さな検出器を置いて照合を呼び、
 # `report` の表は検出器を置かずに `report` だけを呼ぶ。この 2 つは、NG を出して `cases_failed` を立てるか ok だけを
 # 出すかを確かめる。
@@ -19,6 +20,8 @@
 #
 # `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
 # 成功を `yes`、失敗を `no` にして確かめる。
+# `selected_line_count_of` も表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、成功を
+# `件数=<出した件数>`、失敗を `失敗`（失敗しても何かを出したなら `失敗 出力=<出した行>`）にして確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -64,7 +67,7 @@
 # 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ）と、
-# 表を持たない `all_in_category` のケースと、最後に本物のルートで呼ぶ照合。
+# 表を持たない `all_in_category` と `selected_line_count_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -326,8 +329,8 @@ report deny "$(decide "$headed_past_pipe_capacity" 1 '^\[alpha\]')" "パイプ�
 
 # grep を、渡した件数を 1 行出して渡した終了コードで終わる関数に差し替えたうえで、渡したコマンドをサブシェルで
 # 1 回走らせ、その標準出力を返し、渡したコマンドの終了コードで終わる。GNU grep が入力を読めずに件数 0 と
-# 終了コード 2 で終わる形は、`decide` と `all_in_category` の中の here-string からは起こせないので、grep の答えの
-# ほうを差し替えて作る。
+# 終了コード 2 で終わる形は、`decide` と `all_in_category` の中の here-string からも、`selected_line_count_of` に
+# here-string で渡す入力からも起こせないので、grep の答えのほうを差し替えて作る。
 #
 # $1 grep が出す件数
 # $2 grep の終了コード
@@ -352,6 +355,40 @@ report no "$(all_in_category '(' '(' 2>/dev/null && echo yes || echo no)" "見�
 report no "$(with_unwritable_here_string all_in_category "$(lines_past_pipe_capacity 'ok   ケース')" '^ok ' && echo yes || echo no)" "here-string の一時ファイルを書けなければ、すべての行が見出しで始まる報告でも、すべての行が見出しで始まるとは読まない"
 report yes "$(all_in_category $'[alpha] 1 件\n[alpha] 2 件' '^\[alpha\]' && echo yes || echo no)" "渡した見出しの正規表現にすべての行が当たれば、すべての行が見出しで始まると読む"
 report no "$(all_in_category $'[alpha] 1 件\n[beta] 2 件' '^\[alpha\]' && echo yes || echo no)" "渡した見出しの正規表現に当たらない行が 1 行でもあれば、すべての行が見出しで始まるとは読まない"
+report broken "$(with_grep_answering 0 0 decide '違反 0 件' 0 '^\[alpha\]')" "grep が件数 0 を出しても終了コード 0 で終われば、件数と終了コードが食い違うとして、検出器が exit 0 でも pass と読まず broken"
+report broken "$(with_grep_answering 1 1 decide '[alpha] 1 件' 1 '^\[alpha\]')" "grep が見出しの件数 1 を出しても終了コード 1 で終われば、件数と終了コードが食い違うとして、検出器が exit 1 でも deny と読まず broken"
+
+# 渡したコマンドを 1 回走らせ、成功すれば `件数=<出した件数>`、失敗すれば `失敗`（失敗しても何かを出したなら
+# `失敗 出力=<出した行>`）を出す。
+#
+# $@ 走らせるコマンドと引数
+count_verdict_of() {
+  local count
+  if count="$("$@")"; then
+    printf '件数=%s\n' "$count"
+    return 0
+  fi
+  echo "失敗${count:+ 出力=$count}"
+}
+
+report 件数=0 "$(with_grep_answering 0 1 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数 0 を出して終了コード 1 で終われば、件数 0 を出す"
+report 件数=3 "$(with_grep_answering 3 0 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が正の件数を出して終了コード 0 で終われば、その件数を出す"
+report 失敗 "$(with_grep_answering 0 2 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'違反 0 件')" "grep が件数 0 を出しても終了コード 2 で終われば、件数を出さずに失敗する"
+report 失敗 "$(with_grep_answering 0 0 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'違反 0 件')" "grep が件数 0 を出しても終了コード 0 で終われば、件数と終了コードが食い違うとして、件数を出さずに失敗する"
+report 失敗 "$(with_grep_answering 1 1 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数 1 を出しても終了コード 1 で終われば、件数と終了コードが食い違うとして、件数を出さずに失敗する"
+report 失敗 "$(with_grep_answering 1 2 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数 1 を出しても終了コード 2 で終われば、件数を出さずに失敗する"
+report 失敗 "$(count_verdict_of selected_line_count_of -E '(' <<<'(' 2>/dev/null)" "正規表現が grep -E に通らなければ、件数を出さずに失敗する"
+count_input="$(mktemp "$work/count-input.XXXXXX")"
+printf '[alpha] 1 件\n違反 0 件\n[alpha] 2 件\n' >"$count_input"
+report 件数=2 "$(count_verdict_of selected_line_count_of -E '^\[alpha\]' "$count_input" </dev/null)" "ファイルを渡せば、そのファイルの中で正規表現に当たる行の件数を出す"
+rm -f "$count_input"
+report 失敗 "$(with_grep_answering 'f:1' 0 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数の行で数の前に別の語を出せば、終了コード 0 でも件数を出さずに失敗する"
+report 失敗 "$(with_grep_answering '' 1 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'違反 0 件')" "grep が件数の行を空で出せば、終了コード 1 でも件数 0 と読まずに失敗する"
+count_files="$(mktemp -d "$work/count-files.XXXXXX")"
+printf '違反 0 件\n' >"$count_files/1-none.txt"
+printf '[alpha] 1 件\n' >"$count_files/2-one.txt"
+report 失敗 "$(cd "$count_files" && count_verdict_of selected_line_count_of -E '^\[alpha\]' 1-none.txt 2-one.txt </dev/null)" "ファイルを 2 つ渡せば、件数の行が <ファイル>:<件数> になるので、件数を出さずに失敗する"
+rm -rf "$count_files"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label status output; do
