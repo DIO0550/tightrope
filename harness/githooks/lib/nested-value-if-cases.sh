@@ -413,6 +413,18 @@ run_case deny "$r1:1: 値として使う if の else if"$'\n'"$r1:2: 値とし�
   'R29 戻り値の型の型マクロ(ret! {}・m::ret! {})の { … } を本体と読まずに飛ばし、never 型(-> !)の後ろの { … } は本体と読んで、その末尾の if の else if を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_file_under "$infrastructure/tests" r1.rs <<'RS' || exit 1
+macro_rules! make {
+    ($type:ident) => {
+        fn choose(a: bool, b: bool) -> $type! {} { if a { 1 } else if b { 2 } else { 3 } }
+    };
+}
+RS
+run_case deny 'crates/infrastructure/tests/r1.rs:3: 値として使う if の else if' \
+  'R30 結合テストの macro_rules で、キーワードの綴りのメタ変数を名前にした戻り値の型のマクロ($type! {})の { … } を本体と読まずに飛ばし、その後ろの本体の末尾の if の else if を出す' \
+  run_with_root "$tree"
+
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 

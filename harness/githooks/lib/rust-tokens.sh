@@ -9,6 +9,13 @@
 # - `reset_lexing()`: 字句の列を空にし、持ち越していた文字列・raw 文字列・ブロックコメントを閉じた状態に戻す
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
 # - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
+# - `is_callable_name(k)`: 字句の列の k の字句が、呼べる名前(識別子のうち `rust-lexical.sh` の `rust_keyword` に無い語。`Self`
+#   と生の識別子を含む。直前の字句が `$` の識別子(マクロのメタ変数 `$type`・`$fn`)は、キーワードの綴りでも呼べる名前と読む)
+#   か。一覧から漏れたキーワードも呼べる名前と読む(どちらへ倒れるかは `rust-lexical.sh` の冒頭の使う側の一覧の項)
+# - `opens_macro_call(k)`: 字句の列の k の字句が、マクロの呼び出しの開き括弧か。開き括弧の直前が `!` で、その前が
+#   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧は当たらない)。
+#   k が `ntok` より後ろなら当たらない(列の外の要素を関数の引数に渡さない。gawk 5.2 は参照だけで作った要素を引数に渡すと
+#   内部エラーで止まる)
 #
 # 結果(字句の列。添字 k は 1 から `ntok` まで、読んだ順)
 # - `ntok`: 字句の数
@@ -30,7 +37,7 @@
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
-#   `opens_raw_ident`・`raw_ident_token` を呼ぶ
+#   `opens_raw_ident`・`raw_ident_token` を呼び、`rust_keyword` を読む
 # - 関数 `report_unreadable(ln, form)` を定義する。
 #   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`)を渡して呼ぶ
 # - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
@@ -73,14 +80,17 @@
 #
 # 使う側(source し、上の約束のとおりに連結して渡す。どれも `rust_token_check_awk` を連結する)
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
-#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。括弧の対は自前の関数で読み、`pair_brackets` を呼ばない
+#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。括弧の対は自前の関数で読み、`pair_brackets` を呼ばない。
+#   `opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、その前のパスを名前として照らさない
 # - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`pair_brackets` の表で、
-#   中を別の式に数える括弧の閉じを決める
+#   中を別の式に数える括弧の閉じを決める。直前が `is_callable_name` の字句の `(` と、`opens_macro_call` に当たる `(` を
+#   呼び出しの括弧と読み、中を別の式に数える
 # - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if と、戻り値の型を書いた関数の本体を
 #   読む。`pair_brackets` の表で、開き括弧から対の閉じ括弧までを飛ばす。開き括弧と閉じ括弧を `is_opener` / `is_closer` で
-#   見分ける。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る(`->` を 2 字句に
-#   分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を 1 字句に
-#   まとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を見逃す)
+#   見分ける。`opens_macro_call` に当たる括弧は対の閉じまで飛ばし、戻り値の型を書いた関数の本体の開きと読まない。`->` が 1 字句
+#   で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る(`->` を 2 字句に分けると引数の `)` の直後の
+#   `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を 1 字句にまとめると `-> Box<<T as X>::Y>` の
+#   `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を見逃す)
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -242,6 +252,17 @@ function lex_line(line,   n, i) {
 }
 function is_opener(t) { return t == "(" || t == "[" || t == "{" }
 function is_closer(t) { return t == ")" || t == "]" || t == "}" }
+function is_callable_name(k) {
+  if (tkind[k] != "I") return 0
+  if (tok[k - 1] == "$") return 1
+  return !(tok[k] in rust_keyword)
+}
+function opens_macro_call(k) {
+  if (k > ntok) return 0
+  if (!is_opener(tok[k])) return 0
+  if (tok[k - 1] != "!") return 0
+  return is_callable_name(k - 2)
+}
 function reset_lexing() {
   ntok = 0
   split("", tok); split("", tkind); split("", tline)
