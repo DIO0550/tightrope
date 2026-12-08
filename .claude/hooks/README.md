@@ -46,6 +46,15 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
 
+**部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
+（`post-merge-review.sh` の MCP のマージは部品を使わないので、そのまま促す）。無い・読めない部品は層 2・層 1 が落とす。
+コマンドの判定の部品（`command-segments.sh` / `git-push-command.sh` / `gh-pr-merge-command.sh`）は、
+`pre-push-check-test.sh` / `post-merge-review-test.sh` がそれぞれのフックと同じ部品を読むので、読めなければ 0 以外で終わる
+（層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。`hook-input.sh` / `firings-log.sh` は、それを読むフックを
+走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる。
+落とすのは部品そのもので、読めない間にフックがしなかったこと（止める・促す・記録する）を後から拾えるかは、
+フックが発火しないときと同じ（「カバー範囲と残る穴」）。
+
 ## 強制力の序列
 
 序列そのものは `AGENTS.md`「強制力の序列」が持つ。**push 前検査の enforcement は git hooks と CI が担う。**
@@ -92,7 +101,8 @@ git hooks へ移せるのは **push 前に痕跡が残る検査だけ**。CI の
 配線済みなら飛ばす形にすると `git push --no-verify` が素通りする。
 
 **黙って通す条件**: `jq` が無い・入力の JSON が読めない・`CLAUDE_PROJECT_DIR` が
-git の作業ツリーでない。**タイムアウトは 600 秒**（`cargo test` がビルドから始まると長い）。
+git の作業ツリーでない・読む `lib/` の部品が無い（読めないときは壊れ方による。「配線」）。
+**タイムアウトは 600 秒**（`cargo test` がビルドから始まると長い）。
 
 ## `post-edit-rust.sh` — 最速のフィードバック
 
