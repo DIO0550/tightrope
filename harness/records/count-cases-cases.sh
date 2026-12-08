@@ -9,53 +9,52 @@
 # 一時ディレクトリに `harness/records/count-cases.sh`・`.claude/hooks/lib/cases-report.sh`・`harness/records/count.sh` を
 # 元と同じ相対パスで写し、写しの `count-cases.sh` を走らせる。写しの組み方は表の 3 列目で選ぶ。`本物` なら
 # このリポジトリの `count.sh` を写す。`落ちる` なら何も出さずに終了コード 3 で終わる偽の `count.sh` を写す。
-# `grep -c が落ちる` ならこのリポジトリの `count.sh` を写し、`-c` を受けたら `0` を出して終了コード 2 で終わり、
-# それ以外は本物の grep に渡す偽の grep を写しの `bin/` に置いて、PATH の先頭にその `bin/` を置いて走らせる。
+# `grep -c が件数 0 で落ちる` ならこのリポジトリの `count.sh` を写し、空白で区切った引数の並びに `-c` を含むなら `0` を出して
+# 終了コード 2 で終わり、それ以外は本物の grep に渡す偽の grep(`cases-fixtures.sh` の
+# `zero_count_failing_program_path_prefix`)を写しの下に置いて、PATH の先頭にその置き場を足して走らせる。
 #
 # 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `count-cases.sh` の出力のうち、行末が
 # 「空白 1 つと対象のケース名」の行の先頭の語(`ok` / `NG`)。その行がちょうど 1 行でなければ `該当 <行数> 行`。
 # 表の前の 1 件は、本物の `count.sh` を写したときの写しの `count-cases.sh` の終了コードを見る。
 set -uo pipefail
 
-records_dir="$(cd "$(dirname "$0")" && pwd)"
-repo_root="$(cd "$records_dir/../.." && pwd)"
+records_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
+repo_root="$(CDPATH= cd -- "$records_dir/../.." && pwd)" || exit 1
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
-# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `count.sh` を元と同じ相対パスで写し、組み方が
-# `grep -c が落ちる` なら偽の grep を `<ツリー>/bin/grep` に置く。写せなければ 1 を返す。
+# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `count.sh` を元と同じ相対パスで写す。組み方が
+# `grep -c が件数 0 で落ちる` なら偽の grep を `<ツリー>` の下に置き、写しを走らせるときに PATH の先頭に足す値を出す
+# (それ以外の組み方では何も出さない)。写せなければ 1 を返す。
 #
 # $1 写す先のツリー
-# $2 写しの組み方(`本物` / `落ちる` / `grep -c が落ちる`。それ以外なら 1 を返す)
+# $2 写しの組み方(`本物` / `落ちる` / `grep -c が件数 0 で落ちる`。それ以外なら 1 を返す)
 place_copy() {
-  local tree="$1" kind="$2" real_grep
+  local tree="$1" kind="$2"
   mkdir -p "$tree/harness/records" "$tree/.claude/hooks/lib" || return 1
   cp "$repo_root/harness/records/count-cases.sh" "$tree/harness/records/count-cases.sh" || return 1
   cp "$repo_root/.claude/hooks/lib/cases-report.sh" "$tree/.claude/hooks/lib/cases-report.sh" || return 1
   case "$kind" in
     本物) cp "$repo_root/harness/records/count.sh" "$tree/harness/records/count.sh" ;;
     落ちる) printf '#!/usr/bin/env bash\nexit 3\n' >"$tree/harness/records/count.sh" ;;
-    'grep -c が落ちる')
+    'grep -c が件数 0 で落ちる')
       cp "$repo_root/harness/records/count.sh" "$tree/harness/records/count.sh" || return 1
-      real_grep="$(type -P grep)" || return 1
-      mkdir -p "$tree/bin" || return 1
-      printf '#!/usr/bin/env bash\nfor arg in "$@"; do\n  [ "$arg" = "-c" ] || continue\n  echo 0\n  exit 2\ndone\nexec %q "$@"\n' \
-        "$real_grep" >"$tree/bin/grep" || return 1
-      chmod +x "$tree/bin/grep"
+      zero_count_failing_program_path_prefix "$tree" grep -c
       ;;
     *) return 1 ;;
   esac
 }
 
-# 写しの `count-cases.sh` を、写しの `bin/` を PATH の先頭に置いて走らせ、標準出力を返す(標準エラーは捨てる)。
-# `bin/` を置いていない写しでは、PATH の先頭に足した `bin/` から引くものは無い。
+# 写しの `count-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を返す(標準エラーは捨てる)。
 #
 # $1 写したツリー
+# $2 PATH の先頭に足す値(`place_copy` が出したもの。省くと何も足さない)
 run_copy() {
-  PATH="$1/bin:$PATH" bash "$1/harness/records/count-cases.sh" 2>/dev/null
+  PATH="${2:-}$PATH" bash "$1/harness/records/count-cases.sh" 2>/dev/null
 }
 
 # 出力のうち、行末が「空白 1 つと対象のケース名」の行の先頭の語を出す。その行がちょうど 1 行でなければ
@@ -79,11 +78,11 @@ verdict_of_case() {
 
 place_copy "$work/本物" 本物 || exit 1
 place_copy "$work/落ちる" 落ちる || exit 1
-place_copy "$work/grep-c-fails" 'grep -c が落ちる' || exit 1
+zero_count_grep_prefix="$(place_copy "$work/zero-count-grep" 'grep -c が件数 0 で落ちる')" || exit 1
 real_output="$(run_copy "$work/本物")"
 real_status=$?
 failing_output="$(run_copy "$work/落ちる")"
-uncountable_output="$(run_copy "$work/grep-c-fails")"
+zero_count_grep_output="$(run_copy "$work/zero-count-grep" "$zero_count_grep_prefix")"
 
 report "終了コード 0" "終了コード $real_status" "C0 本物の count.sh なら写しの count-cases.sh は終了コード 0 で終わる"
 
@@ -93,7 +92,7 @@ while IFS='|' read -r expected label kind target; do
   case "$kind" in
     本物) output="$real_output" ;;
     落ちる) output="$failing_output" ;;
-    'grep -c が落ちる') output="$uncountable_output" ;;
+    'grep -c が件数 0 で落ちる') output="$zero_count_grep_output" ;;
     *) output="" ;;
   esac
   report "$expected" "$(verdict_of_case "$output" "$target")" "$label"
@@ -104,9 +103,9 @@ ok|C3 本物の count.sh なら分類の行が先行しない出どころの行�
 NG|F1 count.sh が何も出さずに終了コード 3 で終わるなら「まだ指摘を残していない」の見出しが出ないケースは ok にならない|落ちる|定義が 1 つも無ければ「まだ指摘を残していない」の見出しも出ない
 NG|F2 count.sh が何も出さずに終了コード 3 で終わるなら レビュー（人） を数えないケースは ok にならない|落ちる|レビュー（人） はどの装置にも「定義の無い名前」にも数えない
 NG|F3 count.sh が何も出さずに終了コード 3 で終わるなら分類の行が先行しない出どころの行を数えないケースは ok にならない|落ちる|分類の行が先行しない出どころの行は数えない(既定の表と同じ門)
-NG|G1 grep が件数を確かめられないなら「まだ指摘を残していない」の見出しが出ないケースは ok にならない|grep -c が落ちる|定義が 1 つも無ければ「まだ指摘を残していない」の見出しも出ない
-NG|G2 grep が件数を確かめられないなら レビュー（人） を数えないケースは ok にならない|grep -c が落ちる|レビュー（人） はどの装置にも「定義の無い名前」にも数えない
-NG|G3 grep が件数を確かめられないなら レビュー（alpha-reviewer の 2 巡目） を数えないケースは ok にならない|grep -c が落ちる|括弧の中に名前以外の語を持つ レビュー（alpha-reviewer の 2 巡目） はどの装置にも「定義の無い名前」にも数えない
+NG|G1 grep が件数を確かめられないなら「まだ指摘を残していない」の見出しが出ないケースは ok にならない|grep -c が件数 0 で落ちる|定義が 1 つも無ければ「まだ指摘を残していない」の見出しも出ない
+NG|G2 grep が件数を確かめられないなら レビュー（人） を数えないケースは ok にならない|grep -c が件数 0 で落ちる|レビュー（人） はどの装置にも「定義の無い名前」にも数えない
+NG|G3 grep が件数を確かめられないなら レビュー（alpha-reviewer の 2 巡目） を数えないケースは ok にならない|grep -c が件数 0 で落ちる|括弧の中に名前以外の語を持つ レビュー（alpha-reviewer の 2 巡目） はどの装置にも「定義の無い名前」にも数えない
 CASES
 report_cases_ran CASES "$cases_before"
 
