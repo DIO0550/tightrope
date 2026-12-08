@@ -130,6 +130,14 @@ run_with_root() {
   bash "$script" "$1"
 }
 
+# 親をカレントにして、相対の根を引数に渡し、標準入力を空にして検査を走らせる。
+#
+# $1 根の親
+# $2 親から見た根の相対パス
+run_with_relative_root() {
+  (cd "$1" && bash "$script" "$2" </dev/null)
+}
+
 # 根をカレントにして、引数なしで検査を走らせる。
 #
 # $1 workspace の根

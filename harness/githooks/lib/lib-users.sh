@@ -3,7 +3,7 @@
 # 下の表 `checked_libs` に並べた lib の「使う側」の一覧(lib の冒頭の `# 使う側` の一覧の見出しに続く項)を、その lib が定義する
 # 名前を読むファイルと照らす検査。使う側の名前と数は一覧にだけ書き、一覧の外の行(Why など)へ書き戻さない。
 #
-# 使い方: bash harness/githooks/lib/lib-users.sh [<根>]   (<根> の既定は .)
+# 使い方: bash harness/githooks/lib/lib-users.sh [<根>]   (<根> の既定は .。<根> のパスの `<リンク>/..` はリンク先の親と読む)
 # 違反が無ければ何も出さずに exit 0。
 # 違反があれば、報告の見出しの下に違反の行を並べ替えて出し、exit 1。<lib> は根からのパス(`harness/githooks/lib/…`)。
 # 違反の行は次の形。
@@ -26,11 +26,12 @@
 # - lib が定義する名前: lib の行のうち、行頭で `<名前>=`(変数)か `<名前>()`(関数)と定義する名前
 # - 一覧の見出し: lib の行のうち、`# 使う側` だけの行か `# 使う側(` で始まる行の最初の 1 つ(`# 使う側との約束` は一覧の
 #   見出しでない)
-# - 一覧: 一覧の見出しの次の行から続く、項(`# - <名前>.sh: ` で始まる行)と、その続きの行(項の後ろの、`#` の後に空白 3 つで
-#   始まる行)。それ以外の行で一覧を終える
-# - 規則 A(使う側): lib と同じディレクトリの `*.sh`(lib 自身を除く。表の別の lib も含む)のうち、`#` で始まらない行に lib が
-#   定義する名前を 1 つでも書いたファイル。名前の前後に識別子の字(英数字と `_`)が続く綴り(`<名前>_x`・`x<名前>`)は、その
-#   名前と読まない
+# - 一覧: 一覧の見出しの次の行から続く、項と、その続きの行(項の後ろの、`#` の後に空白 3 つで始まる行)。それ以外の行で
+#   一覧を終える。項は `# - ` で始まり、その後ろから最初の `: ` の前まで(<名前>)が `.sh` で終わる行。<名前> は空白を含んで
+#   よく、`.sh` の前に 1 字以上要る
+# - 規則 A(使う側): lib と同じディレクトリの、実体が通常のファイルの `*.sh`(シンボリックリンクはリンク先で見る。lib 自身を
+#   除く。表の別の lib も含む)のうち、`#` で始まらない行に lib が定義する名前を 1 つでも書いたファイル。名前の前後に識別子の
+#   字(英数字と `_`)が続く綴り(`<名前>_x`・`x<名前>`)は、その名前と読まない
 # - 規則 B(一覧の外の名前): lib の行のうち、一覧の項と続きの行を除く行(一覧の見出しの行と、コードの行を含む)に、使う側の
 #   名前(`.sh` 付き)か語幹(`.sh` を除いたもの)を書いた行。名前の前後にファイル名の字(英数字と `_` と `-`)が続く綴りは
 #   当たらない。使う側の名前は、表のすべての lib の、規則 A で使う側に数えたファイルと一覧の項の和(別の lib の使う側の
@@ -45,10 +46,14 @@
 # - コードの行の後ろのコメント(`echo x # $<名前>`)か、字下げした `#` の行にだけ lib が定義する名前を書いたファイルを使う側に
 #   数える → コメントから名前を外すか、字下げの無い `#` の行へ移す
 # - lib が定義する名前と同じ名前の自前の変数・関数(`local <名前>=…`)を持つファイルを使う側に数える → 自前の名前を変える
+# - 名前に `: ` を含むファイルを使う側に数えると、上の「照らすもの」の一覧の項の <名前> に書けないので、一覧に無い使う側と
+#   出る。項に書くとその行で一覧が終わり(`: ` の前が `.sh` で終わるなら、その名前の項と読む)、後ろの項の使う側も一覧に無い
+#   使う側・一覧の外の使う側の名前として出る → ファイル名から `: ` を外す
 #
 # 見ない形
 # - 表に無い lib(`# 使う側` の一覧の見出しを持っていても照らさない)
 # - lib と同じディレクトリの外(下のディレクトリ・上のディレクトリ)のファイルと、`.sh` 以外のファイル
+# - 実体が通常のファイルでない `*.sh`(ディレクトリ・壊れたシンボリックリンクなど)
 # - lib が字下げして定義する名前(関数の中の変数)と、`#` で始まる行(字下げの無いもの)にだけ書いた lib が定義する名前
 # - awk の関数の水準でしか頼らない lib どうしの関係(連結した awk の中で別の lib の関数を呼ぶ)。lib が定義する名前は行頭の
 #   `<名前>=`・`<名前>()` の形だけなので、awk の関数(`function <名前>(…)`)は名前に入らない
@@ -91,15 +96,21 @@ lib_dir="$root/$lib_dir_from_root"
 lib_paths=()
 while IFS= read -r lib; do
   [ -f "$lib_dir/$lib" ] || exit_unavailable "照らす lib の $lib_dir/$lib がありません"
-  lib_paths+=("$lib_dir/$lib")
+  lib_paths+=("$lib_dir_from_root/$lib")
 done <<<"$checked_libs"
+
+candidate_paths=()
+for candidate in "$lib_dir"/*.sh; do
+  [ -f "$candidate" ] || continue
+  candidate_paths+=("$lib_dir_from_root/${candidate##*/}")
+done
 
 heading="lib の使う側の一覧が、lib が定義する名前を読むファイルと食い違っています(使う側の名前は $lib_dir_from_root の lib の冒頭の「# 使う側」の一覧にだけ書きます。照らし方は harness/githooks/lib/lib-users.sh の冒頭)"
 
-# 引数の前に並べた表の lib を lib として読み(表にあるファイル名を初めて読むとき)、続く同じディレクトリの `*.sh`(表の lib も
-# もう一度)を使う側の候補として読んで、違反の行を `<lib>:<行>: <文>` で 1 件 1 行に出す awk。表は環境変数 `CHECKED_LIBS`、
-# 違反の行の <lib> の前に付けるディレクトリは `REPORT_DIR` で受け取る。行頭で定義する名前を 1 つも読めない lib があれば、違反の
-# 行の代わりにそのパスを出して `NO_DEFINITIONS_STATUS` の終了コードで終える。
+# 引数の前に並べた表の lib を lib として読み(表にあるファイル名を初めて読むとき)、続く同じディレクトリの、実体が通常の
+# ファイルの `*.sh`(表の lib ももう一度)を使う側の候補として読んで、違反の行を `<lib>:<行>: <文>` で 1 件 1 行に出す awk。
+# 表は環境変数 `CHECKED_LIBS`、違反の行の <lib> の前に付けるディレクトリは `REPORT_DIR` で受け取る。行頭で定義する名前を
+# 1 つも読めない lib があれば、違反の行の代わりにそのパスを出して `NO_DEFINITIONS_STATUS` の終了コードで終える。
 scan_awk='
 function is_shell_name_char(c) { return c ~ /[A-Za-z0-9_]/ }
 function is_file_name_char(c) { return c ~ /[A-Za-z0-9_-]/ }
@@ -127,10 +138,14 @@ function has_word(line, word, shell_name_only,   offset, at, start, before, afte
 }
 function report(lib, ln, message) { print report_dir "/" lib ":" ln ": " message }
 function is_list_heading(line) { return line == "# 使う側" || index(line, "# 使う側(") == 1 }
-function item_name_of(line,   rest) {
-  if (line !~ /^# - [^ :]+\.sh: /) return ""
+function item_name_of(line,   rest, name_end, name) {
+  if (index(line, "# - ") != 1) return ""
   rest = substr(line, 5)
-  return substr(rest, 1, index(rest, ": ") - 1)
+  name_end = index(rest, ": ")
+  if (name_end == 0) return ""
+  name = substr(rest, 1, name_end - 1)
+  if (name !~ /.\.sh$/) return ""
+  return name
 }
 function is_item_continuation(lib, line) { return item_count[lib] > 0 && index(line, "#   ") == 1 }
 function remember_definition(lib, line,   name) {
@@ -240,8 +255,18 @@ END {
 }
 '
 
-found="$(CHECKED_LIBS="$checked_libs" REPORT_DIR="$lib_dir_from_root" NO_DEFINITIONS_STATUS="$no_definitions_status" LC_ALL=C \
-  awk "$scan_awk" "${lib_paths[@]}" "$lib_dir"/*.sh)"
+# 根へ移って根からのパスを渡すのは、`<名前>=` で始まる相対の根から組んだパスを、awk がファイルでなく変数の代入と読むため。
+# `CDPATH=` で cd する理由は `test-file-path.sh` の `awk_rs_files_under` の上。相対の根に `./` を付けるのは、根の `-` を cd が
+# OLDPWD と読まないため。`-P` で移るのは、根の下を確かめた `[ -d ]`・`[ -f ]` と候補を並べた glob と同じく、`<リンク>/..` を
+# リンク先の親と読むため。
+case "$root" in
+  /*) root_to_enter="$root" ;;
+  *) root_to_enter="./$root" ;;
+esac
+found="$(
+  export CHECKED_LIBS="$checked_libs" REPORT_DIR="$lib_dir_from_root" NO_DEFINITIONS_STATUS="$no_definitions_status" LC_ALL=C
+  CDPATH= cd -P -- "$root_to_enter" && awk "$scan_awk" "${lib_paths[@]}" "${candidate_paths[@]}"
+)"
 scan_status=$?
 if [ "$scan_status" -eq "$no_definitions_status" ]; then
   exit_unavailable "照らす lib の $found から、行頭で定義する名前を 1 つも読めません"
