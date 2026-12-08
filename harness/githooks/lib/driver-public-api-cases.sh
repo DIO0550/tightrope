@@ -910,6 +910,12 @@ run_case deny "$r1:2: std::fs::File" \
   'D89 pub でない struct の where 句の <…> の中の { 1 }(struct S where Foo<{ 1 }>: Sized { a: u8 })をフィールドの開きと読まず、次の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub fn f(x: [std::fs::File; (M != 0) as usize], y: std::fs::ReadDir) {}' || exit 1
+run_case deny "$r1:1: M"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir"$'\n'"$r1:1: usize" \
+  'D90 配列の長さの比較(M != 0)の != の ! をマクロの ! と読まず、M と後ろの引数の std::fs::ReadDir も出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -1132,6 +1138,24 @@ place_tree || exit 1
 printf 'thread_local! { static X: u8 = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
   'R34 項目の位置のマクロ(thread_local! { … })の後ろの項目も読み、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Self::ret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R35 Self:: で始まる型の位置のマクロ(-> Self::ret! {})も ret を Self:: の次の名前として飛ばさず 読めない形(型の位置のマクロ)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::\nret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R36 パスの途中で改行した型の位置のマクロ(-> m::<改行>ret! {})は、パスの最初の段 m の行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> ret!\n{} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R37 ! と括弧のあいだで改行した型の位置のマクロ(-> ret!<改行>{})は、括弧の行ではなくパスの行に 読めない形(型の位置のマクロ)を出す' \
   run_with_root "$tree"
 
 # 検査できない

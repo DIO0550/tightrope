@@ -55,9 +55,9 @@
 # `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろのパス全体を綴りにして
 # `impl <綴り>` / `dyn <綴り>` で照らす。
 #
-# マクロ: 照らす範囲で、パスの直後の `!` に開き括弧が続く形(`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`)は、パスを
-# 名前として照らさず、パスの最初の段の行に「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。`!` の前がパスでない形
-# (never 型の `-> ! { … }`)はマクロと読まない。開き括弧をマクロの呼び出しと読むかは `rust-tokens.sh` の `opens_macro_call_at`。
+# マクロ: 照らす範囲で、後ろにマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call`)が `!` を挟んで続くパス
+# (`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、パスを名前として照らさず、パスの最初の段の行に
+# 「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。
 #
 # 最初の段を結ぶもの: 照らすファイルのすべての項目の並び(ファイルと inline の mod。`#[cfg(test)]` の mod を含み、impl・
 # trait の中を除く)で、可視性によらず次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの最初の段と、
@@ -107,6 +107,8 @@
 # - glob の use(`#[cfg(test)]` の inline の mod の中の `use super::*;` を含む)を出す → 名前を並べて use する
 # - 照らす範囲の中の式の位置のマクロ(配列の長さの `[u8; m!()]`・`Foo<{ m!() }>`)も「型の位置のマクロ」で出す → driver の
 #   公開 API の型にマクロを書かない
+# - 引数のパターンの位置のマクロ(`pub fn f(m!(x): u8)`)も「型の位置のマクロ」で出す → driver の公開 API の引数のパターンに
+#   マクロを書かない
 # - マクロの括弧の中の `impl`(`-> ret! { impl X for Y {} }`)は、型の位置のマクロに加えて、項目の並びの外の impl も出す
 #   → driver の公開 API の型にマクロを書かない
 #
@@ -258,7 +260,7 @@ function add_exposable_row(row,   fields) {
   if (fields[4] != "") watched_name[fields[4]] = 1
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
-function closer_of(k,   depth) {
+function closing_position_of(k,   depth) {
   depth = 0
   for (; k <= ntok; k++) {
     if (is_opener(tok[k])) depth++
@@ -269,7 +271,7 @@ function closer_of(k,   depth) {
   return ntok + 1
 }
 function group_end(k,   e) {
-  e = closer_of(k)
+  e = closing_position_of(k)
   if (e > ntok) report_unreadable(tline[ntok], "閉じない括弧")
   return e
 }
@@ -297,7 +299,7 @@ function stop_outside_angles(k, stops) {
   k = stop_at(k, stops)
   while (1) {
     if (tok[k] == "<") { k = stop_at(angle_end(k) + 1, stops); continue }
-    if (!opens_macro_call_at(k)) return k
+    if (!opens_macro_call(k)) return k
     k = stop_at(group_end(k) + 1, stops)
   }
 }
@@ -320,14 +322,14 @@ function is_unchecked_single_name(j, angle_depth,   binds_associated_type) {
 }
 function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
   if (tkind[j] != "I") return j
+  last = path_last(j)
+  if (opens_macro_call(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closing_position_of(last + 2) }
   t = tok[j]
   starts_relative_path = is_relative_path_root(t) && tok[j + 1] == "::"
   skipped_keyword = is_keyword(t) && !starts_relative_path
   if (skipped_keyword) return j
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
-  if (follows_self) return path_last(j)
-  last = path_last(j)
-  if (opens_macro_call_at(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closer_of(last + 2) }
+  if (follows_self) return last
   unchecked_name = last == j && is_unchecked_single_name(j, angle_depth)
   if (unchecked_name) return j
   spelling = spelling_of(j, last)

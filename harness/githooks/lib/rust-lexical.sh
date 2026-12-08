@@ -23,23 +23,33 @@
 #   関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` を使わない(空白の字が識別子にくっついた語は、
 #   この検査の「見ない形」)
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
-#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる)と `is_relative_path_root`(パスの最初の段)
-# - chained-conditions.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で読むのは `rust_keyword`(`(` の直前の語が
-#   呼べる名前か。一覧から漏れた語の直後の `(` を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる)
+#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる)と `is_relative_path_root`(パスの最初の段)。`rust-tokens.sh` の
+#   `opens_macro_call` を通って `rust_keyword` を読む(型の位置のマクロか。一覧から漏れた語の `!(…)`(配列の長さの
+#   `[u8; if !(A) { 1 } else { 0 }]`)を型の位置のマクロと出して括弧の中の名前を照らさず、照らす範囲の終わりの前の漏れた語の
+#   `! {`(`-> &'static mut ! { … }`。stable の rustc は受け付けない)では範囲を後ろの項目まで延ばす。どちらも出す行は残り、
+#   落とす側へ倒れる)
+# - chained-conditions.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では一覧を読まず、`rust-tokens.sh` の
+#   `is_callable_name` と `opens_macro_call` を通って `rust_keyword` を読む(`(` が呼び出しの括弧か。一覧から漏れた語の直後の
+#   `(`(`if (a && b) && c`)と `!(`(`if !(a && b) && c`)を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる)
 # - nested-value-if.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばない(一覧から `if` が漏れると、
-#   生の識別子 `r#if` から `r#` が外れてキーワードの `if` と読み、誤検知へ倒れる)
+#   生の識別子 `r#if` から `r#` が外れてキーワードの `if` と読み、誤検知へ倒れる)。`rust-tokens.sh` の `opens_macro_call` を
+#   通って `rust_keyword` を読む(戻り値の型の位置の括弧を本体と読まないか。マクロの外で stable の rustc が受け付ける形には、
+#   そこで漏れた語の `!` に開き括弧が続くものが無い。never 型を戻り値の外に置く `-> &'static mut ! { … }` では、`mut` が漏れると
+#   `{ … }` を本体と読まず、見逃しへ倒れる)
 # - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ。自分の式に組み込んで、rustc が空白と読む字を照らす
-# `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼ぶ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。
+# `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼び、`rust_keyword` を読む関数(`is_callable_name`・
+# `opens_macro_call`)を持つ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。
 # その awk を連結する使う側(どれが当たるかは `rust-tokens.sh` の一覧)は、生の識別子をその awk が呼ぶ `raw_ident_token` で読み、
 # `rustc_whitespace_pattern` をその awk へ渡す。
 #
 # Why(`rust_keyword` と生の識別子の読み方を、一覧から漏れたときの倒れ方が違う使う側で使い回す。`rules/coding.md`「同じ一覧を、
-# 安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧を読む道は、一覧(`rust_keyword` か `is_keyword`)を自分で読む道と、
-# `raw_ident_token` を通る道の 2 つある。生の識別子は、`rust_lexical_awk` を連結するどの使う側も `raw_ident_token` で読み
+# 安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 一覧を読む道は 3 つある。一覧(`rust_keyword` か `is_keyword`)を自分で
+# 読む道、`raw_ident_token` を通る道、`rust-tokens.sh` の `is_callable_name` か `opens_macro_call` を通る道(どの使う側がどの
+# 道を通るかは上の一覧の項)。生の識別子は、`rust_lexical_awk` を連結するどの使う側も `raw_ident_token` で読み
 # (自分で呼ぶものは上の一覧の項、`rust-tokens.sh` の awk が呼ぶものは一覧の下の文)、`is_keyword` に当たる語だけ `r#` を
-# 残す。キーワードが漏れたときの倒れ方は使う側ごとに違う(上の一覧の項)。それでも、一覧を読むどの使う側も「この語は Rust の
-# キーワードか」を問うていて、一覧を直す先は言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子に
-# `r#` を残すかも、同じ一覧で決める。
+# 残す。キーワードが漏れたときの倒れ方は使う側ごと・道ごとに違う(上の一覧の項)。それでも、一覧を読むどの使う側も「この語は
+# Rust のキーワードか」を問うていて、一覧を直す先は言語仕様の 1 つしかなく、片方の検査のために足し引きする語は無い。生の識別子
+# に `r#` を残すかも、同じ一覧で決める。
 # Why(`rustc_whitespace_pattern` を使う側と `rust-tokens.sh` の awk で使い回す): どれも「rustc がこの字を空白と読むか」を
 # 問うていて、直す先は言語仕様の 1 つしかない。
 

@@ -50,8 +50,8 @@
 #   まで(`angle_end`。中の括弧は対の閉じまで飛ばし、対の `>` より先に対の無い閉じ括弧(`<` を囲む括弧の閉じ)か括弧の外の `;`
 #   が来たら対の `>` が無いと読む)を、ほかの開き括弧(`(`・`[`)は対の閉じまでを飛ばすので、`-> [u8; 2]` の `;` や
 #   `-> Foo<{ 2 > 1 }>`・`where Foo<{ N > 1 }>: Sized` の `{ … }` は本体と読まない
-# - マクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call_at`。型マクロ `-> ret! {}`・`-> m::ret! {}`)は対の閉じ
-#   まで飛ばし、本体と読まない。`!` の前が `->` の `{`(never 型 `-> ! { … }`)は本体と読む
+# - 型の位置のマクロ(`-> ret! {}`・`-> m::ret! {}`)の括弧は対の閉じまで飛ばし、本体と読まない(飛ばす括弧は `rust-tokens.sh`
+#   の `opens_macro_call` に当たるもの)。never 型の `-> ! { … }` の `{ … }` は本体と読む
 # - 本体の開きより先に `;` が来たら、本体の無い宣言と読む。対の無い `>`・対の無い閉じ括弧(`fn` を囲む括弧の閉じ)・対の `>` の
 #   無い `<` が来ても、本体を決めない(下の「漏れの倒れる向き」)
 # - 修飾子(`pub`・`const`・`async`・`unsafe`・`extern "C"`)・関数の名前・戻り値の型の綴りは見ない
@@ -67,8 +67,9 @@
 #   空にすると、else を持つ文の if の else if と、枝の中の if をすべて出す)
 # - 範囲の終わり(`;` と閉じ括弧。`ends_range`)は、漏れると範囲が延びて後ろの `else {` を拾い、落とす側へ倒れる
 # - 2 つの一覧は中身が違う(`{` は文の区切りだけ、`)` は範囲の終わりだけ)ので使い回さない
-# - 生の識別子を読むのは `rust-lexical.sh` の `raw_ident_token`(`rust_keyword` から `if` が漏れたときの倒れ方は
-#   `rust-lexical.sh` の冒頭の使う側の項)
+# - 生の識別子を読むのは `rust-lexical.sh` の `raw_ident_token`、本体と読まない型の位置のマクロの括弧を決めるのは
+#   `rust-tokens.sh` の `opens_macro_call` で、どちらも `rust-lexical.sh` の `rust_keyword` を読む(一覧からキーワードが漏れた
+#   ときの倒れ方は `rust-lexical.sh` の冒頭の使う側の項)
 # - 戻り値の型を書いた関数の本体の読み方の形に当たらない宣言(マクロの中の `fn $name`・`->` の後ろの `<` と `>` が釣り合わない
 #   並び・`;` も本体も無いまま閉じ括弧で終わる宣言(`m! { fn f() -> u8 }`)。対の無い `>` と対の無い閉じ括弧はそこで読み終え、
 #   対の無い `<` は、対の `>` より先に `<` を囲む括弧の閉じ・括弧の外の `;`・字句の終わりのどれかが来たら読み終える)は、
@@ -208,7 +209,7 @@ function fn_body_open_after(j) {
     if (tok[j] == ";") return 0
     if (tok[j] == ">") return 0
     if (is_closer(tok[j])) return 0
-    if (opens_macro_call_at(j)) { j = group_end(j); continue }
+    if (opens_macro_call(j)) { j = group_end(j); continue }
     if (tok[j] == "{") return j
     if (tok[j] == "<") { j = angle_end(j); continue }
     if (is_opener(tok[j])) j = group_end(j)

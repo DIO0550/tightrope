@@ -29,11 +29,10 @@
 #
 # 数え方
 # - 式ごとに、二項の `&&` / `||` を数える。式を終えるときに 2 つ以上(条件が 3 つ以上)なら出す
-# - `(` は、直前の字句が `)` / `]` / 呼べる名前(識別子で `rust-lexical.sh` の `rust_keyword` に無い語。`Self` と生の識別子を
-#   含む)のとき、またはマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call_at`。直前が `!` で、その前が呼べる
-#   名前)のときは呼び出しの括弧で、中を別の式に数える。それ以外はグループの括弧で、中の最初の字句が下の
-#   `own_expression_group_head` の字句(クロージャの頭の `|` / `||` / `move` と、条件を持つ式の `if` / `match` / `while`)なら、
-#   呼び出しの括弧と同じく中を別の式に数える(`a && (|| b && c)()` と
+# - `(` は、直前の字句が `)` / `]` / 呼べる名前(`rust-tokens.sh` の `is_callable_name`)のとき、またはマクロの呼び出しの開き
+#   括弧(`m!(…)` の `(`。当たる括弧は `rust-tokens.sh` の `opens_macro_call`)のときは呼び出しの括弧で、中を別の式に数える。
+#   それ以外はグループの括弧で、中の最初の字句が下の `own_expression_group_head` の字句(クロージャの頭の `|` / `||` / `move`
+#   と、条件を持つ式の `if` / `match` / `while`)なら、呼び出しの括弧と同じく中を別の式に数える(`a && (|| b && c)()` と
 #   `a && (if b && c { d } else { e })` は外も中も 2 つ)。それ以外は中を外と同じ式に数える(`a && (b || c)` と
 #   `!(a && b) && c` は 3 つ)
 # - `[` は中を別の式に数える。`{` は今の式を終え、中を別の式に数える(閉じた後の続きは、新しく始めた式に数える)
@@ -45,8 +44,9 @@
 # 漏れの倒れる向き
 # - 単項の直前に置ける記号(`symbol_before_unary`)とキーワード(`keyword_before_unary`)の一覧は、漏れると単項を二項と読み、
 #   落とす側へ倒れる(一覧を空にすると、ファイルの先頭とライフタイムの後ろを除くすべての `&&` / `||` を二項と読む)
-# - 呼び出しの括弧は「`rust_keyword` に無い語」で決める(キーワードが漏れたときの倒れ方は `rust-lexical.sh` の冒頭の使う側の項)。
-#   呼ばれうる名前は列挙できないので、呼び出しの側を許可リストにはできない
+# - 呼び出しの括弧は「`rust_keyword` に無い語」で決める(`rust-tokens.sh` の `is_callable_name` と `opens_macro_call`。
+#   キーワードが漏れたときの倒れ方は `rust-lexical.sh` の冒頭の使う側の項)。呼ばれうる名前は列挙できないので、呼び出しの側を
+#   許可リストにはできない
 # - 2 つの単項の一覧と `rust_keyword` は、倒れる向きが違うので使い回さない
 # - 中を別の式に数えるグループの括弧の頭の一覧(`own_expression_group_head`)は、漏れるとその括弧の中を外と同じ式に数え、
 #   落とす側へ倒れる(一覧を空にすると、すべてのグループの括弧の中を外と同じ式に数える)
@@ -128,16 +128,12 @@ function is_unary_position(k,   prev) {
   if (tkind[prev] == "I") return tok[prev] in keyword_before_unary
   return 0
 }
-function is_callable_name(j) {
-  if (tkind[j] != "I") return 0
-  return !(tok[j] in rust_keyword)
-}
 function opens_call(k,   prev) {
   prev = tok[k - 1]
   if (prev == ")") return 1
   if (prev == "]") return 1
   if (is_callable_name(k - 1)) return 1
-  return opens_macro_call_at(k)
+  return opens_macro_call(k)
 }
 function parenthesis_opens_expression(k) {
   if (opens_call(k)) return 1
