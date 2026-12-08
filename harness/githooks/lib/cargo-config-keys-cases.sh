@@ -29,9 +29,9 @@ set -uo pipefail
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/cargo-config-keys.sh"
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
-source "$here/cases-allowlist.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT

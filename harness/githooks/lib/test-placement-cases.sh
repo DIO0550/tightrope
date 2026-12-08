@@ -16,9 +16,9 @@ script="$here/test-placement.sh"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/cases-allowlist.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 heading='^テストが実装と同じファイルにあります'
 inline_tests=$'pub fn f() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {}\n}\n'

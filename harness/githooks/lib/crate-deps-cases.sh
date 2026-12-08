@@ -18,9 +18,9 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/crate-deps.sh"
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
-source "$here/cases-allowlist.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
 trap 'rm -rf "$work"' EXIT

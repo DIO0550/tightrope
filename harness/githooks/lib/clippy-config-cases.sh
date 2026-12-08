@@ -30,8 +30,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd "$here/../../.." && pwd -P)"
 script="$here/rust-checks.sh"
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
 trap 'rm -rf "$work"' EXIT

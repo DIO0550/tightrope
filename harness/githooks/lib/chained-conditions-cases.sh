@@ -22,10 +22,10 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/../../.." && pwd)"
 script="$here/chained-conditions.sh"
 
-source "$repo_root/.claude/hooks/lib/cases-report.sh"
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
-source "$here/cases-allowlist.sh"
-source "$here/cases-pair-brackets-check.sh"
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
+source "$here/cases-pair-brackets-check.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT

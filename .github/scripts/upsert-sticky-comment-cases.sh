@@ -22,7 +22,7 @@ script="$scripts_dir/upsert-sticky-comment.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-source "$repo_root/.claude/hooks/lib/cases-report.sh"
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 marker='<!-- sticky-comment: cases -->'

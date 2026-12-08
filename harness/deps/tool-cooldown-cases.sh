@@ -15,8 +15,8 @@ detector="$here/tool-cooldown.sh"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
-source "$here/../../.claude/hooks/lib/cases-report.sh"
-source "$here/../../.claude/hooks/lib/cases-fixtures.sh"
+source "$here/../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 heading='^tool-cooldown: .* 日経っていない$'
 index="$work/index"
