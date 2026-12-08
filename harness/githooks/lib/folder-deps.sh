@@ -248,8 +248,8 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、I/O と数えない
 # モジュールと I/O の例外は改行区切りの `FOLDER_DEPS_NON_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
 # 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY` で受け取る。見ない置き場は
-# `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方は
-# `rust-lexical.sh` の `rust_lexical_awk` が持つ。
+# `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方・属性の
+# 始まりの読み方(`opens_attribute`)は `rust-lexical.sh` の `rust_lexical_awk` が持つ。
 # 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 function is_ident(t,   head) {
@@ -436,12 +436,6 @@ function is_pub_before(k,   open) {
   open = opening_paren_of(k - 1)
   if (open <= 1) return 0
   return tok[open - 1] == "pub"
-}
-function opens_attribute(k) {
-  if (tok[k] != "#") return 0
-  if (tok[k + 1] == "[") return 1
-  if (tok[k + 1] != "!") return 0
-  return tok[k + 2] == "["
 }
 function sets_path(k) { if (tok[k] != "path") return 0; return tok[k + 1] == "=" }
 function report_attribute_paths(   k, inside, bracket_depth) {

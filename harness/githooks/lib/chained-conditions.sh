@@ -96,9 +96,9 @@ heading='3 つ以上の条件を論理演算子(&& / ||)でつないだ式があ
 
 # 照らすファイル(`is_checked_file`)の字句の列を、ファイルを読み終えるたびに(`check_tokens`)式ごとに二項の `&&` / `||` を
 # 数えて、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。`rust-tokens.sh` の `rust_token_check_awk` の後ろに連結する
-# (ファイルごとに字句の列を溜める骨組みと、括弧の対の表 `bracket_partner` はその awk が持つ)。式は入れ子の段ごとに持ち
-# (`expression_depth`)、中を別の式に数える開き括弧の対の閉じ括弧の位置を表に持つ(`closes_expression_at`)。空白とみなす字の
-# 式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
+# (ファイルごとに字句の列を溜める骨組みと、括弧の対の表と、それを引いて開き括弧の対の閉じ括弧の位置を返す `group_end` はその
+# awk が持つ)。式は入れ子の段ごとに持ち(`expression_depth`)、中を別の式に数える開き括弧の対の閉じ括弧の位置を表に持つ
+# (`closes_expression_at`)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
   split("( [ { , ; : = ! & | < > + - * / % ^ @ . # $ ~ :: -> && ||", symbol_before_unary_words, " ")
@@ -148,7 +148,7 @@ function count_if_binary(k) {
 function open_bracket(k, opens_expression) {
   if (!opens_expression) return
   open_expression()
-  if (k in bracket_partner) closes_expression_at[bracket_partner[k]] = 1
+  closes_expression_at[group_end(k)] = 1
 }
 function close_bracket(k) {
   if (k in closes_expression_at) close_expression()
@@ -171,7 +171,6 @@ function read_token(k,   t) {
 }
 function is_checked_file(p) { return !is_crate_fixtures_path(p) }
 function check_tokens(   k) {
-  pair_brackets()
   split("", closes_expression_at)
   expression_depth = 0
   open_expression()

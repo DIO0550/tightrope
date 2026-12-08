@@ -936,7 +936,7 @@ run_case deny "$r1:1: 読めない形(閉じない文字列かコメント)" 'R2
 
 place_tree || exit 1
 printf 'pub fn a() {}\n}\n' | place_case || exit 1
-run_case deny "$r1:2: 読めない形(項目でない字句 })" 'R3 余分な } は 読めない形(項目でない字句 })を出す' run_with_root "$tree"
+run_case deny "$r1:2: 読めない形(余分な閉じ括弧)" 'R3 余分な } は、その行に 読めない形(余分な閉じ括弧)だけを出し、読めない形(項目でない字句 })を重ねない' run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'pub fn a(p: &Path -> PathBuf {}' || exit 1
@@ -1312,6 +1312,146 @@ place_tree || exit 1
 place_case <<<'impl X { pub' || exit 1
 run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
   'R62 閉じない impl の本体の中の可視性(impl X { pub)で終わるファイルは、X と 読めない形(閉じない括弧)と 読めない形(項目でない字句 )を出し、本体の外へ戻った後も重ねて報告しない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl X {\npub fn f() {\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
+  'R63 入れ子で 2 つ閉じない括弧(impl X {<改行>pub fn f() {)は、一番外側の開き括弧の行に 読めない形(閉じない括弧)を 1 回だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> u8) { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:2: std::fs::File" \
+  'R64 項目の並びの外の余分な )(-> u8) {)は、その行に 読めない形(余分な閉じ括弧)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S { pub a: u8]\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(余分な閉じ括弧)"$'\n'"$r1:3: std::fs::File" \
+  'R65 { を ] で閉じた struct(pub struct S { pub a: u8]<改行>})は、] を { の対と読み、次の行の } に 読めない形(余分な閉じ括弧)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const A: Option<u8 = None;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R66 const の型の対の > が無い <(Option<u8 = None;)は、< の行に 読めない形(閉じない <)を出し、次の行の pub fn には -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'fn f() -> Foo<u8 { loop {} } pub fn g() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 読めない形(閉じない <)" \
+  'R67 照らさない fn の戻り値の対の > が無い <(-> Foo<u8 {)は、後ろの pub fn を読み飛ばさず -> std::fs::File と 読めない形(閉じない <)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl Foo<;> for E {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: E"$'\n'"$r1:1: Foo"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R68 対の > より先に ; が来る <(impl Foo<;> for E)は <…> と読まず、Foo と E と 読めない形(閉じない <)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Option<u8;\npub fn g() -> Option<u8;\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: u8" \
+  'R69 対の > が無い < が 2 つの項目にあれば、見出しの走査で括弧の外に最初に出会った < の行に 読めない形(閉じない <)を 1 回だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl<T X for Y {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: T"$'\n'"$r1:1: X"$'\n'"$r1:1: Y"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R70 型引数の並びの対の > が無い <(impl<T X)は型引数を宣言せず、T を名前として照らし、読めない形(閉じない <)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '# x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 #)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:2: std::fs::File" \
+  'R71 後ろが [ でない #(# x)は属性と読まず、# と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#![allow(x)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'R72 内側の属性(#![allow(x)])は属性と読んで飛ばし、読めない形を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const A: Option<u8 = None;' || exit 1
+place_file_under "$infrastructure/src/driver" r2.rs <<<'pub const A: Option<u8 = None;' || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:1: 読めない形(閉じない <)"$'\n'"$r2:1: 読めない形(閉じない <)" \
+  'R73 前のファイルで 読めない形(閉じない <)を出したことを次のファイルへ持ち越さず、どちらのファイルの対の > が無い <(Option<u8 = None;)にも 読めない形(閉じない <)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl Foo< for E {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: E"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R74 直後が for の対の > が無い <(impl Foo< for E)は trait の impl と読み、Foo を照らさず E と 読めない形(閉じない <)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 #)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:2: std::fs::File" \
+  'R75 ! の後ろが [ でない #(#!x)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: Vec<u8) {}\npub const A: Option<u8 = None;\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(閉じない <)" \
+  'R76 括弧の中の対の無い <(f(a: Vec<u8))は数えず、見出しの走査で括弧の外に出会った <(Option<u8 = None;)の行に 読めない形(閉じない <)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn a() {}\n]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(余分な閉じ括弧)"$'\n'"$r1:3: std::fs::File" \
+  'R77 余分な ] は、その行に 読めない形(余分な閉じ括弧)だけを出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<A: Into<u8>, B>(a: A, b: B) {}' || exit 1
+run_case deny "$r1:1: Into"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 A"$'\n'"$r1:1: 型引数 B" \
+  'R78 型引数の境界の <…> を閉じた後ろの , (A: Into<u8>, B)は型引数を区切り、Into と u8 と 型引数 A と 型引数 B を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<A: Tr<u8, B>>(a: A) {}' || exit 1
+run_case deny "$r1:1: B"$'\n'"$r1:1: Tr"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 A" \
+  'R79 型引数の境界の <…> の中の , (A: Tr<u8, B>)は型引数を区切らず、B を宣言した型引数と読まずに名前として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub type A = Vec<std::fs::File>' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'R80 字句の列の最後の字句が対の > なら(改行も ; も無い pub type A = Vec<std::fs::File>)<…> と読み、読めない形(閉じない <)を出さずに std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S { pub a: Vec<u8 }\npub const B: bool = 1 > 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: bool"$'\n'"$r1:3: std::fs::File" \
+  'R81 フィールドの型の < の対の > を探す走査は < を囲む } で止まり、後ろの項目の > (1 > 2)を対と読まずに 読めない形(閉じない <)を出し、後ろの項目の bool と std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'x[0]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 [)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:2: std::fs::File" \
+  'R82 # で始まらない [ (x[0])は属性と読まず、x と [ を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#a[b]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 #)"$'\n'"$r1:1: 読めない形(項目でない字句 [)"$'\n'"$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:2: std::fs::File" \
+  'R83 # の 2 つ後ろが [ でも、あいだが ! でない(#a[b])なら属性と読まず、# と a と [ を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct Example { pub value: String }\nconst LESS: bool = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R84 後ろに , の無い最後のフィールド(pub struct Example { pub value: String })の走査は } で止まり、後ろの項目の < (1 < 2)に 読めない形(閉じない <)を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct Example(pub String);\nconst LESS: bool = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R85 タプル struct の最後のフィールド(pub struct Example(pub String);)の走査は ) で止まり、後ろの項目の < (1 < 2)に 読めない形(閉じない <)を出さずに、次の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 検査できない

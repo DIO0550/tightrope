@@ -716,6 +716,12 @@ run_case deny "$r1:1: 値として使う if の中の if" \
 
 run_pair_brackets_unreadable_cases || exit 1
 
+place_tree || exit 1
+printf 'fn f() -> u8 {\n    if a { if b { 1 } else { 2 } } else { 3 }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:2: 値として使う if の中の if" \
+  'U5 閉じない本体(fn f() -> u8 {)は字句の終わりまでを本体と読み、末尾の値として使う if の中の if と 読めない形(閉じない括弧)を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 run_pair_brackets_unavailable_cases || exit 1

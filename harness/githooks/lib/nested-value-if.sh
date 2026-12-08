@@ -37,7 +37,8 @@
 #   位置の if と読む
 # - 値の位置の if のうち、範囲の終わり(`;` か、その if を囲む括弧の閉じ)より前に `else {` が来たものを、値として使う if と
 #   読む。範囲は if から、その `else` のブロックの閉じまで。`else` の無い if は値を選ばないので見ない
-# - 先を読む途中の開き括弧は、対の閉じまで飛ばす(括弧の対は、ファイルの字句を 1 回走査して作る表で決める)
+# - 先を読む途中の開き括弧は、対の閉じまで飛ばす(括弧の対は `rust-tokens.sh` の `group_end` で決める。閉じない開き括弧からは
+#   字句の終わりまでを飛ばす)
 # - `else` の直後の `if` は、連鎖の続きとして読み進め、読んでいる if の連鎖の if と記録する。それ以外の `if` が同じ段に
 #   出たら(条件に置いた if など)、その if を同じ規則で読んだ終わりまで飛ばし(飛ばした中の `else` の直後の `if` は、
 #   飛ばした if の連鎖の if)、その読みが `;` か閉じで終わったら外側もそこで終える
@@ -46,10 +47,11 @@
 # - キーワードの `fn` の 2 つ後ろの字句(名前の後ろ)から、`<` で始まるなら対の `>` までを飛ばした先が `(` なら、それを引数の
 #   括弧と読む。引数の `)` の直後の字句が `->` なら、戻り値の型を書いた関数と読む(ジェネリクス・引数・where 句の中の `->` は
 #   見ない)
-# - `->` の後ろから先を読み、最初に出た `{` を本体の開きと読み、その対の閉じ `}` を本体の閉じと読む。途中の `<` は対の `>`
-#   まで(`angle_end`。中の括弧は対の閉じまで飛ばし、対の `>` より先に対の無い閉じ括弧(`<` を囲む括弧の閉じ)か括弧の外の `;`
-#   が来たら対の `>` が無いと読む)を、ほかの開き括弧(`(`・`[`)は対の閉じまでを飛ばすので、`-> [u8; 2]` の `;` や
-#   `-> Foo<{ 2 > 1 }>`・`where Foo<{ N > 1 }>: Sized` の `{ … }` は本体と読まない
+# - `->` の後ろから先を読み、最初に出た `{` を本体の開きと読み、その対の閉じ `}` を本体の閉じと読む(閉じない `{` なら、字句の
+#   終わりまでを本体と読む)。途中の `<` は対の `>` まで(`rust-tokens.sh` の `angle_end`。中の括弧は対の閉じまで飛ばし、対の `>`
+#   より先に閉じ括弧(`<` を囲む括弧の閉じか、余分な閉じ括弧)・括弧の外の `;`・字句の終わりが来たら対の `>` が無いと読む)を、
+#   ほかの開き括弧(`(`・`[`)は対の閉じまでを飛ばすので、`-> [u8; 2]` の `;` や `-> Foo<{ 2 > 1 }>`・
+#   `where Foo<{ N > 1 }>: Sized` の `{ … }` は本体と読まない
 # - 型の位置のマクロ(`-> ret! {}`・`-> m::ret! {}`・マクロの中の `-> $type! {}`)の括弧は対の閉じまで飛ばし、本体と読まない
 #   (飛ばす括弧は `rust-tokens.sh` の `opens_macro_call` に当たるもの)。never 型の `-> ! { … }` の `{ … }` は本体と読む
 # - 本体の開きより先に `;` が来たら、本体の無い宣言と読む。対の無い `>`・対の無い閉じ括弧(`fn` を囲む括弧の閉じ)・対の `>` の
@@ -72,9 +74,9 @@
 #   ときの倒れ方は `rust-lexical.sh` の冒頭の使う側の項)
 # - 戻り値の型を書いた関数の本体の読み方の形に当たらない宣言(マクロの中の `fn $name`・`->` の後ろの `<` と `>` が釣り合わない
 #   並び・`;` も本体も無いまま閉じ括弧で終わる宣言(`m! { fn f() -> u8 }`)。対の無い `>` と対の無い閉じ括弧はそこで読み終え、
-#   対の無い `<` は、対の `>` より先に `<` を囲む括弧の閉じ・括弧の外の `;`・字句の終わりのどれかが来たら読み終える)は、
-#   本体を決めず、その本体の末尾の if を文の if と読んで見逃しへ倒れる(落とす側へ倒すと、戻り値の型の無い unit の関数の末尾の
-#   文の if を出す)
+#   対の無い `<` は、対の `>` より先に閉じ括弧(`<` を囲む括弧の閉じか、余分な閉じ括弧)・括弧の外の `;`・字句の終わりのどれかが
+#   来たら読み終える)は、本体を決めず、その本体の末尾の if を文の if と読んで見逃しへ倒れる(落とす側へ倒すと、戻り値の型の
+#   無い unit の関数の末尾の文の if を出す)
 # - `,` では読み終えない(where 句の `T: A, U: B`)ので、マクロの中の `fn f() -> u8, { … }` は `{ … }` を本体と読み、落とす側へ倒れる
 #
 # 落とす側へ倒した代償と、避け方(避け方は、値を返さない unit の if にだけ使う。値を返す if は上の「直し方」で直す。値を返す
@@ -124,18 +126,17 @@ root="${1:-.}"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
-# 照らすファイル(`is_checked_file`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`)括弧の対の表(`bracket_partner`)
-# を `rust-tokens.sh` の `rust_token_check_awk` の `pair_brackets` で作り、
-# 連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り(`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の
-# 位置の表(`typed_return_fn_body_close`)を作って(`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め
-# (`nested_if_message`)、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k ごとに、範囲の
-# 終わりの字句(`range_end_at[k]`)と、その if が `else {` を持つか(値として使う if か。`selects_value_at[k]`)を持ち、範囲を
-# 読むときに連鎖の続きとして通った if j に、その連鎖の始まりの if の位置(`chain_head_at[j]`)を置く。後ろの if から順に読むので、
-# 範囲の中の同じ段に出た別の if は表を引くだけで飛ばせる。本体の末尾の if かは、範囲の終わりの次の字句を本体の閉じの表で
-# 引いて決める(`is_typed_return_fn_tail_at`。if の終わりは範囲の表だけが決める)。`<` から対の `>` までを飛ばすのは、
-# 引数の括弧の前(`params_open_of`)も本体の開きの前(`fn_body_open_after`)も `angle_end`(driver-public-api.sh の同じ名前の
-# 関数の写しに、対の無い閉じ括弧と括弧の外の `;` で対の `>` が無いと読む判定を足したもの)。どちらの表も、ファイルを読み終える
-# たびに空にして作り直す。
+# 照らすファイル(`is_checked_file`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`。括弧の対は `rust-tokens.sh` の
+# `rust_token_check_awk` の `group_end` で引く)、連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り
+# (`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の位置の表(`typed_return_fn_body_close`)を作って
+# (`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め(`nested_if_message`)、違反の行を
+# `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k ごとに、範囲の終わりの字句(`range_end_at[k]`)と、
+# その if が `else {` を持つか(値として使う if か。`selects_value_at[k]`)を持ち、範囲を読むときに連鎖の続きとして通った if j
+# に、その連鎖の始まりの if の位置(`chain_head_at[j]`)を置く。後ろの if から順に読むので、範囲の中の同じ段に出た別の if は
+# 表を引くだけで飛ばせる。本体の末尾の if かは、範囲の終わりの次の字句を本体の閉じの表で引いて決める
+# (`is_typed_return_fn_tail_at`。if の終わりは範囲の表だけが決める)。`<` から対の `>` までを飛ばすのは、
+# 引数の括弧の前(`params_open_of`)も本体の開きの前(`fn_body_open_after`)も `rust-tokens.sh` の `angle_end`。どちらの表も、
+# ファイルを読み終えるたびに空にして作り直す。
 # 空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 violations_awk='
 BEGIN {
@@ -147,10 +148,6 @@ function follows_else(k) { return tok[k - 1] == "else" }
 function is_chain_head_at(k) {
   if (!is_if_at(k)) return 0
   return !follows_else(k)
-}
-function group_end(k) {
-  if (k in bracket_partner) return bracket_partner[k]
-  return ntok
 }
 function follows_statement_separator(k) { return tok[k - 1] in statement_separator }
 function ends_range(j) {
@@ -184,19 +181,6 @@ function read_if_ranges(   k) {
   for (k = ntok; k >= 1; k--) {
     if (is_chain_head_at(k)) read_if_range(k)
   }
-}
-function angle_end(k,   depth) {
-  depth = 0
-  for (; k <= ntok; k++) {
-    if (is_opener(tok[k])) { k = group_end(k); continue }
-    if (is_closer(tok[k])) return ntok + 1
-    if (tok[k] == ";") return ntok + 1
-    if (tok[k] == "<") depth++
-    if (tok[k] != ">") continue
-    depth--
-    if (depth == 0) return k
-  }
-  return ntok + 1
 }
 function params_open_of(k,   j) {
   j = k + 2
@@ -257,7 +241,6 @@ function mark_ifs_in_value_if(k,   j) {
 }
 function is_checked_file(p) { return !is_crate_fixtures_path(p) }
 function check_tokens(   k) {
-  pair_brackets()
   read_if_ranges()
   read_typed_return_fn_bodies()
   split("", nested_if_message)

@@ -19,8 +19,13 @@
 #     照らす項目が宣言した、ライフタイムでない型引数・const 引数
 #   <ファイル>:<行>: cfg(test) の無い、テストのパスに当たる mod
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない括弧 /
-#     閉じない文字列かコメント / 文字
+#     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない < /
+#     閉じない括弧 / 余分な閉じ括弧 / 閉じない文字列かコメント / 文字
+#     閉じない括弧・余分な閉じ括弧・閉じない文字列かコメント・文字をどの行に出すかは `rust-tokens.sh` の冒頭の
+#     `rust_tokens_awk` と `rust_token_check_awk`。項目の位置の閉じ括弧は、項目でない字句として重ねて出さない
+#     閉じない < は、下の「照らす範囲」の終わりを探す走査と、impl の trait のパスの後ろの `<…>` を探す走査で括弧の外に
+#     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
+#     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
 #     属性・可視性・修飾子を飛ばした後ろで字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に出す
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / 根を 2 つ以上受け取った /
@@ -39,17 +44,19 @@
 # - `pub use` の葉(`*`・`{…}` の中の名前・モジュールの名前を含む)。結んだ名前が許可表の綴りでなければ葉の名前を出す
 # - `type` の右辺(可視性によらない)
 # - impl(可視性によらない): 型引数と境界、self の型、`where`、中のすべての fn のシグネチャ・関連型・関連 const の型。
-#   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`)の後ろに `for` があれば trait の impl で、trait のパスは `<…>` の
-#   中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。`for` が無ければ、型引数の後ろから `{` までを
-#   丸ごと照らす
-# - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで)と、終わりの字句でない括弧
-#   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは `{`・`;`、struct / union の
-#   見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は `{`、フィールドの型は `,`
-#   (並びの最後は閉じ括弧)、`type` の右辺は `;`、const / static の型は `=`・`;`。タプル struct の `)` の後ろの `where` は、
-#   括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す。マクロの呼び出しの括弧(下の
-#   「型の位置のマクロ」)は、終わりの字句でも対の閉じまで飛ばす
-# - 対の `>` が無い `<` からは字句の終わりまでを読み、同じ並びの後ろの項目を項目として読まない(フィールドの型は並びの閉じ括弧
-#   まで、タプル struct の `where` は `;` まで、const / static は型だけを伸ばして後ろの項目も読む)
+#   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`。対の `>` が無い `<` なら `<` だけ)の後ろに `for` があれば
+#   trait の impl で、trait のパスは `<…>` の中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。
+#   `for` が無ければ、型引数の後ろから `{` までを丸ごと照らす
+# - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
+#   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
+#   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
+#   `{`、フィールドの型は `,`(並びの最後は閉じ括弧)、`type` の右辺は `;`、const / static の型は `=`・`;`。タプル struct の
+#   `)` の後ろの `where` は、括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す。マクロの
+#   呼び出しの括弧(下の「型の位置のマクロ」)は、終わりの字句でも対の閉じまで飛ばす
+# - 対の `>` が無い `<`(対の `>` より先に閉じ括弧・括弧の外の `;`・字句の終わりが来るもの。`rust-tokens.sh` の `angle_end`)は
+#   `<…>` と読まず、`<` の 1 字句だけを飛ばして同じ終わりの字句を探す。その終わりの字句より前にある後ろの項目の字句は、
+#   項目として読まず、この項目の照らす範囲として照らす(`pub fn a() -> Foo<` の次の行の `pub fn b(x: u8) -> Bar;` は、
+#   終わりの字句の `;` まで a のシグネチャとして読み、`b`・`fn`・`u8`・`Bar` を名前として出す)
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
 #
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
@@ -79,8 +86,9 @@
 #   フィールドを可視性によらず照らす
 #
 # 型引数: 照らす項目(pub な fn・pub な trait と impl の中の fn・pub な struct / union / enum / trait・impl・`type`)が宣言した
-# ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む)。宣言した名前は、
-# その項目の中では名前として照らさない。impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
+# ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む。対の `>` が無い `<` は
+# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。宣言した名前は、その項目の中では名前として照らさない。
+# impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
 #
 # mod: inline の mod は中を読む。mod のパスは、このファイルの段(ファイルのパスから `.rs` を除いたもの。mod.rs・lib.rs・
 # main.rs なら、そのディレクトリ)に、外側の inline の mod の名前と自身の名前(`r#` を外す)を `/` でつないだもの。
@@ -134,8 +142,13 @@
 #   テストからも使える)
 # - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
+# - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
+# - 本体を持たない項目(`pub struct S`・`pub enum E`・`pub union U`・`pub trait T`・`impl X` など。rustc が受け付けない形)。
+#   本体が無いことを読めない形として出さない。見出しの名前と型引数は照らす。ファイルの途中なら、見出しの終わりの字句を
+#   後ろの項目の中に探し、それより前の後ろの項目の字句を見出しとして照らす(`pub struct S<X>` の次の行が `pub fn g() …`
+#   なら、`fn` と `g` を名前として出す)
 #
-# 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword` と
+# 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
 # `is_test_file_path` は `test-file-path.sh`)。
 #
@@ -264,6 +277,12 @@ done <<<"$exposable_spellings"
 # - `bangless_path_first` / `bangless_path_last`: 最後に `starts_item_macro` が読んだ、`!` の続かなかったパスの始まりと最後の
 #   段の位置(`is_inside_bangless_path(k)` で k がその中かを見る)。その中の k から始まるパスは最後の段が同じなので、読み直さずに
 #   項目の位置のマクロでないと読む。ファイルごとに `check_tokens` が、どの位置も中にしない値へ戻す
+#
+# `<…>` を読む関数(照らす範囲の終わりと、impl の trait のパスに使う)
+# - `angle_resume_at(k)`: 字句の列の k の `<` から読み進める走査が、その次の字句から読み直す位置。対の `>`
+#   (`rust-tokens.sh` の `angle_end`)があればその位置、無ければ `report_unpaired_angle(k)` を呼んで k(`<` 自身)を返す
+# - `report_unpaired_angle(k)`: k の行に「閉じない <」を出す。このファイルで出した後(`unpaired_angle_reported` が立っている)
+#   なら何も出さない。`unpaired_angle_reported` はファイルごとに `check_tokens` が戻す
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -278,21 +297,6 @@ function add_exposable_row(row,   fields) {
   if (fields[4] != "") watched_name[fields[4]] = 1
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
-function closing_position_of(k,   depth) {
-  depth = 0
-  for (; k <= ntok; k++) {
-    if (is_opener(tok[k])) depth++
-    if (!is_closer(tok[k])) continue
-    depth--
-    if (depth == 0) return k
-  }
-  return ntok + 1
-}
-function group_end(k,   e) {
-  e = closing_position_of(k)
-  if (e > ntok) report_unreadable(tline[ntok], "閉じない括弧")
-  return e
-}
 function stop_at(k, stops,   t) {
   for (; k <= ntok; k++) {
     t = tok[k]
@@ -301,22 +305,22 @@ function stop_at(k, stops,   t) {
   }
   return ntok + 1
 }
-function angle_end(k,   depth) {
-  depth = 0
-  for (; k <= ntok; k++) {
-    if (is_opener(tok[k])) { k = group_end(k); continue }
-    if (tok[k] == "<") depth++
-    if (tok[k] != ">") continue
-    depth--
-    if (depth == 0) return k
-  }
-  return ntok + 1
+function report_unpaired_angle(k) {
+  if (unpaired_angle_reported) return
+  unpaired_angle_reported = 1
+  report_unreadable(tline[k], "閉じない <")
+}
+function angle_resume_at(k,   e) {
+  e = angle_end(k)
+  if (e <= ntok) return e
+  report_unpaired_angle(k)
+  return k
 }
 function stop_outside_angles(k, stops) {
   stops = stops "< "
   k = stop_at(k, stops)
   while (1) {
-    if (tok[k] == "<") { k = stop_at(angle_end(k) + 1, stops); continue }
+    if (tok[k] == "<") { k = stop_at(angle_resume_at(k) + 1, stops); continue }
     if (!opens_macro_call(k)) return k
     k = stop_at(group_end(k) + 1, stops)
   }
@@ -355,7 +359,7 @@ function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, s
   skipped_keyword = is_keyword(t) && !starts_relative_path
   if (skipped_keyword) return j
   last = path_last(j)
-  if (opens_macro_call(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closing_position_of(last + 2) }
+  if (opens_macro_call(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return group_end(last + 2) }
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
   if (follows_self) return last
   unchecked_name = last == j && is_unchecked_single_name(j, angle_depth)
@@ -398,13 +402,15 @@ function forget_generic(name) {
   generic[name]--
   if (generic[name] <= 0) delete generic[name]
 }
-function declare_generics(k, checked,   depth, expects_name, separates_parameter) {
+function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
   if (tok[k] != "<") return k - 1
-  depth = 0
+  last = angle_end(k)
+  if (last > ntok) return k - 1
+  depth = 1
   expects_name = 1
-  for (; k <= ntok; k++) {
-    if (tok[k] == "<") { depth++; if (depth == 1) continue }
-    if (tok[k] == ">") { depth--; if (depth == 0) return k }
+  for (k++; k < last; k++) {
+    if (tok[k] == "<") depth++
+    if (tok[k] == ">") depth--
     separates_parameter = depth == 1 && tok[k] == ","
     if (separates_parameter) { expects_name = 1; continue }
     if (is_opener(tok[k])) { expects_name = 0; k = group_end(k); continue }
@@ -413,13 +419,13 @@ function declare_generics(k, checked,   depth, expects_name, separates_parameter
     if (tok[k] == "const") { declare_generic(k + 1, checked); continue }
     if (tkind[k] == "I") declare_generic(k, checked)
   }
-  return ntok
+  return last
 }
 function is_cfg_test_at(k) {
   return tok[k] == "#" && tok[k + 1] == "[" && tok[k + 2] == "cfg" && tok[k + 3] == "(" && tok[k + 4] == "test" && tok[k + 5] == ")" && tok[k + 6] == "]"
 }
 function skip_attributes(k) {
-  while (tok[k] == "#") {
+  while (opens_attribute(k)) {
     if (is_cfg_test_at(k)) has_cfg_test = 1
     if (tok[k + 1] == "!") k++
     k = group_end(k + 1) + 1
@@ -484,8 +490,7 @@ function parse_fields(k, pub_only,   e, f, fe, field_pub, restricted, checks_fie
     if (field_pub) f++
     restricted = field_pub && opens_visibility_scope(f)
     if (restricted) f = group_end(f) + 1
-    fe = stop_outside_angles(f, " , ")
-    if (fe > e) fe = e
+    fe = stop_outside_angles(f, " , ) ] } ")
     checks_field = field_pub || !pub_only
     if (checks_field) check_region(f, fe)
   }
@@ -541,7 +546,7 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   path_end = path_last_at(path_start)
   if (path_end) path_end++
   trait_path_end = path_end
-  if (tok[trait_path_end] == "<") trait_path_end = angle_end(trait_path_end) + 1
+  if (tok[trait_path_end] == "<") trait_path_end = angle_resume_at(trait_path_end) + 1
   is_trait_impl = path_end > 0 && tok[trait_path_end] == "for"
   if (is_trait_impl) { check_region(path_end, trait_path_end); check_region(trait_path_end + 1, e) }
   if (!is_trait_impl) check_region(g + 1, e)
@@ -665,6 +670,7 @@ function parse_item_body(k, inside_checked,   t, checked) {
   if (t == "impl") return parse_impl(k)
   if (starts_extern_crate(k)) return stop_at(k, " ; ")
   if (starts_item_macro(k)) return item_macro_end(k)
+  if (is_closer(t)) return k
   report_unreadable(tline[k], "項目でない字句 " t)
   if (is_opener(t)) return group_end(k)
   return k
@@ -690,6 +696,7 @@ function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p)
 function check_tokens(   k) {
   split("", item_list); split("", generic)
   generic_count = 0
+  unpaired_angle_reported = 0
   cfg_test_depth = 0
   bangless_path_first = 1
   bangless_path_last = 0
