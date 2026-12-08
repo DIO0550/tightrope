@@ -52,7 +52,7 @@ lib_dir="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-source "$lib_dir/cases-report.sh"
+source "$lib_dir/cases-report.sh" || exit 1
 
 # 空白区切りの種別を 1 行 1 つにする。`-` は空にする。
 #

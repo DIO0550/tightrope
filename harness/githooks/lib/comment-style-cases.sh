@@ -16,9 +16,9 @@ script="$here/comment-style.sh"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/cases-allowlist.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 heading='^doc 以外のコメントがあります'
 

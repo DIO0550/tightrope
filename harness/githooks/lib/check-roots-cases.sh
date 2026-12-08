@@ -18,8 +18,8 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/../../.." && pwd)"
 
-source "$repo_root/.claude/hooks/lib/cases-report.sh"
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 isolate_git_env
 

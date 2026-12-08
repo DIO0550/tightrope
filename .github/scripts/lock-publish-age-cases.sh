@@ -23,8 +23,8 @@ scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$scripts_dir/../.." && pwd)"
 detector="$scripts_dir/lock-publish-age.sh"
 
-source "$repo_root/.claude/hooks/lib/cases-report.sh"
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 isolate_git_env
 unset LOCK_PUBLISH_AGE_INDEX_URL LOCK_PUBLISH_AGE_CONFIG

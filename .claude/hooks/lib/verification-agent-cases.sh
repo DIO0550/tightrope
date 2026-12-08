@@ -21,8 +21,8 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-. "$lib_dir/cases-report.sh"
-. "$lib_dir/cases-fixtures.sh"
+. "$lib_dir/cases-report.sh" || exit 1
+. "$lib_dir/cases-fixtures.sh" || exit 1
 
 track_hook="$lib_dir/../track-verification-agent-activity.sh"
 block_hook="$lib_dir/../block-git-during-verification-agent.sh"

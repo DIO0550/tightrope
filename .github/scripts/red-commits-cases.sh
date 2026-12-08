@@ -19,8 +19,8 @@ red_commits_script="$scripts_dir/red-commits.sh"
 check_script="$scripts_dir/check-red-commits.sh"
 tally_script="$repo_root/harness/githooks/lib/check-tally.sh"
 
-source "$repo_root/.claude/hooks/lib/cases-report.sh"
-source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 外から受け継いだものを消す。PRE_PUSH_REQUIRE_ALL は CI が渡し、残すと C6 は何を壊しても通る。
 isolate_git_env

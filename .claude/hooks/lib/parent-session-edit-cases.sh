@@ -14,8 +14,8 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-. "$lib_dir/cases-report.sh"
-. "$lib_dir/cases-fixtures.sh"
+. "$lib_dir/cases-report.sh" || exit 1
+. "$lib_dir/cases-fixtures.sh" || exit 1
 
 hook="$lib_dir/../block-parent-session-edit.sh"
 record_hook="$lib_dir/../record-firings.sh"

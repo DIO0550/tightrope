@@ -18,9 +18,9 @@ script="$here/test-file-length.sh"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
-source "$here/../../../.claude/hooks/lib/cases-report.sh"
-source "$here/cases-allowlist.sh"
-source "$here/../../../.claude/hooks/lib/cases-fixtures.sh"
+source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 上限の値は入れない(値を検査と判定表の 2 箇所に持たない)。
 heading='^テストのファイルが [0-9]+ 行を超えています'
