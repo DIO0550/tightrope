@@ -108,6 +108,19 @@ verdict() {
   esac
 }
 
+# 30 バイトほどの行で、パイプの容量（64KiB）を余裕を持って超える行数。容量をわずかに超えるだけでは
+# 落ちる形が毎回は再現しないので、余裕を持たせて毎回再現させる。
+pipe_overflow_lines=20000
+
+# 1 行を `pipe_overflow_lines` 回出す。
+#
+# $1 出す行
+lines_past_pipe_capacity() {
+  local filler
+  printf -v filler '%*s' "$pipe_overflow_lines" ''
+  printf '%s' "${filler// /"$1"$'\n'}"
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r expected label check reported documented covered; do
   [ -n "$check" ] || continue
@@ -124,6 +137,13 @@ NG|表の期待に無い種別を実装が持つ|covered|alpha beta|alpha beta|a
 CASES
 report_cases_ran CASES "$cases_before"
 
+place_detector "alpha beta" "alpha beta" "$work/detector.py"
+covered_past_pipe_capacity="$(
+  printf '%s\n' alpha beta
+  lines_past_pipe_capacity '表の期待に出たほかの種別'
+)"
+report ok "$(reporting_verdict_of report_covered_kinds "$work/detector.py" "$covered_past_pipe_capacity")" "表の期待に出た種別の一覧の先頭に実装の種別があり、その後ろがパイプの容量を超えても ok"
+
 cases_before=$cases_reported
 while IFS='|' read -r expected label report_expected report_decision; do
   [ -n "$label" ] || continue
@@ -139,13 +159,15 @@ NG|期待と判定が食い違うと NG の行を出し、cases_failed を立て
 REPORT_CASES
 report_cases_ran REPORT_CASES "$cases_before"
 
-# 偽の照合の表に書いた行の綴りを、照合が出す 1 行にする。`-` は何も出さない。表に知らない綴りなら 1 を返す。
+# 偽の照合の表に書いた行の綴りを、照合が出す 1 行（`manyok` だけは ok の行を `pipe_overflow_lines` 行）にする。
+# `-` は何も出さない。表に知らない綴りなら 1 を返す。
 #
-# $1 行の綴り（`ok` / `NG` / `at` / `at2` / `unnumbered` / `flat` / `note` / `ngloc` / `midng` / `ngtight` /
-#    `midok` / `oktight` / `failedtext` / `spaced` / `nocolon` / `emptyno` / `tight` / `-`）
+# $1 行の綴り（`ok` / `manyok` / `NG` / `at` / `at2` / `unnumbered` / `flat` / `note` / `ngloc` / `midng` /
+#    `ngtight` / `midok` / `oktight` / `failedtext` / `spaced` / `nocolon` / `emptyno` / `tight` / `-`）
 reporting_line() {
   case "$1" in
     ok) printf '%s\n' 'ok   偽の照合のケース' ;;
+    manyok) lines_past_pipe_capacity 'ok   偽の照合のケース' ;;
     NG) printf '%s\n' 'NG   偽の照合のケース' ;;
     at) printf '%s\n' '       a-cases.sh:2: source "$lib_dir/cases-report.sh"' ;;
     at2) printf '%s\n' '       lib/b-cases.sh:4: . "$lib_dir/cases-report.sh"' ;;
@@ -230,11 +252,21 @@ NG|字下げした行の <パス>:<行番号> の後に : が無ければ、NG �
 NG|字下げした行の <パス>: の後の行番号が空なら、NG に位置を続けない|NG emptyno|1
 NG|字下げした行の <パス>:<行番号>: の後に空白が無ければ、NG に位置を続けない|NG tight|1
 broken|字下げした <パス>:<行番号> の行があっても、cases_failed を立てなければ位置を続けず broken|NG at|0
+NG|NG の行の後にパイプの容量を超える ok の行が続いても、cases_failed を立てれば NG|NG manyok|1
+broken|ok の行の前に照合の行ではない行があり、パイプの容量を超える ok の行が続けば、cases_failed を立てなくても broken|note manyok|0
 REPORTING_VERDICT_CASES
 report_cases_ran REPORTING_VERDICT_CASES "$cases_before"
 
 report broken "$(reporting_verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
 report ok "$(cases_failed=1; reporting_verdict_of reporting_line ok)" "呼ぶ前に cases_failed が立っていても、cases_failed に触れない照合が ok の行だけを出せば ok"
+
+# `ulimit -f 0` で、パイプの容量を超える here-string を bash が書く一時ファイルを書けなくする。`trap '' XFSZ` は、
+# 書く側を SIGXFSZ で落とさず、リダイレクトの失敗（終了コード 1）にするため。
+report broken "$(
+  trap '' XFSZ
+  ulimit -f 0
+  reporting_verdict_of fake_reporting note manyok 0 2>/dev/null
+)" "here-string の一時ファイルを書けなくても、照合の行ではない行を含む出力を ok と読まず broken"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
