@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・落ちる検出器・
-# 失敗するプログラム・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
@@ -79,9 +79,9 @@ place_cargo_config() {
   place_file_under "$1" .cargo/config.toml
 }
 
-# 起動すると読めなかったと言って 2 で落ちるプログラムを置き、PATH の先頭に足す値を返す。落ちる引数の綴りを渡せば、
-# その綴りを空白で区切った引数の並びに含むときだけ落ち、それ以外は置いた時点の PATH で見つかる同じ名前のプログラムへ
-# そのまま渡す。置いた時点の PATH に同じ名前のプログラムが無ければ、何も置かずに 1 を返す。
+# 読めなかったと言って 2 で落ちるプログラムを置き、PATH の先頭に足す値を返す。落ちるときは標準出力へ何も出さない。
+# 引数の照らし方・落ちないときに渡す先・PATH に同じ名前のプログラムが無いときの返し方は
+# `failing_program_path_prefix_in` のとおり。
 #
 # Why(プログラムを差し替える): 走査の失敗を作りたいが、root で走るとパーミッションでファイルを読めなくできない。
 #
@@ -89,12 +89,38 @@ place_cargo_config() {
 # $2 プログラムの名前
 # $3 落ちる引数の綴り(省くと、どの引数でも落ちる)
 failing_program_path_prefix() {
-  local directory="$1/failing-$2-bin" failing_arguments='*' real_program
-  [ "$#" -lt 3 ] || failing_arguments="*$(printf '%q' " $3 ")*"
-  real_program="$(command -v "$2")" || return 1
-  place_program "$directory/$2" <<SH || return 1
+  failing_program_path_prefix_in "$1/failing-$2-bin" '' "${@:2}"
+}
+
+# 読めなかったと言って 2 で落ちるプログラムを置き、PATH の先頭に足す値を返す。落ちるときは、終わる前に標準出力へ
+# `0` の 1 行を出す。引数の照らし方・落ちないときに渡す先・PATH に同じ名前のプログラムが無いときの返し方は
+# `failing_program_path_prefix_in` のとおり。
+#
+# $1 置き場のディレクトリ(その下の `zero-count-failing-<名前>-bin/` に置く)
+# $2 プログラムの名前
+# $3 落ちる引数の綴り(省くと、どの引数でも落ちる)
+zero_count_failing_program_path_prefix() {
+  failing_program_path_prefix_in "$1/zero-count-failing-$2-bin" 0 "${@:2}"
+}
+
+# 読めなかったと言って 2 で落ちるプログラムを渡したディレクトリそのものに置き、PATH の先頭に足す値を返す
+# (`failing_program_path_prefix` と `zero_count_failing_program_path_prefix` が置くもの)。落ちる引数の綴りを渡せば、
+# その綴りを空白で区切った引数の並びに含むときだけ落ち、それ以外は置いた時点の PATH で見つかる同じ名前のプログラムへ
+# そのまま渡す。落ちるときは、終わる前に標準出力へ渡した行を出す。置いた時点の PATH に同じ名前のプログラムが
+# 無ければ、何も置かずに 1 を返す。
+#
+# $1 置くディレクトリ
+# $2 落ちるときに標準出力へ出す行(空なら何も出さない)
+# $3 プログラムの名前
+# $4 落ちる引数の綴り(省くと、どの引数でも落ちる)
+failing_program_path_prefix_in() {
+  local directory="$1" printed_line="" failing_arguments='*' real_program
+  [ -z "$2" ] || printed_line="echo $(printf '%q' "$2"); "
+  [ "$#" -lt 4 ] || failing_arguments="*$(printf '%q' " $4 ")*"
+  real_program="$(command -v "$3")" || return 1
+  place_program "$directory/$3" <<SH || return 1
 case " \$* " in
-  $failing_arguments) echo $(printf '%q' "$2: cannot open") >&2; exit 2 ;;
+  $failing_arguments) echo $(printf '%q' "$3: cannot open") >&2; ${printed_line}exit 2 ;;
 esac
 exec $(printf '%q' "$real_program") "\$@"
 SH
