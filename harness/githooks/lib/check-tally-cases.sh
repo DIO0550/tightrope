@@ -9,7 +9,7 @@
 # 終わりに配線を 3 つ見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
-# 判定表が共有の lib を読む行を照らす呼び出しを持つこと。
+# 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと。
 #
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -121,7 +121,7 @@ report yes "$(grep -qxF 'report_tables_exit_with_cases_failed "$repo_root"' "$ca
 # 判定表が共有の lib を読む行は table-sourcing-cases.sh が照らすが、照らす側は本物のルートでの呼び出しを
 # 自分では守れないので、ここで見る。
 table_sourcing_cases="$here/../../../.claude/hooks/lib/table-sourcing-cases.sh"
-report yes "$(grep -qxF 'report_tables_exit_when_lib_unreadable "$repo_root"' "$table_sourcing_cases" && echo yes || echo no)" \
+report yes "$(grep -qxF 'report_tables_fail_when_cases_lib_unreadable "$repo_root"' "$table_sourcing_cases" && echo yes || echo no)" \
   "table-sourcing-cases.sh が、本物のリポジトリのルートで判定表が共有の lib を読む行を照らしている"
 
 exit "$cases_failed"

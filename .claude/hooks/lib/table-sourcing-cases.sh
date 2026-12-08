@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# 判定表(`*-cases.sh`)が共有の lib(`cases-*.sh`)を読む行の判定表。読む行がどれも `|| exit <0 以外>` で終わり、lib を
-# 読み込めなかった判定表が 0 以外で終わるかを確かめる。
+# 判定表(`*-cases.sh`)が共有の lib(`cases-*.sh`)を読む行の判定表。すべての判定表について、lib を読む行の字面が
+# `|| exit <0 以外>` で終わる 1 つの文かを照らす。lib の末尾を壊した写しで実際に 1 で終わるかを見るのは
+# `harness/githooks/lib/chained-conditions-cases.sh` の 1 本だけ。
 #
 # 使い方: bash .claude/hooks/lib/table-sourcing-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -12,13 +13,13 @@
 #   相対の並びで写し、写しの lib(根からのパス。`-` なら壊さない)の末尾に `)` だけの行を足して、写しの
 #   `harness/githooks/lib/chained-conditions-cases.sh` を走らせる。判定は `<終了コード>:<ok / NG で始まる行の有無>`
 #   (有無は `あり` / `無し`)
-# - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリに判定表の木を置いて `report_tables_exit_when_lib_unreadable` を呼ぶ。
+# - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリに判定表の木を置いて `report_tables_fail_when_cases_lib_unreadable` を呼ぶ。
 #   置くものは `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `sourcing_line` の case)で、判定表の 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok`(ok の行だけを出し、`cases_failed` を立てない)か、
 #   `NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を空白区切りで並べたもの(NG の行を出し、`cases_failed` を
 #   立てる)。ケース名の「または」は `||` を指す(`|` は表の区切り)
 #
-# 最後に本物のリポジトリのルートで `report_tables_exit_when_lib_unreadable` を呼び、集めた判定表に
+# 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる。
 set -uo pipefail
 
@@ -37,13 +38,14 @@ tables_of() {
   find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*-cases.sh' -print | sort
 }
 
-# 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`|| exit <0 以外>` で終わらないものを
-# `<行番号>:<行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの中も行として読む。
+# 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`source` / `.` から `;`・`&`・`|` の文字を挟まずに
+# `|| exit <0 以外>` で行を終えていないものを `<行番号>:<行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの中も
+# 行として読む。`cases-*.sh` でない名前の lib・`if ! source`・`builtin source`・行継続で分けた読み方は照らさない。
 #
 # $1 判定表のパス
-unguarded_lib_sourcing_lines_of() {
+unguarded_cases_lib_sourcing_lines_of() {
   grep -nE '^[[:space:]]*(source|\.)[[:space:]].*cases-[A-Za-z0-9_-]*\.sh' "$1" |
-    grep -vE '\|\|[[:space:]]*exit[[:space:]]+[1-9][0-9]*[[:space:]]*$'
+    grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|]*\|\|[[:space:]]*exit[[:space:]]+[1-9][0-9]*[[:space:]]*$'
 }
 
 # `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを 1 行で出す。
@@ -51,7 +53,7 @@ unguarded_lib_sourcing_lines_of() {
 # 判定表が 1 本も見つからなければ、集め方が壊れているので NG にする。
 #
 # $1 探すルート
-report_tables_exit_when_lib_unreadable() {
+report_tables_fail_when_cases_lib_unreadable() {
   local root="$1" tables table label unguarded
   tables="$(tables_of "$root")"
   if [ -z "$tables" ]; then
@@ -61,7 +63,7 @@ report_tables_exit_when_lib_unreadable() {
   fi
   while IFS= read -r table; do
     label="${table#"$root"/}"
-    unguarded="$(unguarded_lib_sourcing_lines_of "$table")"
+    unguarded="$(unguarded_cases_lib_sourcing_lines_of "$table")"
     if [ -z "$unguarded" ]; then
       printf 'ok   %s は共有の lib を読み込めなければ 0 以外で終える\n' "$label"
       continue
@@ -72,23 +74,25 @@ report_tables_exit_when_lib_unreadable() {
   done <<<"$tables"
 }
 
-# 照合を 1 回呼んだときの判定を出す。NG の行を出して `cases_failed` を立てたら `NG` に字下げした行の
-# `<根からのパス>:<行番号>` を空白区切りで続け、ok の行だけを出して立てなければ `ok`、それ以外は `broken`。
+# 照合を 1 回呼んだときの判定として `NG` / `ok` / `broken` を出す。`NG` には、字下げして報告した行の
+# `<根からのパス>:<行番号>` を空白区切りで続ける。
 #
 # $1 探すルート
 sourcing_verdict_of() {
-  local output failed reported
+  local output failed reported failed_with_ng=no passed_with_only_ok=no
   output="$(
     cases_failed=0
-    report_tables_exit_when_lib_unreadable "$1"
+    report_tables_fail_when_cases_lib_unreadable "$1"
     echo "failed=$cases_failed"
   )"
   failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
   output="$(printf '%s\n' "$output" | grep -v '^failed=')"
-  if [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG '; then
+  [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG ' && failed_with_ng=yes
+  [ "$failed" = "0" ] && all_in_category "$output" '^ok ' && passed_with_only_ok=yes
+  if [ "$failed_with_ng" = "yes" ]; then
     reported="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]+([^[:space:]]+:[0-9]+): .*$/\1/p' | paste -sd ' ' -)"
     echo "NG${reported:+ $reported}"
-  elif [ "$failed" = "0" ] && all_in_category "$output" '^ok '; then
+  elif [ "$passed_with_only_ok" = "yes" ]; then
     echo "ok"
   else
     echo "broken"
@@ -98,7 +102,7 @@ sourcing_verdict_of() {
 # 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を `<tree>` の下へ同じ相対の並びで写す。
 #
 # $1 写す先の根
-place_lib_copy() {
+place_lib_dirs_copy() {
   local tree="$1"
   mkdir -p "$tree/.claude/hooks" "$tree/harness/githooks" || return 1
   cp -R "$repo_root/.claude/hooks/lib" "$tree/.claude/hooks/" || return 1
@@ -109,7 +113,7 @@ place_lib_copy() {
 # 読めなかったときに bash が出す構文エラーを含む)は捨てる。
 #
 # $1 写しの根
-chained_conditions_cases_outcome_on() {
+chained_conditions_cases_outcome_of() {
   local output status found="無し"
   output="$(bash "$1/harness/githooks/lib/chained-conditions-cases.sh" 2>/dev/null)"
   status=$?
@@ -124,9 +128,9 @@ while IFS='|' read -r expected label broken_lib; do
   tree_count=$((tree_count + 1))
   tree="$work/tree-$tree_count"
   decision="写しを置けなかった"
-  if place_lib_copy "$tree"; then
+  if place_lib_dirs_copy "$tree"; then
     [ "$broken_lib" = "-" ] || printf ')\n' >>"$tree/$broken_lib"
-    decision="$(chained_conditions_cases_outcome_on "$tree")"
+    decision="$(chained_conditions_cases_outcome_of "$tree")"
   fi
   report "$expected" "$decision" "$label"
 done <<'UNREADABLE_LIB_CASES'
@@ -152,6 +156,10 @@ sourcing_line() {
     trailing-comment) printf '%s\n' 'source "$here/cases-report.sh" || exit 1  # 読めなければ終える' ;;
     exit-99) printf '%s\n' 'source "$here/cases-report.sh" || exit 99' ;;
     other-lib) printf '%s\n' 'source "$here/rust-tokens.sh"' ;;
+    hyphenated) printf '%s\n' 'source "$here/cases-pair-brackets-check.sh"' ;;
+    and-exit) printf '%s\n' 'source "$here/cases-report.sh" && exit 1' ;;
+    two-libs) printf '%s\n' 'source "$here/cases-report.sh"; source "$here/cases-fixtures.sh" || exit 1' ;;
+    semicolon) printf '%s\n' 'source "$here/cases-report.sh"; true || exit 1' ;;
     comment) printf '%s\n' '# source "$here/cases-report.sh"' ;;
     *) return 1 ;;
   esac
@@ -205,14 +213,19 @@ NG lib/b-cases.sh:2|B12 正しい判定表と欠けた判定表が並んでい�
 NG a-cases.sh:2|B13 欠けた判定表が正しい判定表より先に並んでいても、欠けた判定表だけを報告する|a-cases.sh=bare lib/b-cases.sh=guarded
 NG a-cases.sh:2|B14 node_modules の下の判定表は見ない|a-cases.sh=bare node_modules/pkg/b-cases.sh=bare
 NG a-cases.sh:2|B15 .git の下の判定表は見ない|a-cases.sh=bare .git/hooks/b-cases.sh=bare
+NG a-cases.sh:2|B16 名前の cases- の後ろに - を含む共有の lib を読む行が「または exit」で終わらなければ NG|a-cases.sh=hyphenated
+NG a-cases.sh:2|B17 共有の lib を読む行が && exit 1 で終われば NG|a-cases.sh=and-exit
+NG a-cases.sh:2|B18 1 行に共有の lib を 2 つ読み、最後だけ「または exit 1」で終われば NG|a-cases.sh=two-libs
+NG a-cases.sh:2|B19 共有の lib を読む文の後ろに ; で別の文を置き、「または exit 1」で終われば NG|a-cases.sh=semicolon
+NG a-cases.sh:2 a-cases.sh:4 lib/b-cases.sh:2|B20 欠けた判定表が 2 本あり、1 本に守られていない行が 2 行あれば、すべての行を報告する|a-cases.sh=bare,guarded,dot lib/b-cases.sh=bare
 SOURCING_CASES
 report_cases_ran SOURCING_CASES "$cases_before"
 
-report_tables_exit_when_lib_unreadable "$repo_root"
+report_tables_fail_when_cases_lib_unreadable "$repo_root"
 
-partner_table=".github/scripts/check-pr-closing-issue-cases.sh"
-partner_decision="範囲に無い"
-tables_of "$repo_root" | grep -qxF -- "$repo_root/$partner_table" && partner_decision="範囲にある"
-report "範囲にある" "$partner_decision" "C2 本物のルートで集めた判定表に $partner_table が入っている"
+farthest_table=".github/scripts/check-pr-closing-issue-cases.sh"
+farthest_decision="範囲に無い"
+tables_of "$repo_root" | grep -qxF -- "$repo_root/$farthest_table" && farthest_decision="範囲にある"
+report "範囲にある" "$farthest_decision" "C2 本物のルートで集めた判定表に $farthest_table が入っている"
 
 exit "$cases_failed"
