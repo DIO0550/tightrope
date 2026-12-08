@@ -3,7 +3,9 @@
 # 字句の lib の使う側の一覧を連結箇所と照らす検査(`lib-users.sh`)の判定表。
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。P13・P14・P17 だけは、組んだ木を `$work/review=tree` へ、P19 だけは
-# `$work/-tree` へ移したもの)、検査を走らせる。どのケースも `place_tree` が置く木に手を入れて組む。
+# `$work/-tree` へ、P22 だけは `$work/-` へ移したもの)、検査を走らせる。どのケースも `place_tree` が置く木に手を入れて組む。
+# P21・P22 は、取り違えたときに照らす別の木(`$work/P21-decoy/tree`・`$work/P22-oldpwd`)も、対照を一覧に無い `rust-lexical.sh` の
+# 使う側にした木として置く。
 # その木の `harness/githooks/lib/` には、検査の表にある 3 つの lib と同じファイル名の偽の lib(`rust-lexical.sh`・`rust-tokens.sh`・
 # `test-file-path.sh`)と、その一覧のとおりに名前を使う使う側(`alder.sh`・`birch.sh`・`cedar.sh`)を置く。偽の lib が定義する名前は、
 # 本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`)にする。このファイルは
@@ -12,10 +14,12 @@
 # 1 行目と、見出しの行への報告を重ねない)。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 例外は D1・P13・P14・P17・P19・U4・U5・U6・U8 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
+# 例外は D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
 # 親をカレントにして相対の根(P13 は `=` を含む `review=tree`、P14 は `./review=tree`、P19 は `-` で始まる `-tree`)を渡し、標準入力を
 # 空にして呼ぶ(`run_with_relative_root`)。P17 は `CDPATH=.` を入れて、根の親をカレントにして `./` の無い相対の根 `review=tree` を渡し、
-# 標準入力を空にして呼ぶ。
+# 標準入力を空にして呼ぶ。P21 は `$work/P21-anchor` を指すリンク `link` を置いた `$work/P21-decoy` をカレントにして相対の根 `link/../tree` を
+# 渡し(`run_with_relative_root`)、P22 は根の親をカレントにして、`OLDPWD` を `$work/P22-oldpwd` にして根 `-` を渡し、標準入力を
+# 空にして呼ぶ。
 # U4・U8 は失敗する awk・sort を PATH の先頭に置いて、U5 は根を 2 つ渡して呼ぶ。U6 は照らす lib の表(`checked_libs`)を空にした
 # 検査のスクリプトの写し(`script_copy_of`)を呼ぶ。
 # 検査は照らす lib の表を `checked_libs="$(cat <<'checked_libs'` で始まるヒアドキュメント(1 行 1 つの lib のファイル名)に持つ。
@@ -632,6 +636,23 @@ SH
 run_case deny "$control_line" \
   'P20 項の後ろの、字下げした # - x.sh: y の行は続きの行のまま読んで項にせず、対照の 1 行だけを出す' \
   run_with_root "$tree"
+
+place_tree || exit 1
+place_in_lib_dir zz-control.sh <<<'control="$lexical_part"' || exit 1
+mkdir "$work/P21-decoy" "$work/P21-anchor" && mv "$tree" "$work/P21-decoy/tree" || exit 1
+ln -s "$work/P21-anchor" "$work/P21-decoy/link" || exit 1
+place_tree && place_control || exit 1
+run_case deny "$control_line" \
+  'P21 リンクを通る相対の根(link/../tree)はリンク先の親の tree と読み、リンクの隣の tree(別の違反を持つ)を照らさずに対照の 1 行だけを出す' \
+  run_with_relative_root "$work/P21-decoy" 'link/../tree'
+
+place_tree || exit 1
+place_in_lib_dir zz-control.sh <<<'control="$lexical_part"' || exit 1
+mv "$tree" "$work/P22-oldpwd" || exit 1
+place_tree && place_control && mv "$tree" "$work/-" || exit 1
+run_case deny "$control_line" \
+  'P22 根 - を渡せば、OLDPWD を別の違反を持つ木に向けて呼んでも - という名前のディレクトリを照らし、対照の 1 行だけを出す' \
+  bash -c 'cd "$1" && OLDPWD="$2" bash "$3" - </dev/null' _ "$work" "$work/P22-oldpwd" "$script"
 
 # 見ない形
 

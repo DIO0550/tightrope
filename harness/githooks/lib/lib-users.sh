@@ -3,7 +3,7 @@
 # 下の表 `checked_libs` に並べた lib の「使う側」の一覧(lib の冒頭の `# 使う側` の一覧の見出しに続く項)を、その lib が定義する
 # 名前を読むファイルと照らす検査。使う側の名前と数は一覧にだけ書き、一覧の外の行(Why など)へ書き戻さない。
 #
-# 使い方: bash harness/githooks/lib/lib-users.sh [<根>]   (<根> の既定は .。根の `-` は OLDPWD と読まれるので `./-` と渡す)
+# 使い方: bash harness/githooks/lib/lib-users.sh [<根>]   (<根> の既定は .。<根> のパスの `<リンク>/..` はリンク先の親と読む)
 # 違反が無ければ何も出さずに exit 0。
 # 違反があれば、報告の見出しの下に違反の行を並べ替えて出し、exit 1。<lib> は根からのパス(`harness/githooks/lib/…`)。
 # 違反の行は次の形。
@@ -256,10 +256,16 @@ END {
 '
 
 # 根へ移って根からのパスを渡すのは、`<名前>=` で始まる相対の根から組んだパスを、awk がファイルでなく変数の代入と読むため。
-# `CDPATH=` で cd する理由は `test-file-path.sh` の `awk_rs_files_under` の上。
+# `CDPATH=` で cd する理由は `test-file-path.sh` の `awk_rs_files_under` の上。相対の根に `./` を付けるのは、根の `-` を cd が
+# OLDPWD と読まないため。`-P` で移るのは、根の下を確かめた `[ -d ]`・`[ -f ]` と候補を並べた glob と同じく、`<リンク>/..` を
+# リンク先の親と読むため。
+case "$root" in
+  /*) root_to_enter="$root" ;;
+  *) root_to_enter="./$root" ;;
+esac
 found="$(
   export CHECKED_LIBS="$checked_libs" REPORT_DIR="$lib_dir_from_root" NO_DEFINITIONS_STATUS="$no_definitions_status" LC_ALL=C
-  CDPATH= cd -- "$root" && awk "$scan_awk" "${lib_paths[@]}" "${candidate_paths[@]}"
+  CDPATH= cd -P -- "$root_to_enter" && awk "$scan_awk" "${lib_paths[@]}" "${candidate_paths[@]}"
 )"
 scan_status=$?
 if [ "$scan_status" -eq "$no_definitions_status" ]; then
