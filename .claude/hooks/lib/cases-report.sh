@@ -38,7 +38,8 @@
 # 渡すときは、パイプでなく here-string で渡す。結果が、grep が入力を最後まで読むかどうかに左右されないようにする
 # ため（`set -o pipefail` の下では、一致で読むのをやめる `-q` のように grep が途中で閉じると、書いている側が
 # SIGPIPE で落ちてパイプラインが失敗し、一致を不一致と読む）。here-string を一時ファイルに書けないとリダイレクトが
-# 失敗し、grep は走らずに不一致と同じ終了コード 1 で終わりうるので、その 1 を反転して成功と読む形（`! grep …`）にしない。
+# 失敗し、grep は走らずに不一致と同じ終了コード 1 と空の出力で終わりうるので、その 1 や空の出力を pass・成功の
+# 側へ倒れる読み方にしない。
 
 # 食い違ったケースがあれば 1 になる。
 cases_failed=0
@@ -49,17 +50,22 @@ cases_reported=0
 # 検出器の出力と終了コードを突き合わせて、pass / deny / broken を決める。
 #
 # exit 0 で見出しが無ければ pass、exit 1 で見出しがあれば deny、それ以外（見出しを出したまま exit 0 /
-# 見出しの無い exit 1 / exit 0・1 以外）は broken。見出しは $3 に当たる行が 1 行でもあるかを見るので、
-# $3 に当たらない見出しを出したまま exit 0 で終わる退行は pass と読む。
+# 見出しの無い exit 1 / exit 0・1 以外）は broken。見出しの有無を確かめられない（here-string を一時ファイルに
+# 書けない・$3 が `grep -E` に通らない・grep が件数に合う終了コード（0 件なら 1、1 件以上なら 0）で終わらない）ときも、
+# 終了コードによらず broken。見出しは $3 に当たる行が 1 行でも
+# あるかを見るので、$3 に当たらない見出しを出したまま exit 0 で終わる退行は pass と読む。
 #
 # $1 検出器の標準出力
 # $2 検出器の終了コード
-# $3 報告の見出しの正規表現（`grep -E` に渡す）
+# $3 報告の見出しの正規表現（`grep -E` に渡す。`grep -E` に通らなければ、見出しの有無を確かめられないとして broken）
 decide() {
-  local output="$1" status="$2" heading="$3" found=""
-  grep -qE "$heading" <<<"$output" && found="heading"
+  local output="$1" status="$2" heading="$3" matched grep_status found="unchecked"
+  matched="$(grep -cE "$heading" <<<"$output")"
+  grep_status=$?
+  [ "$matched" = "0" ] && [ "$grep_status" = "1" ] && found="no_heading"
+  [[ "$matched" =~ ^[1-9][0-9]*$ ]] && [ "$grep_status" = "0" ] && found="heading"
   case "$status:$found" in
-    0:) echo "pass" ;;
+    0:no_heading) echo "pass" ;;
     1:heading) echo "deny" ;;
     *) echo "broken" ;;
   esac
