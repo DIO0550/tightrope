@@ -56,6 +56,11 @@
 # 検出器（`decide_by_permission` の表では PreToolUse フック）の標準出力の 1 行で、`-` なら何も出さない。
 # `decide` の見出しの正規表現は `decide_row` の中で固定する。期待は返ってほしい判定の綴り
 # そのもの（`pass` / `deny` / `broken` / `miss`）で、`report` へ直に渡す。
+#
+# 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
+# 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
+# `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ）と、
+# 最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -108,7 +113,7 @@ verdict() {
   esac
 }
 
-# 30 バイトほどの行で、パイプの容量（64KiB）を余裕を持って超える行数。容量をわずかに超えるだけでは
+# このファイルが渡すどの行でも、パイプの容量（64KiB）を余裕を持って超える行数。容量をわずかに超えるだけでは
 # 落ちる形が毎回は再現しないので、余裕を持たせて毎回再現させる。
 pipe_overflow_lines=20000
 
@@ -260,13 +265,18 @@ report_cases_ran REPORTING_VERDICT_CASES "$cases_before"
 report broken "$(reporting_verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
 report ok "$(cases_failed=1; reporting_verdict_of reporting_line ok)" "呼ぶ前に cases_failed が立っていても、cases_failed に触れない照合が ok の行だけを出せば ok"
 
-# `ulimit -f 0` で、パイプの容量を超える here-string を bash が書く一時ファイルを書けなくする。`trap '' XFSZ` は、
+# パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで
+# 1 回走らせ、その標準出力を返す（標準エラーは捨てる）。書けなくするのは `ulimit -f 0` で、`trap '' XFSZ` は、
 # 書く側を SIGXFSZ で落とさず、リダイレクトの失敗（終了コード 1）にするため。
-report broken "$(
+#
+# $@ 走らせるコマンドと引数
+with_unwritable_here_string() (
   trap '' XFSZ
   ulimit -f 0
-  reporting_verdict_of fake_reporting note manyok 0 2>/dev/null
-)" "here-string の一時ファイルを書けなくても、照合の行ではない行を含む出力を ok と読まず broken"
+  "$@" 2>/dev/null
+)
+
+report broken "$(with_unwritable_here_string reporting_verdict_of fake_reporting note manyok 0)" "here-string の一時ファイルを書けなくても、照合の行ではない行を含む出力を ok と読まず broken"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
@@ -299,6 +309,37 @@ broken|exit 2 で何も出さなければ broken|2|-
 broken|exit 2 で見出しを出しても broken|2|[alpha] 1 件
 DECIDE_CASES
 report_cases_ran DECIDE_CASES "$cases_before"
+
+headed_past_pipe_capacity="$(lines_past_pipe_capacity '[alpha] 1 件')"
+unheaded_past_pipe_capacity="$(lines_past_pipe_capacity '違反 0 件')"
+report broken "$(with_unwritable_here_string decide "$headed_past_pipe_capacity" 0 '^\[alpha\]')" "見出しの有無を確かめられなければ、見出しを出したまま exit 0 でも pass と読まず broken"
+report broken "$(with_unwritable_here_string decide "$unheaded_past_pipe_capacity" 0 '^\[alpha\]')" "見出しの有無を確かめられなければ、見出しの無い exit 0 も pass と読まず broken"
+report broken "$(decide '違反 0 件' 0 '[' 2>/dev/null)" "見出しの正規表現が grep -E に通らなければ、exit 0 でも pass と読まず broken"
+report broken "$(decide '違反 0 件' 0 '(' 2>/dev/null)" "見出しの正規表現が基本正規表現としては通っても grep -E に通らなければ、exit 0 を pass と読まず broken"
+report deny "$(decide '[beta] 1 件' 1 '^\[(alpha|beta)\]')" "見出しの正規表現を grep -E で読み、選択（|）で当たる見出しを exit 1 で出せば deny"
+report broken "$(with_unwritable_here_string decide "$unheaded_past_pipe_capacity" 1 '^\[alpha\]')" "見出しの有無を確かめられなければ、見出しの無い exit 1 を deny と読まず broken"
+report deny "$(decide "$headed_past_pipe_capacity" 1 '^\[alpha\]')" "パイプの容量を超える出力でも、exit 1 で見出しを出せば deny"
+
+# grep を、渡した件数を 1 行出して渡した終了コードで終わる関数に差し替えたうえで、渡したコマンドをサブシェルで
+# 1 回走らせ、その標準出力を返す。GNU grep が入力を読めずに件数 0 と終了コード 2 で終わる形は、`decide` の中の
+# here-string からは起こせないので、grep の答えのほうを差し替えて作る。
+#
+# $1 grep が出す件数
+# $2 grep の終了コード
+# $@（3 つ目から）走らせるコマンドと引数
+with_grep_answering() (
+  fake_grep_count="$1"
+  fake_grep_status="$2"
+  shift 2
+  grep() {
+    printf '%s\n' "$fake_grep_count"
+    return "$fake_grep_status"
+  }
+  "$@"
+)
+
+report broken "$(with_grep_answering 0 2 decide '違反 0 件' 0 '^\[alpha\]')" "grep が件数 0 を出しても終了コード 2 で終われば、見出しの有無を確かめられないとして、検出器が exit 0 でも pass と読まず broken"
+report broken "$(with_grep_answering 1 2 decide '[alpha] 1 件' 1 '^\[alpha\]')" "grep が見出しの件数を出しても終了コード 2 で終われば、検出器が exit 1 でも deny と読まず broken"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label status output; do
