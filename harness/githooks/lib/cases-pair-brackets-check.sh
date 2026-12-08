@@ -3,7 +3,8 @@
 # ケースの木の置き方と、どの検査でも同じ入力・同じ期待になるケース(見出し「読めない形」の U1〜U4 と、見出し「検査できない」の
 # E1〜E6)を共有する。
 # 共有するのは、`rust-tokens.sh` の `pair_brackets` で括弧を読み、隣の lib として `test-file-path.sh`・`rust-lexical.sh`・
-# `rust-tokens.sh` を読み込む検査の判定表。
+# `rust-tokens.sh` だけを読み込む検査の判定表。`driver-public-api.sh` は `pair_brackets` で括弧を読むが、隣の `io-places.sh` も
+# 読み込み、照らす場所を `io_places` で絞るので、その判定表は共有しない。
 #
 # 使い方: 判定表がこのファイルを source し、このファイルの関数の呼び出しに `|| exit 1` を付ける(このファイルを読み込めずに
 # 関数が無いときも、判定表を 1 で終える)。呼び出す時点で、`cases-fixtures.sh`・`cases-allowlist.sh` の関数と、次の大域変数・

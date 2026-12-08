@@ -59,38 +59,52 @@
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
 #   最後に、読み終えたファイルの文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない文字列かコメント」(行はその
-#   ファイルの最後の行)を報告してから `check_tokens()` を呼ぶ。照らさないファイルの行は読まない
+#   ファイルの最後の行)を報告し、`pair_brackets()` と `pair_angles()` を呼んでから `check_tokens()` を呼ぶ。照らさないファイルの
+#   行は読まない
 # - `report(ln, message)`: 違反の行 `<path>:<ln>: <message>` を 1 行出す
 # - `report_unreadable(ln, form)`: `<path>:<ln>: 読めない形(<form>)` を出す
 # - `pair_brackets()`: 字句の列から括弧の対の表 `bracket_partner`(開き括弧の位置 k → 対の閉じ括弧の位置)を作り直す。どの
 #   閉じ括弧も、一番内側の開き括弧を閉じたと読む(括弧の種類の食い違いを見ない)。対の無い閉じ括弧はその行で「余分な
 #   閉じ括弧」を、閉じない開き括弧が残れば、そのうち一番外側のものの行で「閉じない括弧」を 1 回だけ報告する。対の無い
 #   括弧は表に入らない
+# - `group_end(k)`: 字句の列の k の開き括弧の、対の閉じ括弧の位置(`pair_brackets` の表を引く)。k の開き括弧に対が無い
+#   (閉じない括弧)か、k の字句が開き括弧でなければ `ntok + 1`。何も報告しない
+# - `pair_angles()`: 字句の列から `<` の対の表 `angle_partner`(`<` の位置 k → 対の `>` の位置)を作り直す。`<` と `>` は
+#   同じ括弧の段(括弧の中は 1 つ深い段。括弧の段は `pair_brackets` と同じに数える)のものだけを対にし、どの `>` も、その段で
+#   対の無い一番近い前の `<` を閉じたと読む(その段に対の無い `<` が無い `>` は何とも対にしない)。対の `>` より先に、その段を
+#   閉じる閉じ括弧(`<` を囲む括弧の閉じか、余分な閉じ括弧)・その段の `;`・その段の対の無い開き括弧・字句の終わりのどれかが
+#   来る `<` は表に入らない。何も報告しない
+# - `angle_end(k)`: 字句の列の k の `<` の、対の `>` の位置(`pair_angles` の表を引く)。k の `<` に対の `>` が無いか、k の
+#   字句が `<` でなければ `ntok + 1`。何も報告しない
 #
 # `rust_token_check_awk` と使う側の約束
 # - `test-file-path.sh` の `test_file_path_awk`(この awk はその `relative_path_of` を呼ぶ)と `rust_tokens_awk` をこの awk の
 #   前に、使う側の awk を後ろに連結する(`$test_file_path_awk…$rust_tokens_awk$rust_token_check_awk$violations_awk`)
 # - 関数 `is_checked_file(path)`(根からのパス path(`crates/…`)のファイルを照らすか)と `check_tokens()`(読み終えた
 #   ファイルの字句の列を照らして報告する)を定義する。mawk は呼ぶ関数が 1 つでも定義されていないプログラムを読まない
-# - 関数 `report` `report_unreadable` `pair_brackets` `begin_file` `end_file` を定義しない
+# - 関数 `report` `report_unreadable` `pair_brackets` `group_end` `pair_angles` `angle_end` `begin_file` `end_file` を定義しない
+# - `pair_brackets` と `pair_angles` を呼ばない(主規則が `check_tokens()` の前に呼ぶ。`pair_brackets` をもう一度呼ぶと、読めない
+#   括弧を 2 度報告する)
 # - 主規則(パターンと動作の組。`BEGIN` を除く)を持たない
-# - 大域の名前のうち、`path`(照らしているファイルの根からのパス)と `bracket_partner` は読むだけにし、`in_scope` と
-#   `last_line` は使わない。`bracket_partner` は `k in bracket_partner` で確かめてから引く(`bracket_partner[k]` と書くだけで
-#   要素ができ、対の無い開き括弧に対があるように見える)
+# - 大域の名前のうち、`path`(照らしているファイルの根からのパス)は読むだけにし、`in_scope` と `last_line` と
+#   `bracket_partner`(`pair_brackets` の表。対は `group_end` で引く)と `angle_partner`(`pair_angles` の表。対は `angle_end`
+#   で引く)は使わない
 #
 # 使う側(source し、上の約束のとおりに連結して渡す。どれも `rust_token_check_awk` を連結する)
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
-#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。括弧の対は自前の関数で読み、`pair_brackets` を呼ばない。
-#   `opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、その前のパスを名前として照らさない
-# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`pair_brackets` の表で、
+#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
+#   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
+#   その前のパスを名前として照らさない
+# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
 #   中を別の式に数える括弧の閉じを決める。直前が `is_callable_name` の字句の `(` と、`opens_macro_call` に当たる `(` を
 #   呼び出しの括弧と読み、中を別の式に数える
 # - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if と、戻り値の型を書いた関数の本体を
-#   読む。`pair_brackets` の表で、開き括弧から対の閉じ括弧までを飛ばす。開き括弧と閉じ括弧を `is_opener` / `is_closer` で
-#   見分ける。`opens_macro_call` に当たる括弧は対の閉じまで飛ばし、戻り値の型を書いた関数の本体の開きと読まない。`->` が 1 字句
-#   で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る(`->` を 2 字句に分けると引数の `)` の直後の
-#   `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を 1 字句にまとめると `-> Box<<T as X>::Y>` の
-#   `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を見逃す)
+#   読む。`group_end` で開き括弧から対の閉じ括弧までを、`angle_end` で `<` から対の `>` までを飛ばす。開き括弧と閉じ括弧を
+#   `is_opener` / `is_closer` で見分ける。`opens_macro_call` に当たる括弧は対の閉じまで飛ばし、戻り値の型を書いた関数の
+#   本体の開きと読まない。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る
+#   (`->` を 2 字句に分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を
+#   1 字句にまとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を
+#   見逃す)
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -103,8 +117,9 @@
 # 使う側ごとに写すと、括弧の字句を直す先が使う側の数だけできる。
 # Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く): どの使う側も、照らすファイルを
 # 決めて字句の列を溜め、読み終えたら閉じない文字列かコメントを報告して照らす、の同じ手順を持ち、括弧の対の表と読めない括弧の
-# 報告は `pair_brackets` を呼ぶ使う側(上の一覧の項)が要り、そうした使う側は 1 つでない。使う側ごとに写すと、ファイルの区切りで
-# 状態を空にする行を直す先が使う側の数だけできる。
+# 報告はどの使う側も要り、`<` から対の `>` までを飛ばす `angle_end` を要る使う側は 1 つでない(上の一覧の項)。使う側ごとに
+# 写すと、ファイルの区切りで状態を空にする行と、括弧の対を読む行を直す先が使う側の数だけでき、使う側ごとに読めない括弧の
+# 読み方が分かれる。
 # Why(`rust_token_check_awk` を `rust_tokens_awk` に入れない): 骨組みは `report_unreadable` を定義するので、入れると
 # `rust_tokens_awk` の約束(読めない形をどう報告し、見逃しと誤検知のどちらへ倒れるかは使う側が決める)が崩れる。
 # Why(`rust_token_check_awk` を新しい lib のファイルにしない): 使う側はすでにこのファイルを source しているので、同じファイルに
@@ -286,6 +301,31 @@ function pair_brackets(   k, depth, open_at) {
   }
   if (depth > 0) report_unreadable(tline[open_at[1]], "閉じない括弧")
 }
+function group_end(k) {
+  if (k in bracket_partner) return bracket_partner[k]
+  return ntok + 1
+}
+function pair_angles(   k, t, depth, sp, pending, level_base) {
+  split("", angle_partner)
+  depth = 0
+  sp = 0
+  level_base[0] = 0
+  for (k = 1; k <= ntok; k++) {
+    t = tok[k]
+    if (is_opener(t)) { depth++; level_base[depth] = sp; continue }
+    if (is_closer(t)) { sp = level_base[depth]; if (depth > 0) depth--; continue }
+    if (t == ";") { sp = level_base[depth]; continue }
+    if (t == "<") { sp++; pending[sp] = k; continue }
+    if (t != ">") continue
+    if (sp == level_base[depth]) continue
+    angle_partner[pending[sp]] = k
+    sp--
+  }
+}
+function angle_end(k) {
+  if (k in angle_partner) return angle_partner[k]
+  return ntok + 1
+}
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
   in_scope = is_checked_file(path)
@@ -293,6 +333,8 @@ function begin_file() {
 }
 function end_file() {
   if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
+  pair_brackets()
+  pair_angles()
   check_tokens()
 }
 FNR == 1 { if (in_scope) end_file(); begin_file() }
