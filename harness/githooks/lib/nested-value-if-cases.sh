@@ -3,21 +3,19 @@
 # 値として使う if の入れ子・else if の連鎖の検査(`nested-value-if.sh`)の判定表。
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
-# 置く木(値として使う if の無い `crates/infrastructure/src/lib.rs` と、空の `crates/infrastructure/tests/fixtures`)に手を
-# 入れて組む。多くのケースは `crates/infrastructure/src/r1.rs` に形を置き(`place_case`)、違反の行は `r1` の行で書く。
+# 置く木に手を入れて組む。多くのケースは `place_case` で形を置き、違反の行は `r1` の行で書く。
+# `place_tree`・`place_case` と、見出し「読めない形」の U1〜U4・見出し「検査できない」の E1〜E6 は `cases-pair-brackets-check.sh`
+# が持つ。
 # R20・R21・P26 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
 # 決まらない。どちらを先に読んでも、前のファイルの行と字句の位置が揃う行が後のファイルにある)。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # P21 だけは `place_control` を置かず、対照の 1 行を、同じ `r1.rs` に置いた値として使う if の中の if の行にする。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
-# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 例外は D1 と E2〜E6 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を、E3 は失敗する sort を
-# PATH の先頭に置いて、E4〜E6 は隣の lib を 1 つ消した検査の写し(`script_copy_of`)を呼ぶ。
+# 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。例外は D1 で、根をカレントに
+# して引数なしで呼ぶ(`run_in_root`)。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行だけが出る `deny`(P17 だけは、違反の無い
 # 木で何も出さない `pass`)。見出し「落とす側へ倒した代償」の下のケースは、検査が値として使う if の中の if と読んで出す `deny`。
 # 見出し「大きな入力」の下のケースは、同じ段に if を `many` 個並べた違反の無い木で何も出さない `pass`。
-# 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
-# `run_unavailable_case`)。
 #
 # 使い方: bash harness/githooks/lib/nested-value-if-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -31,6 +29,7 @@ script="$here/nested-value-if.sh"
 source "$repo_root/.claude/hooks/lib/cases-report.sh"
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh"
 source "$here/cases-allowlist.sh"
+source "$here/cases-pair-brackets-check.sh"
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
@@ -53,21 +52,9 @@ control_line='crates/infrastructure/src/control.rs:1: 値として使う if の 
 # 見出し「大きな入力」の下のケースが同じ段に並べる if の数。
 many=500
 
-# 前のケースの木を消し、値として使う if の無い infrastructure を置く。
-place_tree() {
-  rm -rf "$tree" || return 1
-  mkdir -p "$infrastructure/src" "$infrastructure/tests/fixtures" || return 1
-  printf 'pub mod control;\npub mod r1;\n' >"$infrastructure/src/lib.rs"
-}
-
 # else if の連鎖を持つ値の if を `control.rs` の 1 行目に置く(報告は `control_line`)。
 place_control() {
   printf 'fn control() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/control.rs"
-}
-
-# `r1.rs` を置く。中身は標準入力から読んだもの。
-place_case() {
-  place_file_under "$infrastructure/src" r1.rs
 }
 
 # ガードの if を $1 本持つ match を 1 行で出す。
@@ -727,67 +714,10 @@ run_case deny "$r1:1: 値として使う if の中の if" \
 
 # 読めない形
 
-place_tree || exit 1
-place_case <<'RS' || exit 1
-const S: &str = "x;
-fn f() {}
-RS
-run_case deny "$r1:2: 読めない形(閉じない文字列かコメント)" \
-  'U1 閉じない文字列は、ファイルの最後の行に 読めない形(閉じない文字列かコメント)を出す' run_with_root "$tree"
-
-place_tree || exit 1
-printf 'fn a() {}\n}\n' | place_case || exit 1
-run_case deny "$r1:2: 読めない形(余分な閉じ括弧)" \
-  'U2 余分な } は、その行に 読めない形(余分な閉じ括弧)を出す' run_with_root "$tree"
-
-place_tree || exit 1
-place_case <<'RS' || exit 1
-fn a() {
-    if b {
-        c();
-RS
-run_case deny "$r1:1: 読めない形(閉じない括弧)" \
-  'U3 閉じない { は、閉じていない開き括弧のうち一番外側のものの行に 読めない形(閉じない括弧)を出す' run_with_root "$tree"
-
-place_tree || exit 1
-printf "fn a() {}\nconst C: char = '';\n" | place_case || exit 1
-run_case deny "$r1:2: 読めない形(文字)" \
-  "U4 文字にもライフタイムにも読めない ' は、その行に 読めない形(文字)を出す" run_with_root "$tree"
+run_pair_brackets_unreadable_cases || exit 1
 
 # 検査できない
 
-place_tree || exit 1
-rm -rf "$tree/crates" || exit 1
-run_unavailable_case '^nested-value-if: .*crates はディレクトリではありません' 'E1 <根>/crates が無ければ検査できない' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
-run_unavailable_case '^nested-value-if: .*走査に失敗' \
-  'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
-
-place_tree && place_control || exit 1
-failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
-run_unavailable_case '^nested-value-if: .*走査に失敗' \
-  'E3 sort が落ちれば、違反の行があっても走査に失敗したことを出して検査できない' \
-  env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
-
-place_tree && place_control || exit 1
-copied_script="$(script_copy_of "$work/no-test-file-path")" || exit 1
-rm -f "$work/no-test-file-path/test-file-path.sh" || exit 1
-run_unavailable_case '^nested-value-if: .*test-file-path\.sh を読み込めません' \
-  'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
-
-place_tree && place_control || exit 1
-copied_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
-rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
-run_unavailable_case '^nested-value-if: .*rust-lexical\.sh を読み込めません' \
-  'E5 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
-
-place_tree && place_control || exit 1
-copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
-rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
-run_unavailable_case '^nested-value-if: .*rust-tokens\.sh を読み込めません' \
-  'E6 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+run_pair_brackets_unavailable_cases || exit 1
 
 exit "$cases_failed"
