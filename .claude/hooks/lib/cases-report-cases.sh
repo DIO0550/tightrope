@@ -3,6 +3,7 @@
 # 検出器の種別の照合（`report_documented_kinds` / `report_covered_kinds`）と `report` 自身（NG なら
 # `cases_failed` を立て、ok なら立てない）と、表のケースが走ったかの照合（`report_cases_ran`）と、
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）と、
+# 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # 判定の取り出し（`reporting_verdict_of`）の判定表。照合の表は一時ディレクトリへ小さな検出器を置いて照合を呼び、
 # `report` の表は検出器を置かずに `report` だけを呼ぶ。この 2 つは、NG を出して `cases_failed` を立てるか ok だけを
 # 出すかを確かめる。
@@ -15,6 +16,9 @@
 # 判定の取り出しの表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
 # （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
 # ok / broken）を確かめる。
+#
+# `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
+# 成功を `yes`、失敗を `no` にして確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -60,7 +64,7 @@
 # 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ）と、
-# 最後に本物のルートで呼ぶ照合。
+# 表を持たない `all_in_category` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -321,8 +325,9 @@ report broken "$(with_unwritable_here_string decide "$unheaded_past_pipe_capacit
 report deny "$(decide "$headed_past_pipe_capacity" 1 '^\[alpha\]')" "パイプの容量を超える出力でも、exit 1 で見出しを出せば deny"
 
 # grep を、渡した件数を 1 行出して渡した終了コードで終わる関数に差し替えたうえで、渡したコマンドをサブシェルで
-# 1 回走らせ、その標準出力を返す。GNU grep が入力を読めずに件数 0 と終了コード 2 で終わる形は、`decide` の中の
-# here-string からは起こせないので、grep の答えのほうを差し替えて作る。
+# 1 回走らせ、その標準出力を返し、渡したコマンドの終了コードで終わる。GNU grep が入力を読めずに件数 0 と
+# 終了コード 2 で終わる形は、`decide` と `all_in_category` の中の here-string からは起こせないので、grep の答えの
+# ほうを差し替えて作る。
 #
 # $1 grep が出す件数
 # $2 grep の終了コード
@@ -340,6 +345,13 @@ with_grep_answering() (
 
 report broken "$(with_grep_answering 0 2 decide '違反 0 件' 0 '^\[alpha\]')" "grep が件数 0 を出しても終了コード 2 で終われば、見出しの有無を確かめられないとして、検出器が exit 0 でも pass と読まず broken"
 report broken "$(with_grep_answering 1 2 decide '[alpha] 1 件' 1 '^\[alpha\]')" "grep が見出しの件数を出しても終了コード 2 で終われば、検出器が exit 1 でも deny と読まず broken"
+report no "$(with_grep_answering 0 2 all_in_category 'ok   ケース' '^ok ' && echo yes || echo no)" "grep が件数 0 を出しても終了コード 2 で終われば、すべての行が見出しで始まるとは読まない"
+report yes "$(with_grep_answering 0 1 all_in_category 'ok   ケース' '^ok ' && echo yes || echo no)" "grep が件数 0 を出して終了コード 1 で終われば、すべての行が見出しで始まると読む"
+report no "$(with_grep_answering 0 0 all_in_category 'ok   ケース' '^ok ' && echo yes || echo no)" "grep が件数 0 を出しても終了コード 0 で終われば、件数と終了コードが食い違うとして、すべての行が見出しで始まるとは読まない"
+report no "$(all_in_category '(' '(' 2>/dev/null && echo yes || echo no)" "見出しの正規表現が grep -E に通らなければ、すべての行が見出しで始まるとは読まない"
+report no "$(with_unwritable_here_string all_in_category "$(lines_past_pipe_capacity 'ok   ケース')" '^ok ' && echo yes || echo no)" "here-string の一時ファイルを書けなければ、すべての行が見出しで始まる報告でも、すべての行が見出しで始まるとは読まない"
+report yes "$(all_in_category $'[alpha] 1 件\n[alpha] 2 件' '^\[alpha\]' && echo yes || echo no)" "渡した見出しの正規表現にすべての行が当たれば、すべての行が見出しで始まると読む"
+report no "$(all_in_category $'[alpha] 1 件\n[beta] 2 件' '^\[alpha\]' && echo yes || echo no)" "渡した見出しの正規表現に当たらない行が 1 行でもあれば、すべての行が見出しで始まるとは読まない"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label status output; do
