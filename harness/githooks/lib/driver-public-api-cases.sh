@@ -354,6 +354,12 @@ run_case deny "$control_line" \
   "P24 dyn で始まる許可表の綴り(写しに dyn fmt::Display std::fmt)は、後ろの + 'static ごと出さない(&(dyn fmt::Display + 'static))" \
   bash "$display_script" "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn f() -> ret! {} { loop {} }' || exit 1
+run_case deny "$control_line" \
+  'P25 private な fn の戻り値の型の位置のマクロ(fn f() -> ret! {} { loop {} })の {} を本体と読まず、何も出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -615,7 +621,7 @@ impl Opened for (std::fs::File, [u8; { let _ = stringify!(for); 1 }]) {
     }
 }
 RS
-run_case deny "$r1:4: std::fs::File"$'\n'"$r1:4: u8"$'\n'"$r1:4: _"$'\n'"$r1:4: stringify" \
+run_case deny "$r1:4: std::fs::File"$'\n'"$r1:4: u8"$'\n'"$r1:4: _"$'\n'"$r1:4: 読めない形(型の位置のマクロ)" \
   'D48 self の型の中の for の字句([u8; { let _ = stringify!(for); 1 }])を trait と self の型の区切りと取り違えず、self の型を丸ごと照らす' \
   run_with_root "$tree"
 
@@ -1000,6 +1006,120 @@ place_file_under "$infrastructure/src/driver" r2.rs <<<'; ; mod m {} ; ; fn b() 
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r2:1: 読めない形(項目の並びの外の impl)" \
   'R15 前のファイルの項目の並びの波括弧の位置を次のファイルへ持ち越さず、どちらのファイルの fn の本体の中の impl も 読めない形(項目の並びの外の impl)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> ret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R16 戻り値の型の位置のマクロ(-> ret! {})は {} を本体と読まず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> ret!() { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R17 戻り値の型の位置の丸括弧のマクロ(-> ret!())は ret を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> ret![] { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R18 戻り値の型の位置の角括弧のマクロ(-> ret![])は ret を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::ret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R19 戻り値の型の位置のパス付きのマクロ(-> m::ret! {})は m::ret を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> ret! { std::fs::File, inner! {} } { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R20 型の位置のマクロの括弧の中(ret! { std::fs::File, inner! {} })は読まず、読めない形(型の位置のマクロ)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f()
+    -> ret! {} {
+    loop {}
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:5: std::fs::File" \
+  'R21 複数行のシグネチャの型の位置のマクロは、fn の行ではなくマクロの行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() where ret! {}: Sized { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: Sized"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R22 fn の where 句の型の位置のマクロ(where ret! {}: Sized)は {} を本体と読まず、Sized と 読めない形(型の位置のマクロ)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl ret! {} { pub fn h() -> std::fs::File { loop {} } }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: std::fs::File" \
+  'R23 impl の self の型の位置のマクロ(impl ret! {})は {} を impl の本体と読まず 読めない形(型の位置のマクロ)を出し、本体の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl Tr for ret! {} {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R24 trait の impl の self の型の位置のマクロ(impl Tr for ret! {})は {} を impl の本体と読まず 読めない形(型の位置のマクロ)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S where ret! {}: Sized { pub a: std::fs::File }' || exit 1
+run_case deny "$r1:1: Sized"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: std::fs::File" \
+  'R25 struct の where 句の型の位置のマクロ(where ret! {}: Sized)は {} をフィールドの開きと読まず、Sized と 読めない形(型の位置のマクロ)を出し、フィールドの std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub enum E where ret! {}: Sized { A(std::fs::File) }' || exit 1
+run_case deny "$r1:1: Sized"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: std::fs::File" \
+  'R26 enum の where 句の型の位置のマクロ(where ret! {}: Sized)は {} をバリアントの開きと読まず、Sized と 読めない形(型の位置のマクロ)を出し、バリアントの std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait Tr where ret! {}: Sized { fn h() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: Sized"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: std::fs::File" \
+  'R27 trait の where 句の型の位置のマクロ(where ret! {}: Sized)は {} を trait の本体と読まず、Sized と 読めない形(型の位置のマクロ)を出し、本体の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: ret!()) {}' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R28 引数の型の位置のマクロ(x: ret!())は ret を名前として照らさず 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> Option<ret! {}> { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R29 型引数の位置のマクロ(Option<ret! {}>)は ret を名前として照らさず 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S { pub a: ret! {}, pub b: std::fs::File }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: std::fs::File" \
+  'R30 pub なフィールドの型の位置のマクロ(pub a: ret! {})は 読めない形(型の位置のマクロ)を出し、次のフィールドの std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const C: ret!() = 0;' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R31 const の型の位置のマクロ(pub const C: ret!())は ret を名前として照らさず 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub type T = ret![];' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R32 type の右辺の型の位置のマクロ(pub type T = ret![])は ret を名前として照らさず 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> ret! { ;' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
+  'R33 閉じない型の位置のマクロ(-> ret! { ;)は 読めない形(型の位置のマクロ)と 読めない形(閉じない括弧)を 1 行ずつ出す' \
   run_with_root "$tree"
 
 # 検査できない
