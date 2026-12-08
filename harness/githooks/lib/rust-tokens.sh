@@ -10,8 +10,8 @@
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
 # - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
 # - `is_callable_name(k)`: 字句の列の k の字句が、呼べる名前(識別子のうち `rust-lexical.sh` の `rust_keyword` に無い語。`Self`
-#   と生の識別子を含む)か。一覧から漏れたキーワードも呼べる名前と読む(どちらへ倒れるかは `rust-lexical.sh` の冒頭の使う側の
-#   一覧の項)
+#   と生の識別子を含む。直前の字句が `$` の識別子(マクロのメタ変数 `$type`・`$fn`)は、キーワードの綴りでも呼べる名前と読む)
+#   か。一覧から漏れたキーワードも呼べる名前と読む(どちらへ倒れるかは `rust-lexical.sh` の冒頭の使う側の一覧の項)
 # - `opens_macro_call(k)`: 字句の列の k の字句が、マクロの呼び出しの開き括弧か。開き括弧の直前が `!` で、その前が
 #   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧は当たらない)。
 #   k が `ntok` より後ろなら当たらない(列の外の要素を関数の引数に渡さない。gawk 5.2 は参照だけで作った要素を引数に渡すと
@@ -254,6 +254,7 @@ function is_opener(t) { return t == "(" || t == "[" || t == "{" }
 function is_closer(t) { return t == ")" || t == "]" || t == "}" }
 function is_callable_name(k) {
   if (tkind[k] != "I") return 0
+  if (tok[k - 1] == "$") return 1
   return !(tok[k] in rust_keyword)
 }
 function opens_macro_call(k) {

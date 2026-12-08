@@ -56,8 +56,8 @@
 # `impl <綴り>` / `dyn <綴り>` で照らす。
 #
 # マクロ: 照らす範囲で、後ろにマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call`)が `!` を挟んで続くパス
-# (`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、パスを名前として照らさず、パスの最初の段の行に
-# 「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。
+# (`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、パスを名前として照らさず、パスの最初の段の行
+# (`Self::` で始まるパスは `Self` の次の段の行)に「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。
 #
 # 最初の段を結ぶもの: 照らすファイルのすべての項目の並び(ファイルと inline の mod。`#[cfg(test)]` の mod を含み、impl・
 # trait の中を除く)で、可視性によらず次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの最初の段と、
@@ -322,12 +322,12 @@ function is_unchecked_single_name(j, angle_depth,   binds_associated_type) {
 }
 function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
   if (tkind[j] != "I") return j
-  last = path_last(j)
-  if (opens_macro_call(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closing_position_of(last + 2) }
   t = tok[j]
   starts_relative_path = is_relative_path_root(t) && tok[j + 1] == "::"
   skipped_keyword = is_keyword(t) && !starts_relative_path
   if (skipped_keyword) return j
+  last = path_last(j)
+  if (opens_macro_call(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return closing_position_of(last + 2) }
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
   if (follows_self) return last
   unchecked_name = last == j && is_unchecked_single_name(j, angle_depth)

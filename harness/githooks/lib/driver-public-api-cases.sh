@@ -1158,6 +1158,12 @@ run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std
   'R37 ! と括弧のあいだで改行した型の位置のマクロ(-> ret!<改行>{})は、括弧の行ではなくパスの行に 読めない形(型の位置のマクロ)を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf 'pub fn f()\nwhere\n    ::m::ret! {}: Sized\n{ loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: Sized"$'\n'"$r1:3: 読めない形(型の位置のマクロ)"$'\n'"$r1:5: std::fs::File" \
+  'R38 前の行のキーワード(where)の後ろの :: で始まる型の位置のマクロ(::m::ret! {})は、キーワードの行ではなくパスの行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
