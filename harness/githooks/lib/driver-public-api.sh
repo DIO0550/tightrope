@@ -38,15 +38,15 @@
 # - `pub use` の葉(`*`・`{…}` の中の名前・モジュールの名前を含む)。結んだ名前が許可表の綴りでなければ葉の名前を出す
 # - `type` の右辺(可視性によらない)
 # - impl(可視性によらない): 型引数と境界、self の型、`where`、中のすべての fn のシグネチャ・関連型・関連 const の型。
-#   trait のパス(任意の `!`、`::` でつないだ名前の並び、その直後の `<…>`)の後ろに `for` があれば trait の impl で、trait の
-#   パスは `<…>` の中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。`for` が無ければ、型引数の
-#   後ろから `{` までを丸ごと照らす
+#   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`)の後ろに `for` があれば trait の impl で、trait のパスは `<…>` の
+#   中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。`for` が無ければ、型引数の後ろから `{` までを
+#   丸ごと照らす
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで)と、終わりの字句でない括弧
 #   (`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは `{`・`;`、struct / union の
 #   見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は `{`、フィールドの型は `,`
 #   (並びの最後は閉じ括弧)、`type` の右辺は `;`、const / static の型は `=`・`;`。タプル struct の `)` の後ろの `where` は、
 #   括弧の中だけを飛ばして最初の `;` まで。照らさない項目も、本体の開きを同じ終わりで探す。マクロの呼び出しの括弧(下の
-#   「マクロ」)は、終わりの字句でも対の閉じまで飛ばす
+#   「型の位置のマクロ」)は、終わりの字句でも対の閉じまで飛ばす
 # - 対の `>` が無い `<` からは字句の終わりまでを読み、同じ並びの後ろの項目を項目として読まない(フィールドの型は並びの閉じ括弧
 #   まで、タプル struct の `where` は `;` まで、const / static は型だけを伸ばして後ろの項目も読む)
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
@@ -55,9 +55,18 @@
 # `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろのパス全体を綴りにして
 # `impl <綴り>` / `dyn <綴り>` で照らす。
 #
-# マクロ: 照らす範囲で、後ろにマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call`)が `!` を挟んで続くパス
-# (`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、パスを名前として照らさず、パスの最初の段の行
-# (`Self::` で始まるパスは `Self` の次の段の行)に「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。
+# パス: 任意の先頭の `::` と、`::` でつないだ名前の並び(`crate::` / `self::` / `super::` で始まるものを含む)。
+#
+# 型の位置のマクロ: 照らす範囲で、後ろにマクロの呼び出しの開き括弧(`rust-tokens.sh` の `opens_macro_call`)が `!` を挟んで続く
+# 上の「パス」(`ret! { … }`・`ret!(…)`・`ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、パスを名前として照らさず、パスの
+# 最初の段の行(`Self::` で始まるパスは `Self` の次の段の行)に「型の位置のマクロ」を 1 回出し、対の閉じまで中を読まない。
+#
+# 項目の位置のマクロ: 項目の並びで、属性・可視性・修飾子を飛ばした後ろの上の「パス」の直後に `!` が続けば、項目の位置の
+# マクロと読む。上の「型の位置のマクロ」と違い、`!` の後ろが括弧かどうかは見ない(`macro_rules! m { … }` も項目の位置の
+# マクロ)。先頭の `::` を飛ばした、パスの最初の段の行に「項目の位置のマクロ」を 1 回出し、パスから `(…)`・`[…]` の中を
+# 飛ばして最初に出る `;` まで(その前に `{` が出ればその対の `}` まで)を読まずに、後ろの項目を読む。項目の先頭の `default` /
+# `safe` は、後ろに `::` が続かなければ修飾子として飛ばし、続けばパスの最初の段と読む(`default::x! {}` は `default` をパスの
+# 最初の段と読む)。
 #
 # 最初の段を結ぶもの: 照らすファイルのすべての項目の並び(ファイルと inline の mod。`#[cfg(test)]` の mod を含み、impl・
 # trait の中を除く)で、可視性によらず次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの最初の段と、
@@ -84,7 +93,7 @@
 # 名前として照らさない字句: キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの。`crate` / `self` / `super` は
 # 後ろに `::` が続けば綴りの最初の段)・ライフタイム・数のリテラル・1 段の名前で `:` が続くもの(引数・フィールドの名前)・
 # `<>` の中(あいだに `(`・`[`・`{` を挟まない)の 1 段の名前で `=` が続くもの(関連型の束縛)・`Self::` の次の名前・
-# 宣言した型引数・項目名とバリアント名・マクロの呼び出しのパスと括弧の中(上の「マクロ」)。
+# 宣言した型引数・項目名とバリアント名・マクロの呼び出しのパスと括弧の中(上の「型の位置のマクロ」)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 #
@@ -246,6 +255,14 @@ done <<<"$exposable_spellings"
 # 環境変数 `DRIVER_PUBLIC_API_EXPOSABLE`(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`。結ぶものの
 # 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
 # 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
+#
+# パスを読む関数(項目の位置のマクロと、impl の trait のパスに使う)
+# - `path_first_at(k)`: 字句の列の k から始まる冒頭の「パス」の、最初の段の位置。先頭の `::` を飛ばした字句が識別子か
+#   キーワード(`tkind` が I)でなければ 0
+# - `path_last_at(k)`: 同じパスの最後の段の位置。`path_first_at(k)` が 0 なら 0
+# - `bangless_path_first` / `bangless_path_last`: 最後に `starts_item_macro` が読んだ、`!` の続かなかったパスの始まりと最後の
+#   段の位置(`is_inside_bangless_path(k)` で k がその中かを見る)。その中の k から始まるパスは最後の段が同じなので、読み直さずに
+#   項目の位置のマクロでないと読む。ファイルごとに `check_tokens` が、どの位置も中にしない値へ戻す
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -307,6 +324,16 @@ function continues_path(j) { return tok[j + 1] == "::" && tkind[j + 2] == "I" }
 function path_last(j) {
   while (continues_path(j)) j += 2
   return j
+}
+function path_first_at(k) {
+  if (tok[k] == "::") k++
+  if (tkind[k] != "I") return 0
+  return k
+}
+function path_last_at(k,   first) {
+  first = path_first_at(k)
+  if (!first) return 0
+  return path_last(first)
 }
 function spelling_of(j, last,   spelling, m) {
   spelling = ""
@@ -411,7 +438,11 @@ function skip_visibility(k) {
   if (opens_visibility_scope(k)) k = group_end(k) + 1
   return k
 }
-function is_plain_qualifier(t) { return t == "unsafe" || t == "safe" || t == "default" }
+function is_plain_qualifier(k,   t) {
+  if (tok[k + 1] == "::") return 0
+  t = tok[k]
+  return t == "unsafe" || t == "safe" || t == "default"
+}
 function is_const_qualifier(k,   next_word) {
   if (tok[k] != "const") return 0
   next_word = tok[k + 1]
@@ -424,7 +455,7 @@ function is_extern_qualifier(k) {
 function skip_qualifiers(k) {
   while (1) {
     if (tok[k] == "async") { async_line = tline[k]; k++; continue }
-    if (is_plain_qualifier(tok[k])) { k++; continue }
+    if (is_plain_qualifier(k)) { k++; continue }
     if (is_const_qualifier(k)) { k++; continue }
     if (!is_extern_qualifier(k)) return k
     k++
@@ -506,9 +537,8 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   check_region(k + 1, g + 1)
   path_start = g + 1
   if (tok[path_start] == "!") path_start++
-  if (tok[path_start] == "::") path_start++
-  path_end = 0
-  if (tkind[path_start] == "I") path_end = path_last(path_start) + 1
+  path_end = path_last_at(path_start)
+  if (path_end) path_end++
   trait_path_end = path_end
   if (tok[trait_path_end] == "<") trait_path_end = angle_end(trait_path_end) + 1
   is_trait_impl = path_end > 0 && tok[trait_path_end] == "for"
@@ -590,9 +620,22 @@ function starts_struct(k,   names_union) {
   return names_union
 }
 function starts_extern_crate(k) { return tok[k] == "extern" && tok[k + 1] == "crate" }
-function starts_item_macro(k) { return tkind[k] == "I" && tok[k + 1] == "!" }
-function item_macro_end(k,   e) {
-  report_unreadable(tline[k], "項目の位置のマクロ")
+function is_inside_bangless_path(k) {
+  if (k < bangless_path_first) return 0
+  return k <= bangless_path_last
+}
+function starts_item_macro(k,   last) {
+  if (is_inside_bangless_path(k)) return 0
+  last = path_last_at(k)
+  if (!last) return 0
+  if (tok[last + 1] == "!") return 1
+  bangless_path_first = k
+  bangless_path_last = last
+  return 0
+}
+function item_macro_end(k,   first, e) {
+  first = path_first_at(k)
+  report_unreadable(tline[first], "項目の位置のマクロ")
   e = stop_at(k, " ; { ")
   if (tok[e] == "{") return group_end(e)
   return e
@@ -646,6 +689,8 @@ function check_tokens(   k) {
   split("", item_list); split("", generic)
   generic_count = 0
   cfg_test_depth = 0
+  bangless_path_first = 1
+  bangless_path_last = 0
   mod_prefix = path
   sub(/\.rs$/, "/", mod_prefix)
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)

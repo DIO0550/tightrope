@@ -366,6 +366,12 @@ run_case deny "$control_line" \
   'P26 never 型の戻り値(pub fn f() -> ! { loop {} })の後ろの { … } は本体と読み、次の行の private な fn も照らさない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'impl ::std::marker::Unpin for CodebaseError {}' || exit 1
+run_case deny "$control_line" \
+  'P27 :: で始まる trait のパスの impl(impl ::std::marker::Unpin for CodebaseError {})は、trait のパスを名前として照らさず何も出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -1162,6 +1168,102 @@ place_tree || exit 1
 printf 'pub fn f()\nwhere\n    ::m::ret! {}: Sized\n{ loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:3: Sized"$'\n'"$r1:3: 読めない形(型の位置のマクロ)"$'\n'"$r1:5: std::fs::File" \
   'R38 前の行のキーワード(where)の後ろの :: で始まる型の位置のマクロ(::m::ret! {})は、キーワードの行ではなくパスの行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm::thread_local! { static X: u8 = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R39 パスの付いた項目の位置のマクロ(m::thread_local! { … })は m と :: を項目でない字句として出さず 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '::m::x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R40 :: で始まる丸括弧の項目の位置のマクロ(::m::x!();)は 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'crate::x![];\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R41 crate:: で始まる角括弧の項目の位置のマクロ(crate::x![];)は 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'self::x! {}\nsuper::y! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R42 self:: と super:: で始まる項目の位置のマクロ(self::x! {}・super::y! {})は、それぞれ 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm // c\n::\n/* c */ x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: std::fs::File" \
+  'R43 改行とコメントを挟んだパスの項目の位置のマクロ(m // c<改行>::<改行>/* c */ x! {})は、パスの最初の段 m の行に 読めない形(項目の位置のマクロ)を 1 行だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[cfg(unix)]\nm::x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R44 属性の付いたパスの項目の位置のマクロ(#[cfg(unix)]<改行>m::x! {})は、属性の行ではなくパスの行に 読めない形(項目の位置のマクロ)を 1 行だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl CodebaseError { m::x! {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R45 impl の本体の中のパスの付いた項目の位置のマクロ(impl CodebaseError { m::x! {} })は 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'default\n::x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R46 後ろに :: の続く default(default<改行>::x! {})は修飾子と読まずパスの最初の段とし、default の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、::x の行には出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm::x {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 m)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: std::fs::File" \
+  'R47 ! の続かないパス(m::x {})は項目の位置のマクロと読まず、m・::・x・{ を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'macro_rules! m { () => {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R48 ! の後ろが括弧でない項目の位置のマクロ(macro_rules! m { … })も 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '::\nm::x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R49 前の行の :: で始まるパスの項目の位置のマクロ(::<改行>m::x! {})は、:: の行ではなくパスの最初の段 m の行に 読めない形(項目の位置のマクロ)を 1 行だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn g() -> std::fs::File { loop {} }\nm::x!\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)" \
+  'R50 パスの付いた項目の位置のマクロ(m::x!)の後ろに括弧の無いままファイルが終わると、読めない形(項目の位置のマクロ)を 1 行だけ出し、前の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'a::b::c! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R51 3 段のパスの項目の位置のマクロ(a::b::c! {})は a・::・b を項目でない字句として出さず 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'safe\n::x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R52 後ろに :: の続く safe(safe<改行>::x! {})は修飾子と読まずパスの最初の段とし、safe の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、::x の行には出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '1 ! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 1)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: std::fs::File" \
+  'R53 パスでない字句(1)の後ろの !(1 ! {})は項目の位置のマクロと読まず、1・!・{ を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { default fn h() -> std::fs::File { loop {} } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'R54 後ろに :: の続かない default(impl CodebaseError { default fn h() -> std::fs::File { … } })は修飾子として飛ばし、default を 読めない形(項目でない字句 default)で出さず、-> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 検査できない
