@@ -2,16 +2,19 @@
 #
 # 検出器の種別の照合（`report_documented_kinds` / `report_covered_kinds`）と `report` 自身（NG なら
 # `cases_failed` を立て、ok なら立てない）と、表のケースが走ったかの照合（`report_cases_ran`）と、
-# 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）の判定表。照合の表は一時ディレクトリへ小さな検出器を置いて照合を呼び、`report` の表は検出器を置かずに
-# `report` だけを呼ぶ。この 2 つは、NG を出して `cases_failed` を立てるか ok だけを出すかを確かめる。
+# 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）と、
+# 判定の取り出し（`reporting_verdict_of`）の判定表。照合の表は一時ディレクトリへ小さな検出器を置いて照合を呼び、
+# `report` の表は検出器を置かずに `report` だけを呼ぶ。この 2 つは、NG を出して `cases_failed` を立てるか ok だけを
+# 出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
 # スタブを一時ディレクトリに置いて流す）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
 # `report_tables_exit_with_cases_failed` を呼び、最後に本物のリポジトリのルートでも呼んで、
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
 # 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる。
-# 判定の取り出し（`verdict_of`）の表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
-# （`fake_reporting`）を `verdict_of` に渡し、返る NG / ok / broken を確かめる。
+# 判定の取り出しの表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
+# （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
+# ok / broken）を確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -34,16 +37,18 @@
 # の 1 行 1 ケースで、表の中の report は `-`（呼ばない）/ `ok`（期待どおり）/ `NG`（食い違う）、回す前の件数は
 # `取る` / `空`（`ran_row`）。照合の表と `report` の表と最後の文の照合の表の期待は 2 つ（NG / ok）。
 # 走ったかの照合の表は、それに `走った` を加えた 3 つ（表の中の NG で `cases_failed` が立つので、NG / ok では
-# 見分けられない）。
-# 判定の取り出しの表は `期待|ケース名|出す行|cases_failed` の 1 行 1 ケースで、出す行は行の綴り（`reporting_line` の
-# case と、出さずにそこで終わる `exit`）の空白区切り、cases_failed は偽の照合が最後に入れる値。期待は
-# `verdict_of` が返してほしい綴りそのもの（NG / ok / broken）。
+# 見分けられない）。この 4 つの表の期待の意味は次のとおり。
 #
 # | 期待 | 意味 |
 # | --- | --- |
 # | `NG` | NG の行を出し、`cases_failed` を立ててほしい |
 # | `ok` | ok の行だけを出し、`cases_failed` を立ててはいけない |
 # | `走った` | `report_cases_ran` が ok の行を出し、NG の行を出さないでほしい（`cases_failed` は見ない） |
+#
+# 判定の取り出しの表は `期待|ケース名|出す行|cases_failed` の 1 行 1 ケースで、出す行は行の綴り（`reporting_line` の
+# case と、出さずにそこで終わる `exit`）の空白区切り、cases_failed は偽の照合が最後に入れる値（`0` か `1`。
+# ほかの値は、知らない行の綴りと同じく NG にする）。期待は上の表の意味ではなく、`reporting_verdict_of` が
+# 返してほしい綴りそのもの（`NG` か、`NG` に `<パス>:<行番号>` を空白区切りで続けたもの / `ok` / `broken`）。
 #
 # 判定の読み取りの表は 4 つ。`decide` の表と `decide_by_permission` の表と `hook_verdict_by_permission` の表は
 # `期待|ケース名|終了コード|出力`、
@@ -90,28 +95,6 @@ place_detector() {
   } >"$target"
 }
 
-# 関数をサブシェルで 1 回呼び、出力と `cases_failed` から NG / ok / broken を決める。
-# NG の行と `cases_failed` の片方だけなら broken（報告と終了コードが食い違う）。
-#
-# $@ 呼び出す関数と引数
-verdict_of() {
-  local output failed
-  output="$(
-    cases_failed=0
-    "$@"
-    echo "failed=$cases_failed"
-  )"
-  failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
-  output="$(printf '%s\n' "$output" | grep -v '^failed=')"
-  if [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG '; then
-    echo "NG"
-  elif [ "$failed" = "0" ] && all_in_category "$output" '^ok '; then
-    echo "ok"
-  else
-    echo "broken"
-  fi
-}
-
 # 照合を 1 回呼んだときの NG / ok / broken。
 #
 # $1 照合（`documented` / `covered`）
@@ -120,8 +103,8 @@ verdict_of() {
 verdict() {
   local check="$1" detector="$2" covered="$3"
   case "$check" in
-    documented) verdict_of report_documented_kinds "$detector" ;;
-    covered) verdict_of report_covered_kinds "$detector" "$(kinds_lines "$covered")" ;;
+    documented) reporting_verdict_of report_documented_kinds "$detector" ;;
+    covered) reporting_verdict_of report_covered_kinds "$detector" "$(kinds_lines "$covered")" ;;
   esac
 }
 
@@ -144,7 +127,7 @@ report_cases_ran CASES "$cases_before"
 cases_before=$cases_reported
 while IFS='|' read -r expected label report_expected report_decision; do
   [ -n "$label" ] || continue
-  decision="$(verdict_of report "$report_expected" "$report_decision" "report のケース")"
+  decision="$(reporting_verdict_of report "$report_expected" "$report_decision" "report のケース")"
   report "$expected" "$decision" "$label"
   # 食い違いを外側の `report` に任せず、ここで直に `cases_failed` を立てる。外側の `report` も同じ壊れ方を
   # していると、NG の行が出ても `cases_failed` が立たず exit 0 で通る。
@@ -158,7 +141,8 @@ report_cases_ran REPORT_CASES "$cases_before"
 
 # 偽の照合の表に書いた行の綴りを、照合が出す 1 行にする。`-` は何も出さない。表に知らない綴りなら 1 を返す。
 #
-# $1 行の綴り（`ok` / `NG` / `at` / `at2` / `unnumbered` / `flat` / `note` / `-`）
+# $1 行の綴り（`ok` / `NG` / `at` / `at2` / `unnumbered` / `flat` / `note` / `ngloc` / `midng` / `ngtight` /
+#    `midok` / `oktight` / `failedtext` / `spaced` / `nocolon` / `emptyno` / `tight` / `-`）
 reporting_line() {
   case "$1" in
     ok) printf '%s\n' 'ok   偽の照合のケース' ;;
@@ -168,6 +152,16 @@ reporting_line() {
     unnumbered) printf '%s\n' '       a-cases.sh: 行番号の無い行' ;;
     flat) printf '%s\n' 'a-cases.sh:2: source "$lib_dir/cases-report.sh"' ;;
     note) printf '%s\n' '照合の行ではない行' ;;
+    ngloc) printf '%s\n' 'NG   偽の照合のケース a-cases.sh:2: 本文' ;;
+    midng) printf '%s\n' 'ok   偽の照合の NG ケース' ;;
+    ngtight) printf '%s\n' 'NG偽の照合のケース' ;;
+    midok) printf '%s\n' '照合の行ではない ok の行' ;;
+    oktight) printf '%s\n' 'okの行' ;;
+    failedtext) printf '%s\n' 'ok   cases_failed=1 を含む見出し' ;;
+    spaced) printf '%s\n' '       見出し a-cases.sh:2: 本文' ;;
+    nocolon) printf '%s\n' '       a-cases.sh:2 で終わる行' ;;
+    emptyno) printf '%s\n' '       a-cases.sh:: 本文' ;;
+    tight) printf '%s\n' '       a-cases.sh:2:本文' ;;
     -) ;;
     *) return 1 ;;
   esac
@@ -176,7 +170,7 @@ reporting_line() {
 # 表に書いた行の綴りが、すべて表の知るものかを返す。`exit` は行を出さずに終わる綴りとして知るものに数える。
 #
 # $@ 行の綴り
-reporting_lines_known() {
+all_reporting_lines_known() {
   local spelling
   for spelling in "$@"; do
     [ "$spelling" = "exit" ] && continue
@@ -201,27 +195,46 @@ cases_before=$cases_reported
 while IFS='|' read -r expected label lines failed; do
   [ -n "$label" ] || continue
   read -ra spellings <<<"$lines"
+  row_known=no
+  all_reporting_lines_known "${spellings[@]}" && [[ "$failed" == [01] ]] && row_known=yes
   decision="表に知らない綴りがある"
-  if reporting_lines_known "${spellings[@]}"; then
-    decision="$(verdict_of fake_reporting "${spellings[@]}" "$failed")"
+  if [ "$row_known" = "yes" ]; then
+    decision="$(reporting_verdict_of fake_reporting "${spellings[@]}" "$failed")"
   fi
   report "$expected" "$decision" "$label"
-done <<'VERDICT_CASES'
+done <<'REPORTING_VERDICT_CASES'
 ok|ok の行だけを出し、cases_failed を立てなければ ok|ok|0
 ok|ok の行を 2 行出し、cases_failed を立てなければ ok|ok ok|0
+ok|ok の行の本文に cases_failed=1 があっても、cases_failed を立てなければ ok|failedtext|0
 NG|NG の行を出し、cases_failed を立てれば NG|NG|1
 NG|ok の行に NG の行が混ざり、cases_failed を立てれば NG|ok NG|1
 broken|NG の行を出しても cases_failed を立てなければ broken|NG|0
 broken|ok の行だけを出しても cases_failed を立てれば broken|ok|1
+broken|行の途中に NG があるだけの行を出し、cases_failed を立てても broken|midng|1
+broken|NG の後に空白の無い行を出し、cases_failed を立てても broken|ngtight|1
 broken|何も出さず cases_failed も立てなければ broken|-|0
 broken|ok の行に照合の行ではない行が混ざれば、cases_failed を立てなくても broken|ok note|0
+broken|ok の行に、行の途中に ok があるだけの行が混ざれば、cases_failed を立てなくても broken|ok midok|0
+broken|ok の行に、ok の後に空白の無い行が混ざれば、cases_failed を立てなくても broken|ok oktight|0
 broken|字下げした行だけを出し、cases_failed を立てなければ broken|at|0
 broken|ok の行を出した後、cases_failed を残さずに終われば broken|ok exit|0
 broken|NG の行を出した後、cases_failed を残さずに終われば broken|NG exit|1
-VERDICT_CASES
-report_cases_ran VERDICT_CASES "$cases_before"
+NG a-cases.sh:2|NG の行の後に字下げした <パス>:<行番号> の行が 1 行あれば、NG にその位置を続ける|NG at|1
+NG a-cases.sh:2 lib/b-cases.sh:4|NG の行の後に字下げした <パス>:<行番号> の行が 2 行あれば、出た順に空白区切りで続ける|NG at at2|1
+NG lib/b-cases.sh:4 a-cases.sh:2|字下げした <パス>:<行番号> の行が名前の順に並んでいなくても、NG に位置を出た順に続ける|NG at2 at|1
+NG|字下げした行に行番号が無ければ、NG に位置を続けない|NG unnumbered|1
+NG|字下げしていない <パス>:<行番号> の行は、NG に位置を続けない|NG flat|1
+NG|NG の行の本文に <パス>:<行番号>: があっても、字下げした行でなければ NG に位置を続けない|ngloc|1
+NG|字下げした行で <パス>:<行番号>: の前に語があれば、NG に位置を続けない|NG spaced|1
+NG|字下げした行の <パス>:<行番号> の後に : が無ければ、NG に位置を続けない|NG nocolon|1
+NG|字下げした行の <パス>: の後の行番号が空なら、NG に位置を続けない|NG emptyno|1
+NG|字下げした行の <パス>:<行番号>: の後に空白が無ければ、NG に位置を続けない|NG tight|1
+broken|字下げした <パス>:<行番号> の行があっても、cases_failed を立てなければ位置を続けず broken|NG at|0
+REPORTING_VERDICT_CASES
+report_cases_ran REPORTING_VERDICT_CASES "$cases_before"
 
-report broken "$(verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
+report broken "$(reporting_verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
+report ok "$(cases_failed=1; reporting_verdict_of reporting_line ok)" "呼ぶ前に cases_failed が立っていても、cases_failed に触れない照合が ok の行だけを出せば ok"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
@@ -328,7 +341,7 @@ ran_row() {
 }
 
 # 表の中の `report` が NG を出しても、`report_cases_ran` が走った 1 件に数えたかを返す。数えていれば
-# `走った`、数えていなければ `走っていない`。`verdict_of` は使わない（表の中の NG で `cases_failed` が立つ）。
+# `走った`、数えていなければ `走っていない`。`reporting_verdict_of` は使わない（表の中の NG で `cases_failed` が立つ）。
 #
 # $@ `ran_row` の引数
 ran_counted() {
@@ -351,7 +364,7 @@ while IFS='|' read -r expected label reported_before inside taken; do
   if [ "$expected" = "走った" ]; then
     decision="$(ran_counted "$reported_before" "$inside" "$taken")"
   else
-    decision="$(verdict_of ran_row "$reported_before" "$inside" "$taken")"
+    decision="$(reporting_verdict_of ran_row "$reported_before" "$inside" "$taken")"
   fi
   report "$expected" "$decision" "$label"
 done <<'RAN_CASES'
@@ -458,7 +471,7 @@ while IFS='|' read -r expected label placements; do
   # 期待どおりの判定が出ると、打ち間違いが緑のまま残る）。
   decision="表に知らない綴りがある"
   if place_tables "$placements" "$root"; then
-    decision="$(verdict_of report_tables_exit_with_cases_failed "$root")"
+    decision="$(reporting_verdict_of report_tables_exit_with_cases_failed "$root")"
   fi
   report "$expected" "$decision" "$label"
 done <<'EXIT_CASES'

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表（`*-cases.sh`）が共有する、判定の読み取りと報告と、検出器の種別の照合と、
-# 判定表の最後の文の照合と、表のケースが 1 件以上走ったかの照合。
+# 判定表の最後の文の照合と、表のケースが 1 件以上走ったかの照合と、照合を 1 回呼んだときの判定の取り出し。
 #
 # 使い方: source したうえで、ケースごとに `decide` で判定を決めて `report` に渡し、最後の文を
 # `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
@@ -12,7 +12,8 @@
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
 # PreToolUse フックの判定表は、`decide` の代わりに `decide_by_permission` を呼ぶ（フックを流すところから
-# 任せるなら `hook_verdict_by_permission`）。ケースの並べ方と検出器の
+# 任せるなら `hook_verdict_by_permission`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
+# 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
 # 1 ファイルか木か）ので、
 # そこは各判定表が持つ。検出器の種別を docstring の一覧と照合するなら
@@ -152,6 +153,34 @@ report_cases_ran() {
   fi
   printf 'NG   %s のケースが 1 件も走っていない\n' "$table"
   cases_failed=1
+}
+
+# 照合の関数をサブシェルで 1 回呼び、出力と `cases_failed` から NG / ok / broken を 1 行で出す。`cases_failed` が
+# 1 で `NG ` で始まる行があれば NG、`cases_failed` が 0 で出力が空でなく、すべての行が `ok ` で始まれば ok、
+# それ以外（NG の行と `cases_failed` の片方だけ・`cases_failed` を残さずに終わった・呼ぶ関数が無い、など）は broken。
+# NG には、字下げした `<パス>:<行番号>: …` の行の `<パス>:<行番号>` を出た順に空白区切りで続ける
+# （`NG <パス>:<行番号> …`）。そうした行が無ければ `NG` だけを出す。
+#
+# $@ 呼び出す関数と引数
+reporting_verdict_of() {
+  local output failed reported failed_with_ng=no passed_with_only_ok=no
+  output="$(
+    cases_failed=0
+    "$@"
+    echo "failed=$cases_failed"
+  )"
+  failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
+  output="$(printf '%s\n' "$output" | grep -v '^failed=')"
+  [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG ' && failed_with_ng=yes
+  [ "$failed" = "0" ] && all_in_category "$output" '^ok ' && passed_with_only_ok=yes
+  if [ "$failed_with_ng" = "yes" ]; then
+    reported="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]+([^[:space:]]+:[0-9]+): .*$/\1/p' | paste -sd ' ' -)"
+    echo "NG${reported:+ $reported}"
+  elif [ "$passed_with_only_ok" = "yes" ]; then
+    echo "ok"
+  else
+    echo "broken"
+  fi
 }
 
 # 検出器が報告する種別を、実装に書いた順に 1 行 1 つ出す。読む形は 3 つで、`scan()` の

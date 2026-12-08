@@ -93,31 +93,6 @@ report_tables_fail_when_cases_lib_unreadable() {
   done <<<"$tables"
 }
 
-# 照合を 1 回呼んだときの判定として `NG` / `ok` / `broken` を出す。`NG` には、字下げして報告した行の
-# `<根からのパス>:<行番号>` を空白区切りで続ける。
-#
-# $1 探すルート
-sourcing_verdict_of() {
-  local output failed reported failed_with_ng=no passed_with_only_ok=no
-  output="$(
-    cases_failed=0
-    report_tables_fail_when_cases_lib_unreadable "$1"
-    echo "failed=$cases_failed"
-  )"
-  failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
-  output="$(printf '%s\n' "$output" | grep -v '^failed=')"
-  [ "$failed" = "1" ] && printf '%s\n' "$output" | grep -q '^NG ' && failed_with_ng=yes
-  [ "$failed" = "0" ] && all_in_category "$output" '^ok ' && passed_with_only_ok=yes
-  if [ "$failed_with_ng" = "yes" ]; then
-    reported="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]+([^[:space:]]+:[0-9]+): .*$/\1/p' | paste -sd ' ' -)"
-    echo "NG${reported:+ $reported}"
-  elif [ "$passed_with_only_ok" = "yes" ]; then
-    echo "ok"
-  else
-    echo "broken"
-  fi
-}
-
 # 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を `<tree>` の下へ同じ相対の並びで写す。
 #
 # $1 写す先の根
@@ -216,7 +191,7 @@ while IFS='|' read -r expected label placements; do
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
   if place_sourcing_tables "$placements" "$root"; then
-    decision="$(sourcing_verdict_of "$root")"
+    decision="$(reporting_verdict_of report_tables_fail_when_cases_lib_unreadable "$root")"
   fi
   report "$expected" "$decision" "$label"
 done <<'SOURCING_CASES'
