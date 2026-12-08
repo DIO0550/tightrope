@@ -6,7 +6,8 @@
 # 使い方: source したうえで、ケースごとに `decide` で判定を決めて `report` に渡し、最後の文を
 # `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
 # 書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する検出器の落とす側の
-# ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category` を使う。表をループで
+# ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category <報告> <見出しの正規表現>` を
+# 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。表をループで
 # 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
@@ -92,7 +93,7 @@ hook_verdict_by_permission() {
 # 消しても ok のまま残る。
 #
 # $1 検出器の報告
-# $2 報告の見出しの正規表現（`grep -E` に渡す。行頭から当てる）
+# $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す）
 all_in_category() {
   local output="$1" heading="$2"
   [ -n "$output" ] || return 1
