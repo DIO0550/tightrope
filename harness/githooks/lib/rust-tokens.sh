@@ -13,7 +13,9 @@
 #   と生の識別子を含む)か。一覧から漏れたキーワードも呼べる名前と読む(どちらへ倒れるかは `rust-lexical.sh` の冒頭の使う側の
 #   一覧の項)
 # - `opens_macro_call(k)`: 字句の列の k の字句が、マクロの呼び出しの開き括弧か。開き括弧の直前が `!` で、その前が
-#   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧は当たらない)
+#   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧は当たらない)。
+#   k が `ntok` より後ろなら当たらない(列の外の要素を関数の引数に渡さない。gawk 5.2 は参照だけで作った要素を引数に渡すと
+#   内部エラーで止まる)
 #
 # 結果(字句の列。添字 k は 1 から `ntok` まで、読んだ順)
 # - `ntok`: 字句の数
@@ -255,6 +257,7 @@ function is_callable_name(k) {
   return !(tok[k] in rust_keyword)
 }
 function opens_macro_call(k) {
+  if (k > ntok) return 0
   if (!is_opener(tok[k])) return 0
   if (tok[k - 1] != "!") return 0
   return is_callable_name(k - 2)
