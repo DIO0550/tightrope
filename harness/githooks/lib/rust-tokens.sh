@@ -60,9 +60,11 @@
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
 #   最後に、読み終えたファイルの文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない文字列かコメント」(行はその
 #   ファイルの最後の行)を報告し、`pair_brackets()` と `pair_angles()` を呼んでから `check_tokens()` を呼ぶ。照らさないファイルの
-#   行は読まない
+#   行は読まない。どのファイルも、1 行目を読む前に `unreadable_reported` を戻す
 # - `report(ln, message)`: 違反の行 `<path>:<ln>: <message>` を 1 行出す
-# - `report_unreadable(ln, form)`: `<path>:<ln>: 読めない形(<form>)` を出す
+# - `report_unreadable(ln, form)`: `<path>:<ln>: 読めない形(<form>)` を出し、`unreadable_reported` を立てる
+# - `unreadable_reported`: 読んでいるファイルで `report_unreadable` を呼んだか(字句分け・`pair_brackets`・使う側のどれが
+#   呼んだものも数える)
 # - `pair_brackets()`: 字句の列から括弧の対の表 `bracket_partner`(開き括弧の位置 k → 対の閉じ括弧の位置)を作り直す。どの
 #   閉じ括弧も、一番内側の開き括弧を閉じたと読む(括弧の種類の食い違いを見ない)。対の無い閉じ括弧はその行で「余分な
 #   閉じ括弧」を、閉じない開き括弧が残れば、そのうち一番外側のものの行で「閉じない括弧」を 1 回だけ報告する。対の無い
@@ -86,15 +88,16 @@
 # - `pair_brackets` と `pair_angles` を呼ばない(主規則が `check_tokens()` の前に呼ぶ。`pair_brackets` をもう一度呼ぶと、読めない
 #   括弧を 2 度報告する)
 # - 主規則(パターンと動作の組。`BEGIN` を除く)を持たない
-# - 大域の名前のうち、`path`(照らしているファイルの根からのパス)は読むだけにし、`in_scope` と `last_line` と
-#   `bracket_partner`(`pair_brackets` の表。対は `group_end` で引く)と `angle_partner`(`pair_angles` の表。対は `angle_end`
-#   で引く)は使わない
+# - 大域の名前のうち、`path`(照らしているファイルの根からのパス)は読むだけにし、`unreadable_reported` は直接代入しない
+#   (`report_unreadable` を通してだけ立つ)。`in_scope` と `last_line` と `bracket_partner`(`pair_brackets` の表。対は
+#   `group_end` で引く)と `angle_partner`(`pair_angles` の表。対は `angle_end` で引く)は使わない
 #
 # 使う側(source し、上の約束のとおりに連結して渡す。どれも `rust_token_check_awk` を連結する)
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
-#   その前のパスを名前として照らさない
+#   その前のパスを名前として照らさない。`unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
+#   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)
 # - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
 #   中を別の式に数える括弧の閉じを決める。直前が `is_callable_name` の字句の `(` と、`opens_macro_call` に当たる `(` を
 #   呼び出しの括弧と読み、中を別の式に数える
@@ -288,7 +291,7 @@ function has_unclosed_string_or_comment() { return lex_in_string || lex_in_raw |
 
 rust_token_check_awk='
 function report(ln, message) { print path ":" ln ": " message }
-function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
+function report_unreadable(ln, form) { unreadable_reported = 1; report(ln, "読めない形(" form ")") }
 function pair_brackets(   k, depth, open_at) {
   split("", bracket_partner)
   depth = 0
@@ -329,6 +332,7 @@ function angle_end(k) {
 function begin_file() {
   path = "crates/" relative_path_of(FILENAME)
   in_scope = is_checked_file(path)
+  unreadable_reported = 0
   reset_lexing()
 }
 function end_file() {

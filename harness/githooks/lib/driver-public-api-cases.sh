@@ -7,7 +7,8 @@
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
 # `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
 # `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。
-# R12〜R14 は `driver/r1.rs` と `driver/r2.rs` に同じ 2 行を置き(`place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
+# `driver/r2.rs` は、2 つ目のファイルが要るケース(前のファイルで読んだ状態を次のファイルへ持ち越さないかを照らすものなど)が
+# 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # 許可表を変えるケース(P3・P11・P24・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
@@ -1420,8 +1421,8 @@ run_case deny "$r1:1: B"$'\n'"$r1:1: Tr"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 A
 
 place_tree || exit 1
 printf 'pub type A = Vec<std::fs::File>' | place_case || exit 1
-run_case deny "$r1:1: std::fs::File" \
-  'R80 字句の列の最後の字句が対の > なら(改行も ; も無い pub type A = Vec<std::fs::File>)<…> と読み、読めない形(閉じない <)を出さずに std::fs::File だけを出す' \
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R80 字句の列の最後の字句が対の > なら(改行も ; も無い pub type A = Vec<std::fs::File>)<…> と読み、読めない形(閉じない <)を出さずに、std::fs::File と、; の無いまま終わる type の 読めない形(終わらない項目)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -1452,6 +1453,236 @@ place_tree || exit 1
 printf 'pub struct Example(pub String);\nconst LESS: bool = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:3: std::fs::File" \
   'R85 タプル struct の最後のフィールド(pub struct Example(pub String);)の走査は ) で止まり、後ろの項目の < (1 < 2)に 読めない形(閉じない <)を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R86 本体も ; も無いまま字句の列が終わる struct(pub struct)は、struct の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub enum' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R87 本体の無いまま字句の列が終わる enum(pub enum)は、enum の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R88 本体の無いまま字句の列が終わる trait(pub trait)は、trait の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub type' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R89 ; の無いまま字句の列が終わる type(pub type)は、type の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub mod' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R90 名前も本体も ; も無いまま字句の列が終わる mod(pub mod)は、mod の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub union U' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R91 本体も ; も無いまま字句の列が終わる union(pub union U)は、union の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct S' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R92 pub でない項目(struct S)も、本体も ; も無いまま字句の列が終われば 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R93 本体も ; も無いまま字句の列が終わる fn(pub fn)は、fn の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub unsafe fn' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R94 修飾子の後ろの fn で字句の列が終わる(pub unsafe fn)なら、fn の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R95 ; の無いまま字句の列が終わる const(pub const)は、const の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub static' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R96 ; の無いまま字句の列が終わる static(pub static)は、static の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub use' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R97 ; の無いまま字句の列が終わる use(pub use)は、use の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl X' || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R98 本体の無いまま字句の列が終わる impl(impl X)は、self の型の X と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl<T> X for Y' || exit 1
+run_case deny "$r1:1: Y"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R99 本体の無いまま字句の列が終わる trait の impl(impl<T> X for Y)は、self の型の Y と 型引数 T と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S<T>' || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R100 型引数の並びの対の > の後ろで字句の列が終わる struct(pub struct S<T>)は、型引数 T と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S where T: X' || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R101 where の後ろで字句の列が終わる struct(pub struct S where T: X)は、境界の X と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub\nstruct\nS\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(終わらない項目)" \
+  'R102 行をまたぐ可視性と項目(pub<改行>struct<改行>S)で終わるファイルは、可視性の行でも最後の字句の行でもなく、struct の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(\n) -> u8\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: u8" \
+  'R103 本体の無い fn のシグネチャが行をまたいで終わる(pub fn f(<改行>) -> u8)なら、fn の行に 読めない形(終わらない項目)を出し、戻り値の u8 も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn g() -> std::fs::File { loop {} }\nmod\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(終わらない項目)" \
+  'R104 完結した項目の後ろの mod で終わるファイル(pub fn g() -> std::fs::File { loop {} }<改行>mod)は、std::fs::File と、mod の行の 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<\nconst\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(閉じない <)" \
+  'R105 対の > の無い < の後ろで字句の列が終わる fn(pub fn f<<改行>const)は、< の行の 読めない形(閉じない <)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl<const' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない <)" \
+  'R106 対の > の無い < の後ろで字句の列が終わる impl(impl<const)は、読めない形(閉じない <)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub use a as' || exit 1
+run_case deny "$r1:1: a"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R107 as の後ろで字句の列が終わる use(pub use a as)は、as の行に葉の a を出し、読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub use a\nas\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: a" \
+  'R108 次の行の as で字句の列が終わる use(pub use a<改行>as)は、as の行に葉の a を、use の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'mod tests { impl X { mod' || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
+  'R109 閉じない impl の本体の中の mod で終わるファイル(mod tests { impl X { mod)は、cfg(test) の無い、テストのパスに当たる mod を外側の mod tests の 1 回だけ出し、読めない形(閉じない括弧)に 読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub use a as\n;\n' | place_case || exit 1
+run_case deny "$r1:2: a" \
+  'R110 as の次の行の ; で終わる use(pub use a as<改行>;)は、; の行に葉の a だけを出し、読めない形(終わらない項目)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub type A = Vec<' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない <)" \
+  'R111 対の > の無い < で字句の列が終わる type(pub type A = Vec<)は、読めない形(閉じない <)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn a() {}\nconst C: char = \047\047;\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(文字)" \
+  'R112 読めない形(文字)を出した行の残りを読まずに字句の列が終わるファイル(fn a() {}<改行>const C: char = '"''"';)は、読めない形(文字)だけを出し、; の読めなかった const に 読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S }' || exit 1
+run_case deny "$r1:1: 読めない形(余分な閉じ括弧)" \
+  'R113 見出しの後ろの余分な閉じ括弧で字句の列が終わる struct(pub struct S })は、読めない形(余分な閉じ括弧)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern crate x' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R114 ; の無いまま字句の列が終わる extern crate(extern crate x)は、extern の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern crate' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R115 可視性の後ろの extern crate で字句の列が終わる(pub extern crate)なら、extern の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'extern crate x\npub fn f() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R116 ; の無い extern crate の次の行の項目(extern crate x<改行>pub fn f() -> std::fs::File { loop {} })は、; を探す extern crate の続きと読んで照らさず、extern の行に 読めない形(終わらない項目)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct' || exit 1
+place_file_under "$infrastructure/src/driver" r2.rs <<<'pub struct' || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r2:1: 読めない形(終わらない項目)" \
+  'R117 前のファイルで読めない形(終わらない項目)を出したことを次のファイルへ持ち越さず、2 つのファイルの本体の無いまま終わる struct(どちらも pub struct)のどちらにも 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S {}\nx\npub struct\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 x)" \
+  'R118 項目でない字句の後ろの本体の無いまま終わる struct(pub struct S {}<改行>x<改行>pub struct)は、x の行の 読めない形(項目でない字句 x)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub type A = ret!()' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R119 型の位置のマクロで字句の列が終わる type(pub type A = ret!())は、読めない形(型の位置のマクロ)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const C: char = \047\\x;\n' | place_case || exit 1
+run_case deny "$r1:1: char"$'\n'"$r1:1: 読めない形(文字)" \
+  'R120 閉じない \ の文字で行の残りを読まずに字句の列が終わる const(pub const C: char = '"'"'\x;)は、型の char と 読めない形(文字)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub use std::path::PathBuf as' || exit 1
+run_case deny "$r1:1: PathBuf"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R121 許可表の綴りを葉にした as で字句の列が終わる use(pub use std::path::PathBuf as)は、as の行に葉の PathBuf と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub static S: u8 = 0\nmod m {\n    impl X {}\n}\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:3: 読めない形(項目の並びの外の impl)" \
+  'R122 ; の無いまま字句の列が終わる static(pub static S: u8 = 0<改行>mod m {<改行>    impl X {}<改行>})は、型の u8 と static の行の 読めない形(終わらない項目)に、初期化式の波括弧の中の impl の行の 読めない形(項目の並びの外の impl)を重ねて出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub union' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R123 名前も本体も ; も無いまま字句の列が終わる union(pub union)は、union の行に 読めない形(終わらない項目)を出す' \
   run_with_root "$tree"
 
 # 検査できない
