@@ -10,6 +10,8 @@
 # `report_tables_exit_with_cases_failed` を呼び、最後に本物のリポジトリのルートでも呼んで、
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
 # 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる。
+# 判定の取り出し（`verdict_of`）の表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
+# （`fake_reporting`）を `verdict_of` に渡し、返る NG / ok / broken を確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -33,6 +35,9 @@
 # `取る` / `空`（`ran_row`）。照合の表と `report` の表と最後の文の照合の表の期待は 2 つ（NG / ok）。
 # 走ったかの照合の表は、それに `走った` を加えた 3 つ（表の中の NG で `cases_failed` が立つので、NG / ok では
 # 見分けられない）。
+# 判定の取り出しの表は `期待|ケース名|出す行|cases_failed` の 1 行 1 ケースで、出す行は行の綴り（`reporting_line` の
+# case と、出さずにそこで終わる `exit`）の空白区切り、cases_failed は偽の照合が最後に入れる値。期待は
+# `verdict_of` が返してほしい綴りそのもの（NG / ok / broken）。
 #
 # | 期待 | 意味 |
 # | --- | --- |
@@ -150,6 +155,73 @@ ok|期待と判定が一致すると ok の行だけを出し、cases_failed を
 NG|期待と判定が食い違うと NG の行を出し、cases_failed を立てる|deny|pass
 REPORT_CASES
 report_cases_ran REPORT_CASES "$cases_before"
+
+# 偽の照合の表に書いた行の綴りを、照合が出す 1 行にする。`-` は何も出さない。表に知らない綴りなら 1 を返す。
+#
+# $1 行の綴り（`ok` / `NG` / `at` / `at2` / `unnumbered` / `flat` / `note` / `-`）
+reporting_line() {
+  case "$1" in
+    ok) printf '%s\n' 'ok   偽の照合のケース' ;;
+    NG) printf '%s\n' 'NG   偽の照合のケース' ;;
+    at) printf '%s\n' '       a-cases.sh:2: source "$lib_dir/cases-report.sh"' ;;
+    at2) printf '%s\n' '       lib/b-cases.sh:4: . "$lib_dir/cases-report.sh"' ;;
+    unnumbered) printf '%s\n' '       a-cases.sh: 行番号の無い行' ;;
+    flat) printf '%s\n' 'a-cases.sh:2: source "$lib_dir/cases-report.sh"' ;;
+    note) printf '%s\n' '照合の行ではない行' ;;
+    -) ;;
+    *) return 1 ;;
+  esac
+}
+
+# 表に書いた行の綴りが、すべて表の知るものかを返す。`exit` は行を出さずに終わる綴りとして知るものに数える。
+#
+# $@ 行の綴り
+reporting_lines_known() {
+  local spelling
+  for spelling in "$@"; do
+    [ "$spelling" = "exit" ] && continue
+    reporting_line "$spelling" >/dev/null || return 1
+  done
+}
+
+# 行の綴りを順に 1 行ずつ出し、最後に `cases_failed` へ最後の引数を入れる偽の照合。`exit` の綴りに来たら、
+# そこで呼ばれたシェルごと 3 で終わる（`cases_failed` は入れない）。
+#
+# $@ 行の綴り（1 つ以上）と、最後に入れる `cases_failed`
+fake_reporting() {
+  while [ "$#" -gt 1 ]; do
+    [ "$1" = "exit" ] && exit 3
+    reporting_line "$1"
+    shift
+  done
+  cases_failed="$1"
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r expected label lines failed; do
+  [ -n "$label" ] || continue
+  read -ra spellings <<<"$lines"
+  decision="表に知らない綴りがある"
+  if reporting_lines_known "${spellings[@]}"; then
+    decision="$(verdict_of fake_reporting "${spellings[@]}" "$failed")"
+  fi
+  report "$expected" "$decision" "$label"
+done <<'VERDICT_CASES'
+ok|ok の行だけを出し、cases_failed を立てなければ ok|ok|0
+ok|ok の行を 2 行出し、cases_failed を立てなければ ok|ok ok|0
+NG|NG の行を出し、cases_failed を立てれば NG|NG|1
+NG|ok の行に NG の行が混ざり、cases_failed を立てれば NG|ok NG|1
+broken|NG の行を出しても cases_failed を立てなければ broken|NG|0
+broken|ok の行だけを出しても cases_failed を立てれば broken|ok|1
+broken|何も出さず cases_failed も立てなければ broken|-|0
+broken|ok の行に照合の行ではない行が混ざれば、cases_failed を立てなくても broken|ok note|0
+broken|字下げした行だけを出し、cases_failed を立てなければ broken|at|0
+broken|ok の行を出した後、cases_failed を残さずに終われば broken|ok exit|0
+broken|NG の行を出した後、cases_failed を残さずに終われば broken|NG exit|1
+VERDICT_CASES
+report_cases_ran VERDICT_CASES "$cases_before"
+
+report broken "$(verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
