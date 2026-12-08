@@ -102,16 +102,18 @@ hook_verdict_by_permission() {
 }
 
 # 報告が 1 行以上あり、すべての行が期待した見出しで始まるか。違反を分類で報告する検出器の、落とす側の
-# ケースに使う。崩したのと別の規則で落ちても終了コードは同じ 1 なので、分類まで見ないと、崩した規則を
-# 消しても ok のまま残る。
+# ケースに使う。すべての行が見出しで始まるかを確かめられない（here-string を一時ファイルに書けない・
+# $2 が `grep -E` に通らない・grep が件数に合う終了コード（0 件なら 1、1 件以上なら 0）で終わらない）ときも、
+# 始まるとは読まず失敗を返す。
 #
 # $1 検出器の報告
-# $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す）
+# $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す。`grep -E` に通らなければ、すべての行が見出しで始まるかを確かめられないとして失敗）
 all_in_category() {
-  local output="$1" heading="$2" unmatched
+  local output="$1" heading="$2" unmatched grep_status
   [ -n "$output" ] || return 1
   unmatched="$(grep -cvE "$heading" <<<"$output")"
-  [ "$unmatched" = "0" ]
+  grep_status=$?
+  [ "$unmatched" = "0" ] && [ "$grep_status" = "1" ]
 }
 
 # 意図した取りこぼしは pass になるのが正解なので、表の綴りへ戻す。
@@ -170,7 +172,8 @@ report_cases_ran() {
 
 # 照合の関数をサブシェルで 1 回呼び、出力と `cases_failed` から NG / ok / broken を 1 行で出す。`cases_failed` が
 # 1 で `NG ` で始まる行があれば NG、`cases_failed` が 0 で出力が空でなく、すべての行が `ok ` で始まれば ok、
-# それ以外（NG の行と `cases_failed` の片方だけ・`cases_failed` を残さずに終わった・呼ぶ関数が無い、など）は broken。
+# それ以外（NG の行と `cases_failed` の片方だけ・`cases_failed` を残さずに終わった・呼ぶ関数が無い・すべての行が
+# `ok ` で始まるかを確かめられない、など）は broken。
 # NG には、字下げした `<パス>:<行番号>: …` の行の `<パス>:<行番号>` を出た順に空白区切りで続ける
 # （`NG <パス>:<行番号> …`）。そうした行が無ければ `NG` だけを出す。
 #
