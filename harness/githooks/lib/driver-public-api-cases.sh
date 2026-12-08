@@ -1266,6 +1266,54 @@ run_case deny "$r1:1: std::fs::File" \
   'R54 後ろに :: の続かない default(impl CodebaseError { default fn h() -> std::fs::File { … } })は修飾子として飛ばし、default を 読めない形(項目でない字句 default)で出さず、-> std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )" \
+  'R55 可視性(pub)で終わるファイルは、最後の字句の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm::x! {}\npub\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目でない字句 )" \
+  'R56 項目の後ろの可視性(m::x! {}<改行>pub)で終わるファイルは、pub の行に 読めない形(項目でない字句 )を出し、前の行の 読めない形(項目の位置のマクロ)も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'#[a]' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )" \
+  'R57 属性(#[a])で終わるファイルは、最後の字句の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub(crate)' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )" \
+  'R58 範囲付きの可視性(pub(crate))で終わるファイルは、最後の字句の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub unsafe extern "C"' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )" \
+  'R59 修飾子(pub unsafe extern "C")で終わるファイルは、最後の字句の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'#[a' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'R60 閉じない属性(#[a)で終わるファイルは、読めない形(閉じない括弧)と、最後の字句の行の 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub\nunsafe\n// c\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R61 行をまたぐ可視性と修飾子(pub<改行>unsafe<改行>// c)で終わるファイルは、最初の字句の行でもコメントの行でもなく、最後の字句(unsafe)の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl X { pub' || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'R62 閉じない impl の本体の中の可視性(impl X { pub)で終わるファイルは、X と 読めない形(閉じない括弧)と 読めない形(項目でない字句 )を出し、本体の外へ戻った後も重ねて報告しない' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
