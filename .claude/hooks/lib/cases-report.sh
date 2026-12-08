@@ -3,11 +3,14 @@
 # 判定表（`*-cases.sh`）が共有する、判定の読み取りと報告と、検出器の種別の照合と、
 # 判定表の最後の文の照合と、表のケースが 1 件以上走ったかの照合。
 #
-# 使い方: source したうえで `decide`・`normalize_miss`・`all_in_category`・`report` を呼び、最後の文を
-# `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表をループで回すなら、回す前に
-# `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
-# `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は、ヒアドキュメントなら区切り、here-string なら
-# 変数名、for ならループ変数名）。deny でも exit 0 で JSON を返す
+# 使い方: source したうえで、ケースごとに `decide` で判定を決めて `report` に渡し、最後の文を
+# `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
+# 書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する検出器の落とす側の
+# ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category <報告> <見出しの正規表現>` を
+# 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。表をループで
+# 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
+# `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
+# here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
 # PreToolUse フックの判定表は、`decide` の代わりに `decide_by_permission` を呼ぶ（フックを流すところから
 # 任せるなら `hook_verdict_by_permission`）。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
@@ -15,11 +18,17 @@
 # そこは各判定表が持つ。検出器の種別を docstring の一覧と照合するなら
 # `report_documented_kinds <検出器>`、表の期待がすべての種別を含むかも見るなら
 # `report_covered_kinds <検出器> <期待に出た種別>` を呼ぶ。期待に出た種別を表の分類の欄から取るなら
-# `kinds_in_categories <表> <接頭辞>` を使う。
+# `kinds_in_categories <表> <接頭辞>` を使う。判定表の最後の文が `exit "$cases_failed"` かを照合するなら
+# `report_exits_with_cases_failed <判定表> <報告に出す名前>` を呼ぶ（コメント行と空行を除いた最後の行だけを
+# 読むなら `last_statement <ファイル>`）。
+#
+# 使う側は、このファイルを source する判定表（集めるのは `cases-report-cases.sh` の
+# `tables_sourcing_cases_report`）と、判定表がこのファイルの後に source し、自分では source せずにこのファイルの
+# 関数を呼ぶ lib（このファイルの関数の名前で grep して引く。いまは `harness/githooks/lib/cases-allowlist.sh`）。
+# どの判定表・lib がどの関数を呼ぶかは持たない（同じく関数の名前で grep して引く）。
 #
 # **共有先を作ったのは、`.claude/hooks/lib/` の中に同じ関数が 2 本並んだため**
-# （`rules/coding.md`「同じ処理が2箇所に現れたら共通化する」）。どの判定表がどの関数を使っているかは
-# `.claude/hooks/README.md`「配線」の `lib/cases-report.sh` の行が持つ。
+# （`rules/coding.md`「同じ処理が2箇所に現れたら共通化する」）。
 #
 # 判定は終了コードと報告の見出しを突き合わせて決める（`decide`）。終了コードを見る理由は
 # `.claude/hooks/README.md`「終了コードまで見る」。
@@ -84,7 +93,7 @@ hook_verdict_by_permission() {
 # 消しても ok のまま残る。
 #
 # $1 検出器の報告
-# $2 報告の見出しの正規表現（`grep -E` に渡す。行頭から当てる）
+# $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す）
 all_in_category() {
   local output="$1" heading="$2"
   [ -n "$output" ] || return 1
