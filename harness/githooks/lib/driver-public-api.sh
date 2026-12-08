@@ -21,6 +21,7 @@
 #   <ファイル>:<行>: 読めない形(<形>)
 #     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない括弧 /
 #     閉じない文字列かコメント / 文字
+#     属性・可視性・修飾子を飛ばした後ろで字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に出す
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / 根を 2 つ以上受け取った /
 #   根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外はファイルとして探す) /
@@ -648,6 +649,7 @@ function parse_item_body(k, inside_checked,   t, checked) {
   k = skip_attributes(k)
   k = skip_visibility(k)
   k = skip_qualifiers(k)
+  if (k > ntok) { report_unreadable(tline[ntok], "項目でない字句 "); return k }
   checked = is_pub || inside_checked
   t = tok[k]
   if (t == ";") return k
