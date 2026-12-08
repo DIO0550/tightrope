@@ -1083,6 +1083,23 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(根の
 crates/domain/src/entity/r1.rs:2: 読めない参照の形(根の別名)' \
   'U11 グループの中の self で根に別名を付ける use std::{self as s}; と use crate::{self as c}; は根の別名' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'mod a { #![cfg_attr(unix, path = "y.rs")] }' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(#[path])' \
+  'U13 内側の属性(#![cfg_attr(unix, path = "y.rs")])の中の path も読めない形' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn g() {}
+#!x
+fn f() { let path = 1; }
+RS
+run_case pass '' 'U14 ! の後ろが [ でない #(#!x)は属性を開かず、後ろの let path = 1; を属性の中の path と読まない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() { let mut path = 0; let _ = [path = 1]; }' || exit 1
+run_case pass '' 'U15 # の無い [ (let _ = [path = 1];)は属性を開かず、中の path = を属性の中の path と読まない' run_with_root "$tree"
+
 # 字句を読まないこと
 
 place_tree_b || exit 1
