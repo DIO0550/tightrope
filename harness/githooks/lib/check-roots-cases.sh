@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# pre-push が行数・置き場所・コメント・フォルダの依存・lint の水準の属性・workspace の lint の水準・cargo の設定のキー・infrastructure の driver の外の I/O・driver のスレッドのラッパーの外のスレッドの起動・macro_rules の定義・3 つ以上の条件をつないだ式・値として使う if の入れ子・driver の公開 API・rustup の toolchain ファイル・CI の toolchain ファイルの検査の並び・rustfmt の設定ファイル・lib の使う側の一覧の検査に渡す根の判定表。
+# pre-push が検査に渡す根の判定表。
 #
 # 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す(後ろの検査を飛ばす
