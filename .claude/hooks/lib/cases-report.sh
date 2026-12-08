@@ -7,7 +7,8 @@
 # `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
 # 書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する検出器の落とす側の
 # ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category <報告> <見出しの正規表現>` を
-# 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。表をループで
+# 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。grep が選んだ行の件数を、grep の
+# 終了コードと照らしてから読むなら `selected_line_count_of <grep の引数>…` を使う。表をループで
 # 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
@@ -38,8 +39,8 @@
 # 渡すときは、パイプでなく here-string で渡す。結果が、grep が入力を最後まで読むかどうかに左右されないようにする
 # ため（`set -o pipefail` の下では、一致で読むのをやめる `-q` のように grep が途中で閉じると、書いている側が
 # SIGPIPE で落ちてパイプラインが失敗し、一致を不一致と読む）。here-string を一時ファイルに書けないとリダイレクトが
-# 失敗し、grep は走らずに不一致と同じ終了コード 1 と空の出力で終わりうるので、その 1 や空の出力を pass・成功の
-# 側へ倒れる読み方にしない。
+# 失敗し、grep（`selected_line_count_of` に渡すときはその関数）は走らずに不一致と同じ終了コード 1 と空の出力で
+# 終わりうるので、その 1 や空の出力を pass・成功の側へ倒れる読み方にしない。
 
 # 食い違ったケースがあれば 1 になる。
 cases_failed=0
@@ -47,23 +48,42 @@ cases_failed=0
 # `report` を呼んだ回数。
 cases_reported=0
 
+# grep に `-c` を付けて渡した引数で走らせ、選ばれた行の件数を 1 行出す。件数を確かめられない（正規表現が grep に
+# 通らない・入力を読めない・grep が件数に合う終了コード（0 件なら 1、1 件以上なら 0）で終わらない・件数の行が
+# 数だけではない）ときは、何も出さずに 1 を返す。入力を here-string で渡して一時ファイルに書けないときの
+# 終わり方は、このファイルの冒頭の here-string の段落が持つ。
+#
+# $@ grep に渡す引数（`-c` は除く。ファイルを渡さなければ標準入力を読む。ファイルを 2 つ以上渡すと件数の行が
+#    `<ファイル>:<件数>` になるので、確かめられないとして 1）
+selected_line_count_of() {
+  local count status none_selected=no some_selected=no
+  count="$(grep -c "$@")"
+  status=$?
+  [ "$count" = "0" ] && [ "$status" = "1" ] && none_selected=yes
+  [[ "$count" =~ ^[1-9][0-9]*$ ]] && [ "$status" = "0" ] && some_selected=yes
+  if [ "$none_selected" = "yes" ] || [ "$some_selected" = "yes" ]; then
+    printf '%s\n' "$count"
+    return 0
+  fi
+  return 1
+}
+
 # 検出器の出力と終了コードを突き合わせて、pass / deny / broken を決める。
 #
 # exit 0 で見出しが無ければ pass、exit 1 で見出しがあれば deny、それ以外（見出しを出したまま exit 0 /
-# 見出しの無い exit 1 / exit 0・1 以外）は broken。見出しの有無を確かめられない（here-string を一時ファイルに
-# 書けない・$3 が `grep -E` に通らない・grep が件数に合う終了コード（0 件なら 1、1 件以上なら 0）で終わらない）ときも、
-# 終了コードによらず broken。見出しは $3 に当たる行が 1 行でも
+# 見出しの無い exit 1 / exit 0・1 以外）は broken。見出しの有無を確かめられない（`selected_line_count_of` が
+# 件数を出さずに失敗する）ときも、終了コードによらず broken。見出しは $3 に当たる行が 1 行でも
 # あるかを見るので、$3 に当たらない見出しを出したまま exit 0 で終わる退行は pass と読む。
 #
 # $1 検出器の標準出力
 # $2 検出器の終了コード
 # $3 報告の見出しの正規表現（`grep -E` に渡す。`grep -E` に通らなければ、見出しの有無を確かめられないとして broken）
 decide() {
-  local output="$1" status="$2" heading="$3" matched grep_status found="unchecked"
-  matched="$(grep -cE "$heading" <<<"$output")"
-  grep_status=$?
-  [ "$matched" = "0" ] && [ "$grep_status" = "1" ] && found="no_heading"
-  [[ "$matched" =~ ^[1-9][0-9]*$ ]] && [ "$grep_status" = "0" ] && found="heading"
+  local output="$1" status="$2" heading="$3" matched found="unchecked"
+  if matched="$(selected_line_count_of -E "$heading" <<<"$output")"; then
+    found="heading"
+    [ "$matched" = "0" ] && found="no_heading"
+  fi
   case "$status:$found" in
     0:no_heading) echo "pass" ;;
     1:heading) echo "deny" ;;
@@ -102,18 +122,16 @@ hook_verdict_by_permission() {
 }
 
 # 報告が 1 行以上あり、すべての行が期待した見出しで始まるか。違反を分類で報告する検出器の、落とす側の
-# ケースに使う。すべての行が見出しで始まるかを確かめられない（here-string を一時ファイルに書けない・
-# $2 が `grep -E` に通らない・grep が件数に合う終了コード（0 件なら 1、1 件以上なら 0）で終わらない）ときも、
-# 始まるとは読まず失敗を返す。
+# ケースに使う。すべての行が見出しで始まるかを確かめられない（`selected_line_count_of` が件数を出さずに
+# 失敗する）ときも、始まるとは読まず失敗を返す。
 #
 # $1 検出器の報告
 # $2 報告の見出しの正規表現（そのまま `grep -E` に渡す。行頭から当てるなら `^` を付けて渡す。`grep -E` に通らなければ、すべての行が見出しで始まるかを確かめられないとして失敗）
 all_in_category() {
-  local output="$1" heading="$2" unmatched grep_status
+  local output="$1" heading="$2" unmatched
   [ -n "$output" ] || return 1
-  unmatched="$(grep -cvE "$heading" <<<"$output")"
-  grep_status=$?
-  [ "$unmatched" = "0" ] && [ "$grep_status" = "1" ]
+  unmatched="$(selected_line_count_of -vE "$heading" <<<"$output")" || return 1
+  [ "$unmatched" = "0" ]
 }
 
 # 意図した取りこぼしは pass になるのが正解なので、表の綴りへ戻す。
