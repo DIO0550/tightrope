@@ -4,9 +4,11 @@
 #
 # ケースごとに使い捨てのワークフローのディレクトリ(`$work/workflows`)を組み直して検査を走らせる。ワークフローは
 # 走らせない。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
-# このファイルに直に書く。走らせ方はディレクトリを引数に渡す `run_with_root` で、例外は 3 つ。D1 は
+# このファイルに直に書く。走らせ方はディレクトリを引数に渡す `run_with_root` で、例外は 5 つ。W29 は `=` を含む相対の
+# ディレクトリ `wf=workflows` を、その親をカレントにして標準入力を空にして渡し(`run_with_relative_root`)、D1 は
 # `.github/workflows` を置いた根をカレントにして引数なしで呼び(`run_in_root`)、E3 は失敗する awk を PATH の先頭に置き、
-# E4 は 2 つのワークフローのうち並べ替えで前に来るファイルのときだけ落ちる awk を PATH の先頭に置く。
+# E4 は 2 つのワークフローのうち並べ替えで前に来るファイルのときだけ落ちる awk を PATH の先頭に置き、E5 は検査の
+# スクリプトだけを別のディレクトリへ写して呼ぶ。W31 はワークフローのディレクトリへのシンボリックリンクを `run_with_root` に渡す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす。見出し「見ない形」の下の
 # ケースは検査が見ない形で、期待は `miss`。
 #
@@ -30,9 +32,10 @@ workflows="$work/workflows"
 # 検査が違反を報告するときの見出し。
 heading='^CI のジョブに、'
 
-# 前のケースのワークフロー(と D1 の根)を消し、空のワークフローのディレクトリを置く。
+# 前のケースのワークフロー(と W29 のディレクトリ・W31 のリンク・D1 の根・E5 の写し)を消し、空のワークフローの
+# ディレクトリを置く。
 place_empty_workflow_directory() {
-  rm -rf "$workflows" "$work/root" || return 1
+  rm -rf "$workflows" "$work/wf=workflows" "$work/workflows-link" "$work/root" "$work/script-alone" || return 1
   mkdir -p "$workflows"
 }
 
@@ -177,6 +180,34 @@ jobs:
 EOF_YML
 run_case deny 'ci.yml:4: two-cargo: toolchain ファイルの検査より前に cargo を起動する行' \
   'W28 toolchain ファイルの検査より前に cargo の行が 2 つあるジョブは、最初の 1 行だけを出す' run_with_root "$workflows"
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
+jobs:
+$late_job
+EOF_YML
+mv "$workflows" "$work/wf=workflows" || exit 1
+run_case deny 'ci.yml:4: late: toolchain ファイルの検査より前に cargo を起動する行' \
+  'W29 = を含む相対のディレクトリ(wf=workflows)を渡しても、その下のワークフローを読んで違反を出す' \
+  run_with_relative_root "$work" 'wf=workflows'
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" a=b.yml <<EOF_YML || exit 1
+jobs:
+$late_job
+EOF_YML
+run_case deny 'a=b.yml:4: late: toolchain ファイルの検査より前に cargo を起動する行' \
+  'W30 名前が = を含むワークフロー(a=b.yml)も、そのファイルを読んで違反を出す' run_with_root "$workflows"
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
+jobs:
+$late_job
+EOF_YML
+ln -s "$workflows" "$work/workflows-link" || exit 1
+run_case deny 'ci.yml:4: late: toolchain ファイルの検査より前に cargo を起動する行' \
+  'W31 ワークフローのディレクトリへのシンボリックリンクを渡すと、リンク先のワークフローを読んで違反を出す' \
+  run_with_root "$work/workflows-link"
 
 
 # 検査と数えないステップ
@@ -480,9 +511,21 @@ jobs:
 $late_job
 EOF_YML
 done
-failing_first_awk_prefix="$(failing_program_path_prefix "$work" awk "$workflows/a.yml")" || exit 1
+failing_first_awk_prefix="$(failing_program_path_prefix "$work" awk name=a.yml)" || exit 1
 run_unavailable_case '^toolchain-check-order: .*走査に失敗' \
   'E4 並べ替えで前に来るワークフローで awk が落ちれば、後ろのファイルの走査が通っても検査できない' \
   env PATH="$failing_first_awk_prefix$PATH" bash "$script" "$workflows"
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
+jobs:
+$late_job
+EOF_YML
+mkdir -p "$work/script-alone" || exit 1
+# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
+[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
+run_unavailable_case '^toolchain-check-order: .*root-directory\.sh を読み込めません' \
+  'E5 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' \
+  bash "$work/script-alone/toolchain-check-order.sh" "$workflows"
 
 exit "$cases_failed"

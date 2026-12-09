@@ -7,9 +7,9 @@
 # 違反が無ければ何も出さずに exit 0。
 # 違反があれば、見出しの下に `<ファイル>:<行>: <理由>` と `<ファイル>: <理由>` を並べ替えて出し、exit 1。<ファイル> は
 # <ディレクトリ> からのパス。
-# 検査できないときは、理由を `toolchain-check-order: <理由>` で標準エラーへ出して exit 2。理由は <ディレクトリ> が
-# ディレクトリでない / 下にワークフローのファイル(大文字小文字を問わず `*.yml` / `*.yaml`。サブディレクトリの下も含む)が無い /
-# 走査(find か awk)に失敗した、のどれか。
+# 検査できないときは、理由を `toolchain-check-order: <理由>` で標準エラーへ出して exit 2。理由は隣の `root-directory.sh` を
+# 読み込めない / <ディレクトリ> がディレクトリでない / 下にワークフローのファイル(大文字小文字を問わず `*.yml` / `*.yaml`。
+# サブディレクトリの下も含む)が無い / 走査(find か awk)に失敗した、のどれか。
 #
 # 守る範囲
 # - ワークフローを正直に書き換えたときに並びが崩れる退行(toolchain の検査のステップの足し忘れ・cargo の行を前へ足す・
@@ -59,16 +59,15 @@ exit_unavailable() {
   exit 2
 }
 
-directory="${1:-.github/workflows}"
-[ -d "$directory" ] || exit_unavailable "$directory はディレクトリではありません"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 
-files="$(LC_ALL=C find "$directory" -mindepth 1 ! -type d \( -iname '*.yml' -o -iname '*.yaml' \) -print)" ||
-  exit_unavailable "$directory の走査に失敗しました"
-[ -n "$files" ] || exit_unavailable "$directory の下にワークフローのファイル(*.yml / *.yaml)がありません"
-
-found="$(
-  printf '%s\n' "$files" | LC_ALL=C sort | while IFS= read -r file; do
-    awk -v name="${file#"$directory"/}" '
+# 標準入力に 1 行 1 つで受けた、カレントディレクトリからの `./` で始まるワークフローのパスを並びのまま読み、違反の行を出す。
+# awk が 0 以外で終わったら、残りを読まずに 1 を返す。
+workflow_violations_of() {
+  local file
+  while IFS= read -r file; do
+    awk -v name="${file#./}" '
       function report(message) { printf "%s:%d: %s\n", name, FNR, message }
       function indent_of(line) { match(line, /^ */); return RLENGTH }
       function close_step(   counts_as_check) {
@@ -134,9 +133,18 @@ found="$(
       END {
         if (!has_jobs) printf "%s: 読めない形(列 0 のブロックの形の jobs: が無い)\n", name
       }
-    ' "$file" || exit 1
+    ' "$file" || return 1
   done
-)"
+}
+
+directory="${1:-.github/workflows}"
+[ -d "$directory" ] || exit_unavailable "$directory はディレクトリではありません"
+
+files="$(with_root_as_cwd "$directory" env LC_ALL=C find . -mindepth 1 ! -type d \( -iname '*.yml' -o -iname '*.yaml' \) -print)" ||
+  exit_unavailable "$directory の走査に失敗しました"
+[ -n "$files" ] || exit_unavailable "$directory の下にワークフローのファイル(*.yml / *.yaml)がありません"
+
+found="$(printf '%s\n' "$files" | LC_ALL=C sort | with_root_as_cwd "$directory" workflow_violations_of)"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$directory の走査に失敗しました(終了コード $scan_status)"
 [ -n "$found" ] || exit 0
