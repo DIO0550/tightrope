@@ -310,9 +310,12 @@ report "lib の使う側の一覧|bash $lib_users_script" \
   "$(checks_of "$lib_users_script" | to_report_form)" \
   "lib の使う側の一覧の検査は根を渡さずに 1 回だけ走る"
 
-# rust-lexical.sh の名前を読み、その一覧に無い使う側を置く。名前の綴りはこのファイルに置かない(置くと、本物の木を照らす
-# lib の使う側の一覧の検査がこのファイルを使う側に数える)。
-printf 'x="$%s_awk"\n' rust_lexical >"$repo/harness/githooks/lib/zz-user.sh" || exit 1
+# rust-lexical.sh を読み込んでその名前を読み、その一覧に無い使う側を置く。名前の綴りはこのファイルに置かない(このファイルは
+# rust-lexical.sh を読み込む行を持つので、置くと、本物の木を照らす lib の使う側の一覧の検査がこのファイルを使う側に数える)。
+cat >"$repo/harness/githooks/lib/zz-user.sh" <<'SH' || exit 1
+. "$(dirname -- "$0")/rust-lexical.sh"
+SH
+printf 'x="$%s_awk"\n' rust_lexical >>"$repo/harness/githooks/lib/zz-user.sh" || exit 1
 lexical_heading_line="$(grep -nE -m 1 '^# 使う側(\(|$)' "$repo/harness/githooks/lib/rust-lexical.sh" | cut -d : -f 1)"
 report 1 "$(joined_sorted "$(exit_statuses_of "$lib_users_script")")" \
   "pre-push の呼び方で、一覧に無い使う側(zz-user.sh)を置いた木では lib の使う側の一覧の検査が exit 1 で終わる"

@@ -101,7 +101,7 @@ run_check "値として使う if の入れ子の判定表" bash harness/githooks
 run_check "cargo の設定のキー" bash harness/githooks/lib/cargo-config-keys.sh
 run_check "cargo の設定のキーの判定表" bash harness/githooks/lib/cargo-config-keys-cases.sh
 
-# 字句の lib の使う側の一覧を連結箇所と照らす検査(harness/githooks/lib/lib-users.sh)の判定表と、その検査。
+# lib の使う側の一覧を、lib を読み込んで lib が定義する名前を読むファイルと照らす検査(harness/githooks/lib/lib-users.sh)の判定表と、その検査。
 run_check "lib の使う側の一覧の判定表" bash harness/githooks/lib/lib-users-cases.sh
 run_check "lib の使う側の一覧" bash harness/githooks/lib/lib-users.sh
 
