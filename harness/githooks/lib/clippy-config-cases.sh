@@ -517,21 +517,52 @@ read_config_of() {
 }
 
 # crate で clippy が読む設定ファイルが、根の clippy.toml の設定行(コメントと空行を除く)をすべて同じ綴りで含むかを、
-# `写してある` / `写し漏れ` で出す。設定ファイルが無ければ `写し漏れ`。
+# `写してある` / `写し漏れ` / `確かめられない` で出す。crate の設定ファイルが無ければ、根の clippy.toml を読まずに、根の
+# 設定行の有無によらず `写し漏れ`。根の clippy.toml に設定行が無ければ `写してある`。根の clippy.toml・crate の設定ファイルの
+# 設定行を読む grep が設定行の有無に合う終了コード(有れば 0、無ければ 1)で終わらない(根の clippy.toml が無い・読めないを
+# 含む)、照らし合わせのパターンを一時ファイルに書けない、照らし合わせの件数を確かめられない(`selected_line_count_of` が
+# 1 を返す)ときは `確かめられない`。
 #
 # $1 crate のディレクトリ
 root_settings_state_of() {
-  local config line
+  local config settings patterns status missing patterns_file="$work/root-settings.patterns"
   config="$(read_config_of "$1")"
   if [ -z "$config" ]; then
     echo 写し漏れ
     return 0
   fi
-  while IFS= read -r line; do
-    grep -qxF -- "$line" "$config" && continue
+  settings="$(grep -vE '^[[:space:]]*(#|$)' "$repository_root/clippy.toml")"
+  status=$?
+  if [ "$status" -eq 1 ]; then
+    echo 写してある
+    return 0
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo 確かめられない
+    return 0
+  fi
+  patterns="$(grep -vE '^[[:space:]]*(#|$)' "$config")"
+  status=$?
+  if [ "$status" -eq 1 ]; then
     echo 写し漏れ
     return 0
-  done < <(grep -vE '^[[:space:]]*(#|$)' "$repository_root/clippy.toml")
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo 確かめられない
+    return 0
+  fi
+  if ! printf '%s\n' "$patterns" >"$patterns_file"; then
+    echo 確かめられない
+    return 0
+  fi
+  if ! missing="$(selected_line_count_of -vxF -f "$patterns_file" <<<"$settings")"; then
+    echo 確かめられない
+    return 0
+  fi
+  if [ "$missing" -ne 0 ]; then
+    echo 写し漏れ
+    return 0
+  fi
   echo 写してある
 }
 
@@ -577,7 +608,7 @@ for crate in "${crate_names[@]}"; do
   crate_dir="$workspace/crates/$crate"
   place_probe_sources "$crate_dir" || exit 1
   clippy_in "$crate_dir" "$work/probe.$crate.out"
-  headings_of "$work/probe.$crate.out" >"$work/probe.$crate.headings"
+  headings_of "$work/probe.$crate.out" >"$work/probe.$crate.headings" || exit 1
   clear_sources "$crate_dir" || exit 1
 
   place_exception_sources "$crate_dir" || exit 1
