@@ -75,6 +75,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 source "$lib_dir/cases-report.sh" || exit 1
+source "$lib_dir/cases-fixtures.sh" || exit 1
 
 # 空白区切りの種別を 1 行 1 つにする。`-` は空にする。
 #
@@ -118,19 +119,6 @@ verdict() {
     documented) reporting_verdict_of report_documented_kinds "$detector" ;;
     covered) reporting_verdict_of report_covered_kinds "$detector" "$(kinds_lines "$covered")" ;;
   esac
-}
-
-# このファイルが渡すどの行でも、パイプの容量（64KiB）を余裕を持って超える行数。容量をわずかに超えるだけでは
-# 落ちる形が毎回は再現しないので、余裕を持たせて毎回再現させる。
-pipe_overflow_lines=20000
-
-# 1 行を `pipe_overflow_lines` 回出す。
-#
-# $1 出す行
-lines_past_pipe_capacity() {
-  local filler
-  printf -v filler '%*s' "$pipe_overflow_lines" ''
-  printf '%s' "${filler// /"$1"$'\n'}"
 }
 
 cases_before=$cases_reported
@@ -271,17 +259,6 @@ report_cases_ran REPORTING_VERDICT_CASES "$cases_before"
 
 report broken "$(reporting_verdict_of missing_reporting 2>/dev/null)" "呼ぶ関数が無ければ broken"
 report ok "$(cases_failed=1; reporting_verdict_of reporting_line ok)" "呼ぶ前に cases_failed が立っていても、cases_failed に触れない照合が ok の行だけを出せば ok"
-
-# パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで
-# 1 回走らせ、その標準出力を返す（標準エラーは捨てる）。書けなくするのは `ulimit -f 0` で、`trap '' XFSZ` は、
-# 書く側を SIGXFSZ で落とさず、リダイレクトの失敗（終了コード 1）にするため。
-#
-# $@ 走らせるコマンドと引数
-with_unwritable_here_string() (
-  trap '' XFSZ
-  ulimit -f 0
-  "$@" 2>/dev/null
-)
 
 report broken "$(with_unwritable_here_string reporting_verdict_of fake_reporting note manyok 0)" "here-string の一時ファイルを書けなくても、照合の行ではない行を含む出力を ok と読まず broken"
 
