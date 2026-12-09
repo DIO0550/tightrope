@@ -90,7 +90,8 @@ run_case() {
   return 0
 }
 
-# 標準エラーに当たる行が無かった綴りを、1 行 1 件で出す。すべて当たれば何も出さない。
+# 標準エラーに当たる行が無かった綴りを、1 行 1 件で出す。すべて当たれば何も出さない。綴りを読めない(here-string を
+# 一時ファイルに書けない)ときは、何も出さずに 1 を返す。
 #
 # $1 標準エラーを書いたファイル
 # $2 当たるはずの行の拡張正規表現(1 行 1 件)
@@ -104,6 +105,8 @@ missing_reasons_of() {
 
 # 検査を走らせて、検査できなかったこと(判定 unavailable)と、その理由が標準エラーに出たことを照らす。
 # 当たる行が無い綴りがあれば、判定の後ろに `(理由が無い)` を付けて食い違いにし、その綴りと標準エラーを出す。
+# 綴りを照らせなかった(`missing_reasons_of` が 1 を返した)ときは、判定の後ろに `(理由を確かめられない)` を付けて
+# 食い違いにし、標準エラーを出す。
 #
 # $1 標準エラーに当たるはずの行の拡張正規表現(1 行 1 件)
 # $2 ケース名
@@ -113,8 +116,11 @@ run_unavailable_case() {
   shift 2
   "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
   decision="$(decision_of "$work/stdout" "$work/stderr" "$status" '')"
-  missing_reasons="$(missing_reasons_of "$work/stderr" "$expected_reasons")"
-  [ -z "$missing_reasons" ] || decision="$decision(理由が無い)"
+  if ! missing_reasons="$(missing_reasons_of "$work/stderr" "$expected_reasons")"; then
+    decision="$decision(理由を確かめられない)"
+  elif [ -n "$missing_reasons" ]; then
+    decision="$decision(理由が無い)"
+  fi
   report unavailable "$decision" "$label"
   [ "$decision" = unavailable ] && return 0
   printf '       終了コード: %s\n' "$status"
