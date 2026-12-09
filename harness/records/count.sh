@@ -236,7 +236,8 @@ defined_reviewers() {
 # 節 3 段 1 の表。先頭に退役候補(最後に指摘を残した記録から <閾値> 本以上経った装置)を
 # 1 行で出し、その下に定義のある装置の行を本数の昇順で並べる。まだ指摘を残していない装置は
 # 観測期間が決められない(新設直後と区別できない)ので候補にも表にも出さず、名前だけを後ろに出す。
-# 定義の無い名前があればその後ろに本数・件数だけを出す。
+# 定義の無い名前があればその後ろに本数・件数だけを出す。定義も、レビューエージェントを出どころに持つ指摘も無ければ
+# (`reviewer_rows` が 1 行も返さなければ)、退役候補の行だけを出す。
 # 引数: <候補にする以降の本数>
 reviewer_table() {
   local rows candidates
@@ -245,6 +246,7 @@ reviewer_table() {
     $2 == "defined" && $1 > 0 && $7 >= threshold { printf "%s%s", sep, $3; sep = " " }
   ')"
   printf '   退役候補（以降 %s 本以上）: %s\n' "$1" "${candidates:-該当なし}"
+  [ -n "$rows" ] || return 0
   printf '%s\n' "$rows" | awk -F'\t' '
     function end_defined() {
       if (unstarted == "") return
