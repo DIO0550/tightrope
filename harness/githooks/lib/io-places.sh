@@ -8,16 +8,16 @@
 # 照らす一覧は `io_places` に限らず、同じ綴りの一覧なら何でもよい。
 #
 # 使う側(どれも source し、`LISTED_PLACES=<一覧>` を付けて、`listed_place_awk` を awk のプログラムの前に連結して渡す)
-# - io-outside-driver.sh: `io_places` で照らし、場所の外で使った I/O を落とす
+# - io-outside-driver.sh: `io_places` で照らし、場所の外で使った I/O を落とす。`io_places` に行を足すとその場所の I/O を
+#   許し(緩む)、行を消すとその場所の I/O を落とし始め、その判定表の C10 がフォルダの依存の許可表との食い違いを落とす
 # - driver-public-api.sh: `io_places` で照らし、場所の中のファイルの公開 API に出す型を照らす。照らす前に
-#   `first_missing_io_place_of` ですべての行が根の下にあるかを確かめる
+#   `first_missing_io_place_of` ですべての行が根の下にあるかを確かめる。`io_places` に行を足すとその場所の公開 API を
+#   照らし(締まる)、行を消すとその場所を照らさなくなる
 # - spawn-outside-thread-driver.sh: 自分の `spawn_places` で照らし、場所の外で起こした std のスレッドを落とす(`io_places` は読まない)
 #
-# Why(1 つの一覧を 2 つの検査で使い回す): I/O を許す場所と、公開 API を照らす場所を常に同じにするため。
-# - 行を足すと、io-outside-driver.sh はその場所の I/O を許し(緩む)、driver-public-api.sh はその場所の公開 API を照らす
-#   (締まる)。足した場所は、両方の検査で同時に I/O の境界になる
-# - 行を消すと、driver-public-api.sh はその場所を照らさなくなる。その代わりに io-outside-driver.sh がその場所の I/O を
-#   落とし始め、io-outside-driver-cases.sh の C10 が folder-deps.sh の許可表との食い違いを落とす
+# Why(1 つの一覧を 2 つの検査で使い回す): I/O を許す場所と、公開 API を照らす場所を常に同じにするため。足した場所は、
+# `io_places` を読む両方の検査で同時に I/O の境界になる。消した場所は、公開 API を照らす検査から外れる代わりに、場所の外の
+# I/O を落とす検査がその場所の I/O を落とし始める。
 
 io_places="$(cat <<'io_places'
 crates/infrastructure/src/driver.rs

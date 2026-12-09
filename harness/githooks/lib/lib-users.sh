@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# 下の表 `checked_libs` に並べた lib の「使う側」の一覧(lib の冒頭の `# 使う側` の一覧の見出しに続く項)を、その lib が定義する
-# 名前を読むファイルと照らす検査。使う側の名前と数は一覧にだけ書き、一覧の外の行(Why など)へ書き戻さない。
+# 下の表 `checked_libs` に並べた lib の「使う側」の一覧(lib の冒頭の `# 使う側` の一覧の見出しに続く項)を、その lib を読み込んで
+# lib が定義する名前を読むファイルと照らす検査。使う側の名前と数は一覧にだけ書き、一覧の外の行(Why など)へ書き戻さない。
 #
 # 使い方: bash harness/githooks/lib/lib-users.sh [<根>]   (<根> の既定は .。<根> のパスの `<リンク>/..` はリンク先の親と読む)
 # 違反が無ければ何も出さずに exit 0。
@@ -30,8 +30,12 @@
 #   一覧を終える。項は `# - ` で始まり、その後ろから最初の `: ` の前まで(<名前>)が `.sh` で終わる行。<名前> は空白を含んで
 #   よく、`.sh` の前に 1 字以上要る
 # - 規則 A(使う側): lib と同じディレクトリの、実体が通常のファイルの `*.sh`(シンボリックリンクはリンク先で見る。lib 自身を
-#   除く。表の別の lib も含む)のうち、`#` で始まらない行に lib が定義する名前を 1 つでも書いたファイル。名前の前後に識別子の
-#   字(英数字と `_`)が続く綴り(`<名前>_x`・`x<名前>`)は、その名前と読まない
+#   除く。表の別の lib も含む)のうち、`#` で始まらない行に lib を読み込む行を持ち、かつ `#` で始まらない行に lib が定義する
+#   名前を 1 つでも書いたファイル。2 つの行はどちらが先でもよく、同じ行でもよい
+#   - lib を読み込む行: 行頭か `;` `&` `|` `!` `(` `{` 空白・タブの直後に `.` か `source` と空白かタブが続き、その後ろに lib の
+#     ファイル名を書いた行(`if ! . "$here/<lib>"`・`x && . "$here/<lib>"` も読む)。ファイル名の前後にファイル名の字(英数字と
+#     `_` と `-`)が続く綴り(`x<lib>`)は、その lib と読まない
+#   - lib が定義する名前: 名前の前後に識別子の字(英数字と `_`)が続く綴り(`<名前>_x`・`x<名前>`)は、その名前と読まない
 # - 規則 B(一覧の外の名前): lib の行のうち、一覧の項と続きの行を除く行(一覧の見出しの行と、コードの行を含む)に、使う側の
 #   名前(`.sh` 付き)か語幹(`.sh` を除いたもの)を書いた行。名前の前後にファイル名の字(英数字と `_` と `-`)が続く綴りは
 #   当たらない。使う側の名前は、表のすべての lib の、規則 A で使う側に数えたファイルと一覧の項の和(別の lib の使う側の
@@ -40,12 +44,21 @@
 #
 # 漏れの倒れる向き
 # - 表 `checked_libs` は許可リストで、表に無い lib の一覧は照らさない(見逃しへ倒れる。表を空にすると検査できない)
-# - 規則 A は綴りで当て、読み込み方(source の行)も、その名前が lib のものかも見ないので、落とす側へ倒れる
+# - 規則 A は綴りで当て、その名前が lib のものか(自前の同じ名前でないか)を見ないので、lib を読み込むファイルの中では落とす側へ
+#   倒れる
+# - lib を読み込む行は、lib のファイル名を書いた行だけを読む。読めない形(パスを変数に入れた `. "$lib_path"` など)で読み込む
+#   ファイルと、lib を読み込まずに名前を読むファイルは使う側に数えないので、一覧に載せたものは「使っていない項」として落とす側へ、
+#   一覧に無いものは見逃しへ倒れる
 #
 # 落とす側へ倒した代償と、避け方
-# - コードの行の後ろのコメント(`echo x # $<名前>`)か、字下げした `#` の行にだけ lib が定義する名前を書いたファイルを使う側に
-#   数える → コメントから名前を外すか、字下げの無い `#` の行へ移す
-# - lib が定義する名前と同じ名前の自前の変数・関数(`local <名前>=…`)を持つファイルを使う側に数える → 自前の名前を変える
+# - コードの行の後ろのコメント(`echo x # $<名前>`・`echo x # . <lib>`)か、字下げした `#` の行にだけ lib が定義する名前か lib を
+#   読み込む行を書いたファイルを、もう片方を持てば使う側に数える → コメントから外すか、字下げの無い `#` の行へ移す
+# - ヒアドキュメント・文字列の中の、lib を読み込む行の形の綴り(`. "$x/<lib>"` の行を書き出す判定表など)も lib を読み込む行と
+#   読み、lib が定義する名前も書いたファイルを使う側に数える → 名前を `printf` で組み立て、その綴りをファイルに書かない
+# - `.` を引数に取る別のコマンドの後ろに lib のファイル名を書いた行(`find . -name <lib>` など)も lib を読み込む行と読み、
+#   lib が定義する名前も書いたファイルを使う側に数える → `.` を `./` と書く(`find ./ -name <lib>`)
+# - lib を読み込むファイルが、lib が定義する名前と同じ名前の自前の変数・関数(`local <名前>=…`)を持つと使う側に数える
+#   → 自前の名前を変える
 # - 名前に `: ` を含むファイルを使う側に数えると、上の「照らすもの」の一覧の項の <名前> に書けないので、一覧に無い使う側と
 #   出る。項に書くとその行で一覧が終わり(`: ` の前が `.sh` で終わるなら、その名前の項と読む)、後ろの項の使う側も一覧に無い
 #   使う側・一覧の外の使う側の名前として出る → ファイル名から `: ` を外す
@@ -54,7 +67,9 @@
 # - 表に無い lib(`# 使う側` の一覧の見出しを持っていても照らさない)
 # - lib と同じディレクトリの外(下のディレクトリ・上のディレクトリ)のファイルと、`.sh` 以外のファイル
 # - 実体が通常のファイルでない `*.sh`(ディレクトリ・壊れたシンボリックリンクなど)
-# - lib が字下げして定義する名前(関数の中の変数)と、`#` で始まる行(字下げの無いもの)にだけ書いた lib が定義する名前
+# - lib が字下げして定義する名前(関数の中の変数)と、`#` で始まる行(字下げの無いもの)にだけ書いた lib が定義する名前と lib を
+#   読み込む行
+# - lib を介した読み込み(読み込んだ別の lib が lib を読み込んでも、その lib を読み込んだとは読まない)
 # - awk の関数の水準でしか頼らない lib どうしの関係(連結した awk の中で別の lib の関数を呼ぶ)。lib が定義する名前は行頭の
 #   `<名前>=`・`<名前>()` の形だけなので、awk の関数(`function <名前>(…)`)は名前に入らない
 # - 2 つ目の一覧の見出しの下の項(一覧と読まず、規則 B の行として読む)
@@ -76,6 +91,9 @@ exit_unavailable() {
 
 # 照らす lib。1 行 1 つで、`harness/githooks/lib` からのファイル名。
 checked_libs="$(cat <<'checked_libs'
+crate-src-root.sh
+disallowed-clippy.sh
+io-places.sh
 rust-lexical.sh
 rust-tokens.sh
 test-file-path.sh
@@ -105,7 +123,7 @@ for candidate in "$lib_dir"/*.sh; do
   candidate_paths+=("$lib_dir_from_root/${candidate##*/}")
 done
 
-heading="lib の使う側の一覧が、lib が定義する名前を読むファイルと食い違っています(使う側の名前は $lib_dir_from_root の lib の冒頭の「# 使う側」の一覧にだけ書きます。照らし方は harness/githooks/lib/lib-users.sh の冒頭)"
+heading="lib の使う側の一覧が、lib を読み込んで lib が定義する名前を読むファイルと食い違っています(使う側の名前は $lib_dir_from_root の lib の冒頭の「# 使う側」の一覧にだけ書きます。照らし方は harness/githooks/lib/lib-users.sh の冒頭)"
 
 # 引数の前に並べた表の lib を lib として読み(表にあるファイル名を初めて読むとき)、続く同じディレクトリの、実体が通常の
 # ファイルの `*.sh`(表の lib ももう一度)を使う側の候補として読んで、違反の行を `<lib>:<行>: <文>` で 1 件 1 行に出す awk。
@@ -178,16 +196,38 @@ function read_lib_line(lib, line,   name, continues_list, opens_list) {
   outside_list_text[lib, outside_list_count[lib]] = line
   outside_list_line[lib, outside_list_count[lib]] = FNR
 }
-function read_candidate_line(file, line,   k, lib, j, already_known) {
+function sources_lib(line, lib) {
+  if (!match(line, /(^|[;&|!({ \t])(\.|source)[ \t]/)) return 0
+  return has_word(substr(line, RSTART + RLENGTH), lib, 0)
+}
+function reads_definition(lib, line,   j) {
+  for (j = 1; j <= defined_count[lib]; j++) if (has_word(line, defined_name[lib, j], 1)) return 1
+  return 0
+}
+function remember_sourcing(lib, file, line) {
+  if ((lib, file) in sourced) return
+  if (sources_lib(line, lib)) sourced[lib, file] = 1
+}
+function remember_reading(lib, file, line) {
+  if ((lib, file) in reads) return
+  if (reads_definition(lib, line)) reads[lib, file] = 1
+}
+function read_candidate_line(file, line,   k, lib) {
   if (index(line, "#") == 1) return
   for (k = 1; k <= lib_total; k++) {
     lib = lib_at[k]
-    already_known = lib == file || ((lib, file) in user)
-    if (already_known) continue
-    for (j = 1; j <= defined_count[lib]; j++) {
-      if (!has_word(line, defined_name[lib, j], 1)) continue
-      user[lib, file] = 1
-      break
+    if (lib == file) continue
+    remember_sourcing(lib, file, line)
+    remember_reading(lib, file, line)
+  }
+}
+function remember_users(   k, j, lib, file, uses) {
+  for (k = 1; k <= lib_total; k++) {
+    lib = lib_at[k]
+    for (j = 1; j <= candidate_total; j++) {
+      file = candidate_at[j]
+      uses = ((lib, file) in sourced) && ((lib, file) in reads)
+      if (uses) user[lib, file] = 1
     }
   }
 }
@@ -241,6 +281,7 @@ reading_lib { read_lib_line(file, $0); next }
 END {
   without_definitions = first_lib_without_definitions()
   if (without_definitions != "") { print report_dir "/" without_definitions; exit ENVIRON["NO_DEFINITIONS_STATUS"] }
+  remember_users()
   for (k = 1; k <= lib_total; k++) {
     lib = lib_at[k]
     for (j = 1; j <= item_count[lib]; j++) remember_user_name(item_name[lib, j])
