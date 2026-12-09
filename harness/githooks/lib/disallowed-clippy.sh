@@ -32,12 +32,12 @@
 #
 # 見ない形(clippy の一覧の報告をパスでふるい分けるやり方そのものが持つもの。呼び手に固有のものは、呼び手の冒頭)
 # - マクロを通した使用(報告は一覧の項目のトークンを書いた行に付き、許す場所で書いて外で展開すると外れる。crate の src の
-#   `macro_rules` は `macro-rules.sh` が落とす)
+#   `macro_rules` は macro_rules の定義の検査が落とす)
 # - doc の例(doc テスト)の中の使用(clippy は doc テストを照らさない)
-# - `#[path]` で許す場所の下を経由したパス(`driver/../translation/x.rs` など)で読み込んだファイルの使用(`folder-deps.sh` が
-#   `#[path]` を落とす)
+# - `#[path]` で許す場所の下を経由したパス(`driver/../translation/x.rs` など)で読み込んだファイルの使用(フォルダの依存の
+#   許可表の検査が `#[path]` を落とす)
 # - `#[cfg]` で外れたコード
-# - ソースの lint の水準の属性(`lint-level-attributes.sh` が落とす)
+# - ソースの lint の水準の属性(lint の水準の属性の検査が落とす)
 # - 外部 crate の関数を通した使用
 # - `isolated-clippy.sh` の見ない形。ただし設定ファイルの `[env]` で force していない `CLIPPY_CONF_DIR` は、
 #   `CLIPPY_CONF_DIR` を渡すので効かない

@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 #
-# 字句の lib の使う側の一覧を連結箇所と照らす検査(`lib-users.sh`)の判定表。
+# lib の使う側の一覧を、lib を読み込んで lib が定義する名前を読むファイルと照らす検査(`lib-users.sh`)の判定表。
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。P13・P14・P17 だけは、組んだ木を `$work/review=tree` へ、P19 だけは
 # `$work/-tree` へ、P22 だけは `$work/-` へ移したもの)、検査を走らせる。どのケースも `place_tree` が置く木に手を入れて組む。
 # P21・P22 は、取り違えたときに照らす別の木(`$work/P21-decoy/tree`・`$work/P22-oldpwd`)も、対照を一覧に無い `rust-lexical.sh` の
 # 使う側にした木として置く。
-# その木の `harness/githooks/lib/` には、検査の表にある 3 つの lib と同じファイル名の偽の lib(`rust-lexical.sh`・`rust-tokens.sh`・
-# `test-file-path.sh`)と、その一覧のとおりに名前を使う使う側(`alder.sh`・`birch.sh`・`cedar.sh`)を置く。偽の lib が定義する名前は、
-# 本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`)にする。このファイルは
-# 本物の lib と同じディレクトリに置くので、本物の名前を `#` で始まらない行に書くと、本物の木を照らす検査がこのファイルを使う側に
-# 数える。偽の lib は 1・2 行目を `# shellcheck shell=bash` と `#` にし、見出しを 3 行目より後に置く(見出しの無い lib を報告する
-# 1 行目と、見出しの行への報告を重ねない)。
+# その木の `harness/githooks/lib/` には、検査の表にある lib と同じファイル名の偽の lib(`rust-lexical.sh`・`rust-tokens.sh`・
+# `test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・`crate-src-root.sh`)と、その一覧のとおりに lib を読み込んで名前を使う
+# 使う側(`alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`)を置く。偽の lib が定義する名前は、本物の lib の名前と
+# 衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・`places_part`・`clippy_part`・`root_part`)に
+# する。このファイルは本物の lib と同じディレクトリに置き、偽の木へ置く `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh` を
+# 読み込む行を持つので、その本物の名前を `#` で始まらない行に書くと、本物の木を照らす検査がこのファイルを使う側に数える。偽の lib は 1・2 行目を `# shellcheck shell=bash` と `#` にし、
+# 見出しを 3 行目より後に置く(見出しの無い lib を報告する 1 行目と、見出しの行への報告を重ねない)。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # 例外は D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
@@ -59,6 +60,9 @@ lib_dir="$tree/harness/githooks/lib"
 lexical='harness/githooks/lib/rust-lexical.sh'
 tokens='harness/githooks/lib/rust-tokens.sh'
 paths='harness/githooks/lib/test-file-path.sh'
+places='harness/githooks/lib/io-places.sh'
+clippy='harness/githooks/lib/disallowed-clippy.sh'
+src_root='harness/githooks/lib/crate-src-root.sh'
 
 # `place_control` が置く対照を報告する行(`place_tokens_lib` が置く `rust-tokens.sh` の見出しは 5 行目)。
 control_line="$tokens:5: 一覧に無い使う側 zz-control.sh"
@@ -68,6 +72,34 @@ control_line="$tokens:5: 一覧に無い使う側 zz-control.sh"
 # $1 lib のディレクトリからのパス
 place_in_lib_dir() {
   place_file_under "$lib_dir" "$1"
+}
+
+# lib を読み込む行(`<コマンド> "$(dirname -- "$0")/<lib>"<後ろ>`)を出す。
+#
+# $1 読み込むコマンド(`.`・`source`・`if ! .`・`true && .`・`# .` など。行頭からそのまま書く)
+# $2 読み込む lib のファイル名
+# $3 lib のファイル名の後ろに続ける字(省くと何も続けない)
+sourcing_line_of() {
+  printf '%s "$(dirname -- "$0")/%s"%s\n' "$1" "$2" "${3:-}"
+}
+
+# 1 行目を `#!/usr/bin/env bash`、2 行目を lib を `.` で読み込む行にし、3 行目から本文(標準入力から読んだもの)を続けたファイルを
+# 置く。
+#
+# $1 置くディレクトリ
+# $2 そのディレクトリからのパス
+# $3 読み込む lib のファイル名
+place_sourcing_file_under() {
+  { printf '#!/usr/bin/env bash\n' && sourcing_line_of . "$3" && cat; } | place_file_under "$1" "$2"
+}
+
+# 木の lib のディレクトリの下に、lib を読み込む行の後ろに本文(標準入力から読んだもの)を続けたファイルを置く(形は
+# `place_sourcing_file_under`)。
+#
+# $1 lib のディレクトリからのパス
+# $2 読み込む lib のファイル名
+place_sourcing_user() {
+  place_sourcing_file_under "$lib_dir" "$1" "$2"
 }
 
 # 偽の `rust-lexical.sh` を置く。見出しは 5 行目、項は 6 行目(`alder.sh`。7 行目はその続きの行)と 8 行目(`birch.sh`)、
@@ -121,10 +153,35 @@ path_files_under() {
 SH
 }
 
-# 前のケースの木を消し、3 つの偽の lib と、その一覧のとおりに名前を使う `alder.sh`・`birch.sh`・`cedar.sh` を置く。
+# 1 つの使う側だけを一覧に持つ偽の lib を置く。見出しは 5 行目、項は 6 行目。
+#
+# $1 lib のファイル名
+# $2 項の使う側のファイル名
+# $3 lib が行頭で定義する行
+place_single_user_lib() {
+  place_in_lib_dir "$1" <<SH
+# shellcheck shell=bash
+#
+# 偽の lib。
+#
+# 使う側(どれも source する)
+# - $2: 名前を読む
+#
+$3
+SH
+}
+
+# 前のケースの木を消し、6 つの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・`birch.sh`・`cedar.sh`・
+# `elm.sh`・`fir.sh`・`pine.sh` を置く。
 place_tree() {
   rm -rf "$tree" || return 1
   place_lexical_lib && place_tokens_lib && place_paths_lib || return 1
+  place_single_user_lib io-places.sh elm.sh "places_part='p'" || return 1
+  place_single_user_lib disallowed-clippy.sh fir.sh "clippy_part() { :; }" || return 1
+  place_single_user_lib crate-src-root.sh pine.sh "root_part='r'" || return 1
+  place_sourcing_user elm.sh io-places.sh <<<'places="$places_part"' || return 1
+  place_sourcing_user fir.sh disallowed-clippy.sh <<<'clippy_part' || return 1
+  place_sourcing_user pine.sh crate-src-root.sh <<<'root="$root_part"' || return 1
   place_in_lib_dir alder.sh <<'SH' || return 1
 #!/usr/bin/env bash
 . "$(dirname -- "$0")/rust-lexical.sh"
@@ -143,19 +200,15 @@ path_files_under crates
 SH
 }
 
-# `rust-tokens.sh` の名前を使い、その一覧に無い `zz-control.sh` を置く(報告は `control_line`)。
+# `rust-tokens.sh` を読み込んでその名前を使い、その一覧に無い `zz-control.sh` を置く(報告は `control_line`)。
 place_control() {
-  place_in_lib_dir zz-control.sh <<'SH'
-#!/usr/bin/env bash
-control="$tokens_part"
-SH
+  place_sourcing_user zz-control.sh rust-tokens.sh <<<'control="$tokens_part"'
 }
 
 # 落とす形
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<'SH' || exit 1
-#!/usr/bin/env bash
+place_sourcing_user larch.sh rust-lexical.sh <<'SH' || exit 1
 first="$lexical_part"
 second="$lexical_part"
 SH
@@ -163,12 +216,12 @@ run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
   'C1 一覧に無い使う側(名前を 2 行で読む larch.sh)を、その lib の見出しの行に 1 回だけ出す' run_with_root "$tree"
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<<'braced="${tokens_part}"' || exit 1
+place_sourcing_user larch.sh rust-tokens.sh <<<'braced="${tokens_part}"' || exit 1
 run_case deny "$tokens:5: 一覧に無い使う側 larch.sh" \
   'C2 名前を ${…} で読むファイルも使う側に数え、一覧に無ければ見出しの行に出す' run_with_root "$tree"
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<<'path_files_under crates' || exit 1
+place_sourcing_user larch.sh test-file-path.sh <<<'path_files_under crates' || exit 1
 run_case deny "$paths:5: 一覧に無い使う側 larch.sh" \
   'C3 lib が定義する関数を呼ぶファイルも使う側に数え、一覧に無ければ見出しの行に出す' run_with_root "$tree"
 
@@ -202,8 +255,14 @@ place_in_lib_dir rust-tokens.sh <<'SH' || exit 1
 #
 tokens_part='z'
 SH
+place_in_lib_dir birch.sh <<'SH' || exit 1
+#!/usr/bin/env bash
+. "$(dirname -- "$0")/rust-lexical.sh"
+. "$(dirname -- "$0")/rust-tokens.sh"
+pattern="$lexical_space"
+SH
 run_case deny "$tokens:7: 使っていない項" \
-  'C5 別の lib の名前だけを読むファイル(birch.sh)の項を、その lib の名前を読まないので 使っていない項 として出す' \
+  'C5 その lib を読み込んでも別の lib の名前だけを読むファイル(birch.sh)の項を、その lib の名前を読まないので 使っていない項 として出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -303,7 +362,7 @@ run_case deny "$lexical:9: 使っていない項"$'\n'"$lexical:11: 一覧の外
 
 place_tree || exit 1
 place_lexical_lib 'larch.sh と同じ形で読む。' || exit 1
-place_in_lib_dir larch.sh <<<'unlisted="$lexical_part"' || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'unlisted="$lexical_part"' || exit 1
 run_case deny "$lexical:5: 一覧に無い使う側 larch.sh"$'\n'"$lexical:10: 一覧の外の使う側の名前 larch.sh" \
   'C14 一覧に無い使う側の名前(larch.sh)を Why に書けば、見出しの行の 一覧に無い使う側 と Why の行の両方を出す' \
   run_with_root "$tree"
@@ -321,6 +380,7 @@ place_in_lib_dir rust-tokens.sh <<'SH' || exit 1
 # 使う側(source して連結する)
 # - alder.sh: `tokens_part` を連結する
 #
+. "$(dirname -- "${BASH_SOURCE[0]}")/rust-lexical.sh"
 tokens_part="z$lexical_part"
 SH
 place_in_lib_dir test-file-path.sh <<'SH' || exit 1
@@ -337,11 +397,11 @@ path_files_under() {
 }
 SH
 run_case deny "$lexical:5: 一覧に無い使う側 rust-tokens.sh" \
-  'C15 表の lib(rust-tokens.sh)がコードの行で別の表の lib の名前を読めば一覧に無い使う側として出し、lib の Why に書いたそのファイル名は出さない' \
+  'C15 表の lib(rust-tokens.sh)がコードの行で別の表の lib を読み込んでその名前を読めば一覧に無い使う側として出し、lib の Why に書いたそのファイル名は出さない' \
   run_with_root "$tree"
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<<'joined="$lexical_part_x$lexical_part"' || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'joined="$lexical_part_x$lexical_part"' || exit 1
 run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
   'C16 1 行の中で、後ろに識別子の字が続く綴り(lexical_part_x)の後ろに lib の名前がそのまま出れば使う側に数えて出す' \
   run_with_root "$tree"
@@ -388,8 +448,8 @@ run_case deny "$lexical:12: 一覧の外の使う側の名前 birch.sh" \
   'C19 lib のコードの行に使う側の名前(birch.sh)を書けば、その行に出す' run_with_root "$tree"
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<<'first="$lexical_part"' || exit 1
-place_in_lib_dir maple.sh <<<'second="$lexical_part"' || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'first="$lexical_part"' || exit 1
+place_sourcing_user maple.sh rust-lexical.sh <<<'second="$lexical_part"' || exit 1
 run_case deny "$lexical:5: 一覧に無い使う側 larch.sh"$'\n'"$lexical:5: 一覧に無い使う側 maple.sh" \
   'C20 1 つの lib に一覧に無い使う側が 2 つ(larch.sh・maple.sh)あれば、見出しの行に 1 つずつ出す' run_with_root "$tree"
 
@@ -398,15 +458,91 @@ place_lexical_lib 'alder.sh と birch.sh は同じ形で読む。' || exit 1
 run_case deny "$lexical:10: 一覧の外の使う側の名前 alder.sh"$'\n'"$lexical:10: 一覧の外の使う側の名前 birch.sh" \
   'C21 一覧の外の 1 行に使う側の名前を 2 つ(alder.sh・birch.sh)書けば、その行に名前ごとに出す' run_with_root "$tree"
 
+place_tree || exit 1
+place_in_lib_dir birch.sh <<<'pattern="$lexical_space"' || exit 1
+run_case deny "$lexical:8: 使っていない項" \
+  'C22 lib の名前を読むが lib を読み込まないファイル(birch.sh)の項を 使っていない項 として出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh io-places.sh <<<'unlisted="$places_part"' || exit 1
+run_case deny "$places:5: 一覧に無い使う側 larch.sh" \
+  'T1 io-places.sh を読み込んで名前を読む一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh disallowed-clippy.sh <<<'clippy_part' || exit 1
+run_case deny "$clippy:5: 一覧に無い使う側 larch.sh" \
+  'T2 disallowed-clippy.sh を読み込んで関数を呼ぶ一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh crate-src-root.sh <<<'unlisted="$root_part"' || exit 1
+run_case deny "$src_root:5: 一覧に無い使う側 larch.sh" \
+  'T3 crate-src-root.sh を読み込んで名前を読む一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'if ! .' rust-lexical.sh '; then exit 2; fi' && printf '%s\n' 'guarded="$lexical_part"'; } |
+  place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N4 if ! . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' run_with_root "$tree"
+
+place_tree || exit 1
+{ printf '%s\n' 'early="$lexical_part"' && sourcing_line_of . rust-lexical.sh; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N5 名前を読む行が lib を読み込む行より前にあるファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of source rust-lexical.sh && printf '%s\n' 'spelled="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N7 source の綴りで lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'true && .' rust-lexical.sh && printf '%s\n' 'chained="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N8 && の後ろの . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'true;.' rust-lexical.sh && printf '%s\n' 'chained="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N9 空白を挟まない ; の直後の . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of '(.' rust-lexical.sh ')' && printf '%s\n' 'grouped="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N10 空白を挟まない ( の直後の . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'true&&.' rust-lexical.sh && printf '%s\n' 'chained="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N11 空白を挟まない && の直後の . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'false||.' rust-lexical.sh && printf '%s\n' 'chained="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N12 空白を挟まない || の直後の . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of $'true &&\t.' rust-lexical.sh && printf '%s\n' 'chained="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'N13 タブの直後の . で lib を読み込んで名前を読むファイル(larch.sh)も使う側に数え、一覧に無ければ見出しの行に出す' \
+  run_with_root "$tree"
+
 # 通す形
 
 place_tree || exit 1
-run_case pass '' 'P1 3 つの lib の一覧と使う側が合っている木なら exit 0 で何も出さない' run_with_root "$tree"
+run_case pass '' 'P1 偽の lib の一覧と使う側が合っている木なら exit 0 で何も出さない' run_with_root "$tree"
 
 place_tree && place_control || exit 1
-place_in_lib_dir larch.sh <<<'# commented="$lexical_part"' || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'# commented="$lexical_part"' || exit 1
 run_case deny "$control_line" \
-  'P2 # で始まる行でだけ lib の名前を出すファイル(larch.sh)は使う側に数えず、対照の 1 行だけを出す' run_with_root "$tree"
+  'P2 lib を読み込んでも # で始まる行でだけ lib の名前を出すファイル(larch.sh)は使う側に数えず、対照の 1 行だけを出す' run_with_root "$tree"
 
 place_tree && place_control || exit 1
 place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
@@ -422,9 +558,10 @@ place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
 lexical_part='x'
 lexical_space='y'
 lexical_joined="$lexical_part$lexical_space"
+. "$(dirname -- "${BASH_SOURCE[0]}")/rust-lexical.sh"
 SH
 run_case deny "$control_line" \
-  'P3 lib が自分の名前を読む行(lexical_joined="$lexical_part…")があっても lib 自身を使う側に数えず、対照の 1 行だけを出す' \
+  'P3 lib が自分を読み込む行と自分の名前を読む行(lexical_joined="$lexical_part…")を持っても lib 自身を使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
@@ -492,13 +629,13 @@ run_case deny "$tokens:8: 一覧に無い使う側 zz-control.sh" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-place_in_lib_dir larch.sh <<<'path_files_under_x crates' || exit 1
+place_sourcing_user larch.sh test-file-path.sh <<<'path_files_under_x crates' || exit 1
 run_case deny "$control_line" \
   'P9 lib の関数名の後ろに識別子の字が続く名前(path_files_under_x)を呼ぶファイルは使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-place_in_lib_dir larch.sh <<<'xpath_files_under crates' || exit 1
+place_sourcing_user larch.sh test-file-path.sh <<<'xpath_files_under crates' || exit 1
 run_case deny "$control_line" \
   'P10 lib の関数名の前に識別子の字が付く名前(xpath_files_under)を呼ぶファイルは使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -527,6 +664,7 @@ place_in_lib_dir rust-tokens.sh <<'SH' || exit 1
 # 使う側(source して連結する)
 # - alder.sh: `tokens_part` を連結する
 #
+. "$(dirname -- "${BASH_SOURCE[0]}")/rust-lexical.sh"
 tokens_part="z$lexical_part"
 SH
 run_case deny "$control_line" \
@@ -563,7 +701,7 @@ place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
 lexical_part='x'
 lexical_space='y'
 SH
-place_in_lib_dir 'sample helper.sh' <<<'helper="$lexical_part"' || exit 1
+place_sourcing_user 'sample helper.sh' rust-lexical.sh <<<'helper="$lexical_part"' || exit 1
 run_case deny "$control_line" \
   'P15 空白を含む名前の使う側(sample helper.sh)の項を一覧の先頭に書けば項と読み、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -583,7 +721,7 @@ place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
 lexical_part='x'
 lexical_space='y'
 SH
-place_in_lib_dir 'larch:x.sh' <<<'colon="$lexical_part"' || exit 1
+place_sourcing_user 'larch:x.sh' rust-lexical.sh <<<'colon="$lexical_part"' || exit 1
 run_case deny "$control_line" \
   'P16 空白の続かない : を含む名前の使う側(larch:x.sh)の項も項と読み、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -609,7 +747,7 @@ place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
 lexical_part='x'
 lexical_space='y'
 SH
-place_in_lib_dir a.sh <<<'single="$lexical_part"' || exit 1
+place_sourcing_user a.sh rust-lexical.sh <<<'single="$lexical_part"' || exit 1
 run_case deny "$control_line" \
   'P18 1 字の名前の使う側(a.sh)の項も項と読み、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -638,7 +776,7 @@ run_case deny "$control_line" \
   run_with_root "$tree"
 
 place_tree || exit 1
-place_in_lib_dir zz-control.sh <<<'control="$lexical_part"' || exit 1
+place_sourcing_user zz-control.sh rust-lexical.sh <<<'control="$lexical_part"' || exit 1
 mkdir "$work/P21-decoy" "$work/P21-anchor" && mv "$tree" "$work/P21-decoy/tree" || exit 1
 ln -s "$work/P21-anchor" "$work/P21-decoy/link" || exit 1
 place_tree && place_control || exit 1
@@ -647,7 +785,7 @@ run_case deny "$control_line" \
   run_with_relative_root "$work/P21-decoy" 'link/../tree'
 
 place_tree || exit 1
-place_in_lib_dir zz-control.sh <<<'control="$lexical_part"' || exit 1
+place_sourcing_user zz-control.sh rust-lexical.sh <<<'control="$lexical_part"' || exit 1
 mv "$tree" "$work/P22-oldpwd" || exit 1
 place_tree && place_control && mv "$tree" "$work/-" || exit 1
 run_case deny "$control_line" \
@@ -673,15 +811,15 @@ run_case deny "$control_line" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-place_in_lib_dir sub/larch.sh <<<'nested="$lexical_part"' || exit 1
-place_file_under "$tree/harness/githooks" larch.sh <<<'parent="$lexical_part"' || exit 1
+place_sourcing_user sub/larch.sh rust-lexical.sh <<<'nested="$lexical_part"' || exit 1
+place_sourcing_file_under "$tree/harness/githooks" larch.sh rust-lexical.sh <<<'parent="$lexical_part"' || exit 1
 run_case deny "$control_line" \
   'M2 lib と同じディレクトリの外(下の sub/larch.sh・上の harness/githooks/larch.sh)のファイルは使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-place_in_lib_dir larch.bash <<<'other_suffix="$lexical_part"' || exit 1
-place_in_lib_dir README.md <<<'`$lexical_part` を読む' || exit 1
+place_sourcing_user larch.bash rust-lexical.sh <<<'other_suffix="$lexical_part"' || exit 1
+place_sourcing_user README.md rust-lexical.sh <<<'`$lexical_part` を読む' || exit 1
 run_case deny "$control_line" \
   'M3 lib と同じディレクトリの .sh 以外のファイル(larch.bash・README.md)は使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -721,7 +859,7 @@ path_files_under() {
   printf '%s\n' "$inner_root"
 }
 SH
-place_in_lib_dir larch.sh <<<'printf "%s\n" "$inner_root"' || exit 1
+place_sourcing_user larch.sh test-file-path.sh <<<'printf "%s\n" "$inner_root"' || exit 1
 run_case deny "$control_line" \
   'M5 lib が字下げして定義する名前(関数の中の inner_root)を読むファイル(larch.sh)は使う側に数えず、対照の 1 行だけを出す' \
   run_with_root "$tree"
@@ -743,14 +881,7 @@ run_case pass '' \
   'M8 lib と同じディレクトリの壊れたシンボリックリンク(broken.sh)は使う側の候補にせず、違反の無い木なら exit 0 で何も出さない' \
   run_with_root "$tree"
 
-# 落とす側へ倒した代償
-
-place_tree || exit 1
-place_in_lib_dir larch.sh <<<'echo ready # $lexical_part' || exit 1
-run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
-  'O1 コードの行の後ろのコメントでだけ lib の名前を出すファイル(larch.sh)を使う側に数えて出す' run_with_root "$tree"
-
-place_tree || exit 1
+place_tree && place_control || exit 1
 place_in_lib_dir larch.sh <<'SH' || exit 1
 #!/usr/bin/env bash
 own() {
@@ -758,13 +889,103 @@ own() {
   printf '%s\n' "$lexical_part"
 }
 SH
-run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
-  'O2 lib の名前と同じ名前の自前の変数(local lexical_part)を持つファイル(larch.sh)を使う側に数えて出す' run_with_root "$tree"
+run_case deny "$control_line" \
+  'N1 lib を読み込まないファイル(larch.sh)の、lib の名前と同じ名前の自前の変数(local lexical_part)は使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_sourcing_user larch.sh rust-tokens.sh <<<'other="$lexical_part"' || exit 1
+run_case deny "$control_line" \
+  'N2 表の別の lib(rust-tokens.sh)だけを読み込んで rust-lexical.sh の名前を読むファイル(larch.sh)は使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_sourcing_user larch.sh xrust-lexical.sh <<<'prefixed="$lexical_part"' || exit 1
+run_case deny "$control_line" \
+  'N3 前に字の付くファイル名(xrust-lexical.sh)を読み込む行は lib を読み込む行と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+{ printf '#!/usr/bin/env bash\n' && sourcing_line_of '# .' rust-lexical.sh && printf '%s\n' 'commented="$lexical_part"'; } |
+  place_in_lib_dir larch.sh || exit 1
+run_case deny "$control_line" \
+  'N6 # で始まる行で lib を読み込むファイル(larch.sh)は、名前を読んでも使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '%s\n' 'bash ./rust-lexical.sh' 'run="$lexical_part"' | place_in_lib_dir larch.sh || exit 1
+run_case deny "$control_line" \
+  'N14 lib を ./ で実行する行(bash ./rust-lexical.sh)は lib を読み込む行と読まず、名前を読むファイル(larch.sh)も使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+{ sourcing_line_of 'echo resource' rust-lexical.sh && printf '%s\n' 'echoed="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$control_line" \
+  'N15 語の途中の source(echo resource "…/rust-lexical.sh")は lib を読み込む行と読まず、名前を読むファイル(larch.sh)も使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_sourcing_user larch.sh rust-lexical.sh-old <<<'suffixed="$lexical_part"' || exit 1
+run_case deny "$control_line" \
+  'N16 後ろにファイル名の字が続くファイル名(rust-lexical.sh-old)を読み込む行は lib を読み込む行と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_sourcing_user larch.sh x-rust-lexical.sh <<<'prefixed="$lexical_part"' || exit 1
+run_case deny "$control_line" \
+  'N17 前に - で字の付くファイル名(x-rust-lexical.sh)を読み込む行は lib を読み込む行と読まず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_in_lib_dir rust-tokens.sh <<'SH' || exit 1
+# shellcheck shell=bash
+#
+# 偽の字句の分け方。
+#
+# 使う側(source して連結する)
+# - alder.sh: `tokens_part` を連結する
+#
+. "$(dirname -- "${BASH_SOURCE[0]}")/rust-lexical.sh"
+tokens_part='z'
+SH
+place_sourcing_user larch.sh rust-tokens.sh <<<'through="$lexical_part"' || exit 1
+run_case deny "$control_line" \
+  'N18 rust-lexical.sh を読み込む lib(rust-tokens.sh)だけを読み込んで rust-lexical.sh の名前を読むファイル(larch.sh)は rust-lexical.sh の使う側に数えず、対照の 1 行だけを出す' \
+  run_with_root "$tree"
+
+# 落とす側へ倒した代償
 
 place_tree || exit 1
-place_in_lib_dir larch.sh <<<'  # $lexical_part' || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'echo ready # $lexical_part' || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'O1 コードの行の後ろのコメントでだけ lib の名前を出すファイル(larch.sh)を使う側に数えて出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<'SH' || exit 1
+own() {
+  local lexical_part='own'
+  printf '%s\n' "$lexical_part"
+}
+SH
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'O2 lib を読み込むファイル(larch.sh)の中では、lib の名前と同じ名前の自前の変数(local lexical_part)も使う側に数えて出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh rust-lexical.sh <<<'  # $lexical_part' || exit 1
 run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
   'O3 字下げした # の行でだけ lib の名前を出すファイル(larch.sh)を使う側に数えて出す' run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of '  # .' rust-lexical.sh && printf '%s\n' 'indented="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'O4 字下げした # の行でだけ lib を読み込む行を書き、名前を読むファイル(larch.sh)を使う側に数えて出す' run_with_root "$tree"
+
+place_tree || exit 1
+{ sourcing_line_of 'echo ready # .' rust-lexical.sh && printf '%s\n' 'trailing="$lexical_part"'; } | place_in_lib_dir larch.sh || exit 1
+run_case deny "$lexical:5: 一覧に無い使う側 larch.sh" \
+  'O5 コードの行の後ろのコメントでだけ lib を読み込む行を書き、名前を読むファイル(larch.sh)を使う側に数えて出す' \
+  run_with_root "$tree"
 
 # 一覧の読み方
 
@@ -836,7 +1057,7 @@ place_in_lib_dir rust-lexical.sh <<'SH' || exit 1
 lexical_part='x'
 lexical_space='y'
 SH
-place_in_lib_dir 'larch: x.sh' <<<'spaced="$lexical_part"' || exit 1
+place_sourcing_user 'larch: x.sh' rust-lexical.sh <<<'spaced="$lexical_part"' || exit 1
 run_case deny "$lexical:5: 一覧に無い使う側 birch.sh"$'\n'"$lexical:5: 一覧に無い使う側 larch: x.sh"$'\n'"$lexical:7: 一覧の外の使う側の名前 larch: x.sh"$'\n'"$lexical:8: 一覧の外の使う側の名前 birch.sh" \
   'L4 名前に : と空白(: )を含む # - larch: x.sh: の行は項と読まずに一覧を終え、その行と後ろの項(birch.sh)を一覧の外の行として出す' \
   run_with_root "$tree"

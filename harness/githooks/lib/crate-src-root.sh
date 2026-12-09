@@ -2,8 +2,9 @@
 #
 # crate の src のディレクトリを根に 1 つだけ受け取る検査が、受け取った引数から根を決める関数 `crate_src_root_of`。
 #
-# 使う側: test-placement.sh / test-file-length.sh。どれも source したうえで
-# `root="$(crate_src_root_of <検査の名前> "$@")" || exit 2` で根を受け取り、<根> がディレクトリかは自分で見る。
+# 使う側(どれも source し、`root="$(crate_src_root_of <検査の名前> "$@")" || exit 2` で根を受け取る)
+# - test-placement.sh: テストの置き場所を照らす crate の src を受け取り、<根> がディレクトリかは自分で見る
+# - test-file-length.sh: テストのファイルの行数を照らす crate の src を受け取り、<根> がディレクトリかは自分で見る
 
 # 引数がちょうど 1 つで空でなければ、それを根として標準出力へ出して 0 を返す。
 # 0 個・2 個以上なら受け取った根の数を、空なら空だったことを、何を渡すかと合わせて
