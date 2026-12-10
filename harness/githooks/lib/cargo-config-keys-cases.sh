@@ -10,8 +10,8 @@
 # このファイルに直に書く。例外は C68 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
 # `run_with_root`)。例外は 6 つ(D1・E2・E3・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
-# E2 は失敗する awk を PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。C54 は許したキーの一覧
-# (`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `test-file-path.sh` と一緒に別のディレクトリへ写して呼ぶ。
+# E2 は失敗する awk を PATH の先頭に置いて呼び、E3 は `run_without_neighbor_case` で呼ぶ(除くのは `test-file-path.sh`)。
+# C54 は許したキーの一覧(`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `test-file-path.sh` と一緒に別のディレクトリへ写して呼ぶ。
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
 # C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
 # (`status_with_mention_count_of`)。
@@ -595,11 +595,7 @@ run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 
 place_tree || exit 1
-mkdir -p "$work/script-alone" || exit 1
-# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
-[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
-run_unavailable_case '^cargo-config-keys: .*test-file-path\.sh を読み込めません' \
-  'E3 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$work/script-alone/cargo-config-keys.sh" "$tree"
+run_without_neighbor_case test-file-path.sh \
+  'E3 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 exit "$cases_failed"

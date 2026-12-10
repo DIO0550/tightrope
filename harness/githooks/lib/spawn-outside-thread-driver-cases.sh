@@ -16,8 +16,8 @@
 # 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして
 # 根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの `spawn_places`・
 # `non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。
-# U6・U7 は検査の写しを隣の `*.sh` ごと置き、そこから `io-places.sh`・`disallowed-clippy.sh` を消して呼ぶ。U8 は
-# `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
+# U6・U7 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`)。
+# U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 #
 # 使い方: bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -281,18 +281,12 @@ run_unavailable_case '^spawn-outside-thread-driver: 根 .*/U5 に移れません
   'U5 存在しない根を渡すと検査できない' bash "$script" "$work/U5"
 
 place_case_tree U6 || exit 1
-no_places_script="$(script_copy_of "$work/U6-script")" || exit 1
-rm -f "$work/U6-script/io-places.sh" || exit 1
-run_unavailable_case '^spawn-outside-thread-driver: .*io-places\.sh を読み込めません$' \
-  'U6 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' \
-  with_case_target U6 bash "$no_places_script" "$work/U6"
+with_case_target U6 run_without_neighbor_case io-places.sh \
+  'U6 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' "$work/U6" || exit 1
 
 place_case_tree U7 || exit 1
-no_clippy_lib_script="$(script_copy_of "$work/U7-script")" || exit 1
-rm -f "$work/U7-script/disallowed-clippy.sh" || exit 1
-run_unavailable_case '^spawn-outside-thread-driver: .*disallowed-clippy\.sh を読み込めません$' \
-  'U7 隣の disallowed-clippy.sh を読み込めなければ、そのことを出して検査できない' \
-  with_case_target U7 bash "$no_clippy_lib_script" "$work/U7"
+with_case_target U7 run_without_neighbor_case disallowed-clippy.sh \
+  'U7 隣の disallowed-clippy.sh を読み込めなければ、そのことを出して検査できない' "$work/U7" || exit 1
 
 place_case_tree U8 && place_control U8 || exit 1
 run_unavailable_case '^spawn-outside-thread-driver: clippy の出力を読めませんでした$' \

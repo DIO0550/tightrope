@@ -9,7 +9,7 @@
 # `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
 # `run_with_root`)。例外は 4 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は失敗する awk を、
-# E3 は失敗する sort を PATH の先頭に置いて、E4 は検査のスクリプトだけを別のディレクトリへ写して呼ぶ。
+# E3 は失敗する sort を PATH の先頭に置いて呼び、E4 は `run_without_neighbor_case` で呼ぶ(除くのは `test-file-path.sh`)。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の M1 は、見ない形と同じ木に置いた対照の 1 行だけが出る `deny`。
 #
@@ -172,11 +172,7 @@ run_unavailable_case '^macro-rules: .*走査に失敗' \
   'E3 sort が落ちれば、違反の行があっても走査に失敗したことを出して検査できない' env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
 
 place_tree || exit 1
-mkdir -p "$work/script-alone" || exit 1
-# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
-[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
-run_unavailable_case '^macro-rules: .*test-file-path\.sh を読み込めません' \
-  'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$work/script-alone/macro-rules.sh" "$tree"
+run_without_neighbor_case test-file-path.sh \
+  'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 exit "$cases_failed"

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # このファイルを source する `harness/githooks/lib/*-cases.sh`(検査の判定表)が共有する、1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
+# 隣のファイルを 1 つ除いた写しを走らせるケース(`run_without_neighbor_case`)も、写しの置き方(`script_copy_of`)を使う。
 #
-# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` は `cases-fixtures.sh` を source した
-# 後に使う。次の大域変数を前提にする。
+# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときは、
+# `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
 #   script   検査のスクリプトのパス
 #   work     標準出力・標準エラーを書く置き場のディレクトリ
 #   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)
@@ -167,4 +168,33 @@ script_copy_of() {
     place_script_with_heredoc_body "$script" "$2" "${3-}" "$copy" || return 1
   fi
   echo "$copy"
+}
+
+# 文字列を、その綴りだけに当たる拡張正規表現(`grep -E` に渡す)に直して出す。
+#
+# $1 文字列(改行を含まない)
+literal_ere_of() {
+  printf '%s\n' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'
+}
+
+# 検査のスクリプト(`script`)の写しを、隣の `*.sh` から 1 つを除いて `$work/without-<除くファイルの語幹>` に置いて走らせ、
+# 検査できなかったことと、理由の行が `<検査の名前>: <写しのディレクトリ>/<除くファイル> を読み込めません` という 1 行として
+# 標準エラーに出たことを照らす(`run_unavailable_case`)。行の全体を綴りのまま照らすので、行の頭・後ろに続きがあるか、
+# 写しのディレクトリでない場所(写す前のディレクトリや、別の親の下の同じ名前のディレクトリ)を指せば食い違いにする。
+# 検査の名前は、`script` のファイル名から `.sh` を除いたもの。写しのディレクトリは、そのディレクトリに `cd` して `pwd` が
+# 出す綴り(`.`・`..` を畳んだ絶対パス)で照らす。
+# ケースが食い違っても 0 を返す。写しを置けない・写しのディレクトリに移れない・除くファイルを消せないときは、ケースを報告
+# せずに 1 を返す。
+#
+# $1 除く隣のファイルの名前(`io-places.sh` など)
+# $2 ケース名
+# $3 以降 写しに渡す引数
+run_without_neighbor_case() {
+  local neighbor="$1" label="$2" stem="${1%.sh}" copy copy_dir reason
+  shift 2
+  copy="$(script_copy_of "$work/without-$stem")" || return 1
+  copy_dir="$(CDPATH= cd -- "$work/without-$stem" && pwd)" || return 1
+  rm -f -- "$copy_dir/$neighbor" || return 1
+  reason="$(basename -- "$script" .sh): $copy_dir/$neighbor を読み込めません"
+  run_unavailable_case "^$(literal_ere_of "$reason")\$" "$label" bash "$copy" "$@"
 }

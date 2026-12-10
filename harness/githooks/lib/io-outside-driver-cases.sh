@@ -19,7 +19,7 @@
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして根を
 # 渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
-# U9・U10 は検査の写しを隣の `*.sh` ごと置き、そこから `io-places.sh`・`disallowed-clippy.sh` を消して呼ぶ。
+# U9・U10 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`)。
 # C で始まるケースは検査を走らせず、`io-places.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
 # ヒアドキュメントと、`clippy-config-cases.sh`(またはその写し)の `io_crates=(…)` の行を読んで照らす。
 #
@@ -422,18 +422,12 @@ run_unavailable_case '^io-outside-driver: clippy の出力を読めませんで�
   run_with_case_root U8 PATH="$(failing_program_path_prefix "$work/U8" awk)$PATH"
 
 place_case_tree U9 || exit 1
-no_places_script="$(script_copy_of "$work/U9-script")" || exit 1
-rm -f "$work/U9-script/io-places.sh" || exit 1
-run_unavailable_case '^io-outside-driver: .*io-places\.sh を読み込めません$' \
-  'U9 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' \
-  with_case_target U9 bash "$no_places_script" "$work/U9"
+with_case_target U9 run_without_neighbor_case io-places.sh \
+  'U9 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' "$work/U9" || exit 1
 
 place_case_tree U10 || exit 1
-no_clippy_lib_script="$(script_copy_of "$work/U10-script")" || exit 1
-rm -f "$work/U10-script/disallowed-clippy.sh" || exit 1
-run_unavailable_case '^io-outside-driver: .*disallowed-clippy\.sh を読み込めません$' \
-  'U10 隣の disallowed-clippy.sh を読み込めなければ、そのことを出して検査できない' \
-  with_case_target U10 bash "$no_clippy_lib_script" "$work/U10"
+with_case_target U10 run_without_neighbor_case disallowed-clippy.sh \
+  'U10 隣の disallowed-clippy.sh を読み込めなければ、そのことを出して検査できない' "$work/U10" || exit 1
 
 place_case_tree M1 || exit 1
 printf '\n#[macro_export]\nmacro_rules! read_env {\n    ($name:expr) => {\n        std::env::var($name).is_ok()\n    };\n}\n' \

@@ -112,9 +112,9 @@ run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots
 # 走るので飛ばさない(根の綴りの判定表は cargo と jq が要るので、それらが無ければ飛ばす区間にある)。
 run_check "根をカレントにしてコマンドを走らせる関数の判定表" bash harness/githooks/lib/root-directory-cases.sh
 
-# 判定表が共有するケースの走らせ方(harness/githooks/lib/cases-allowlist.sh)の判定表。今は、そのうち検査できなかった理由の
-# 照らし方(`run_unavailable_case`)だけを見る。bash だけで走るので飛ばさない。
-run_check "検査できなかった理由の照らし方の判定表" bash harness/githooks/lib/cases-allowlist-cases.sh
+# 判定表が共有するケースの走らせ方(harness/githooks/lib/cases-allowlist.sh)の判定表。見る範囲は cases-allowlist-cases.sh の
+# 冒頭。bash だけで走るので飛ばさない。
+run_check "cases-allowlist.sh の走らせ方の判定表" bash harness/githooks/lib/cases-allowlist-cases.sh
 
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
 # ここと CI でしか気づけない。どれも bash だけで走るので飛ばさない。

@@ -124,17 +124,12 @@ run_unavailable_case "$two_roots_usage_line" \
   "根を 2 つ渡すと、2 つ目に違反があっても、何を渡すかを言って検査できない" \
   bash "$script" "$work/two-roots/first" "$work/two-roots/second"
 
-# 共有のファイルが読めないとき。検査と、共有のファイルの片方を使い捨ての場所へ写し、もう片方は隣に置かない。
-mkdir -p "$work/without-test-file-path" "$work/unshared"
-cp "$script" "$here/crate-src-root.sh" "$work/without-test-file-path/"
+# 共有のファイルが読めないとき。検査の写しを、隣の `*.sh` から共有のファイルの片方だけを除いて置く。
+mkdir -p "$work/unshared"
 printf '%s' "$inline_tests" >"$work/unshared/a.rs"
-run_unavailable_case '^test-placement: .+/without-test-file-path/test-file-path\.sh を読み込めません$' \
-  "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" \
-  bash "$work/without-test-file-path/test-placement.sh" "$work/unshared"
-mkdir -p "$work/without-crate-src-root"
-cp "$script" "$here/test-file-path.sh" "$work/without-crate-src-root/"
-run_unavailable_case '^test-placement: .+/without-crate-src-root/crate-src-root\.sh を読み込めません$' \
-  "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" \
-  bash "$work/without-crate-src-root/test-placement.sh" "$work/unshared"
+run_without_neighbor_case test-file-path.sh \
+  "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
+run_without_neighbor_case crate-src-root.sh \
+  "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
 
 exit "$cases_failed"

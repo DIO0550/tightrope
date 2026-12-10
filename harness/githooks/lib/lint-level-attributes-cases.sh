@@ -6,10 +6,9 @@
 # どのケースも `place_tree` が置く木(`crates/a/src/lib.rs` と、空の `crates/a/src/m`・`crates/a/tests/fixtures`)に、
 # 決まったパス(多くは `crates/a/src/x.rs`)へ中身を直に書いて組む。1 ケースの判定の綴りと、それをどう照らすかは
 # `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
-# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 5 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、L17 は UTF-8 のロケールで、
-# E2 は失敗する awk を PATH の先頭に置いて、E3 は検査のスクリプトだけを別のディレクトリへ写して呼び、E4 は隣の `*.sh`
-# ごと写した検査から `rust-lexical.sh` を消して呼ぶ。
+# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
+# 例外は 5 つで、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、L17 は UTF-8 のロケールで、E2 は失敗する awk を
+# PATH の先頭に置いて呼び、E3・E4 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`)。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 #
@@ -300,18 +299,11 @@ run_unavailable_case '^lint-level-attributes: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
 
 place_tree || exit 1
-mkdir -p "$work/script-alone" || exit 1
-# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
-[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
-run_unavailable_case '^lint-level-attributes: .*test-file-path\.sh を読み込めません' \
-  'E3 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$work/script-alone/lint-level-attributes.sh" "$tree"
+run_without_neighbor_case test-file-path.sh \
+  'E3 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 place_tree || exit 1
-no_rust_lexical_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
-rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
-run_unavailable_case '^lint-level-attributes: .*rust-lexical\.sh を読み込めません' \
-  'E4 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$no_rust_lexical_script" "$tree"
+run_without_neighbor_case rust-lexical.sh \
+  'E4 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 exit "$cases_failed"
