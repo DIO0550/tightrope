@@ -566,33 +566,43 @@ root_settings_state_of() {
   echo 写してある
 }
 
-# probe の表の項目を、1 行 1 つ、並べ替えて重複を除いて出す。
+# probe の表の項目を、1 行 1 つ、並べ替えて重複を除いて出す。並べ替えに失敗したら 0 以外を返す。
 probe_item_set() {
   printf '%s\n' "${probe_items[@]}" | LC_ALL=C sort -u
 }
 
 # 設定ファイルの disallowed-macros / disallowed-methods / disallowed-types に並ぶ項目と probe の表の項目との
 # 食い違いを、probe の表に無い項目は `余分 <項目>`、設定ファイルに無い項目は `欠け <項目>` の 1 行ずつで出す。
-# 食い違いが無ければ何も出さない。
+# 食い違いが無ければ何も出さない。食い違いを確かめられない(設定ファイルの項目を読めない・並べられない、probe の表の
+# 項目を並べられない、並べた項目を一時ファイルに書けない、comm か sed が失敗した)ときは 1 を返す。そのとき出したものは
+# 食い違いの一部か空。
 #
 # $1 設定ファイル
 listing_differences_of() {
-  LC_ALL=C comm -23 <(disallowed_items_of "$1") <(probe_item_set) | sed 's/^/余分 /'
-  LC_ALL=C comm -13 <(disallowed_items_of "$1") <(probe_item_set) | sed 's/^/欠け /'
+  local items_file="$work/listing.items" probe_items_file="$work/listing.probe-items"
+  disallowed_items_of "$1" >"$items_file" || return 1
+  probe_item_set >"$probe_items_file" || return 1
+  LC_ALL=C comm -23 "$items_file" "$probe_items_file" | sed 's/^/余分 /' || return 1
+  LC_ALL=C comm -13 "$items_file" "$probe_items_file" | sed 's/^/欠け /'
 }
 
 # crate で clippy が読む設定ファイルの disallowed-macros / disallowed-methods / disallowed-types に並ぶ項目が、
-# probe の表の項目と過不足なく同じかを、`一致` / `食い違う` / `設定ファイルが無い` で出す。
+# probe の表の項目と過不足なく同じかを、`一致` / `食い違う` / `設定ファイルが無い` / `確かめられない` で出す。
+# 食い違いを確かめられない(`listing_differences_of` が 1 を返す)ときは `確かめられない`。
 #
 # $1 crate のディレクトリ
 listing_state_of() {
-  local config
+  local config differences
   config="$(read_config_of "$1")"
   if [ -z "$config" ]; then
     echo 設定ファイルが無い
     return 0
   fi
-  if [ -n "$(listing_differences_of "$config")" ]; then
+  if ! differences="$(listing_differences_of "$config")"; then
+    echo 確かめられない
+    return 0
+  fi
+  if [ -n "$differences" ]; then
     echo 食い違う
     return 0
   fi
