@@ -1037,6 +1037,12 @@ run_case deny "$r1:8001: std::fs::File" \
   'D105 `{` を `]` / `)` で閉じた enum(括弧の種類を見ずに対にするので何も出さない)を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
   run_with_root_within_cpu_seconds 5 "$tree"
 
+place_tree || exit 1
+place_case <<<'pub enum Flags { A = 1 << 2, B(std::fs::File) }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D106 enum の判別式の <<(pub enum Flags { A = 1 << 2, B(std::fs::File) })は <…> の開きと読まず、閉じない < を出さずに、後ろのバリアント B のフィールドの std::fs::File だけを出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1

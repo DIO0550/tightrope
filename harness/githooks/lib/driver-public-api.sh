@@ -538,8 +538,7 @@ function parse_enum(k, checked,   e, b, v, ve, has_fields) {
   b = group_end(e)
   for (v = e + 1; v < b; v = ve + 1) {
     v = skip_attributes(v)
-    ve = stop_at(v, " , ")
-    if (ve > b) ve = b
+    ve = stop_at(v, " , ) ] } ")
     has_fields = tok[v + 1] == "(" || tok[v + 1] == "{"
     if (has_fields) parse_fields(v + 1, 0)
   }
