@@ -13,8 +13,8 @@
 # 終了コード 2 で終わり、それ以外は本物の grep に渡す偽の grep(`cases-fixtures.sh` の
 # `zero_count_failing_program_path_prefix`)を写しの下に置いて、PATH の先頭にその置き場を足して走らせる。
 #
-# 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `count-cases.sh` の出力のうち、行末が
-# 「空白 1 つと対象のケース名」の行の先頭の語(`ok` / `NG`)。その行がちょうど 1 行でなければ `該当 <行数> 行`。
+# 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `count-cases.sh` の出力から `cases-fixtures.sh` の
+# `verdict_of_case` で読んだ、対象のケースの判定。
 # 表の前の 1 件は、本物の `count.sh` を写したときの写しの `count-cases.sh` の終了コードを見る。
 set -uo pipefail
 
@@ -55,25 +55,6 @@ place_copy() {
 # $2 PATH の先頭に足す値(`place_copy` が出したもの。省くと何も足さない)
 run_copy() {
   PATH="${2:-}$PATH" bash "$1/harness/records/count-cases.sh" 2>/dev/null
-}
-
-# 出力のうち、行末が「空白 1 つと対象のケース名」の行の先頭の語を出す。その行がちょうど 1 行でなければ
-# `該当 <行数> 行` を出す。
-#
-# $1 写しの `count-cases.sh` の出力
-# $2 対象のケース名
-verdict_of_case() {
-  local output="$1" target="$2" line first_word="" hits=0
-  while IFS= read -r line; do
-    [[ "$line" == *" $target" ]] || continue
-    hits=$((hits + 1))
-    first_word="${line%% *}"
-  done <<<"$output"
-  if [ "$hits" -ne 1 ]; then
-    echo "該当 $hits 行"
-    return 0
-  fi
-  echo "$first_word"
 }
 
 place_copy "$work/本物" 本物 || exit 1

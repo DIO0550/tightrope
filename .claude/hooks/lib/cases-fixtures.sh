@@ -7,7 +7,10 @@
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
 # それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの、行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
-# パイプの容量を超える行を出すものと、here-string の一時ファイルを書けなくしてコマンドを走らせるもの。
+# パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
+# `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
+# `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
+# 超える数と長さの判定表を置くものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -316,6 +319,9 @@ disallowed_items_of() {
   ' "$1" | LC_ALL=C sort -u
 }
 
+# パイプの容量（64KiB）のバイト数。
+pipe_capacity_bytes=65536
+
 # 改行を除いて 4 バイト以上の行なら、その行をこの回数並べるとパイプの容量（64KiB）を超える行数。
 pipe_overflow_lines=20000
 
@@ -335,6 +341,63 @@ repeated_lines_of() {
 # $1 出す行
 lines_past_pipe_capacity() {
   repeated_lines_of "$pipe_overflow_lines" "$1"
+}
+
+# 根の下の `harness/githooks/lib/chained-conditions-cases.sh` に、渡した行を `lines_past_pipe_capacity` で並べて出し、
+# 渡した終了コードで終わる偽物を置く。出す行は同じディレクトリの `chained-output.txt` に置き、偽物はそれを `cat` で出す。
+# 置けなければ 1 を返す。
+#
+# $1 置く根
+# $2 偽物が出す行
+# $3 偽物の終了コード
+place_chained_conditions_past_pipe_capacity() {
+  lines_past_pipe_capacity "$2" | place_file_under "$1" harness/githooks/lib/chained-output.txt || return 1
+  printf '%s\n' 'cat "${0%/*}/chained-output.txt"' "exit $3" |
+    place_program "$1/harness/githooks/lib/chained-conditions-cases.sh"
+}
+
+# `cases-report.sh` を同じディレクトリから読み(読めなければ 1 で終わる)、`exit "$cases_failed"` で終わる判定表の中身を出す。
+cases_report_table_body_of() {
+  printf '%s\n' '#!/usr/bin/env bash' 'source "$here/cases-report.sh" || exit 1' 'exit "$cases_failed"'
+}
+
+# 名前が `z` を 200 字並べたディレクトリを根の下に 3 段重ね、その下に `<z を 200 字>-<n>-cases.sh`(n は 0〜339)の 340 本の
+# 判定表を置く。中身はどれも `cases_report_table_body_of` が出すもの。置いた判定表のパスを 1 行 1 本で並べると、パイプの
+# 容量(64KiB)を何倍も超える。名前が `z` で始まるので、根の直下の `.claude`・`.github`・`harness` の下の判定表より後ろに
+# 並ぶ。置けなければ 1 を返す。
+#
+# $1 置く根
+place_tables_past_pipe_capacity() {
+  local dir="$1" component body n
+  body="$(cases_report_table_body_of)" || return 1
+  printf -v component '%200s' ''
+  component="${component// /z}"
+  for ((n = 0; n < 3; n++)); do
+    dir="$dir/$component"
+  done
+  mkdir -p "$dir" || return 1
+  for ((n = 0; n < 340; n++)); do
+    printf '%s\n' "$body" >"$dir/$component-$n-cases.sh" || return 1
+  done
+}
+
+# 出力のうち、行末が「空白 1 つと対象のケース名」の行の先頭の語を出す。その行がちょうど 1 行でなければ
+# `該当 <行数> 行` を出す。
+#
+# $1 写しの判定表の出力
+# $2 対象のケース名
+verdict_of_case() {
+  local output="$1" target="$2" line first_word="" hits=0
+  while IFS= read -r line; do
+    [[ "$line" == *" $target" ]] || continue
+    hits=$((hits + 1))
+    first_word="${line%% *}"
+  done <<<"$output"
+  if [ "$hits" -ne 1 ]; then
+    echo "該当 $hits 行"
+    return 0
+  fi
+  echo "$first_word"
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで

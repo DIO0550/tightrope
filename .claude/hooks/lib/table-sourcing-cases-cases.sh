@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+#
+# 判定表が共有の lib を読む行の判定表(`table-sourcing-cases.sh`)の判定表。判定表を並べた一覧と、
+# `chained-conditions-cases.sh` が出す ok の行がパイプの容量を超えても、`table-sourcing-cases.sh` が本物のルートで集めた
+# 判定表の照合(C2)と、`chained-conditions-cases.sh` の走らせ方の判定(A1・A5)を取り違えないかを確かめる。
+#
+# 使い方: bash .claude/hooks/lib/table-sourcing-cases-cases.sh
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+#
+# 一時ディレクトリに `.claude/hooks/lib/` の `table-sourcing-cases.sh`・`cases-report.sh`・`cases-fixtures.sh` を元と同じ
+# 相対パスで写し、写しの `table-sourcing-cases.sh` を走らせる。写しの組み方は表の 3 列目で選ぶ。
+# `大きな一覧・大きな ok の出力で 0 で終わる` と `大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる` は、写しの根に
+# `harness/githooks/lib/chained-conditions-cases.sh` の偽物(`cases-fixtures.sh` の `place_chained_conditions_past_pipe_capacity`
+# で、`ok   偽のケース` の行を出す)と、`cases-fixtures.sh` の `place_tables_past_pipe_capacity` の判定表(並べた一覧がパイプの
+# 容量を何倍も超える)を置く。`大きな一覧・大きな ok の出力で 0 で終わる` なら `.github/scripts/check-pr-closing-issue-cases.sh`
+# のスタブを置き、偽物は 0 で終わる。`大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる` ならスタブを置かず、偽物は
+# 1 で終わる。`一覧を出す find が相手を出してから 2 で終わる` なら偽物も判定表もスタブも置かず、写しの根を引数に取るときだけ
+# `.github/scripts/check-pr-closing-issue-cases.sh` の絶対パスを 1 行出してから 2 で終わり、それ以外は本物の find に渡す偽の
+# find(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を写しの下に置いて、PATH の先頭にその置き場を足して走らせる。
+#
+# 表の前の 1 件(P1)は、写しを走らせる前提として、`大きな一覧・大きな ok の出力で 0 で終わる` の写しの根から写しの
+# `tables_of` と同じ条件で集めた判定表の一覧が、パイプの容量(`cases-fixtures.sh` の `pipe_capacity_bytes`)を超えるかを見る。
+#
+# 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `table-sourcing-cases.sh` の出力から
+# `cases-fixtures.sh` の `verdict_of_case` で読んだ、対象のケースの判定。写しのほかのケースと写しの終了コードは見ない
+# (偽物は写しの壊した lib を読まないので、写しの A1〜A5 は組み方によって食い違う)。
+set -uo pipefail
+
+lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
+
+source "$lib_dir/cases-report.sh" || exit 1
+source "$lib_dir/cases-fixtures.sh" || exit 1
+
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+# `<ツリー>` に `table-sourcing-cases.sh` と `cases-report.sh` と `cases-fixtures.sh` を元と同じ相対パスで写し、組み方が
+# 決めるものを置く。組み方が `一覧を出す find が相手を出してから 2 で終わる` なら、写しを走らせるときに PATH の先頭に足す値を
+# 出す(それ以外の組み方では何も出さない)。写せなければ 1 を返す。
+#
+# $1 写す先のツリー
+# $2 写しの組み方(`大きな一覧・大きな ok の出力で 0 で終わる` / `大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる` /
+#    `一覧を出す find が相手を出してから 2 で終わる`。それ以外なら 1 を返す)
+place_copy() {
+  local tree="$1" kind="$2" root file
+  mkdir -p "$tree/.claude/hooks/lib" || return 1
+  root="$(cd "$tree" && pwd)" || return 1
+  for file in table-sourcing-cases.sh cases-report.sh cases-fixtures.sh; do
+    cp "$lib_dir/$file" "$tree/.claude/hooks/lib/$file" || return 1
+  done
+  case "$kind" in
+    '大きな一覧・大きな ok の出力で 0 で終わる')
+      printf '#!/usr/bin/env bash\n' | place_file_under "$tree" .github/scripts/check-pr-closing-issue-cases.sh || return 1
+      place_chained_conditions_past_pipe_capacity "$tree" 'ok   偽のケース' 0 || return 1
+      place_tables_past_pipe_capacity "$tree"
+      ;;
+    '大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる')
+      place_chained_conditions_past_pipe_capacity "$tree" 'ok   偽のケース' 1 || return 1
+      place_tables_past_pipe_capacity "$tree"
+      ;;
+    '一覧を出す find が相手を出してから 2 で終わる')
+      failing_program_path_prefix_in "$tree/failing-find-bin" "$root/.github/scripts/check-pr-closing-issue-cases.sh" \
+        find "$root"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# 写しの `table-sourcing-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を返す(標準エラーは捨てる)。
+#
+# $1 写したツリー
+# $2 PATH の先頭に足す値(`place_copy` が出したもの。省くと何も足さない)
+run_copy() {
+  PATH="${2:-}$PATH" bash "$1/.claude/hooks/lib/table-sourcing-cases.sh" 2>/dev/null
+}
+
+# 根の下から写しの `tables_of` と同じ条件で集めた判定表の一覧の大きさを、パイプの容量と比べて出す(`容量を超える` /
+# `容量以下`)。一覧を出せなければ `一覧を出せなかった`。
+#
+# $1 集める根
+table_list_against_pipe_capacity_of() {
+  local bytes
+  if ! bytes="$(find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*-cases.sh' -print | sort | wc -c)"; then
+    echo 一覧を出せなかった
+    return 0
+  fi
+  if [ "$((bytes))" -gt "$pipe_capacity_bytes" ]; then
+    echo 容量を超える
+    return 0
+  fi
+  echo 容量以下
+}
+
+large_ok_output=""
+large_list_decision="写しを置けなかった"
+if place_copy "$work/ok-0" '大きな一覧・大きな ok の出力で 0 で終わる' >/dev/null; then
+  large_list_decision="$(table_list_against_pipe_capacity_of "$work/ok-0")"
+  large_ok_output="$(run_copy "$work/ok-0")"
+fi
+report 容量を超える "$large_list_decision" "P1 写しの tables_of と同じ条件で置いた木から集めた判定表の一覧は、パイプの容量を超える"
+no_partner_output=""
+if place_copy "$work/no-partner-1" '大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる' >/dev/null; then
+  no_partner_output="$(run_copy "$work/no-partner-1")"
+fi
+failing_find_output=""
+if failing_find_prefix="$(place_copy "$work/failing-find" '一覧を出す find が相手を出してから 2 で終わる')"; then
+  failing_find_output="$(run_copy "$work/failing-find" "$failing_find_prefix")"
+fi
+
+cases_before=$cases_reported
+while IFS='|' read -r expected label kind target; do
+  [ -n "$label" ] || continue
+  case "$kind" in
+    '大きな一覧・大きな ok の出力で 0 で終わる') output="$large_ok_output" ;;
+    '大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる') output="$no_partner_output" ;;
+    '一覧を出す find が相手を出してから 2 で終わる') output="$failing_find_output" ;;
+    *) output="" ;;
+  esac
+  report "$expected" "$(verdict_of_case "$output" "$target")" "$label"
+done <<'CASES'
+ok|L1 判定表を並べた一覧がパイプの容量を何倍も超えても、相手の判定表を置けば写しの C2 は ok|大きな一覧・大きな ok の出力で 0 で終わる|C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている
+ok|L2 chained-conditions-cases.sh がパイプの容量を超える ok の行を出して 0 で終われば、写しの A5 は ok|大きな一覧・大きな ok の出力で 0 で終わる|A5 どの lib も壊さなければ、ケースを最後まで走らせて 0 で終わる
+NG|N1 判定表を並べた一覧がパイプの容量を何倍も超えても、相手の判定表を置かなければ写しの C2 は ok にならない|大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる|C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている
+NG|N2 chained-conditions-cases.sh がパイプの容量を超える ok の行を出して 1 で終われば、写しの A1 は ok にならない|大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる|A1 cases-pair-brackets-check.sh の末尾が構文エラーなら、ケースを走らせずに 1 で終わる
+NG|F1 一覧を出す find が相手の判定表を出してから 0 以外で終われば、写しの C2 は ok にならない|一覧を出す find が相手を出してから 2 で終わる|C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている
+CASES
+report_cases_ran CASES "$cases_before"
+
+exit "$cases_failed"

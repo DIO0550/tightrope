@@ -122,6 +122,8 @@ run_check "作業ツリーを書き換えるサブエージェントの実行中
 run_check "親セッションの編集の判定表" bash .claude/hooks/lib/parent-session-edit-cases.sh
 run_check "判定の読み取りと報告と照合の判定表" bash .claude/hooks/lib/cases-report-cases.sh
 run_check "判定表が共有の lib を読む行の判定表" bash .claude/hooks/lib/table-sourcing-cases.sh
+run_check "判定表が共有の lib を読む行の判定表の判定表" bash .claude/hooks/lib/table-sourcing-cases-cases.sh
+run_check "判定の読み取りと報告と照合の判定表の判定表" bash .claude/hooks/lib/cases-report-cases-cases.sh
 run_check "pre-push の結果行の判定表" bash harness/githooks/lib/check-tally-cases.sh
 run_check "カナリアのテスト" bash .claude/hooks/hook-canary-test.sh
 run_check "セッション URL の通知のテスト" bash .claude/hooks/session-url-notice-test.sh
