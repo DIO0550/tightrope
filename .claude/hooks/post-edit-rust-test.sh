@@ -8,7 +8,7 @@
 # 使い方: bash .claude/hooks/post-edit-rust-test.sh
 set -euo pipefail
 
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="$here/post-edit-rust.sh"
 source "$here/lib/cases-fixtures.sh"
 workspace="$(make_crate_workdir)"

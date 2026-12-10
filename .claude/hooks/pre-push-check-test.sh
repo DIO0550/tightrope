@@ -9,7 +9,7 @@
 # 使い方: bash .claude/hooks/pre-push-check-test.sh
 set -euo pipefail
 
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="${hooks_dir}/pre-push-check.sh"
 # shellcheck source=lib/git-push-command.sh
 source "${hooks_dir}/lib/git-push-command.sh"

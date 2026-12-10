@@ -19,7 +19,7 @@
 # `.cargo/config.toml` を読ませる。author の時刻は committer の時刻より前の決まった値にする。
 set -uo pipefail
 
-scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 repo_root="$(cd "$scripts_dir/../.." && pwd)"
 detector="$scripts_dir/lock-publish-age.sh"
 

@@ -9,7 +9,7 @@
 # 使い方: bash .claude/hooks/hook-canary-test.sh
 set -euo pipefail
 
-hook="$(cd "$(dirname "$0")" && pwd)/hook-canary.sh"
+hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/hook-canary.sh"
 bash_path="$(command -v bash)"
 workspace="$(mktemp -d)"
 trap 'rm -rf "$workspace"' EXIT

@@ -20,7 +20,7 @@
 # サブエージェントの中の Bash 呼び出しだけは、実物の入力が持つ `agent_id` / `agent_type` を載せて流す。
 set -uo pipefail
 
-lib_dir="$(cd "$(dirname "$0")" && pwd)"
+lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 . "$lib_dir/cases-report.sh" || exit 1
 . "$lib_dir/cases-fixtures.sh" || exit 1
 

@@ -11,7 +11,7 @@
 
 set -uo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 script="$here/comment-style.sh"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT

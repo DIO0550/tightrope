@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # send.sh の割り方のテスト。DISCORD_DRY_RUN=1 で送らずに、割った 1 通ごとの文字数を見る。
 set -u
-cd "$(dirname "$0")"
+CDPATH= cd -- "$(dirname -- "$0")" || exit 1
 fail=0
 
 run() { printf '%s' "$1" | DISCORD_DRY_RUN=1 bash ./send.sh; }

@@ -26,7 +26,7 @@ set -uo pipefail
 # linked worktree から push すると、pre-push とその子に GIT_DIR が渡る。
 unset $(git rev-parse --local-env-vars)
 
-scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
 . "$scripts_dir/lib/usage.sh" || exit 127
 
 [ $# -eq 2 ] || usage

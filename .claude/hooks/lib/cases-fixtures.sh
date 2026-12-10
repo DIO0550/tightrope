@@ -206,7 +206,7 @@ run_with_config() {
 # (.gitignore にある)の下に作り、上の階層をこのリポジトリとその親(リポジトリを置いた側の場所)にする。
 make_crate_workdir() {
   local target
-  target="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)/target"
+  target="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)/target" || return 1
   mkdir -p "$target" && mktemp -d "$target/cases.XXXXXX"
 }
 

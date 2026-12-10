@@ -8,7 +8,7 @@
 # 使い方: bash .claude/hooks/post-merge-review-test.sh
 set -euo pipefail
 
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="${hooks_dir}/post-merge-review.sh"
 # shellcheck source=lib/gh-pr-merge-command.sh
 source "${hooks_dir}/lib/gh-pr-merge-command.sh"

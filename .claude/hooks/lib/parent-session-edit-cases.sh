@@ -13,7 +13,7 @@
 # `cases-report.sh` の `hook_verdict_by_permission`。
 set -uo pipefail
 
-lib_dir="$(cd "$(dirname "$0")" && pwd)"
+lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 . "$lib_dir/cases-report.sh" || exit 1
 . "$lib_dir/cases-fixtures.sh" || exit 1
 

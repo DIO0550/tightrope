@@ -13,7 +13,7 @@
 # 読む側(`check-red-commits.sh`)が古い形のままでも気づけない。
 set -uo pipefail
 
-scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 repo_root="$(cd "$scripts_dir/../.." && pwd)"
 red_commits_script="$scripts_dir/red-commits.sh"
 check_script="$scripts_dir/check-red-commits.sh"
