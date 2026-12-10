@@ -15,6 +15,7 @@
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
+# D104・D105 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
@@ -207,6 +208,19 @@ unused_exposable_spellings_of() {
   fi
   printf '%s' "$unused" | paste -sd ',' -
 }
+
+# 根を渡し、検査と検査が起こすプロセスのそれぞれに CPU 時間の上限を掛けて走らせる。上限を超えたプロセスは止まり、検査は
+# unavailable(exit 2)になる。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
+#
+# $1 CPU 時間の上限(秒)
+# $2 workspace の根
+run_with_root_within_cpu_seconds() (
+  if ! ulimit -t "$1"; then
+    printf 'CPU 時間の上限(%s 秒)を掛けられない\n' "$1" >&2
+    exit 3
+  fi
+  bash "$script" "$2"
+)
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
@@ -1007,6 +1021,21 @@ place_case <<<'pub fn f() -> impl Self::Self!() { loop {} }' || exit 1
 run_case deny "$r1:1: impl Self::Self" \
   'D103 impl の後ろのパスの最後の段がキーワードのマクロの呼び出し(pub fn f() -> impl Self::Self!())は、型の位置のマクロと読まず、パス全体を綴った impl Self::Self の 1 行だけを出す' \
   run_with_root "$tree"
+
+place_tree || exit 1
+{ repeated_lines_of 8000 'pub enum Ei { A }' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+run_case deny "$r1:8001: std::fs::File" \
+  'D104 `,` の無い enum(pub enum Ei { A })を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+{
+  repeated_lines_of 4000 $'pub enum Ei { A ]\npub enum Ej { A )' &&
+    printf 'pub fn g() -> std::fs::File { loop {} }\n'
+} | place_case || exit 1
+run_case deny "$r1:8001: std::fs::File" \
+  'D105 `{` を `]` / `)` で閉じた enum(括弧の種類を見ずに対にするので何も出さない)を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
 
 # 読めない形
 
