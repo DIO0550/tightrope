@@ -394,6 +394,12 @@ run_case deny "$control_line" \
   'P28 :: で始まる許可表の綴り(写しに impl ::m::T driver)の impl(pub fn f() -> impl ::m::T)は、impl の綴りも後ろのパスも出さない' \
   bash "$copied_script" "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn f<const>() {}' || exit 1
+run_case deny "$control_line" \
+  'P29 pub でない fn の名前の無い const 引数(fn f<const>() {})は照らさず、読めない形(名前の無い const 引数)を出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
