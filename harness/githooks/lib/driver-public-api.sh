@@ -66,8 +66,12 @@
 # - 照らす fn(上の pub な fn と、trait / impl の中の fn)に付いた `async` は、`impl Future` として出す
 #
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
-# `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろのパス全体を綴りにして
-# `impl <綴り>` / `dyn <綴り>` で照らす。
+# `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろの下の「パス」全体(先頭の
+# `::` を含む。`Self`・`for`・`async` などのキーワードで始まるものも 1 つのパスとして読む)を綴りにして `impl <綴り>` /
+# `dyn <綴り>` で照らし、`impl` / `dyn` の行に出す。後ろがパスでなければ、後ろの字句 1 つを綴りにする。後ろのパスが下の
+# 「型の位置のマクロ」なら、`impl` / `dyn` は照らさず、型の位置のマクロだけを出す。ただし、最後の段がキーワードのパス
+# (`impl crate!()`・`dyn ::Self![]`・`impl Self::Self!()`)は型の位置のマクロと読まず、`impl crate` / `dyn ::Self` /
+# `impl Self::Self` で照らし、括弧の中も照らす。
 #
 # パス: 任意の先頭の `::` と、`::` でつないだ名前の並び(`crate::` / `self::` / `super::` で始まるものを含む)。
 #
@@ -107,8 +111,9 @@
 #
 # 名前として照らさない字句: キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの。`crate` / `self` / `super` は
 # 後ろに `::` が続けば綴りの最初の段)・ライフタイム・数のリテラル・1 段の名前で `:` が続くもの(引数・フィールドの名前)・
-# `<>` の中(あいだに `(`・`[`・`{` を挟まない)の 1 段の名前で `=` が続くもの(関連型の束縛)・`Self::` の次の名前・
-# 宣言した型引数・項目名とバリアント名・マクロの呼び出しのパスと括弧の中(上の「型の位置のマクロ」)。
+# `<>` の中(あいだに `(`・`[`・`{` を挟まない)の 1 段の名前で `=` が続くもの(関連型の束縛)・`Self::` の次の名前(`impl` /
+# `dyn` の直後のパス(`impl Self::X`)を除く)・宣言した型引数・項目名とバリアント名・マクロの呼び出しのパスと括弧の中(上の
+# 「型の位置のマクロ」)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 #
@@ -120,8 +125,7 @@
 # - trait impl の中の `async fn` も `impl Future` を出す → driver に `async` を置かない
 # - `#[cfg(test)]` の無い inline の `mod tests { … }` は、中身を照らしたうえで mod の行も出す → `#[cfg(test)] mod tests;` に
 #   する(`rules/testing.md`「段をまたぐテストと単体のテストを分ける」)
-# - `impl 'a + Trait` と、`::` で始まるパスの `impl ::std::io::Read` は、`impl a` / `impl ::` と後ろの綴りの 2 行を出す
-#   → `impl` の後ろはパスから書き始める(`impl Trait + 'a`)
+# - `impl 'a + Trait` は、`impl a` と後ろの綴りの 2 行を出す → `impl` の後ろはパスから書き始める(`impl Trait + 'a`)
 # - 許可表と違う綴り(`std::path::PathBuf`・`std::io::ErrorKind`・`::std::fmt::Result`・`self::Path`)を出す → 許可表の綴りで
 #   書くか、許可表に行を足す
 # - 型引数・const 引数を宣言した照らす項目を出す → driver の公開 API を型引数で開かない
@@ -138,7 +142,7 @@
 #
 # 見ない形
 # - `Path` のメソッドの I/O(`io-outside-driver.sh` が `crates/domain` の clippy の一覧で見る)
-# - `Self::<名前>`
+# - `Self::<名前>`(`impl` / `dyn` の直後のパス(`impl Self::X`)を除く)
 # - シンボリックリンク・`#[path]`・`include!`・`extern crate`(`pub extern crate std as stdlib;` を含む。`folder-deps.sh` が
 #   落とす。終わらないものは上の読めない形(終わらない項目))
 # - マクロの展開先(crate の src の `macro_rules` は `macro-rules.sh` が落とす)
@@ -277,7 +281,7 @@ done <<<"$exposable_spellings"
 # 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
 # 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 #
-# パスを読む関数(項目の位置のマクロと、impl の trait のパスに使う)
+# パスを読む関数(項目の位置のマクロと、impl の trait のパスと、`impl` / `dyn` の後ろのパスに使う)
 # - `path_first_at(k)`: 字句の列の k から始まる冒頭の「パス」の、最初の段の位置。先頭の `::` を飛ばした字句が識別子か
 #   キーワード(`tkind` が I)でなければ 0
 # - `path_last_at(k)`: 同じパスの最後の段の位置。`path_first_at(k)` が 0 なら 0
@@ -382,11 +386,14 @@ function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, s
   if (!(spelling in exposable)) report(tline[j], spelling)
   return last
 }
-function check_opaque(j,   names_path, last, spelling) {
-  names_path = tkind[j + 1] == "I" && !is_keyword(tok[j + 1])
+function check_opaque(j,   first, last, spelling, names_keyword_last, names_macro) {
+  first = path_first_at(j + 1)
   last = j
   spelling = tok[j] " " tok[j + 1]
-  if (names_path) { last = path_last(j + 1); spelling = tok[j] " " spelling_of(j + 1, last) }
+  if (first) { last = path_last(first); spelling = tok[j] " " spelling_of(first, last) }
+  names_keyword_last = first && is_keyword(tok[last])
+  names_macro = first && !names_keyword_last && opens_macro_call(last + 2)
+  if (names_macro) return j
   if (!(spelling in exposable)) report(tline[j], spelling)
   return last
 }
