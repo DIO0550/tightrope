@@ -7,9 +7,10 @@
 # 置き、lib.rs・mod.rs のように場所そのものを見るケースだけ既存のファイルを書き換える・置き換える。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。
-# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす
-# (`cases-allowlist.sh` の `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
+# 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
+# E20・E46 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`)。
+# 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
+# `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
 # `io_module_exceptions` と `crates/domain/clippy.toml` の禁止の一覧(またはどちらかの写し)を読んで照らす。
 #
@@ -1246,12 +1247,8 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] 
   'E19 [package] の build = があれば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
-mkdir -p "$work/script-alone" || exit 1
-# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
-[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
-run_unavailable_case '^folder-deps: .*test-file-path\.sh を読み込めません' \
-  'E20 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$work/script-alone/folder-deps.sh" "$tree"
+run_without_neighbor_case test-file-path.sh \
+  'E20 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 place_tree_b || exit 1
 printf '\n["lib"]\nname = "dom"\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
@@ -1374,11 +1371,8 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/
   bash "$edited_script" "$tree"
 
 place_tree_b || exit 1
-no_rust_lexical_script="$(script_copy_of "$work/no-rust-lexical-script")" || exit 1
-rm -f "$work/no-rust-lexical-script/rust-lexical.sh" || exit 1
-run_unavailable_case '^folder-deps: .*rust-lexical\.sh を読み込めません' \
-  'E46 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$no_rust_lexical_script" "$tree"
+run_without_neighbor_case rust-lexical.sh \
+  'E46 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 見ない形
 

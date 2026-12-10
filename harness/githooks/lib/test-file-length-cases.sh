@@ -146,17 +146,12 @@ run_unavailable_case '^test-file-length: .+/scan-fails の走査に失敗しま�
   "走査に失敗したら、失敗したことを出して検査できない" \
   env PATH="$failing_awk_prefix$PATH" bash "$script" "$work/scan-fails"
 
-# 共有のファイルが読めないとき。検査と、共有のファイルの片方を使い捨ての場所へ写し、もう片方は隣に置かない。
-mkdir -p "$work/without-test-file-path" "$work/unshared/a"
-cp "$script" "$here/crate-src-root.sh" "$work/without-test-file-path/"
+# 共有のファイルが読めないとき。検査の写しを、隣の `*.sh` から共有のファイルの片方だけを除いて置く。
+mkdir -p "$work/unshared/a"
 write_lines "$work/unshared/a/tests.rs" 101
-run_unavailable_case '^test-file-length: .+/without-test-file-path/test-file-path\.sh を読み込めません$' \
-  "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" \
-  bash "$work/without-test-file-path/test-file-length.sh" "$work/unshared"
-mkdir -p "$work/without-crate-src-root"
-cp "$script" "$here/test-file-path.sh" "$work/without-crate-src-root/"
-run_unavailable_case '^test-file-length: .+/without-crate-src-root/crate-src-root\.sh を読み込めません$' \
-  "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" \
-  bash "$work/without-crate-src-root/test-file-length.sh" "$work/unshared"
+run_without_neighbor_case test-file-path.sh \
+  "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
+run_without_neighbor_case crate-src-root.sh \
+  "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
 
 exit "$cases_failed"

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
-# 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)の判定表。
+# 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
+# ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)の判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
-# ケースごとに、判定表が定義した検査の代わりのコマンドを `run_unavailable_case` に渡してコマンド置換の中で呼び、
+# U1〜U4 は、判定表が定義した検査の代わりのコマンドを `run_unavailable_case` に渡してコマンド置換の中で呼び、
 # 出力を読む。U1 は、出力の最初の行(`report` が出した 1 行)が `ok` で始まるか `NG` で始まるかを照らし、U3・U4 は、
 # その行から読んだ判定(`ok` の行なら期待の `unavailable`、`NG` の行なら `got=` の後ろ)を照らす。U2 は、
 # `run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` はコマンド置換の外へ出ないので、U2 は
@@ -18,6 +19,15 @@
 # 空白を足したもの)。書けなくするのは `run_unavailable_case` の呼び出しと
 # `cases_failed` の値を出す 1 行だけで(その 1 行の書き先はコマンド置換のパイプなので制限に掛からない)、
 # 出力の行を読むのは制限の外で行う。
+#
+# N1〜N7 は、検査の代わりに置いた `fake-check.sh` を `script` にして `run_without_neighbor_case` をコマンド置換の中で呼び、
+# 出力を読む。`fake-check.sh` は隣の `a.sh`・`b.sh` をこの順に読み込み、読み込めなければ理由の行を標準エラーへ出して 2 を
+# 返す。理由の行は、既定では `fake-check: <写しのディレクトリ>/<読み込めないファイル> を読み込めません` で、環境変数
+# `FAKE_REASON` で形を変える(`original` は写す前のディレクトリ `FAKE_ORIGINAL_DIR` のファイルを指し、`other-parent` は写しの
+# ディレクトリの親の下の `other/<写しのディレクトリの名前>` のファイルを指し、`trailing` は行の後ろに続きを付け、`other-check` は
+# 検査の名前を `not-fake-check` にする)。`FAKE_ARGS_FILE` を渡すと、受け取った引数の数と引数を
+# `:` でつないだ 1 行をそのファイルに書く。N1 は出力の最初の行をケース名ごと照らし、N2 は出力の最初の行が `ok` で始まるかと
+# 書かれた引数の行を、N3・N4・N6・N7 は出力の最初の行から読んだ判定を、N5 は戻り値と出力を照らす。
 
 set -uo pipefail
 
@@ -117,5 +127,53 @@ report 'unavailable(理由を確かめられない)' "$(reported_decision_of "$o
 
 outcome="$(run_unavailable_case "$reasons_with_one_missing" 'U4' unavailable_with_reasons)"
 report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
+
+fake_lib="$work/fake-lib"
+place_program "$fake_lib/fake-check.sh" <<'FAKE' || exit 1
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+[ -z "${FAKE_ARGS_FILE-}" ] || { printf '%s' "$#" && printf ':%s' "$@" && echo; } >"$FAKE_ARGS_FILE" || exit 2
+for lib in a.sh b.sh; do
+  . "$here/$lib" 2>/dev/null && continue
+  case "${FAKE_REASON-}" in
+    original) printf 'fake-check: %s を読み込めません\n' "$FAKE_ORIGINAL_DIR/$lib" ;;
+    other-parent) printf 'fake-check: %s を読み込めません\n' "${here%/*}/other/${here##*/}/$lib" ;;
+    trailing) printf 'fake-check: %s を読み込めません(続き)\n' "$here/$lib" ;;
+    other-check) printf 'not-fake-check: %s を読み込めません\n' "$here/$lib" ;;
+    *) printf 'fake-check: %s を読み込めません\n' "$here/$lib" ;;
+  esac >&2
+  exit 2
+done
+FAKE
+: >"$fake_lib/a.sh" || exit 1
+: >"$fake_lib/b.sh" || exit 1
+script="$fake_lib/fake-check.sh"
+
+outcome="$(run_without_neighbor_case b.sh 'N1')"
+report 'ok   unavailable N1' "${outcome%%$'\n'*}" 'N1 隣の b.sh だけを除いた写しは、a.sh を読み込んでから b.sh を読み込めないことを出すので、ケース名の付いた ok の行を出す'
+
+outcome="$(FAKE_ARGS_FILE="$work/received-args" run_without_neighbor_case b.sh 'N2' 'given root' second)"
+report 'ok 2:given root:second' "$(verdict_word_of "$outcome") $(cat "$work/received-args" 2>/dev/null)" \
+  'N2 ケース名の後ろの引数を、そのまま、それだけを写しに渡す'
+
+outcome="$(FAKE_REASON=original FAKE_ORIGINAL_DIR="$fake_lib" run_without_neighbor_case b.sh 'N3')"
+report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+  'N3 理由の行が写しのディレクトリでなく写す前のディレクトリの b.sh を指せば、判定を unavailable(理由が無い) にする'
+
+outcome="$(FAKE_REASON=trailing run_without_neighbor_case b.sh 'N4')"
+report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+  'N4 理由の行が 読み込めません の後ろに続けば、判定を unavailable(理由が無い) にする'
+
+: >"$work/without-a" || exit 1
+status=0
+outcome="$(run_without_neighbor_case a.sh 'N5' 2>/dev/null)" || status=$?
+report '1:' "$status:$outcome" 'N5 写しを置けなければ、ケースを報告せずに 1 を返す'
+
+outcome="$(FAKE_REASON=other-check run_without_neighbor_case b.sh 'N6')"
+report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+  'N6 理由の行が別の検査の名前(名前の後ろが検査の名前と同じ not-fake-check)で始まれば、判定を unavailable(理由が無い) にする'
+
+outcome="$(FAKE_REASON=other-parent run_without_neighbor_case b.sh 'N7')"
+report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+  'N7 理由の行が別の親の下の同じ名前のディレクトリ(other/without-b)の b.sh を指せば、判定を unavailable(理由が無い) にする'
 
 exit "$cases_failed"

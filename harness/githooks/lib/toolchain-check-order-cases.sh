@@ -7,8 +7,9 @@
 # このファイルに直に書く。走らせ方はディレクトリを引数に渡す `run_with_root` で、例外は 5 つ。W29 は `=` を含む相対の
 # ディレクトリ `wf=workflows` を、その親をカレントにして標準入力を空にして渡し(`run_with_relative_root`)、D1 は
 # `.github/workflows` を置いた根をカレントにして引数なしで呼び(`run_in_root`)、E3 は失敗する awk を PATH の先頭に置き、
-# E4 は 2 つのワークフローのうち並べ替えで前に来るファイルのときだけ落ちる awk を PATH の先頭に置き、E5 は検査の
-# スクリプトだけを別のディレクトリへ写して呼ぶ。W31 はワークフローのディレクトリへのシンボリックリンクを `run_with_root` に渡す。
+# E4 は 2 つのワークフローのうち並べ替えで前に来るファイルのときだけ落ちる awk を PATH の先頭に置き、E5 は
+# `run_without_neighbor_case` で呼ぶ(除くのは `root-directory.sh`)。
+# W31 はワークフローのディレクトリへのシンボリックリンクを `run_with_root` に渡す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす。見出し「見ない形」の下の
 # ケースは検査が見ない形で、期待は `miss`。
 #
@@ -32,10 +33,9 @@ workflows="$work/workflows"
 # 検査が違反を報告するときの見出し。
 heading='^CI のジョブに、'
 
-# 前のケースのワークフロー(と W29 のディレクトリ・W31 のリンク・D1 の根・E5 の写し)を消し、空のワークフローの
-# ディレクトリを置く。
+# 前のケースのワークフロー(と W29 のディレクトリ・W31 のリンク・D1 の根)を消し、空のワークフローのディレクトリを置く。
 place_empty_workflow_directory() {
-  rm -rf "$workflows" "$work/wf=workflows" "$work/workflows-link" "$work/root" "$work/script-alone" || return 1
+  rm -rf "$workflows" "$work/wf=workflows" "$work/workflows-link" "$work/root" || return 1
   mkdir -p "$workflows"
 }
 
@@ -521,11 +521,7 @@ place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
 jobs:
 $late_job
 EOF_YML
-mkdir -p "$work/script-alone" || exit 1
-# 検査のスクリプトが無ければ写さずに走らせ、このケースだけを落とす(続くケースも走らせる)。
-[ ! -f "$script" ] || cp "$script" "$work/script-alone/" || exit 1
-run_unavailable_case '^toolchain-check-order: .*root-directory\.sh を読み込めません' \
-  'E5 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' \
-  bash "$work/script-alone/toolchain-check-order.sh" "$workflows"
+run_without_neighbor_case root-directory.sh \
+  'E5 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$workflows" || exit 1
 
 exit "$cases_failed"

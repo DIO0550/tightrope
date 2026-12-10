@@ -10,16 +10,17 @@
 # 関数が無いときも、判定表を 1 で終える)。呼び出す時点で、`cases-fixtures.sh`・`cases-allowlist.sh` の関数と、次の大域変数・
 # 関数が揃っていればよい。
 #   script          検査のスクリプトのパス
-#   work            標準出力・標準エラーと、失敗するプログラム・検査の写しを置くディレクトリ
+#   work            標準出力・標準エラーと、失敗するプログラムと、検査の写し(`run_without_neighbor_case` が置く)を置くディレクトリ
 #   tree            ケースの木の根(`place_tree` が消して置き直す)
 #   infrastructure  木の infrastructure の crate のディレクトリ(`$tree/crates/infrastructure`)
 #   r1              `place_case` が置く `$infrastructure/src/r1.rs` の、根からのパス(U1〜U4 の期待の違反の行に使う)
 #   place_control   判定表が定義する、対照の 1 行を `$infrastructure/src/control.rs` に置く関数(E2〜E6 が呼ぶ)
 # 判定表は `place_tree`・`place_case` を定義し直さない。
 # 使う他の lib の関数は、`cases-fixtures.sh` の `place_file_under`・`failing_program_path_prefix` と、`cases-allowlist.sh` の
-# `run_case`・`run_unavailable_case`・`run_with_root`・`script_copy_of`。
+# `run_case`・`run_unavailable_case`・`run_with_root`・`run_without_neighbor_case`。
 #
-# E1〜E6 の理由の照らし方は `cases-allowlist.sh` の `run_unavailable_case`。
+# E1〜E6 の理由の照らし方は `cases-allowlist.sh` の `run_unavailable_case`。E4〜E6 は `run_without_neighbor_case` で呼ぶ
+# (除くのは `test-file-path.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
 #
 # 使う側は、このファイルを source する判定表(このファイルの名前で grep して引く)。
 
@@ -70,10 +71,10 @@ RS
 
 # 見出し「検査できない」の E1〜E6 を走らせる。
 #
-# 戻り値: ケースが食い違っても 0。ケースの木・対照・失敗するプログラム・検査の写しを置けなければ、残りのケースを走らせずに
-# 判定表ごと 1 で終える
+# 戻り値: ケースが食い違っても 0。ケースの木・対照・失敗するプログラム・検査の写しを置けない・除くファイルを消せなければ、
+# 残りのケースを走らせずに判定表ごと 1 で終える
 run_pair_brackets_unavailable_cases() {
-  local check_name failing_awk_prefix failing_sort_prefix copied_script
+  local check_name failing_awk_prefix failing_sort_prefix
   check_name="$(basename -- "$script" .sh)"
 
   place_tree || exit 1
@@ -93,20 +94,14 @@ run_pair_brackets_unavailable_cases() {
     env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
 
   place_tree && place_control || exit 1
-  copied_script="$(script_copy_of "$work/no-test-file-path")" || exit 1
-  rm -f "$work/no-test-file-path/test-file-path.sh" || exit 1
-  run_unavailable_case "^$check_name: .*test-file-path\\.sh を読み込めません" \
-    'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+  run_without_neighbor_case test-file-path.sh \
+    'E4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
   place_tree && place_control || exit 1
-  copied_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
-  rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
-  run_unavailable_case "^$check_name: .*rust-lexical\\.sh を読み込めません" \
-    'E5 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+  run_without_neighbor_case rust-lexical.sh \
+    'E5 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
   place_tree && place_control || exit 1
-  copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
-  rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
-  run_unavailable_case "^$check_name: .*rust-tokens\\.sh を読み込めません" \
-    'E6 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+  run_without_neighbor_case rust-tokens.sh \
+    'E6 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 }

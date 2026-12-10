@@ -11,11 +11,11 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・U9・U10)と、隣のファイルを消すケース(U4〜U6)は、`script_copy_of` で置いた検査の写しを
-# 呼ぶ。E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
+# 許可表を変えるケース(P3・P11・P24・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13 は
+# `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
+# E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
 # 許可表に行を足す U12 も、P3・P11・P24・U9・U10 と同じく検査の写しを呼ぶ。
-# 隣の rust-tokens.sh を消す U13 も、U4〜U6 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -1700,22 +1700,16 @@ run_unavailable_case '^driver-public-api: 根 .*/missing に移れません$' \
   'U3 存在しない根を渡すと検査できない' bash "$script" "$work/missing"
 
 place_tree || exit 1
-copied_script="$(script_copy_of "$work/no-test-file-path")" || exit 1
-rm -f "$work/no-test-file-path/test-file-path.sh" || exit 1
-run_unavailable_case '^driver-public-api: .*test-file-path\.sh を読み込めません' \
-  'U4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+run_without_neighbor_case test-file-path.sh \
+  'U4 隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 place_tree || exit 1
-copied_script="$(script_copy_of "$work/no-io-places")" || exit 1
-rm -f "$work/no-io-places/io-places.sh" || exit 1
-run_unavailable_case '^driver-public-api: .*io-places\.sh を読み込めません' \
-  'U5 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+run_without_neighbor_case io-places.sh \
+  'U5 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 place_tree || exit 1
-copied_script="$(script_copy_of "$work/no-rust-lexical")" || exit 1
-rm -f "$work/no-rust-lexical/rust-lexical.sh" || exit 1
-run_unavailable_case '^driver-public-api: .*rust-lexical\.sh を読み込めません' \
-  'U6 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+run_without_neighbor_case rust-lexical.sh \
+  'U6 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 place_tree || exit 1
 rm -rf "$infrastructure/tests" || exit 1
@@ -1752,10 +1746,8 @@ run_unavailable_case '^driver-public-api: exposable_spellings の行\(Foo bar\)�
   bash "$copied_script" "$tree"
 
 place_tree || exit 1
-copied_script="$(script_copy_of "$work/no-rust-tokens")" || exit 1
-rm -f "$work/no-rust-tokens/rust-tokens.sh" || exit 1
-run_unavailable_case '^driver-public-api: .*rust-tokens\.sh を読み込めません' \
-  'U13 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' bash "$copied_script" "$tree"
+run_without_neighbor_case rust-tokens.sh \
+  'U13 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 走らせ方
 
