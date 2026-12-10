@@ -12,22 +12,14 @@
 #   枝の中の if のまま残すと、検査は落とす
 #
 # 使い方: bash harness/githooks/lib/nested-value-if.sh [<workspace の根>]   (<workspace の根> の既定は .)
-# 違反が無ければ何も出さずに exit 0。
-# 違反があれば、見出しの下に違反の行を並べ替えて(同じ行は 1 行にまとめて)出し、exit 1。<ファイル> は根からのパス
-# (`crates/…`)。違反の行は次の形。
+# 照らすファイルと字句の分け方は `pair-brackets-check.sh` の冒頭、出力・終了コード・検査できない理由はその
+# `show_pair_brackets_check_violations`(検査の名前は `nested-value-if`)。隣の `pair-brackets-check.sh` を読み込めない
+# ときも、そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
 #   <ファイル>:<行>: 値として使う if の中の if
 #   <ファイル>:<行>: 値として使う if の else if
 #     行は、内側の if(else if なら、その if)の行
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 文字 / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧(どの形をどの行に出すかは `rust-tokens.sh` の
-#     冒頭の `rust_tokens_awk` と `rust_token_check_awk`)
-# 検査できないときは、理由を `nested-value-if: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `test-file-path.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない /
-# 走査(find・awk・sort)に失敗した、のどれか。
-#
-# 照らすファイル: `<根>/crates` の下のすべての `.rs`(src・単体テスト・結合テスト・`build.rs` など。crate の一覧を持たない)の
-# うち、`test-file-path.sh` の `is_crate_fixtures_path` に当たらないもの。字句は `rust-tokens.sh` の `rust_tokens_awk` で分ける
-# (doc・コメント・文字列・raw 文字列の中は字句にならない)。
+#     形は `pair-brackets-check.sh` の冒頭「読めない形」
 #
 # 値として使う if の読み方
 # - キーワードの `if`(生の識別子 `r#if` は数えない)のうち、`else` の直後でないものから先を読む。`else` の直後の `if` は
@@ -97,37 +89,30 @@
 #   `{ … }` で包んでも)、直したことにはならない
 # - `->` の後ろの `<` と `>` が釣り合わない宣言(マクロの中の `fn f() -> a > b { … }`・`fn f() -> a < b { … }` など)の後ろの
 #   `{ … }` の末尾の if(上の「漏れの倒れる向き」)
-# - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
-# - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
-#   `folder-deps.sh` が落とす)
-# - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` も照らさない。この 2 つは
-#   `folder-deps.sh` が別に落とす)
-# - doc のコードブロック(doctest)の中・マクロの展開先(crate の src の `macro_rules` は `macro-rules.sh` が落とす)
+# - `pair-brackets-check.sh` の冒頭「見ない形」のもの
 # - ハーネスの bash
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
 set -uo pipefail
 
+check_name=nested-value-if
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
 exit_unavailable() {
-  printf 'nested-value-if: %s\n' "$1" >&2
+  printf '%s: %s\n' "$check_name" "$1" >&2
   exit 2
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
-. "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
-. "$here/rust-tokens.sh" || exit_unavailable "$here/rust-tokens.sh を読み込めません"
-
-root="${1:-.}"
+. "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'
 
-# 照らすファイル(`is_checked_file`)の字句の列から、ファイルを読み終えるたびに(`check_tokens`。括弧の対は `rust-tokens.sh` の
-# `rust_token_check_awk` の `group_end` で引く)、連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り
+# 照らすファイル(`pair-brackets-check.sh` の冒頭)の字句の列から、ファイルを読み終えるたびに(`check_tokens`。括弧の対は
+# `rust-tokens.sh` の `rust_token_check_awk` の `group_end` で引く)、連鎖の始まりの if(`else` の直後でない if)ごとの範囲の表を作り
 # (`read_if_ranges`)、戻り値の型を書いた関数の本体の閉じ `}` の位置の表(`typed_return_fn_body_close`)を作って
 # (`read_typed_return_fn_bodies`)、値として使う if の範囲の中の if に出す文を決め(`nested_if_message`)、違反の行を
 # `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。範囲の表は字句の位置 k ごとに、範囲の終わりの字句(`range_end_at[k]`)と、
@@ -239,7 +224,6 @@ function mark_ifs_in_value_if(k,   j) {
     else mark_inner_if(j)
   }
 }
-function is_checked_file(p) { return !is_crate_fixtures_path(p) }
 function check_tokens(   k) {
   read_if_ranges()
   read_typed_return_fn_bodies()
@@ -249,20 +233,5 @@ function check_tokens(   k) {
 }
 '
 
-if [ ! -d "$root/crates" ]; then
-  exit_unavailable "$root/crates はディレクトリではありません"
-fi
-
-found="$(RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$rust_token_check_awk$violations_awk" | LC_ALL=C sort -u)"
-scan_status=$?
-if [ "$scan_status" -ne 0 ]; then
-  exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
-fi
-
-if [ -z "$found" ]; then
-  exit 0
-fi
-
-printf '%s\n' "$heading" "$found"
-exit 1
+show_pair_brackets_check_violations "$check_name" "$heading" "$violations_awk" "$@"
+exit $?
