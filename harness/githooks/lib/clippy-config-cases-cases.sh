@@ -7,6 +7,11 @@
 #   読む grep が落ちる・照らし合わせの `grep -c` が落ちる)とき、T3 が `写してある` と読まないか。照らし合わせられるときは、
 #   設定行をすべて含む crate を `写してある`、1 行欠いた crate・設定行の無い crate・根の設定行の末尾を 1 文字欠いた行を
 #   持つ crate を `写し漏れ`、根に設定行が無ければ `写してある` と読むか
+#   禁止の一覧と probe の表の項目を照らし合わせられない(comm が落ちる・余分を出す comm だけ・欠けを出す comm だけが落ちる・
+#   食い違いに印を付ける sed が落ちる・両側の項目を並べる sort が落ちる・probe の表の項目を並べる sort だけ・禁止の一覧の
+#   項目を並べる sort だけが落ちる・domain の禁止の一覧を読む awk が落ちる)とき、T10 が `一致`・`食い違う` と読まないか
+#   (余分を出した後に欠けを出す comm が落ちたときも含む)。照らし合わせられるときは、禁止の一覧が probe の表の項目を
+#   1 つ欠いた domain・probe の表に無い項目を 1 つ持つ domain を `食い違う` と読むか
 #   見出しの一覧を作れないとき、ケースを報告せずに 1 で終わるか
 # あわせて、落ちる grep を置く補助(`cases-fixtures.sh`)が置いたものが、`-c` を受けたときに出すものと終了コード、
 # `-c` を含まない引数を本物の grep に渡すかを確かめる。
@@ -22,7 +27,7 @@
 #   clippy.toml を指す警告(T4 が数える)
 #   src/lib.rs を指す `error[E0425]`(T5 が数える)
 #   crates/infrastructure/src/probe_00.rs を指す禁止の見出し(I/O を持ってよい crate の T7 が数える)
-# 写しは 5 つで、写したものに次の手を加える。crate の設定ファイルは、`clippy-config-cases.sh` と同じ順(.clippy.toml、
+# 写しは 7 つで、写したものに次の手を加える。crate の設定ファイルは、`clippy-config-cases.sh` と同じ順(.clippy.toml、
 # clippy.toml)で元の crate にあるもののうち最初のもの(`crate_config_path_of`)を選び、写しの同じ名前のファイルへ書く。
 #   基本の写し                         presentation の設定ファイルから根の設定行 `allow-expect-in-tests = true` を抜く
 #   根の clippy.toml が無い写し         根の clippy.toml を消す
@@ -30,6 +35,9 @@
 #   domain の設定行が無い写し           domain の設定ファイルをコメント 1 行と空行 1 行だけにする
 #   domain の設定行の末尾が欠けた写し    domain の設定ファイルの設定行 `allow-expect-in-tests = true` を
 #                                      `allow-expect-in-tests = tru` にする
+#   domain の禁止の一覧が 1 項目欠けた写し domain の設定ファイルから禁止の一覧の項目の行 `  "std::fs::read",` を抜く
+#   domain の禁止の一覧に余分がある写し  domain の設定ファイルの禁止の一覧の項目の行 `  "std::fs::read",` の後ろに、probe の
+#                                      表に無い項目の行 `  "std::fs::read_extra_probe",` を足す
 # 写しの `clippy-config-cases.sh` を、表の 3 列目の組ごとに、その組の写しで、その組の偽のプログラムの置き場を PATH の先頭に
 # 足して 1 回だけ走らせる(標準エラーは捨てる)。置き場は一時ディレクトリの下に組ごとに分ける(置く補助は置き場の下の
 # 決まった名前のディレクトリに置くので、同じ置き場に同じプログラムを置くと、後に置いたものが先のものを上書きする)。
@@ -57,6 +65,43 @@
 #   根の clippy.toml に設定行が無い    根の clippy.toml に設定行が無い写し。偽のプログラムを置かない
 #   domain の設定行が無い              domain の設定行が無い写し。偽のプログラムを置かない
 #   domain の設定行の末尾が欠けた       domain の設定行の末尾が欠けた写し。偽のプログラムを置かない
+#   domain の禁止の一覧が 1 項目欠けた   domain の禁止の一覧が 1 項目欠けた写し。偽のプログラムを置かない
+#   domain の禁止の一覧に余分がある      domain の禁止の一覧に余分がある写し。偽のプログラムを置かない
+#   comm が落ちる                      domain の禁止の一覧が 1 項目欠けた写し。どの引数でも読めなかったと言って 2 で終わる comm
+#                                    (`failing_program_path_prefix`。置き場は一時ディレクトリ)
+#   余分を出す comm が落ちる            domain の禁止の一覧が 1 項目欠けた写し。空白で区切った引数の並びに `-23` を含むなら
+#                                    読めなかったと言って 2 で終わる comm(`failing_program_path_prefix`。置き場は一時
+#                                    ディレクトリの下の `extra-items/`)
+#   欠けを出す comm が落ちる            domain の禁止の一覧が 1 項目欠けた写し。空白で区切った引数の並びに `-13` を含むなら
+#                                    読めなかったと言って 2 で終わる comm(`failing_program_path_prefix`。置き場は一時
+#                                    ディレクトリの下の `missing-items/`)
+#   sed が落ちる                       domain の禁止の一覧が 1 項目欠けた写し。どの引数でも読めなかったと言って 2 で終わる sed
+#                                    (`failing_program_path_prefix`。置き場は一時ディレクトリ)
+#   両側の項目を並べる sort が落ちる     domain の禁止の一覧が 1 項目欠けた写し。標準入力に `std::fs::write` だけの行があれば
+#                                    読めなかったと言って 2 で終わる sort(`line_failing_sort_path_prefix`。置き場は一時
+#                                    ディレクトリの下の `both-listings/`)。写しの domain の禁止の一覧と probe の表の両方が
+#                                    その項目を持つ
+#   probe の表の項目を並べる sort が落ちる domain の禁止の一覧が 1 項目欠けた写し。標準入力に `std::fs::read` だけの行があれば
+#                                    読めなかったと言って 2 で終わる sort(`line_failing_sort_path_prefix`。置き場は一時
+#                                    ディレクトリの下の `probe-listing/`)。写しの domain の禁止の一覧はその項目を欠くので、
+#                                    domain の T10 では probe の表の項目を並べる sort だけが落ちる
+#   domain の禁止の一覧を読む awk が落ちる domain の禁止の一覧が 1 項目欠けた写し。空白で区切った引数の並びに写しの domain の
+#                                    設定ファイルの絶対パス(`pwd -P` で解決したもの)を含むなら読めなかったと言って 2 で
+#                                    終わる awk(`failing_program_path_prefix`。置き場は一時ディレクトリの下の `crate-listing/`)
+#   余分のある domain で欠けを出す comm が落ちる domain の禁止の一覧に余分がある写し。空白で区切った引数の並びに `-13` を
+#                                    含むなら読めなかったと言って 2 で終わる comm(`failing_program_path_prefix`。置き場は
+#                                    一時ディレクトリの下の `extra-listing-missing-items/`)。余分を出す comm は本物に渡るので、
+#                                    domain の T10 は余分を出した後に欠けを出す comm で落ちる
+#   禁止の一覧にだけある項目を並べる sort が落ちる domain の禁止の一覧に余分がある写し。標準入力に `std::fs::read_extra_probe`
+#                                    だけの行があれば読めなかったと言って 2 で終わる sort(`line_failing_sort_path_prefix`。
+#                                    置き場は一時ディレクトリの下の `crate-only-listing/`)。写しの domain の禁止の一覧だけが
+#                                    その項目を持つので、domain の T10 では禁止の一覧の項目を並べる sort だけが落ちる
+# comm から下の 9 組の偽物を受ける呼び出しのうち、答えに効くのは T10 の照らし合わせ(`listing_differences_of`)だけ。
+# 写しで comm を呼ぶのはそこだけ。sed は T6 が落ちたときの詳細と T10 が `食い違う` のときの詳細でも呼ぶが、偽の
+# rust-checks.sh は 0 で終わるので T6 は落ちず、T10 の詳細は T10 を報告した後に出る。sort は T6 が落ちたときの詳細と
+# `headings_of` でも呼ぶが、`headings_of` が並べる見出しの一覧の行はタブを含むので項目 1 つの行と一致しない。写しの
+# domain の設定ファイルのパスを受ける awk は、T10 で禁止の一覧を読む `disallowed_items_of` だけ(ほかの awk が受けるのは
+# clippy の出力と見出しの一覧)。
 #
 # 表(`期待|ケース名|組|対象のケース名`)の答えは、その組の写しの出力のうち、行末が「空白 1 つと対象のケース名」の行が
 # ちょうど 1 行なら、`ok` の行は 2 つ目の語、`NG` の行は `got=` の値(前後の空白を除く)。その行がちょうど 1 行でなければ
@@ -163,6 +208,28 @@ SH
   printf '%s:' "$directory"
 }
 
+# 標準入力に渡した行と同じ行があれば読めなかったと言って 2 で終わり、それ以外は読んだ入力を本物の sort に渡す sort を置き、
+# PATH の先頭に足す値を出す。読んだ入力は置き場の下の一時ファイルに書く。本物の sort が見つからなければ、何も置かずに
+# 1 を返す。置く sort は並べる行を標準入力から読むので、ファイルを引数に渡す呼び出しには使えない。
+#
+# $1 置き場のディレクトリ(その下の `line-failing-sort-bin/` に置く)
+# $2 落ちる行
+line_failing_sort_path_prefix() {
+  local directory="$1/line-failing-sort-bin" real_sort
+  real_sort="$(type -P sort)" || return 1
+  place_program "$directory/sort" <<SH || return 1
+input="\$(mktemp $(printf '%q' "$directory/input.XXXXXX"))" || exit 2
+cat >"\$input" || exit 2
+while IFS= read -r line || [ -n "\$line" ]; do
+  [ "\$line" = $(printf '%q' "$2") ] || continue
+  echo 'sort: cannot read' >&2
+  exit 2
+done <"\$input"
+exec $(printf '%q' "$real_sort") "\$@" <"\$input"
+SH
+  printf '%s:' "$directory"
+}
+
 # 写しの `clippy-config-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を返す(標準エラーは捨てる)。
 # 終了コードは写しのもの。
 #
@@ -237,6 +304,14 @@ printf '# 設定行の無い domain の設定ファイル\n\n' >"$work/no-crate-
 place_copy "$work/truncated-crate-setting" || exit 1
 sed 's/^allow-expect-in-tests = true$/allow-expect-in-tests = tru/' "$domain_source_config" \
   >"$work/truncated-crate-setting/crates/domain/$domain_config_name" || exit 1
+place_copy "$work/missing-listing-item" || exit 1
+grep -vxF -- '  "std::fs::read",' "$domain_source_config" \
+  >"$work/missing-listing-item/crates/domain/$domain_config_name" || exit 1
+missing_listing_item_config="$(CDPATH= cd -- "$work/missing-listing-item/crates/domain" && pwd -P)/$domain_config_name" || exit 1
+place_copy "$work/extra-listing-item" || exit 1
+sed 's/^  "std::fs::read",$/&\
+  "std::fs::read_extra_probe",/' "$domain_source_config" \
+  >"$work/extra-listing-item/crates/domain/$domain_config_name" || exit 1
 domain_config="$(CDPATH= cd -- "$work/copy/crates/domain" && pwd -P)/$domain_config_name" || exit 1
 printf 'probe\n' >"$work/grep-input" || exit 1
 failing_awk_prefix="$(failing_program_path_prefix "$work" awk -F)" || exit 1
@@ -246,6 +321,15 @@ failing_grep_prefix="$(failing_program_path_prefix "$work" grep -c)" || exit 1
 failing_root_settings_grep_prefix="$(failing_program_path_prefix "$work/root-settings" grep -vE)" || exit 1
 failing_headings_awk_prefix="$(clippy_output_failing_awk_path_prefix "$work")" || exit 1
 failing_crate_settings_grep_prefix="$(failing_program_path_prefix "$work/crate-settings" grep "$domain_config")" || exit 1
+failing_comm_prefix="$(failing_program_path_prefix "$work" comm)" || exit 1
+failing_extra_comm_prefix="$(failing_program_path_prefix "$work/extra-items" comm -23)" || exit 1
+failing_missing_comm_prefix="$(failing_program_path_prefix "$work/missing-items" comm -13)" || exit 1
+failing_sed_prefix="$(failing_program_path_prefix "$work" sed)" || exit 1
+failing_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/both-listings" std::fs::write)" || exit 1
+failing_probe_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/probe-listing" std::fs::read)" || exit 1
+failing_crate_listing_awk_prefix="$(failing_program_path_prefix "$work/crate-listing" awk "$missing_listing_item_config")" || exit 1
+failing_extra_listing_missing_comm_prefix="$(failing_program_path_prefix "$work/extra-listing-missing-items" comm -13)" || exit 1
+failing_crate_only_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/crate-only-listing" std::fs::read_extra_probe)" || exit 1
 failing_awk_output="$(run_copy "$work/copy" "$failing_awk_prefix")"
 zero_count_grep_output="$(run_copy "$work/copy" "$zero_count_grep_prefix")"
 padding_wc_output="$(run_copy "$work/copy" "$padding_wc_prefix")"
@@ -257,6 +341,17 @@ no_crate_settings_output="$(run_copy "$work/no-crate-settings" "")"
 truncated_crate_setting_output="$(run_copy "$work/truncated-crate-setting" "")"
 failing_headings_awk_output="$(run_copy "$work/copy" "$failing_headings_awk_prefix")"
 failing_headings_awk_status=$?
+missing_listing_item_output="$(run_copy "$work/missing-listing-item" "")"
+failing_comm_output="$(run_copy "$work/missing-listing-item" "$failing_comm_prefix")"
+failing_extra_comm_output="$(run_copy "$work/missing-listing-item" "$failing_extra_comm_prefix")"
+failing_missing_comm_output="$(run_copy "$work/missing-listing-item" "$failing_missing_comm_prefix")"
+failing_sed_output="$(run_copy "$work/missing-listing-item" "$failing_sed_prefix")"
+failing_listing_sort_output="$(run_copy "$work/missing-listing-item" "$failing_listing_sort_prefix")"
+failing_probe_listing_sort_output="$(run_copy "$work/missing-listing-item" "$failing_probe_listing_sort_prefix")"
+failing_crate_listing_awk_output="$(run_copy "$work/missing-listing-item" "$failing_crate_listing_awk_prefix")"
+extra_listing_item_output="$(run_copy "$work/extra-listing-item" "")"
+failing_extra_listing_missing_comm_output="$(run_copy "$work/extra-listing-item" "$failing_extra_listing_missing_comm_prefix")"
+failing_crate_only_listing_sort_output="$(run_copy "$work/extra-listing-item" "$failing_crate_only_listing_sort_prefix")"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label kind target; do
@@ -272,6 +367,17 @@ while IFS='|' read -r expected label kind target; do
     'domain の設定行を読む grep が落ちる') output="$failing_crate_settings_grep_output" ;;
     'domain の設定行が無い') output="$no_crate_settings_output" ;;
     'domain の設定行の末尾が欠けた') output="$truncated_crate_setting_output" ;;
+    'domain の禁止の一覧が 1 項目欠けた') output="$missing_listing_item_output" ;;
+    'comm が落ちる') output="$failing_comm_output" ;;
+    '余分を出す comm が落ちる') output="$failing_extra_comm_output" ;;
+    '欠けを出す comm が落ちる') output="$failing_missing_comm_output" ;;
+    'sed が落ちる') output="$failing_sed_output" ;;
+    '両側の項目を並べる sort が落ちる') output="$failing_listing_sort_output" ;;
+    'probe の表の項目を並べる sort が落ちる') output="$failing_probe_listing_sort_output" ;;
+    'domain の禁止の一覧を読む awk が落ちる') output="$failing_crate_listing_awk_output" ;;
+    'domain の禁止の一覧に余分がある') output="$extra_listing_item_output" ;;
+    '余分のある domain で欠けを出す comm が落ちる') output="$failing_extra_listing_missing_comm_output" ;;
+    '禁止の一覧にだけある項目を並べる sort が落ちる') output="$failing_crate_only_listing_sort_output" ;;
     '見出しの一覧を作る awk が落ちる')
       output="$failing_headings_awk_output"
       status_suffix=" 終了コード $failing_headings_awk_status"
@@ -299,6 +405,17 @@ done <<'CASES'
 写してある|K3 根の clippy.toml に設定行が無ければ、domain の T3 は 写してある と読む|根の clippy.toml に設定行が無い|T3 I/O を持たない domain の clippy.toml(または .clippy.toml)が、根の clippy.toml の設定行をすべて含む
 写し漏れ|K4 設定行の無い domain の T3 は 写し漏れ と読む|domain の設定行が無い|T3 I/O を持たない domain の clippy.toml(または .clippy.toml)が、根の clippy.toml の設定行をすべて含む
 写し漏れ|K5 根の設定行の末尾を 1 文字欠いた行を持つ domain の T3 は 写し漏れ と読む|domain の設定行の末尾が欠けた|T3 I/O を持たない domain の clippy.toml(または .clippy.toml)が、根の clippy.toml の設定行をすべて含む
+食い違う|L1 禁止の一覧が probe の表の項目を 1 つ欠いた domain の T10 は 食い違う と読む|domain の禁止の一覧が 1 項目欠けた|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L2 comm が落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致 と読まない|comm が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L3 余分を出す comm(-23)だけが落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致・食い違う と読まない|余分を出す comm が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L4 食い違いに印を付ける sed が落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致 と読まない|sed が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L5 禁止の一覧と probe の表の項目を並べる sort が両方落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致 と読まない|両側の項目を並べる sort が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L6 probe の表の項目を並べる sort だけが落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致・食い違う と読まない|probe の表の項目を並べる sort が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L7 domain の禁止の一覧を読む awk が落ちたら、domain の T10 は 一致・食い違う と読まない|domain の禁止の一覧を読む awk が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L8 欠けを出す comm(-13)だけが落ちたら、禁止の一覧が 1 項目欠けた domain の T10 は 一致 と読まない|欠けを出す comm が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L9 余分を出した後に欠けを出す comm(-13)が落ちたら、禁止の一覧に probe の表に無い項目が 1 つある domain の T10 は 食い違う と読まない|余分のある domain で欠けを出す comm が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+食い違う|L10 禁止の一覧に probe の表に無い項目が 1 つある domain の T10 は 食い違う と読む|domain の禁止の一覧に余分がある|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
+確かめられない|L11 禁止の一覧の項目を並べる sort だけが落ちたら、禁止の一覧に probe の表に無い項目が 1 つある domain の T10 は 一致・食い違う と読まない|禁止の一覧にだけある項目を並べる sort が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
 CASES
 report_cases_ran CASES "$cases_before"
 
