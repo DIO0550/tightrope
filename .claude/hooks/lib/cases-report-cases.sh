@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 #
-# 検出器の種別の照合（`report_documented_kinds` / `report_covered_kinds`）と `report` 自身（NG なら
-# `cases_failed` を立て、ok なら立てない）と、表のケースが走ったかの照合（`report_cases_ran`）と、
+# `report` 自身（NG なら `cases_failed` を立て、ok なら立てない）と、
+# 表のケースが走ったかの照合（`report_cases_ran`）と、
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
-# 判定の取り出し（`reporting_verdict_of`）の判定表。照合の表は一時ディレクトリへ小さな検出器を置いて照合を呼び、
-# `report` の表は検出器を置かずに `report` だけを呼ぶ。この 2 つは、NG を出して `cases_failed` を立てるか ok だけを
-# 出すかを確かめる。
+# 判定の取り出し（`reporting_verdict_of`）の判定表。`report` の表は `report` だけを呼び、NG を出して
+# `cases_failed` を立てるか ok だけを出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
 # スタブを一時ディレクトリに置いて流す）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
@@ -26,25 +25,24 @@
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# **表をファイルに置くのは、実物の検出器を照合する判定表が、種別がそろっている限り NG の枝に届かない
-# から。** 並びを見なくなる・0 件どうしを一致と読む・網羅を見なくなる、のどれに壊しても、その判定表は
-# 緑のまま残る。`decide` の broken の枝も同じで、実物の検出器を呼ぶ判定表は検出器が退行しない限りそこへ
-# 届かない。
+# **表をファイルに置くのは、共有の lib の NG・broken・失敗の枝が、実物を呼ぶ判定表からは届かないから。**
+# `report` や `report_cases_ran` の NG、`reporting_verdict_of` や `decide` の broken、`all_in_category` や
+# `selected_line_count_of` の失敗のどれを壊しても、実物を呼ぶ判定表は緑のまま残る。`decide` の broken の枝なら、
+# 実物の検出器を呼ぶ判定表は検出器が退行しない限りそこへ届かない。
 #
-# 照合と `report` は 1 回の呼び出しごとに `cases_failed` を立てるので、ケースごとにサブシェルで呼び、そこでの
-# `cases_failed` と出力の行を組にして判定を決める。`decide` / `normalize_miss` は判定を返すだけで
-# `cases_failed` に触れないので、サブシェルを挟まず返った判定をそのまま `report` へ渡す。
+# ケースとして呼ぶ関数のうち `cases_failed` を立てうるものは、`reporting_verdict_of` でサブシェルに閉じて呼び
+# （`走った` の行だけは `ran_counted` が出力だけを見る）、そこでの `cases_failed` と出力の行を組にして判定を
+# 決める。`decide` / `normalize_miss` は判定を返すだけで `cases_failed` に触れないので、サブシェルを挟まず
+# 返った判定をそのまま `report` へ渡す。
 #
-# 表は `期待|ケース名|照合|実装の種別|docstring の種別|表の期待に出た種別` の 1 行 1 ケース。種別は
-# 空白区切りで、`-` は 1 つも持たない。照合は `documented`（`report_documented_kinds`）か
-# `covered`（`report_covered_kinds`）。`report` 自身の表は `期待|ケース名|report に渡す期待|report に渡す判定`
-# の 1 行 1 ケース。最後の文の照合の表は `期待|ケース名|置くもの` の 1 行 1 ケースで、置くものは
+# `report` 自身の表は `期待|ケース名|report に渡す期待|report に渡す判定` の 1 行 1 ケース。
+# 最後の文の照合の表は `期待|ケース名|置くもの` の 1 行 1 ケースで、置くものは
 # `パス=読み方:終わり方` の空白区切り（`-` なら何も置かない。読み方と終わり方は `table_sourcing` /
 # `table_ending` の case）。走ったかの照合の表は `期待|ケース名|表の前の report の回数|表の中の report|回す前の件数`
 # の 1 行 1 ケースで、表の中の report は `-`（呼ばない）/ `ok`（期待どおり）/ `NG`（食い違う）、回す前の件数は
-# `取る` / `空`（`ran_row`）。照合の表と `report` の表と最後の文の照合の表の期待は 2 つ（NG / ok）。
+# `取る` / `空`（`ran_row`）。`report` の表と最後の文の照合の表の期待は 2 つ（NG / ok）。
 # 走ったかの照合の表は、それに `走った` を加えた 3 つ（表の中の NG で `cases_failed` が立つので、NG / ok では
-# 見分けられない）。この 4 つの表の期待の意味は次のとおり。
+# 見分けられない）。この 3 つの表の期待の意味は次のとおり。
 #
 # | 期待 | 意味 |
 # | --- | --- |
@@ -76,73 +74,6 @@ trap 'rm -rf "$work"' EXIT
 
 source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
-
-# 空白区切りの種別を 1 行 1 つにする。`-` は空にする。
-#
-# $1 表に書いた種別
-kinds_lines() {
-  [ "$1" = "-" ] && return 0
-  printf '%s\n' "$1" | tr ' ' '\n'
-}
-
-# 種別を行頭の `KINDS = (...)` に、docstring の一覧を「報告する違反は次のとおり」の箇条書きに持つ
-# 検出器を置く。どちらも `-` なら、その形を書かない。
-#
-# $1 実装の種別
-# $2 docstring の種別
-# $3 検出器を書くパス
-place_detector() {
-  local reported="$1" documented="$2" target="$3" kind
-  {
-    printf '"""照合の判定表が置く検出器。\n'
-    if [ "$documented" != "-" ]; then
-      printf '\n報告する違反は次のとおり。\n\n'
-      while IFS= read -r kind; do
-        printf -- '- `%s` — 判定表の種別\n' "$kind"
-      done <<<"$(kinds_lines "$documented")"
-    fi
-    printf '"""\n'
-    if [ "$reported" != "-" ]; then
-      printf 'KINDS = (%s)\n' "$(kinds_lines "$reported" | sed 's/.*/"&"/' | paste -sd ',' - | sed 's/,/, /g')"
-    fi
-  } >"$target"
-}
-
-# 照合を 1 回呼んだときの NG / ok / broken。
-#
-# $1 照合（`documented` / `covered`）
-# $2 検出器のパス
-# $3 表の期待に出た種別
-verdict() {
-  local check="$1" detector="$2" covered="$3"
-  case "$check" in
-    documented) reporting_verdict_of report_documented_kinds "$detector" ;;
-    covered) reporting_verdict_of report_covered_kinds "$detector" "$(kinds_lines "$covered")" ;;
-  esac
-}
-
-cases_before=$cases_reported
-while IFS='|' read -r expected label check reported documented covered; do
-  [ -n "$check" ] || continue
-  detector="$work/detector.py"
-  place_detector "$reported" "$documented" "$detector"
-  report "$expected" "$(verdict "$check" "$detector" "$covered")" "$label"
-done <<'CASES'
-ok|実装と docstring の種別が並びまで一致する|documented|alpha beta|alpha beta|-
-NG|実装と docstring の種別が並びだけ違う|documented|alpha beta|beta alpha|-
-NG|docstring に無い種別を実装が持つ|documented|alpha beta|alpha|-
-NG|実装と docstring のどちらからも種別を取り出せない|documented|-|-|-
-ok|実装の種別をすべて表の期待が含む|covered|alpha beta|alpha beta|alpha beta
-NG|表の期待に無い種別を実装が持つ|covered|alpha beta|alpha beta|alpha
-CASES
-report_cases_ran CASES "$cases_before"
-
-place_detector "alpha beta" "alpha beta" "$work/detector.py"
-covered_past_pipe_capacity="$(
-  printf '%s\n' alpha beta
-  lines_past_pipe_capacity '表の期待に出たほかの種別'
-)"
-report ok "$(reporting_verdict_of report_covered_kinds "$work/detector.py" "$covered_past_pipe_capacity")" "表の期待に出た種別の一覧の先頭に実装の種別があり、その後ろがパイプの容量を超えても ok"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label report_expected report_decision; do

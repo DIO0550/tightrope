@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・落ちる検出器・
+# 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
 # 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
@@ -8,9 +8,6 @@
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
 # それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの、パイプの容量を超える行を出すものと、
 # here-string の一時ファイルを書けなくしてコマンドを走らせるもの。
-#
-# 終了コードと出力の組を実物の検出器から決まった形で作れないので、判定表は検出器をスタブで作る
-# (ここに置くのは判定表どうしが共有する落ちる側。報告の行を出すスタブは報告の綴りが違うので各判定表が持つ)。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -18,20 +15,6 @@
 # $1 ツール名
 subagent_call_fields() {
   printf '"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_event_name":"PreToolUse","tool_name":"%s",' "$1"
-}
-
-# 起動するとすぐ落ちる検出器のスタブを置く。どれも報告の行を出さない。
-#
-# $1 落ち方(`crash` は traceback、`summary-exit1` は要約の行だけを出して exit 1、
-#    `usage` は使い方を出して exit 2)
-# $2 スタブを書くパス
-place_failing_detector() {
-  local failure="$1" target="$2"
-  case "$failure" in
-    crash) printf 'raise RuntimeError("判定表: 検出器が途中で落ちる")\n' >"$target" ;;
-    summary-exit1) printf 'import sys\nprint("違反は 0 件")\nsys.exit(1)\n' >"$target" ;;
-    usage) printf 'import sys\nprint("使い方: 検査する対象を渡す")\nsys.exit(2)\n' >"$target" ;;
-  esac
 }
 
 # 実行できるプログラムを置く。中身は `#!/usr/bin/env bash` の行に、標準入力から読んだ行を続けたもの。置き場の
