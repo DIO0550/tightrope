@@ -15,7 +15,7 @@
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
-# D104・D105 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
+# D104・D105・D107・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
@@ -1049,6 +1049,12 @@ run_case deny "$r1:1: std::fs::File" \
   'D106 enum の判別式の <<(pub enum Flags { A = 1 << 2, B(std::fs::File) })は <…> の開きと読まず、閉じない < を出さずに、後ろのバリアント B のフィールドの std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+{ repeated_lines_of 8000 'mod m { pub type }' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:8001: std::fs::File" \
+  'D107 inline の mod の閉じ括弧で終わる type(mod m { pub type })を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、1 行目に 読めない形(終わらない項目)を、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -1900,6 +1906,84 @@ place_case <<<'pub fn f<const "x">() {}' || exit 1
 run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
   'R138 const の後ろが文字列の引数(pub fn f<const "x">() {})は、読めない形(名前の無い const 引数)だけを出し、文字列を型引数として出さない' \
   run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub struct }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R139 inline の mod の閉じ括弧で終わる struct(mod m { pub struct })は、読めない形(終わらない項目)を出し、mod の外の次の行の fn を struct の見出しとして読まずに、-> std::fs::File を 1 回だけ出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+printf 'impl X { fn f() }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R140 impl の閉じ括弧で終わる fn(impl X { fn f() })は、self の型の X と 読めない形(終わらない項目)を出し、impl の外の次の行の fn を fn の本体として読まずに、-> std::fs::File を 1 回だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait T { fn f() }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R141 pub でない trait の閉じ括弧で終わる fn(trait T { fn f() })は、読めない形(終わらない項目)を出し、trait の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub enum E }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R142 inline の mod の閉じ括弧で終わる enum(mod m { pub enum E })は、読めない形(終わらない項目)を出し、mod の外の次の行の fn を enum の本体として読まずに、-> std::fs::File を 1 回だけ出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub trait T }\nfn g() -> std::fs::File { impl X {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: 読めない形(項目の並びの外の impl)" \
+  'R143 inline の mod の閉じ括弧で終わる trait(mod m { pub trait T })は、読めない形(終わらない項目)を出し、mod の外の次の行の fn の本体を trait の本体として読まずに、その中の impl に 読めない形(項目の並びの外の impl)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { impl X }\nfn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R144 inline の mod の閉じ括弧で終わる impl(mod m { impl X })は、self の型の X と 読めない形(終わらない項目)だけを出し、mod の外の次の行の pub でない fn を impl の本体として読まない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub struct S where T: X }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R145 inline の mod の閉じ括弧で終わる where の付いた struct(mod m { pub struct S where T: X })は、境界の X と 読めない形(終わらない項目)を出し、mod の外の次の行の fn を struct の本体として読まずに、-> std::fs::File を 1 回だけ出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+printf 'mod m {\npub use a as\n}\n' | place_case || exit 1
+run_case deny "$r1:2: a"$'\n'"$r1:2: 読めない形(終わらない項目)" \
+  'R146 inline の mod の閉じ括弧の前で as の後ろが終わる pub use(mod m {<改行>pub use a as<改行>})は、use の行に葉の名前 a と 読めない形(終わらない項目)を出し、閉じ括弧の行に a を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub union }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R147 inline の mod の閉じ括弧で終わる union(mod m { pub union })は、union を 読めない形(項目でない字句 union)で出さずに 読めない形(終わらない項目)を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+place_case <<<'mod m { mod }{ impl X {} }' || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:1: 読めない形(項目の並びの外の impl)" \
+  'R149 inline の mod の閉じ括弧で終わる mod(mod m { mod }{ impl X {} })は、読めない形(終わらない項目)と、閉じ括弧の後ろの { に 読めない形(項目でない字句 {)を出し、その中の impl を項目と読まずに 読めない形(項目の並びの外の impl)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl X { fn }<T>' || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:1: 読めない形(項目でない字句 <)"$'\n'"$r1:1: 読めない形(項目でない字句 >)"$'\n'"$r1:1: 読めない形(項目でない字句 T)" \
+  'R150 impl の閉じ括弧で終わる fn の後ろの <T>(impl X { fn }<T>)は、self の型の X と 読めない形(終わらない項目)と、<・>・T を 読めない形(項目でない字句 …)で出し、T を fn の型引数として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod a { pub struct }\nmod b { pub struct }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)" \
+  'R151 終わらない項目を持つ inline の mod が 2 つ並ぶ(mod a { pub struct }<改行>mod b { pub struct })ファイルは、1 つ目の mod の行に 読めない形(終わらない項目)を 1 つだけ出し、2 つ目の mod の名前 b を出さない' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+printf 'mod a { mod b {} pub struct }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R152 中の inline の mod を読み終えた後ろで外の mod の閉じ括弧で終わる struct(mod a { mod b {} pub struct })は、読めない形(終わらない項目)を出し、外の mod の外の次の行の fn を struct の見出しとして読まずに、-> std::fs::File を 1 回だけ出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
 
 # 検査できない
 
