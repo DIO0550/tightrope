@@ -20,11 +20,13 @@
 #   <ファイル>:<行>: cfg(test) の無い、テストのパスに当たる mod
 #   <ファイル>:<行>: 読めない形(<形>)
 #     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない < /
-#     閉じない括弧 / 余分な閉じ括弧 / 閉じない文字列かコメント / 文字 / 終わらない項目
+#     閉じない括弧 / 余分な閉じ括弧 / 閉じない文字列かコメント / 文字 / 終わらない項目 / 名前の無い const 引数
 #     閉じない括弧・余分な閉じ括弧・閉じない文字列かコメント・文字をどの行に出すかは `rust-tokens.sh` の冒頭の
 #     `rust_tokens_awk` と `rust_token_check_awk`。項目の位置の閉じ括弧は、項目でない字句として重ねて出さない
 #     閉じない < は、下の「照らす範囲」の終わりを探す走査と、impl の trait のパスの後ろの `<…>` を探す走査で括弧の外に
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
+#     名前の無い const 引数は、照らす項目の型引数の並びで `const` の後ろの字句が識別子かキーワードでない(`<const>`・
+#     `<const, T>`・`<const 'a>`・`<const 1>`・`<const "x">`)とき、`const` の行に出す
 #     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
 #     属性・可視性・修飾子を飛ばした後ろで字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に出す
 #     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま字句の列が終わると、属性・可視性・
@@ -97,7 +99,9 @@
 #
 # 型引数: 照らす項目(pub な fn・pub な trait と impl の中の fn・pub な struct / union / enum / trait・impl・`type`)が宣言した
 # ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む。対の `>` が無い `<` は
-# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。宣言した名前は、その項目の中では名前として照らさない。
+# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。`const` の後ろの字句が識別子かキーワードでなければ
+# const 引数を宣言しない(照らす項目なら上の読めない形(名前の無い const 引数)を出す)。宣言した名前は、その項目の中では名前と
+# して照らさない。
 # impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
 #
 # mod: inline の mod は中を読む。mod のパスは、このファイルの段(ファイルのパスから `.rs` を除いたもの。mod.rs・lib.rs・
@@ -423,6 +427,10 @@ function forget_generic(name) {
   generic[name]--
   if (generic[name] <= 0) delete generic[name]
 }
+function read_const_generic(k, checked) {
+  if (tkind[k + 1] == "I") { declare_generic(k + 1, checked); return }
+  if (checked) report_unreadable(tline[k], "名前の無い const 引数")
+}
 function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
   if (tok[k] != "<") return k - 1
   last = angle_end(k)
@@ -437,7 +445,7 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
     if (is_opener(tok[k])) { expects_name = 0; k = group_end(k); continue }
     if (!expects_name) continue
     expects_name = 0
-    if (tok[k] == "const") { declare_generic(k + 1, checked); continue }
+    if (tok[k] == "const") { read_const_generic(k, checked); continue }
     if (tkind[k] == "I") declare_generic(k, checked)
   }
   return last
