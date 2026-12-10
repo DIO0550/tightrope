@@ -12,7 +12,10 @@
 # - 再現の表(`期待|ケース名|壊す lib`): 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を一時ディレクトリへ同じ
 #   相対の並びで写し、写しの lib(根からのパス。`-` なら壊さない)の末尾に `)` だけの行を足して、写しの
 #   `harness/githooks/lib/chained-conditions-cases.sh` を走らせる。判定は `<終了コード>:<ok / NG で始まる行の有無>`
-#   (有無は `あり` / `無し`)
+#   (有無は `あり` / `無し` / `確かめられない`)。`chained-conditions-cases.sh` の出力を here-string の一時ファイルに書けない
+#   ときに有無を `確かめられない` と読むかは、表の外の 1 件(R1)で見る。R1 は、パイプの容量を超える行を出して 1 で終わる
+#   偽の `chained-conditions-cases.sh`(`cases-fixtures.sh` の `place_chained_conditions_past_pipe_capacity`)を置き、
+#   一時ファイルを書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)走らせる
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリに判定表の木を置いて `report_tables_fail_when_cases_lib_unreadable` を呼ぶ。
 #   置くものは `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `sourcing_line` の case)で、判定表の 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok`(ok の行だけを出し、`cases_failed` を立てない)か、
@@ -24,13 +27,15 @@
 # 1 件(D1)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
-# `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる。
+# `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
+# `一覧を出せなかった`)。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/../../.." && pwd)"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
@@ -103,15 +108,21 @@ place_lib_dirs_copy() {
   cp -R "$repo_root/harness/githooks/lib" "$tree/harness/githooks/"
 }
 
-# 写しの `chained-conditions-cases.sh` を走らせ、`<終了コード>:<ok / NG で始まる行の有無>` を出す。標準エラー(lib を
-# 読めなかったときに bash が出す構文エラーを含む)は捨てる。
+# 写しの `chained-conditions-cases.sh` を走らせ、`<終了コード>:<ok / NG で始まる行の有無>` を出す。有無は `あり` /
+# `無し` で、出力を here-string で渡した grep の件数を確かめられなければ `確かめられない`(here-string で渡す理由と、
+# 一時ファイルに書けないときの読み方は `cases-report.sh` の冒頭が持つ)。標準エラー(lib を読めなかったときに bash が
+# 出す構文エラーを含む)は捨てる。
 #
 # $1 写しの根
 chained_conditions_cases_outcome_of() {
-  local output status found="無し"
+  local output status count found="無し"
   output="$(bash "$1/harness/githooks/lib/chained-conditions-cases.sh" 2>/dev/null)"
   status=$?
-  printf '%s\n' "$output" | grep -qE '^(ok|NG)' && found="あり"
+  if ! count="$(selected_line_count_of -E '^(ok|NG)' <<<"$output")"; then
+    found="確かめられない"
+  elif [ "$count" != "0" ]; then
+    found="あり"
+  fi
   printf '%s:%s\n' "$status" "$found"
 }
 
@@ -226,11 +237,24 @@ missing_table_status="0"
 unguarded_cases_lib_sourcing_lines_of "$work/missing-cases.sh" >/dev/null 2>&1 || missing_table_status="0 以外"
 report "0 以外" "$missing_table_status" "D1 無い判定表を渡すと、守られていない行を探す関数が 0 以外を返す"
 
+tree_count=$((tree_count + 1))
+tree="$work/tree-$tree_count"
+unwritable_decision="写しを置けなかった"
+if place_chained_conditions_past_pipe_capacity "$tree" '偽の出力' 1; then
+  unwritable_decision="$(with_unwritable_here_string chained_conditions_cases_outcome_of "$tree")"
+fi
+report "1:確かめられない" "$unwritable_decision" "R1 chained-conditions-cases.sh の出力を here-string の一時ファイルに書けなければ、ok / NG で始まる行の有無を無しと読まず、確かめられないと読む"
+
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 
 farthest_table=".github/scripts/check-pr-closing-issue-cases.sh"
 farthest_decision="範囲に無い"
-tables_of "$repo_root" | grep -qxF -- "$repo_root/$farthest_table" && farthest_decision="範囲にある"
+# 一覧を grep へ here-string で渡す理由と、一時ファイルに書けないときの読み方は `cases-report.sh` の冒頭が持つ。
+if ! real_root_tables="$(tables_of "$repo_root")"; then
+  farthest_decision="一覧を出せなかった"
+elif grep -qxF -- "$repo_root/$farthest_table" <<<"$real_root_tables"; then
+  farthest_decision="範囲にある"
+fi
 report "範囲にある" "$farthest_decision" "C2 本物のルートで集めた判定表に $farthest_table が入っている"
 
 exit "$cases_failed"

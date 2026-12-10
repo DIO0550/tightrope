@@ -12,7 +12,8 @@
 # スタブを一時ディレクトリに置いて流す）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
 # `report_tables_exit_with_cases_failed` を呼び、最後に本物のリポジトリのルートでも呼んで、
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
-# 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる。
+# 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる(判定表の
+# 一覧を出せなければ `一覧を出せなかった`)。
 # 判定の取り出しの表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
 # （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
 # ok / broken）を確かめる。
@@ -531,10 +532,15 @@ repo_root="$(cd "$lib_dir/../../.." && pwd)"
 report_tables_exit_with_cases_failed "$repo_root"
 
 # `repo_root` がずれると集める範囲が縮み、相手役の判定表が照合から外れても緑のまま残る。2 本が互いに
-# 相手を照合する形なので、相手が集めた範囲に入っていることも見る。
+# 相手を照合する形なので、相手が集めた範囲に入っていることも見る。一覧を grep へ here-string で渡す理由と、一時ファイルに
+# 書けないときの読み方は `cases-report.sh` の冒頭が持つ。
 partner_table="harness/githooks/lib/check-tally-cases.sh"
 partner_decision="範囲に無い"
-tables_sourcing_cases_report "$repo_root" | grep -qxF -- "$repo_root/$partner_table" && partner_decision="範囲にある"
+if ! real_root_tables="$(tables_sourcing_cases_report "$repo_root")"; then
+  partner_decision="一覧を出せなかった"
+elif grep -qxF -- "$repo_root/$partner_table" <<<"$real_root_tables"; then
+  partner_decision="範囲にある"
+fi
 report "範囲にある" "$partner_decision" "本物のルートで集めた判定表に $partner_table が入っている"
 
 exit "$cases_failed"
