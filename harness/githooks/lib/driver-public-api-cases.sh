@@ -1985,6 +1985,12 @@ run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::f
   'R152 中の inline の mod を読み終えた後ろで外の mod の閉じ括弧で終わる struct(mod a { mod b {} pub struct })は、読めない形(終わらない項目)を出し、外の mod の外の次の行の fn を struct の見出しとして読まずに、-> std::fs::File を 1 回だけ出す' \
   run_with_root_within_cpu_seconds 5 "$tree"
 
+place_tree || exit 1
+printf 'mod m {\n    #![allow(dead_code)]\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:4: std::fs::File" \
+  'R153 内側の属性だけを持つ inline の mod(mod m {<改行>    #![allow(dead_code)]<改行>})は、読めない形(終わらない項目)も 読めない形(項目でない字句 )も出さず、mod の外の次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
