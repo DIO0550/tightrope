@@ -116,6 +116,9 @@ run_check "根をカレントにしてコマンドを走らせる関数の判定
 # 冒頭。bash だけで走るので飛ばさない。
 run_check "cases-allowlist.sh の走らせ方の判定表" bash harness/githooks/lib/cases-allowlist-cases.sh
 
+# 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)。bash だけで走るので飛ばさない。
+run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
+
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
 # ここと CI でしか気づけない。どれも bash だけで走るので飛ばさない。
 run_check "作業ツリーを書き換えるサブエージェントの実行中フラグの判定表" bash .claude/hooks/lib/verification-agent-cases.sh
