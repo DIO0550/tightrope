@@ -4,15 +4,14 @@
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
 # 置く木に手を入れて組む。多くのケースは `place_case` で形を置き、違反の行は `r1` の行で書く。
-# `place_tree`・`place_case` と、見出し「読めない形」の U1〜U4・見出し「検査できない」の E1〜E6 は `cases-pair-brackets-check.sh`
-# が持つ。
+# `place_tree`・`place_case` と、見出し「照らすファイル」の F1〜F9・見出し「読めない形」の U1〜U4・見出し「検査できない」の
+# E1〜E7 は `cases-pair-brackets-check.sh` が持つ。
 # R20・R21・P26 は `r1.rs` と `r2.rs` に、字句の数が同じ 2 行を逆の順に置く(ファイルを読む順は `find` の順で、並べ替えないので
 # 決まらない。どちらを先に読んでも、前のファイルの行と字句の位置が揃う行が後のファイルにある)。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # P21 だけは `place_control` を置かず、対照の 1 行を、同じ `r1.rs` に置いた値として使う if の中の if の行にする。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
-# 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。例外は D1 で、根をカレントに
-# して引数なしで呼ぶ(`run_in_root`)。
+# 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(このファイルのケースはどれも、根を引数に渡す `run_with_root`)。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行だけが出る `deny`(P17 だけは、違反の無い
 # 木で何も出さない `pass`)。見出し「落とす側へ倒した代償」の下のケースは、検査が値として使う if の中の if と読んで出す `deny`。
 # 見出し「大きな入力」の下のケースは、同じ段に if を `many` 個並べた違反の無い木で何も出さない `pass`。
@@ -268,19 +267,6 @@ run_case deny "$r1:2: 値として使う if の else if"$'\n'"$r1:4: 値とし�
   'R15 ブロックコメントの中の ; と行末のコメントの中の ; で範囲を終えず、else if を出す' run_with_root "$tree"
 
 place_tree || exit 1
-mkdir -p "$infrastructure/src/r1" || exit 1
-printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/r1/tests.rs" || exit 1
-printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/r1.rs" || exit 1
-run_case deny $'crates/infrastructure/src/r1/tests.rs:1: 値として使う if の else if\ncrates/infrastructure/tests/r1.rs:1: 値として使う if の else if' \
-  'R16 単体テスト(src/r1/tests.rs)と結合テスト(tests/r1.rs)の値として使う if の else if も出す' run_with_root "$tree"
-
-place_tree || exit 1
-mkdir -p "$tree/crates/added/src" || exit 1
-printf 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/crates/added/src/lib.rs" || exit 1
-run_case deny 'crates/added/src/lib.rs:1: 値として使う if の else if' \
-  'R17 実物の workspace に無い名前の crate(crates/added/src)の値として使う if の else if も出す' run_with_root "$tree"
-
-place_tree || exit 1
 place_case <<'RS' || exit 1
 fn r() -> u8 {
     let x = if if c { true }
@@ -412,9 +398,6 @@ run_case deny 'crates/infrastructure/tests/r1.rs:3: 値として使う if の el
   'R30 結合テストの macro_rules で、キーワードの綴りのメタ変数を名前にした戻り値の型のマクロ($type! {})の { … } を本体と読まずに飛ばし、その後ろの本体の末尾の if の else if を出す' \
   run_with_root "$tree"
 
-place_tree && place_control || exit 1
-run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
-
 # 通す形
 
 place_tree && place_control || exit 1
@@ -501,25 +484,6 @@ place_tree && place_control || exit 1
 place_case <<<'fn p(n: u8) -> u8 { match n { 0 if a => if b { 1 } else { 2 }, _ => 3 } }' || exit 1
 run_case deny "$control_line" \
   'P14 match のガードの if の後ろの => の先にある値として使う if を、ガードの if の中の if と読まず、対照の 1 行だけを出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-mkdir -p "$infrastructure/tests/fixtures/project/src" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/sample.rs" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' \
-  >"$infrastructure/tests/fixtures/project/src/lib.rs" || exit 1
-run_case deny "$control_line" \
-  'P15 crate の tests/fixtures の下(fixtures/sample.rs・fixtures/project/src/lib.rs)は照らさず、対照の 1 行だけを出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-mkdir -p "$tree/src" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/outside.rs" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/src/lib.rs" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/src/sample.rs.txt" || exit 1
-printf 'fn f() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/README.md" || exit 1
-run_case deny "$control_line" \
-  'P16 <根>/crates の外の .rs(outside.rs・src/lib.rs)と .rs 以外のファイル(.rs.txt・.md)は照らさず、対照の 1 行だけを出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -672,19 +636,6 @@ run_case deny "$control_line" \
   'M2 括弧の種類の食い違い(( を ] で閉じる)は読めない形と読まず、対照の 1 行だけを出す' run_with_root "$tree"
 
 place_tree && place_control || exit 1
-printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$tree/linked.rs" || exit 1
-ln -s "$tree/linked.rs" "$infrastructure/src/linked.rs" || exit 1
-run_case deny "$control_line" \
-  'M3 crates の下のシンボリックリンク(src/linked.rs)の先は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/main.rs" || exit 1
-printf 'fn m() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }\n' >"$infrastructure/tests/fixtures/mod.rs" || exit 1
-run_case deny "$control_line" \
-  'M4 tests/fixtures の直下の main.rs と mod.rs も tests/fixtures の下として照らさず(この 2 つは folder-deps.sh が別に落とす)、対照の 1 行だけを出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
 place_case <<<'fn m() -> u8 { let f = |x: u8| -> u8 { if x > 0 { if b { 1 } else { 2 } } else { 3 } }; f(1) }' || exit 1
 run_case deny "$control_line" \
   'M5 戻り値の型を書いたクロージャ(|x: u8| -> u8 { … })の本体の末尾の値として使う if は見ず、対照の 1 行だけを出す' run_with_root "$tree"
@@ -711,6 +662,11 @@ place_tree || exit 1
 place_case <<<'fn o() -> () { if a { if b { h() } } else { g() } }' || exit 1
 run_case deny "$r1:1: 値として使う if の中の if" \
   'O3 戻り値の型に () を書いた関数の本体の末尾の、unit の if を値として使う if と読み、枝の中の if を出す' run_with_root "$tree"
+
+# 照らすファイル
+
+run_pair_brackets_checked_files_cases 'fn r() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }' \
+  '値として使う if の else if' || exit 1
 
 # 読めない形
 

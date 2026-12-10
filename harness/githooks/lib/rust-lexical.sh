@@ -31,14 +31,16 @@
 #   一覧から漏れた語の `!(…)`(配列の長さの `[u8; if !(A) { 1 } else { 0 }]`)を型の位置のマクロと出して括弧の中の名前を
 #   照らさず、照らす範囲の終わりの前の漏れた語の `! {`(`-> &'static mut ! { … }`。stable の rustc は受け付けない)では範囲を
 #   後ろの項目まで延ばす。どちらも出す行は残り、落とす側へ倒れる)
-# - chained-conditions.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では一覧を読まず、`rust-tokens.sh` の
-#   `is_callable_name` と `opens_macro_call` を通って `rust_keyword` を読む(`(` が呼び出しの括弧か。一覧から漏れた語の直後の
-#   `(`(`if (a && b) && c`)と `!(`(`if !(a && b) && c`)を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる)
-# - nested-value-if.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばない(一覧から `if` が漏れると、
-#   生の識別子 `r#if` から `r#` が外れてキーワードの `if` と読み、誤検知へ倒れる)。`rust-tokens.sh` の `opens_macro_call` を
-#   通って `rust_keyword` を読む(戻り値の型の位置の括弧を本体と読まないか。マクロの外で stable の rustc が受け付ける形には、
-#   そこで漏れた語の `!` に開き括弧が続くものが無い。never 型を戻り値の外に置く `-> &'static mut ! { … }` では、`mut` が漏れると
-#   `{ … }` を本体と読まず、見逃しへ倒れる)
+# - pair-brackets-check.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばず、
+#   `show_pair_brackets_check_violations` を呼ぶ検査が渡した awk が読む。検査ごとの倒れ方は次のとおり
+#   - chained-conditions.sh: 自分では一覧を読まず、`rust-tokens.sh` の `is_callable_name` と `opens_macro_call` を通って
+#     `rust_keyword` を読む(`(` が呼び出しの括弧か。一覧から漏れた語の直後の `(`(`if (a && b) && c`)と `!(`
+#     (`if !(a && b) && c`)を呼び出しの括弧と読んで中を別の式に数え、見逃しへ倒れる)
+#   - nested-value-if.sh: 自分では関数も一覧も呼ばない(一覧から `if` が漏れると、生の識別子 `r#if` から `r#` が外れて
+#     キーワードの `if` と読み、誤検知へ倒れる)。`rust-tokens.sh` の `opens_macro_call` を通って `rust_keyword` を読む(戻り値の
+#     型の位置の括弧を本体と読まないか。マクロの外で stable の rustc が受け付ける形には、そこで漏れた語の `!` に開き括弧が
+#     続くものが無い。never 型を戻り値の外に置く `-> &'static mut ! { … }` では、`mut` が漏れると `{ … }` を本体と読まず、
+#     見逃しへ倒れる)
 # - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ。自分の式に組み込んで、rustc が空白と読む字を照らす
 # `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼び、`rust_keyword` を読む関数(`is_callable_name`・
 # `opens_macro_call`)を持つ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。

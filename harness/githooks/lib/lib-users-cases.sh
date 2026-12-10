@@ -7,10 +7,11 @@
 # P21・P22 は、取り違えたときに照らす別の木(`$work/P21-decoy/tree`・`$work/P22-oldpwd`)も、対照を一覧に無い `rust-lexical.sh` の
 # 使う側にした木として置く。
 # その木の `harness/githooks/lib/` には、検査の表にある lib と同じファイル名の偽の lib(`rust-lexical.sh`・`rust-tokens.sh`・
-# `test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・`crate-src-root.sh`)と、その一覧のとおりに lib を読み込んで名前を使う
-# 使う側(`alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`)を置く。偽の lib が定義する名前は、本物の lib の名前と
-# 衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・`places_part`・`clippy_part`・`root_part`)に
-# する。このファイルは本物の lib と同じディレクトリに置き、偽の木へ置く `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh` を
+# `test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・`crate-src-root.sh`・`pair-brackets-check.sh`)と、その一覧のとおりに
+# lib を読み込んで名前を使う使う側(`alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`)を置く。偽の lib が
+# 定義する名前は、本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・
+# `places_part`・`clippy_part`・`root_part`・`brackets_part`)にする。
+# このファイルは本物の lib と同じディレクトリに置き、偽の木へ置く `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh` を
 # 読み込む行を持つので、その本物の名前を `#` で始まらない行に書くと、本物の木を照らす検査がこのファイルを使う側に数える。偽の lib は 1・2 行目を `# shellcheck shell=bash` と `#` にし、
 # 見出しを 3 行目より後に置く(見出しの無い lib を報告する 1 行目と、見出しの行への報告を重ねない)。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
@@ -63,6 +64,7 @@ paths='harness/githooks/lib/test-file-path.sh'
 places='harness/githooks/lib/io-places.sh'
 clippy='harness/githooks/lib/disallowed-clippy.sh'
 src_root='harness/githooks/lib/crate-src-root.sh'
+brackets='harness/githooks/lib/pair-brackets-check.sh'
 
 # `place_control` が置く対照を報告する行(`place_tokens_lib` が置く `rust-tokens.sh` の見出しは 5 行目)。
 control_line="$tokens:5: 一覧に無い使う側 zz-control.sh"
@@ -171,17 +173,19 @@ $3
 SH
 }
 
-# 前のケースの木を消し、6 つの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・`birch.sh`・`cedar.sh`・
-# `elm.sh`・`fir.sh`・`pine.sh` を置く。
+# 前のケースの木を消し、7 つの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・`birch.sh`・`cedar.sh`・
+# `elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh` を置く。
 place_tree() {
   rm -rf "$tree" || return 1
   place_lexical_lib && place_tokens_lib && place_paths_lib || return 1
   place_single_user_lib io-places.sh elm.sh "places_part='p'" || return 1
   place_single_user_lib disallowed-clippy.sh fir.sh "clippy_part() { :; }" || return 1
   place_single_user_lib crate-src-root.sh pine.sh "root_part='r'" || return 1
+  place_single_user_lib pair-brackets-check.sh rowan.sh "brackets_part() { :; }" || return 1
   place_sourcing_user elm.sh io-places.sh <<<'places="$places_part"' || return 1
   place_sourcing_user fir.sh disallowed-clippy.sh <<<'clippy_part' || return 1
   place_sourcing_user pine.sh crate-src-root.sh <<<'root="$root_part"' || return 1
+  place_sourcing_user rowan.sh pair-brackets-check.sh <<<'brackets_part' || return 1
   place_in_lib_dir alder.sh <<'SH' || return 1
 #!/usr/bin/env bash
 . "$(dirname -- "$0")/rust-lexical.sh"
@@ -478,6 +482,12 @@ place_tree || exit 1
 place_sourcing_user larch.sh crate-src-root.sh <<<'unlisted="$root_part"' || exit 1
 run_case deny "$src_root:5: 一覧に無い使う側 larch.sh" \
   'T3 crate-src-root.sh を読み込んで名前を読む一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh pair-brackets-check.sh <<<'brackets_part' || exit 1
+run_case deny "$brackets:5: 一覧に無い使う側 larch.sh" \
+  'T4 pair-brackets-check.sh を読み込んで関数を呼ぶ一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
   run_with_root "$tree"
 
 place_tree || exit 1

@@ -4,12 +4,11 @@
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
 # 置く木に手を入れて組む。多くのケースは `place_case` で形を置き、違反の行は `r1` の行で書く。
-# `place_tree`・`place_case` と、見出し「読めない形」の U1〜U4・見出し「検査できない」の E1〜E6 は `cases-pair-brackets-check.sh`
-# が持つ。
+# `place_tree`・`place_case` と、見出し「照らすファイル」の F1〜F9・見出し「読めない形」の U1〜U4・見出し「検査できない」の
+# E1〜E7 は `cases-pair-brackets-check.sh` が持つ。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
-# 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。例外は D1 で、根をカレントに
-# して引数なしで呼ぶ(`run_in_root`)。
+# 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(このファイルのケースはどれも、根を引数に渡す `run_with_root`)。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行だけが出る `deny`(P13 だけは、違反の無い
 # 木で何も出さない `pass`)。見出し「落とす側へ倒した代償」の下のケースは、検査が 3 つ以上と読んで出す `deny`。
 #
@@ -145,19 +144,6 @@ run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:2: 3 つ�
   'R15 数・文字列・文字のリテラルの後ろの && を二項と数え、3 つつないだ式を出す' run_with_root "$tree"
 
 place_tree || exit 1
-mkdir -p "$infrastructure/src/r1" || exit 1
-printf 'fn r() -> bool { a && b && c }\n' >"$infrastructure/src/r1/tests.rs" || exit 1
-printf 'fn r() -> bool { a && b && c }\n' >"$infrastructure/tests/r1.rs" || exit 1
-run_case deny $'crates/infrastructure/src/r1/tests.rs:1: 3 つ以上の条件をつないだ式\ncrates/infrastructure/tests/r1.rs:1: 3 つ以上の条件をつないだ式' \
-  'R16 単体テスト(src/r1/tests.rs)と結合テスト(tests/r1.rs)の 3 つつないだ式も出す' run_with_root "$tree"
-
-place_tree || exit 1
-mkdir -p "$tree/crates/added/src" || exit 1
-printf 'fn r() -> bool { a && b && c }\n' >"$tree/crates/added/src/lib.rs" || exit 1
-run_case deny 'crates/added/src/lib.rs:1: 3 つ以上の条件をつないだ式' \
-  'R17 実物の workspace に無い名前の crate(crates/added/src)の 3 つつないだ式も出す' run_with_root "$tree"
-
-place_tree || exit 1
 place_case <<<'fn r() { let x = a && b && c; let y = d || e || f; }' || exit 1
 run_case deny "$r1:1: 3 つ以上の条件をつないだ式" \
   'R18 1 行に 3 つつないだ式が 2 つあっても、その行を 1 行だけ出す' run_with_root "$tree"
@@ -205,9 +191,6 @@ RS
 run_case deny "$r1:4: 3 つ以上の条件をつないだ式"$'\n'"$r1:10: 3 つ以上の条件をつないだ式" \
   'R22 クロージャの頭(||)と if で始まるグループの括弧の中を別の式に数え、中で 3 つつないだ式を中の 1 つ目の && の行で出す' \
   run_with_root "$tree"
-
-place_tree && place_control || exit 1
-run_case deny "$control_line" 'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
 place_tree || exit 1
 place_case <<'RS' || exit 1
@@ -300,24 +283,6 @@ const R: &str = r#"a && b && c"#;
 RS
 run_case deny "$control_line" \
   'P10 doc・コメント・文字列・raw 文字列の中の a && b && c は出さず、対照の 1 行だけを出す' run_with_root "$tree"
-
-place_tree && place_control || exit 1
-mkdir -p "$infrastructure/tests/fixtures/project/src" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/sample.rs" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/project/src/lib.rs" || exit 1
-run_case deny "$control_line" \
-  'P11 crate の tests/fixtures の下(fixtures/sample.rs・fixtures/project/src/lib.rs)は照らさず、対照の 1 行だけを出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-mkdir -p "$tree/src" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$tree/outside.rs" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$tree/src/lib.rs" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$infrastructure/src/sample.rs.txt" || exit 1
-printf 'fn f() -> bool { a && b && c }\n' >"$infrastructure/README.md" || exit 1
-run_case deny "$control_line" \
-  'P12 <根>/crates の外の .rs(outside.rs・src/lib.rs)と .rs 以外のファイル(.rs.txt・.md)は照らさず、対照の 1 行だけを出す' \
-  run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'fn p() -> bool { a && b }' || exit 1
@@ -430,18 +395,6 @@ run_case deny "$control_line" \
   'M4 > の直後の && (a && b == PhantomData::<u8> && c)は単項と読むので出さない' run_with_root "$tree"
 
 place_tree && place_control || exit 1
-printf 'fn m() -> bool { a && b && c }\n' >"$tree/linked.rs" || exit 1
-ln -s "$tree/linked.rs" "$infrastructure/src/linked.rs" || exit 1
-run_case deny "$control_line" \
-  'M5 crates の下のシンボリックリンク(src/linked.rs)の先は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf 'fn m() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/main.rs" || exit 1
-printf 'fn m() -> bool { a && b && c }\n' >"$infrastructure/tests/fixtures/mod.rs" || exit 1
-run_case deny "$control_line" \
-  'M6 tests/fixtures の直下の main.rs と mod.rs は照らさず(folder-deps.sh が落とす)、対照の 1 行だけを出す' run_with_root "$tree"
-
-place_tree && place_control || exit 1
 place_case <<<'fn m() -> bool { a && (b, c) == t && d }' || exit 1
 run_case deny "$control_line" \
   'M7 グループの中の , (a && (b, c) == t && d)で式を終えるので出さない' run_with_root "$tree"
@@ -455,11 +408,6 @@ fn m() {}
 RS
 run_case deny "$control_line" \
   'M8 doc のコードブロック(doctest)の中の a && b && c は照らさず、対照の 1 行だけを出す' run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf "const C: char = '';\n" >"$infrastructure/tests/fixtures/sample.rs" || exit 1
-run_case deny "$control_line" \
-  "M9 crate の tests/fixtures の下(fixtures/sample.rs)は字句に分けず、読めない ' も出さずに対照の 1 行だけを出す" run_with_root "$tree"
 
 # 落とす側へ倒した代償
 
@@ -490,6 +438,10 @@ fn p() -> bool { a == (x || if b && c { d } else { e }) }
 RS
 run_case deny "$r1:1: 3 つ以上の条件をつないだ式"$'\n'"$r1:2: 3 つ以上の条件をつないだ式" \
   'O4 グループの括弧の頭以外に置いた if の条件(x || if b && c …)を外と同じ式に数え、3 つと数えて出す' run_with_root "$tree"
+
+# 照らすファイル
+
+run_pair_brackets_checked_files_cases 'fn r() -> bool { a && b && c }' '3 つ以上の条件をつないだ式' || exit 1
 
 # 読めない形
 

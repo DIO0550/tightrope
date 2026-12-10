@@ -28,8 +28,8 @@
 #   `awk_rs_files_under` を使わずに find を自前で持つ
 # - folder-deps.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` と `is_crate_fixtures_path`。
 #   `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む
-# - chained-conditions.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`
-# - nested-value-if.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`
+# - pair-brackets-check.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(照らすファイルを決める
+#   `is_checked_file` の中)
 #
 # Why(`is_test_file_path` の 1 つの一覧を、一覧から漏れたときと広げたときの倒れ方が違う使う側で使い回す。`rules/coding.md`
 # 「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 倒れ方は使う側ごとに違う(上の一覧の項)が、漏れて

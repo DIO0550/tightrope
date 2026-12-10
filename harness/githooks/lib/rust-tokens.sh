@@ -83,7 +83,8 @@
 # - `test-file-path.sh` の `test_file_path_awk`(この awk はその `relative_path_of` を呼ぶ)と `rust_tokens_awk` をこの awk の
 #   前に、使う側の awk を後ろに連結する(`$test_file_path_awk…$rust_tokens_awk$rust_token_check_awk$violations_awk`)
 # - 関数 `is_checked_file(path)`(根からのパス path(`crates/…`)のファイルを照らすか)と `check_tokens()`(読み終えた
-#   ファイルの字句の列を照らして報告する)を定義する。mawk は呼ぶ関数が 1 つでも定義されていないプログラムを読まない
+#   ファイルの字句の列を照らして報告する)を定義する。mawk は呼ぶ関数が 1 つでも定義されていないプログラムを読まない。
+#   `pair-brackets-check.sh` を通して連結する使う側がどちらを定義するかは、その冒頭の「使う側との約束」
 # - 関数 `report` `report_unreadable` `pair_brackets` `group_end` `pair_angles` `angle_end` `begin_file` `end_file` を定義しない
 # - `pair_brackets` と `pair_angles` を呼ばない(主規則が `check_tokens()` の前に呼ぶ。`pair_brackets` をもう一度呼ぶと、読めない
 #   括弧を 2 度報告する)
@@ -98,16 +99,18 @@
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
 #   その前のパスを名前として照らさない。`unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
 #   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)
-# - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
-#   中を別の式に数える括弧の閉じを決める。直前が `is_callable_name` の字句の `(` と、`opens_macro_call` に当たる `(` を
-#   呼び出しの括弧と読み、中を別の式に数える
-# - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if と、戻り値の型を書いた関数の本体を
-#   読む。`group_end` で開き括弧から対の閉じ括弧までを、`angle_end` で `<` から対の `>` までを飛ばす。開き括弧と閉じ括弧を
-#   `is_opener` / `is_closer` で見分ける。`opens_macro_call` に当たる括弧は対の閉じまで飛ばし、戻り値の型を書いた関数の
-#   本体の開きと読まない。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る
-#   (`->` を 2 字句に分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を
-#   1 字句にまとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を
-#   見逃す)
+# - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
+#   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり
+#   - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
+#     中を別の式に数える括弧の閉じを決める。直前が `is_callable_name` の字句の `(` と、`opens_macro_call` に当たる `(` を
+#     呼び出しの括弧と読み、中を別の式に数える
+#   - nested-value-if.sh: 照らすファイルの字句の列で、値として使う if の範囲と、その中の if と、戻り値の型を書いた関数の本体を
+#     読む。`group_end` で開き括弧から対の閉じ括弧までを、`angle_end` で `<` から対の `>` までを飛ばす。開き括弧と閉じ括弧を
+#     `is_opener` / `is_closer` で見分ける。`opens_macro_call` に当たる括弧は対の閉じまで飛ばし、戻り値の型を書いた関数の
+#     本体の開きと読まない。`->` が 1 字句で、`<` と `>` が 1 字ずつの字句(`>>`・`<<` にまとめない)であることに頼る
+#     (`->` を 2 字句に分けると引数の `)` の直後の `->` を見つけられず、`>>` を 1 字句にまとめると `-> Vec<Vec<u8>>` の、`<<` を
+#     1 字句にまとめると `-> Box<<T as X>::Y>` の `<` と `>` が釣り合わず、どちらも戻り値の型を書いた関数の本体の末尾の if を
+#     見逃す)
 #
 # Why(字句分けを使う側で使い回す): 字句をどう切るかを直す先は、言語仕様(Rust の字句の規則)の 1 つしかない。読めない形は
 # `report_unreadable` で使う側へ返すので、読めなかったときに見逃しと誤検知のどちらへ倒れるかは使う側が決める。
@@ -125,8 +128,9 @@
 # 読み方が分かれる。
 # Why(`rust_token_check_awk` を `rust_tokens_awk` に入れない): 骨組みは `report_unreadable` を定義するので、入れると
 # `rust_tokens_awk` の約束(読めない形をどう報告し、見逃しと誤検知のどちらへ倒れるかは使う側が決める)が崩れる。
-# Why(`rust_token_check_awk` を新しい lib のファイルにしない): 使う側はすでにこのファイルを source しているので、同じファイルに
-# 置けば、隣の lib を読み込めないときの経路(exit 2)が使う側ごとに 1 つ増えない。
+# Why(骨組みの awk `rust_token_check_awk` を新しい lib のファイルにしない。検査が共有する外枠を別の lib に置く理由は
+# `pair-brackets-check.sh` の冒頭): 骨組みの awk を連結する使う側はすでにこのファイルを source しているので、同じファイルに
+# 置けば、骨組みの awk を読み込めないときの経路(exit 2)が使う側ごとに 1 つ増えない。
 
 rust_tokens_awk='
 BEGIN {

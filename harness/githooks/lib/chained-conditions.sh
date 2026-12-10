@@ -11,21 +11,13 @@
 #   使う条件(束縛より前では名前が無い)は、関数・メソッド(`is_some_and` など)か `if` の入れ子へ出す
 #
 # 使い方: bash harness/githooks/lib/chained-conditions.sh [<workspace の根>]   (<workspace の根> の既定は .)
-# 違反が無ければ何も出さずに exit 0。
-# 違反があれば、見出しの下に違反の行を並べ替えて(同じ行は 1 行にまとめて)出し、exit 1。<ファイル> は根からのパス
-# (`crates/…`)。違反の行は次の形。
+# 照らすファイルと字句の分け方は `pair-brackets-check.sh` の冒頭、出力・終了コード・検査できない理由はその
+# `show_pair_brackets_check_violations`(検査の名前は `chained-conditions`)。隣の `pair-brackets-check.sh` を読み込めない
+# ときも、そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
 #   <ファイル>:<行>: 3 つ以上の条件をつないだ式
 #     行は、その式の 1 つ目の二項の `&&` / `||` の行
 #   <ファイル>:<行>: 読めない形(<形>)
-#     形は 文字 / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧(どの形をどの行に出すかは `rust-tokens.sh` の
-#     冒頭の `rust_tokens_awk` と `rust_token_check_awk`)
-# 検査できないときは、理由を `chained-conditions: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `test-file-path.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない /
-# 走査(find・awk・sort)に失敗した、のどれか。
-#
-# 照らすファイル: `<根>/crates` の下のすべての `.rs`(src・単体テスト・結合テスト・`build.rs` など。crate の一覧を持たない)の
-# うち、`test-file-path.sh` の `is_crate_fixtures_path` に当たらないもの。字句は `rust-tokens.sh` の `rust_tokens_awk` で分ける
-# (doc・コメント・文字列・raw 文字列の中は字句にならない)。
+#     形は `pair-brackets-check.sh` の冒頭「読めない形」
 #
 # 数え方
 # - 式ごとに、二項の `&&` / `||` を数える。式を終えるときに 2 つ以上(条件が 3 つ以上)なら出す
@@ -66,36 +58,31 @@
 # - `>` の直後の `&&` / `||`(`a && b == PhantomData::<u8> && c`)。`a > &&b` の `&&` を参照と読むため、`>` を単項の直前の記号に
 #   数える
 # - `&` / `|` を 1 つずつ使った論理演算(`a & b & c`)。ビット演算と区別しない
-# - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
-# - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のリンクは
-#   `folder-deps.sh` が落とす)
-# - crate の `tests/fixtures/` の下(結合テストが入力に使う置き場。直下の `main.rs` と `mod.rs` は `folder-deps.sh` が落とす)
-# - doc のコードブロック(doctest)の中・マクロの展開先(crate の src の `macro_rules` は `macro-rules.sh` が落とす)
+# - `pair-brackets-check.sh` の冒頭「見ない形」のもの
 # - ハーネスの bash(`[[ a && b && c ]]`)
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
 set -uo pipefail
 
+check_name=chained-conditions
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
 exit_unavailable() {
-  printf 'chained-conditions: %s\n' "$1" >&2
+  printf '%s: %s\n' "$check_name" "$1" >&2
   exit 2
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
-. "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
-. "$here/rust-tokens.sh" || exit_unavailable "$here/rust-tokens.sh を読み込めません"
-
-root="${1:-.}"
+. "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='3 つ以上の条件を論理演算子(&& / ||)でつないだ式があります(左から 2 つずつ束ねて名前を付けた変数に分けます。前の条件に守られた条件や let chain のように左から束ねられない式は、関数・メソッドか if の入れ子へ出します。rules/naming.md「条件を組んだ式に名前を付ける」。直し方・数え方・見ない形は harness/githooks/lib/chained-conditions.sh の冒頭)'
 
-# 照らすファイル(`is_checked_file`)の字句の列を、ファイルを読み終えるたびに(`check_tokens`)式ごとに二項の `&&` / `||` を
-# 数えて、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。`rust-tokens.sh` の `rust_token_check_awk` の後ろに連結する
+# 照らすファイル(`pair-brackets-check.sh` の冒頭)の字句の列を、ファイルを読み終えるたびに(`check_tokens`)式ごとに二項の
+# `&&` / `||` を数えて、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
+# `show_pair_brackets_check_violations` が `rust-tokens.sh` の `rust_token_check_awk` の後ろに連結する
 # (ファイルごとに字句の列を溜める骨組みと、括弧の対の表と、それを引いて開き括弧の対の閉じ括弧の位置を返す `group_end` はその
 # awk が持つ)。式は入れ子の段ごとに持ち(`expression_depth`)、中を別の式に数える開き括弧の対の閉じ括弧の位置を表に持つ
 # (`closes_expression_at`)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
@@ -169,7 +156,6 @@ function read_token(k,   t) {
   if (separates_expressions(k)) { end_expression(); return }
   if (is_logical_operator_spelling(t)) count_if_binary(k)
 }
-function is_checked_file(p) { return !is_crate_fixtures_path(p) }
 function check_tokens(   k) {
   split("", closes_expression_at)
   expression_depth = 0
@@ -179,20 +165,5 @@ function check_tokens(   k) {
 }
 '
 
-if [ ! -d "$root/crates" ]; then
-  exit_unavailable "$root/crates はディレクトリではありません"
-fi
-
-found="$(RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
-  awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$rust_tokens_awk$rust_token_check_awk$violations_awk" | LC_ALL=C sort -u)"
-scan_status=$?
-if [ "$scan_status" -ne 0 ]; then
-  exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
-fi
-
-if [ -z "$found" ]; then
-  exit 0
-fi
-
-printf '%s\n' "$heading" "$found"
-exit 1
+show_pair_brackets_check_violations "$check_name" "$heading" "$violations_awk" "$@"
+exit $?

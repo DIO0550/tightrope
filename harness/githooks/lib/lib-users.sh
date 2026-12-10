@@ -94,6 +94,7 @@ checked_libs="$(cat <<'checked_libs'
 crate-src-root.sh
 disallowed-clippy.sh
 io-places.sh
+pair-brackets-check.sh
 rust-lexical.sh
 rust-tokens.sh
 test-file-path.sh
