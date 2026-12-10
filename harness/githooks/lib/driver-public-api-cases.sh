@@ -1847,6 +1847,54 @@ run_case deny "$r1:2: 読めない形(型の位置のマクロ)" \
   'R130 impl の後ろの :: で始まるパスの型の位置のマクロが段の途中で改行する(pub fn f() -> impl<改行>::m::<改行>ret!(std::fs::File))ときは、最後の段の行ではなくパスの最初の段の行に 読めない形(型の位置のマクロ)を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub fn f<const>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R131 名前の無い const 引数(pub fn f<const>() {})は、読めない形(名前の無い const 引数)だけを出し、後ろの > を型引数として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<const, T>() {}' || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(名前の無い const 引数)" \
+  'R132 名前の無い const 引数の後ろの型引数(pub fn f<const, T>() {})は、型引数 T と 読めない形(名前の無い const 引数)を出し、間の , を型引数として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"pub fn f<const 'a>() {}" || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  "R133 const の後ろがライフタイムの引数(pub fn f<const 'a>() {})は、読めない形(名前の無い const 引数)だけを出し、ライフタイムの名前 a を型引数として出さない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<\nconst\n>() {}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(名前の無い const 引数)" \
+  'R134 名前の無い const 引数が行をまたぐ(pub fn f<<改行>const<改行>>() {})ときは、< の行でも > の行でもなく const の行に 読めない形(名前の無い const 引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl<const> X {}\npub fn g<const>() {}\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(名前の無い const 引数)"$'\n'"$r1:2: 読めない形(名前の無い const 引数)" \
+  'R135 名前の無い const 引数を持つ項目が 2 つある(impl<const> X {}<改行>pub fn g<const>() {})と、self の型の X と、項目ごとに 読めない形(名前の無い const 引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S<const>' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R136 名前の無い const 引数の後ろで字句の列が終わる struct(pub struct S<const>)は、読めない形(名前の無い const 引数)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<const 1>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R137 const の後ろが数の引数(pub fn f<const 1>() {})は、読めない形(名前の無い const 引数)だけを出し、数の 1 を型引数として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<const "x">() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R138 const の後ろが文字列の引数(pub fn f<const "x">() {})は、読めない形(名前の無い const 引数)だけを出し、文字列を型引数として出さない' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
