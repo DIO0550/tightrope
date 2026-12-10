@@ -961,6 +961,12 @@ run_case deny "$r1:1: dyn super::T"$'\n'"$r1:1: impl crate::m::U" \
   run_with_root "$tree"
 
 place_tree || exit 1
+place_case <<<"pub fn f(x: impl 'a + Trait) {}" || exit 1
+run_case deny "$r1:1: impl a"$'\n'"$r1:1: Trait" \
+  "D96 impl の後ろがライフタイム(impl 'a + Trait)なら、impl a と後ろの Trait の 2 行を出す(落とす側へ倒した代償)" \
+  run_with_root "$tree"
+
+place_tree || exit 1
 place_case <<<'pub fn f() -> impl Self::X { loop {} }' || exit 1
 run_case deny "$r1:1: impl Self::X" \
   'D97 Self:: で始まるパスの impl(pub fn f() -> impl Self::X)は、Self:: を含めたパス全体の impl Self::X の 1 行だけを出す' \
@@ -1768,6 +1774,12 @@ place_tree || exit 1
 place_case <<<'pub fn f() -> impl ::m::' || exit 1
 run_case deny "$r1:1: impl ::m"$'\n'"$r1:1: 読めない形(終わらない項目)" \
   'R124 impl の後ろの :: で始まるパスの途中の :: で字句の列が終わる(pub fn f() -> impl ::m::)と、impl ::m と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> dyn ::' || exit 1
+run_case deny "$r1:1: dyn ::"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R125 dyn の後ろの先頭の :: で字句の列が終わる(pub fn f() -> dyn ::)と、dyn :: と 読めない形(終わらない項目)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
