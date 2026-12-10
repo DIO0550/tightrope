@@ -11,11 +11,11 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13 は
+# 許可表を変えるケース(P3・P11・P24・P28・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13 は
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。
-# 許可表に行を足す U12 も、P3・P11・P24・U9・U10 と同じく検査の写しを呼ぶ。
+# 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -372,6 +372,13 @@ place_case <<<'impl ::std::marker::Unpin for CodebaseError {}' || exit 1
 run_case deny "$control_line" \
   'P27 :: で始まる trait のパスの impl(impl ::std::marker::Unpin for CodebaseError {})は、trait のパスを名前として照らさず何も出さない' \
   run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'pub fn f() -> impl ::m::T { loop {} }' || exit 1
+copied_script="$(script_copy_with_row_of "$work/leading-colons-script" 'impl ::m::T driver')" || exit 1
+run_case deny "$control_line" \
+  'P28 :: で始まる許可表の綴り(写しに impl ::m::T driver)の impl(pub fn f() -> impl ::m::T)は、impl の綴りも後ろのパスも出さない' \
+  bash "$copied_script" "$tree"
 
 # 落とす
 
@@ -921,6 +928,78 @@ place_tree || exit 1
 place_case <<<'pub fn f(x: [std::fs::File; (M != 0) as usize], y: std::fs::ReadDir) {}' || exit 1
 run_case deny "$r1:1: M"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir"$'\n'"$r1:1: usize" \
   'D90 配列の長さの比較(M != 0)の != の ! をマクロの ! と読まず、M と後ろの引数の std::fs::ReadDir も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: impl ::m::T) {}' || exit 1
+run_case deny "$r1:1: impl ::m::T" \
+  'D91 :: で始まるパスの impl(pub fn f(x: impl ::m::T))は、先頭の :: を含めたパス全体の impl ::m::T の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: &dyn ::m::T) {}' || exit 1
+run_case deny "$r1:1: dyn ::m::T" \
+  'D92 :: で始まるパスの dyn(pub fn f(x: &dyn ::m::T))は、先頭の :: を含めたパス全体の dyn ::m::T の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: impl ::m::T + ::n::U) {}' || exit 1
+run_case deny "$r1:1: impl ::m::T"$'\n'"$r1:1: ::n::U" \
+  'D93 impl の後ろの :: で始まる 2 つの境界(impl ::m::T + ::n::U)は、1 つ目を impl ::m::T、+ の後ろを ::n::U として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(x: impl\n::m::T) {}\n' | place_case || exit 1
+run_case deny "$r1:1: impl ::m::T" \
+  'D94 impl と :: で始まるパスが別の行にある(impl<改行>::m::T)ときは、impl の行に impl ::m::T を 1 行だけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: &dyn super::T, y: impl crate::m::U) {}' || exit 1
+run_case deny "$r1:1: dyn super::T"$'\n'"$r1:1: impl crate::m::U" \
+  'D95 super:: / crate:: で始まるパスの dyn / impl(&dyn super::T・impl crate::m::U)は、パス全体の dyn super::T と impl crate::m::U を 1 行ずつ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl Self::X { loop {} }' || exit 1
+run_case deny "$r1:1: impl Self::X" \
+  'D97 Self:: で始まるパスの impl(pub fn f() -> impl Self::X)は、Self:: を含めたパス全体の impl Self::X の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: &dyn Self::X) {}' || exit 1
+run_case deny "$r1:1: dyn Self::X" \
+  'D98 Self:: で始まるパスの dyn(pub fn f(x: &dyn Self::X))は、Self:: を含めたパス全体の dyn Self::X の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(t: impl ::FnOnce()) {}' || exit 1
+run_case deny "$r1:1: impl ::FnOnce" \
+  'D99 許可表の impl FnOnce に先頭の :: を付けたパスの impl(pub fn f(t: impl ::FnOnce()))は、許可表の綴りと読まず、impl ::FnOnce の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl crate!() { loop {} }' || exit 1
+run_case deny "$r1:1: impl crate" \
+  'D100 impl の後ろがキーワード 1 つのパスのマクロの呼び出し(pub fn f() -> impl crate!())は、型の位置のマクロと読まず、impl crate の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: &dyn super![]) {}' || exit 1
+run_case deny "$r1:1: dyn super" \
+  'D101 dyn の後ろがキーワード 1 つのパスのマクロの呼び出し(pub fn f(x: &dyn super![]))は、型の位置のマクロと読まず、dyn super の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl ::Self!{} { loop {} }' || exit 1
+run_case deny "$r1:1: impl ::Self" \
+  'D102 impl の後ろが先頭の :: とキーワード 1 つのパスのマクロの呼び出し(pub fn f() -> impl ::Self!{})は、型の位置のマクロと読まず、先頭の :: を含めた impl ::Self の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl Self::Self!() { loop {} }' || exit 1
+run_case deny "$r1:1: impl Self::Self" \
+  'D103 impl の後ろのパスの最後の段がキーワードのマクロの呼び出し(pub fn f() -> impl Self::Self!())は、型の位置のマクロと読まず、パス全体を綴った impl Self::Self の 1 行だけを出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -1683,6 +1762,42 @@ place_tree || exit 1
 place_case <<<'pub union' || exit 1
 run_case deny "$r1:1: 読めない形(終わらない項目)" \
   'R123 名前も本体も ; も無いまま字句の列が終わる union(pub union)は、union の行に 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl ::m::' || exit 1
+run_case deny "$r1:1: impl ::m"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R124 impl の後ろの :: で始まるパスの途中の :: で字句の列が終わる(pub fn f() -> impl ::m::)と、impl ::m と 読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl\n::m::ret!(std::fs::File) { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)" \
+  'R126 impl の後ろの :: で始まるパスの型の位置のマクロ(pub fn f() -> impl<改行>::m::ret!(std::fs::File))は、パスの最初の段の行に 読めない形(型の位置のマクロ)だけを出し、impl も括弧の中の std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl ret!(std::fs::File) { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R127 impl の後ろの型の位置のマクロ(pub fn f() -> impl ret!(std::fs::File))は、読めない形(型の位置のマクロ)だけを出し、impl ret も括弧の中の std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(x: &dyn ret!(std::fs::File)) {}' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R128 dyn の後ろの型の位置のマクロ(pub fn f(x: &dyn ret!(std::fs::File)))は、読めない形(型の位置のマクロ)だけを出し、dyn ret も括弧の中の std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl crate::m::ret!(std::fs::File) { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
+  'R129 impl の後ろの crate:: で始まるパスの型の位置のマクロ(pub fn f() -> impl crate::m::ret!(std::fs::File))は、読めない形(型の位置のマクロ)だけを出し、impl crate::m::ret も括弧の中の std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl\n::m::\nret!(std::fs::File) { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)" \
+  'R130 impl の後ろの :: で始まるパスの型の位置のマクロが段の途中で改行する(pub fn f() -> impl<改行>::m::<改行>ret!(std::fs::File))ときは、最後の段の行ではなくパスの最初の段の行に 読めない形(型の位置のマクロ)を出す' \
   run_with_root "$tree"
 
 # 検査できない
