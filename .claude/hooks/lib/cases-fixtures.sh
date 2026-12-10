@@ -6,8 +6,8 @@
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
-# それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの、パイプの容量を超える行を出すものと、
-# here-string の一時ファイルを書けなくしてコマンドを走らせるもの。
+# それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの、行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
+# パイプの容量を超える行を出すものと、here-string の一時ファイルを書けなくしてコマンドを走らせるもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -319,13 +319,22 @@ disallowed_items_of() {
 # 改行を除いて 4 バイト以上の行なら、その行をこの回数並べるとパイプの容量（64KiB）を超える行数。
 pipe_overflow_lines=20000
 
+# 渡した行を、渡した回数だけ並べて出す。1 回ごとに改行で終える。
+#
+# $1 並べる回数
+# $2 1 回に出す行。改行を含めば、その改行で分かれた複数の行を 1 回に出す
+repeated_lines_of() {
+  local count
+  for ((count = 0; count < $1; count++)); do
+    printf '%s\n' "$2"
+  done
+}
+
 # 1 行を `pipe_overflow_lines` 回出す。
 #
 # $1 出す行
 lines_past_pipe_capacity() {
-  local filler
-  printf -v filler '%*s' "$pipe_overflow_lines" ''
-  printf '%s' "${filler// /"$1"$'\n'}"
+  repeated_lines_of "$pipe_overflow_lines" "$1"
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで
