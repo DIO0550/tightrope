@@ -88,6 +88,7 @@ expect_not_merge "echo の引数の gh pr merge には当たらない" 'echo gh 
 
 # フックを走らせ、終了コードが 0 で、stdout の additionalContext に期待する文言が
 # 含まれるか（期待が空なら stdout が空か）を確かめる。
+# 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 expect_hook() {
   local name="$1"
   local input="$2"
@@ -111,7 +112,7 @@ expect_hook() {
     context="$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)" || context=""
     if [ "$event" != "PostToolUse" ]; then
       reason="hookSpecificOutput.hookEventName が PostToolUse でない"
-    elif ! printf '%s' "$context" | grep -qF -- "$expected_message"; then
+    elif ! [[ $context == *"$expected_message"* ]]; then
       reason="additionalContext に「${expected_message}」が無い"
     fi
   fi

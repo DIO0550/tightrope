@@ -44,6 +44,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/table-sourcing-cases.sh` | `harness/githooks/pre-push` | 判定表（`*-cases.sh`）が共有の lib（`cases-*.sh`）を読む行が 0 以外の exit で終わるかを照らし、lib の末尾を壊した写しで `chained-conditions-cases.sh` が 1 で終わるかを見る |
 | `lib/cases-report-cases-cases.sh` | `harness/githooks/pre-push` | `cases-report-cases.sh` の判定表。判定表を並べた一覧がパイプの容量を何倍も超えても、写しの相手役の照合を取り違えないかを見る |
 | `lib/table-sourcing-cases-cases.sh` | `harness/githooks/pre-push` | `table-sourcing-cases.sh` の判定表。判定表を並べた一覧と `chained-conditions-cases.sh` の出力がパイプの容量を超えても、写しの照合と走らせ方の判定を取り違えないかを見る |
+| `lib/hook-canary-test-cases.sh` | `harness/githooks/pre-push` | `hook-canary-test.sh` の判定表。フックの標準エラーがパイプの容量を超えても、写しの `hook-canary-test.sh` が出るべき文言・出てはいけない文言を取り違えないかを見る |
 | `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
@@ -168,6 +169,24 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 **PreToolUse の deny だけは例外で、判定は出力に出る。** `permissionDecision` の JSON を返して
 `exit 0` で終わるので、終了コードでは deny と pass が区別できない（判定表は `decide_by_permission` で読む）。
 
+## `*-test.sh` が出力に文言を探す形
+
+直下の `*-test.sh` は、フックの出力に文言があるかを、文言を引用符で囲んだ `[[ $output == *"$message"* ]]` で探す
+（引用符の中の `*` や `[` も文字どおりに比べる）。
+
+- **パイプの先の `grep -q` に渡さない。** 出力が大きいと一致を不一致と読む（仕組みは `lib/cases-report.sh` の冒頭）。
+  出るべき文言が出ているのに FAIL になり、出てはいけない文言が出ているのに ok になる
+- **here-string で `grep` に渡さない。** here-string を一時ファイルに書けないと、grep は走らずに不一致と同じ 1 で終わる。
+  出てはいけない文言を見る枝はその 1 を「見つからなかった」= ok と読むので、`lib/cases-report.sh` の冒頭が
+  here-string を使う前提の「pass・成功の側へ倒れる読み方にしない」が、この枝では成り立たない。`[[ ]]` は一時ファイルを使わない
+- 出るべき文言が空なら `*""*` がいつも一致するので、何も見ない。出てはいけない文言は、空を除いてから探す
+
+落ちる検査があるのは、`hook-canary-test.sh` の 2 行（出るべき文言・出てはいけない文言を見る枝）がパイプの先の
+`grep -q` へ戻ることだけ（`lib/hook-canary-test-cases.sh` が、パイプの容量を超える出力で確かめる）。引用符を外す
+（`*$message*`）ことと here-string へ戻すことは、上の決まりにあるだけで落ちる検査は無い。残りの
+`post-edit-rust-test.sh`・`post-merge-review-test.sh`・`pre-push-check-test.sh`・`session-url-notice-test.sh` の行にも
+検査は無い。
+
 ## 動作確認
 
 ```bash
@@ -185,6 +204,7 @@ bash .claude/hooks/lib/cases-report-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases.sh
 bash .claude/hooks/lib/cases-report-cases-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases-cases.sh
+bash .claude/hooks/lib/hook-canary-test-cases.sh
 
 # 発火ログが書き出されること(見出し + skill の 2 行)
 d="$(mktemp -d)"

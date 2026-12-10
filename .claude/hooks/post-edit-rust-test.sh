@@ -23,6 +23,7 @@ payload_of() {
 
 # 期待する終了コードと、出力に出るべき文言・出てはいけない文言を突き合わせる。
 # 落ちたテストの出力をそのまま出す（どの検査で落ちたのかを読み違えないため）。
+# 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 #
 # Why（終了コードだけを見ない）: fmt で落ちても clippy で落ちても終了コードは 2 で揃うので、
 # どちらの段で落ちたのかを見ないと「fmt が落ちたら clippy を走らせない」を確かめられない。
@@ -37,12 +38,15 @@ expect_result() {
   local output
   output="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$workspace" bash "$hook" 2>&1)" || actual=$?
 
+  local unexpected_shown=no
+  [ -n "$unexpected_message" ] && [[ $output == *"$unexpected_message"* ]] && unexpected_shown=yes
+
   local reason=""
   if [ "$actual" -ne "$expected" ]; then
     reason="終了コードが ${expected} ではなく ${actual}"
-  elif [ -n "$expected_message" ] && ! printf '%s' "$output" | grep -qF -e "$expected_message"; then
+  elif ! [[ $output == *"$expected_message"* ]]; then
     reason="出力に「${expected_message}」が無い"
-  elif [ -n "$unexpected_message" ] && printf '%s' "$output" | grep -qF -e "$unexpected_message"; then
+  elif [ "$unexpected_shown" = "yes" ]; then
     reason="出力に「${unexpected_message}」が出た"
   fi
 

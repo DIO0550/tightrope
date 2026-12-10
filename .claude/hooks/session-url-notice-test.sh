@@ -35,6 +35,7 @@ mkdir -p "$empty_path"
 # 期待する終了コードと、stdout に出るべき文言・出てはいけない文言を突き合わせる。
 # stdout だけを受ける。SessionStart が Claude のコンテキストに入れるのは stdout なので。
 # 第 5 引数に空文字を渡すと CLAUDE_CODE_REMOTE_SESSION_ID を未設定にする。
+# 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 expect_result() {
   local name="$1"
   local expected_message="$2"
@@ -55,12 +56,15 @@ expect_result() {
       "$bash_path" "$hook" 2>/dev/null)" || actual=$?
   fi
 
+  local unexpected_shown=no
+  [ -n "$unexpected_message" ] && [[ $output == *"$unexpected_message"* ]] && unexpected_shown=yes
+
   local reason=""
   if [ "$actual" -ne 0 ]; then
     reason="終了コードが 0 ではなく ${actual}"
-  elif [ -n "$expected_message" ] && ! printf '%s' "$output" | grep -qF -- "$expected_message"; then
+  elif ! [[ $output == *"$expected_message"* ]]; then
     reason="stdout に「${expected_message}」が無い"
-  elif [ -n "$unexpected_message" ] && printf '%s' "$output" | grep -qF -- "$unexpected_message"; then
+  elif [ "$unexpected_shown" = "yes" ]; then
     reason="stdout に「${unexpected_message}」が出た"
   fi
 
