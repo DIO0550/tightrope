@@ -28,12 +28,17 @@
 #     名前の無い const 引数は、照らす項目の型引数の並びで `const` の後ろの字句が識別子かキーワードでない(`<const>`・
 #     `<const, T>`・`<const 'a>`・`<const 1>`・`<const "x">`)とき、`const` の行に出す
 #     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
-#     属性・可視性・修飾子を飛ばした後ろで字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に出す
-#     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま字句の列が終わると、属性・可視性・
-#     修飾子を飛ばした後ろの項目のキーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に出す。
-#     ファイルは字句分け・括弧の対・項目の順に読み、終わらない項目は項目を字句の列の終わりまで読んだところで調べる。そこまでに
-#     そのファイルで読めない形を 1 つでも出していれば出さない(字句分けと括弧の対で後ろの行に出したものも数える)。項目を
-#     読み終えた後に出す項目の並びの外の impl とは重なる
+#     属性・可視性・修飾子を飛ばした後ろでファイルの字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に
+#     出す。inline の mod・impl・trait の本体の閉じ括弧で終わるもの(`mod m { #![a] }`)は出さない
+#     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わる(ファイルなら
+#     字句の列が終わる、inline の mod・impl・trait の本体なら閉じ括弧に着く)と、属性・可視性・修飾子を飛ばした後ろの項目の
+#     キーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に出す。項目の終わりの字句は、その項目を
+#     囲む並びの終わりより先では探さない。
+#     ファイルは字句分け・括弧の対・項目の順に読み、終わらない項目は項目を並びの終わり(閉じ括弧か字句の列の終わり)まで読んだ
+#     ところで調べる。そこまでにそのファイルで読めない形を 1 つでも出していれば出さない(字句分けと括弧の対で後ろの行に出した
+#     ものも数える)。そこより後ろで出す読めない形(後ろの項目の項目でない字句、項目を読み終えた後に出す項目の並びの外の impl
+#     など)は縛らず重ねて出すので、どの終わらない項目を出すかは読む順に依存する(同じファイルの 2 つ目の並びの終わらない
+#     項目は、1 つ目を出していれば出さない)
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない / 根を 2 つ以上受け取った /
 #   根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外はファイルとして探す) /
@@ -49,7 +54,7 @@
 # - pub な trait の見出しと、中の項目のシグネチャ・関連型
 # - pub な const / static の型
 # - `pub use` の葉(`*`・`{…}` の中の名前・モジュールの名前を含む)。結んだ名前が許可表の綴りでなければ(`as` の後ろで
-#   字句の列が終わるものを含む)葉の名前を出す
+#   項目の並びが終わるものを含む)葉の名前を出す
 # - `type` の右辺(可視性によらない)
 # - impl(可視性によらない): 型引数と境界、self の型、`where`、中のすべての fn のシグネチャ・関連型・関連 const の型。
 #   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`。対の `>` が無い `<` なら `<` だけ)の後ろに `for` があれば
@@ -157,11 +162,11 @@
 # - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
 # - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
-# - ファイルの途中の、本体を持たない項目(`pub struct S`・`pub enum E`・`pub union U`・`pub trait T`・`impl X` など。rustc が
-#   受け付けない形)。本体が無いことを読めない形として出さず、見出しの終わりの字句を後ろの項目の中に探し、それより前の後ろの
-#   項目の字句を見出しとして照らす(`pub struct S<X>` の次の行が `pub fn g() …` なら、`fn` と `g` を名前として出す)。
-#   見出しの名前と型引数は照らす。字句の列の終わりまで見出しの終わりの字句が無い項目は、見出しを照らし、上の読めない形
-#   (終わらない項目)に当たる
+# - 項目の並び(ファイル・inline の mod・impl・trait の本体)の途中の、本体を持たない項目(`pub struct S`・`pub enum E`・
+#   `pub union U`・`pub trait T`・`impl X` など。rustc が受け付けない形)。本体が無いことを読めない形として出さず、見出しの
+#   終わりの字句を同じ並びの後ろの項目の中に探し、それより前の後ろの項目の字句を見出しとして照らす(`pub struct S<X>` の
+#   次の行が `pub fn g() …` なら、`fn` と `g` を名前として出す)。見出しの名前と型引数は照らす。並びの終わりまで見出しの
+#   終わりの字句が無い項目は、見出しを照らし、上の読めない形(終わらない項目)に当たる
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -302,7 +307,12 @@ done <<<"$exposable_spellings"
 # 項目を読む関数
 # - `parse_keyword_item(k, checked)`: 属性・可視性・修飾子を飛ばした後ろの k の字句(項目のキーワード。項目の位置のマクロの
 #   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。項目の終わり(本体の閉じか `;`)が
-#   無いまま字句の列が終われば `ntok` より後ろ。checked は、項目が pub か、照らす項目の中にあるか
+#   無いまま項目の並びが終われば `item_list_end` 以降。checked は、項目が pub か、照らす項目の中にあるか
+# - `item_list_end`: 読んでいる項目を囲む項目の並びの終わりの位置。ファイルなら `ntok + 1`(ファイルごとに `check_tokens` が
+#   置く)、inline の mod・impl・trait の本体ならその閉じ括弧の位置(`parse_items_in` が置き、本体を読み終えたら戻す)。
+#   項目の終わりの字句を探す走査(`stop_at`)はここで止まり、見つからなければこの位置を返す
+# - `enclosing_list_end`: 項目の並びの閉じ括弧の位置 → その並びを読み始める前の `item_list_end`(`parse_items_in` が退避し、
+#   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
 violations_awk='
@@ -320,12 +330,12 @@ function add_exposable_row(row,   fields) {
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
 function stop_at(k, stops,   t) {
-  for (; k <= ntok; k++) {
+  for (; k < item_list_end; k++) {
     t = tok[k]
     if (index(stops, " " t " ")) return k
     if (is_opener(t)) k = group_end(k)
   }
-  return ntok + 1
+  return item_list_end
 }
 function report_unpaired_angle(k) {
   if (unpaired_angle_reported) return
@@ -432,6 +442,7 @@ function read_const_generic(k, checked) {
   if (checked) report_unreadable(tline[k], "名前の無い const 引数")
 }
 function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
+  if (k >= item_list_end) return k - 1
   if (tok[k] != "<") return k - 1
   last = angle_end(k)
   if (last > ntok) return k - 1
@@ -535,6 +546,7 @@ function parse_tuple_fields(e, checked,   w) {
 function parse_struct(k, checked,   e, w) {
   e = parse_header(k, checked, " { ( ; where ")
   if (tok[e] == "where") { w = stop_outside_angles(e, " { ; "); if (checked) check_region(e + 1, w); e = w }
+  if (e >= item_list_end) return e
   if (tok[e] == ";") return e
   if (tok[e] == "(") return parse_tuple_fields(e, checked)
   if (checked) return parse_fields(e, !all_fields)
@@ -542,6 +554,7 @@ function parse_struct(k, checked,   e, w) {
 }
 function parse_enum(k, checked,   e, b, v, ve, has_fields) {
   e = parse_header(k, checked, " { ")
+  if (e >= item_list_end) return e
   if (!checked) return group_end(e)
   b = group_end(e)
   for (v = e + 1; v < b; v = ve + 1) {
@@ -557,12 +570,17 @@ function parse_items_in(k, checked, scope,   b, saved_scope) {
   saved_scope = definition_scope
   definition_scope = scope
   b = group_end(k)
+  enclosing_list_end[b] = item_list_end
+  item_list_end = b
   for (k = k + 1; k < b; k++) k = parse_item(k, checked)
+  item_list_end = enclosing_list_end[b]
+  delete enclosing_list_end[b]
   definition_scope = saved_scope
   return b
 }
 function parse_trait(k, checked,   e) {
   e = parse_header(k, checked, " { ")
+  if (e >= item_list_end) return e
   return parse_items_in(e, checked, 0)
 }
 function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_impl) {
@@ -578,6 +596,7 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   is_trait_impl = path_end > 0 && tok[trait_path_end] == "for"
   if (is_trait_impl) { check_region(path_end, trait_path_end); check_region(trait_path_end + 1, e) }
   if (!is_trait_impl) check_region(g + 1, e)
+  if (e >= item_list_end) return e
   return parse_items_in(e, 1, 0)
 }
 function joined_path(prefix, name) {
@@ -611,7 +630,7 @@ function parse_use(k, checked,   e, j, t, prefix, depth, prefixes, leaf, use_pat
     bound = t
     if (t == "self") { use_path = prefix; bound = last_segment_of(prefix) }
     follows_as = tok[j + 1] == "as"
-    ends_after_as = follows_as && j + 2 > ntok
+    ends_after_as = follows_as && j + 2 >= item_list_end
     binds_after_as = follows_as && !ends_after_as
     if (binds_after_as) { bound = tok[j + 2]; j += 2 }
     if (ends_after_as) { bound = ""; j++ }
@@ -629,7 +648,7 @@ function parse_const(k, checked,   e, colon) {
 }
 function parse_type_alias(k) { return parse_header(k, 1, " ; ") }
 function parse_mod(k,   name, mod_path, guarded, names_test_path, unguarded_test_mod, saved_prefix, saved_depth, b) {
-  if (k >= ntok) return ntok + 1
+  if (k + 1 >= item_list_end) return item_list_end
   name = bare_name_of(tok[k + 1])
   mod_path = mod_prefix name
   guarded = has_cfg_test || cfg_test_depth > 0
@@ -657,7 +676,7 @@ function report_definition(k,   name) {
 function starts_struct(k,   names_union, ends_at_union) {
   if (tok[k] == "struct") return 1
   names_union = tok[k] == "union" && tkind[k + 1] == "I"
-  ends_at_union = tok[k] == "union" && k == ntok
+  ends_at_union = tok[k] == "union" && k + 1 == item_list_end
   return names_union || ends_at_union
 }
 function starts_extern_crate(k) { return tok[k] == "extern" && tok[k + 1] == "crate" }
@@ -714,9 +733,10 @@ function parse_item_body(k, inside_checked,   checked, last) {
   k = skip_visibility(k)
   k = skip_qualifiers(k)
   if (k > ntok) { report_unreadable(tline[ntok], "項目でない字句 "); return k }
+  if (k == item_list_end) return k
   checked = is_pub || inside_checked
   last = parse_keyword_item(k, checked)
-  if (last > ntok) report_unended_item(k)
+  if (last >= item_list_end) report_unended_item(k)
   return last
 }
 function parse_item(k, inside_checked,   saved, last) {
@@ -748,6 +768,7 @@ function check_tokens(   k) {
   sub(/\.rs$/, "/", mod_prefix)
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
   definition_scope = 1
+  item_list_end = ntok + 1
   for (k = 1; k <= ntok; k++) k = parse_item(k, 0)
   report_nested_impls()
 }
