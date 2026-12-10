@@ -110,6 +110,8 @@ bash_input() {
   jq -n --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}'
 }
 
+# 期待する終了コードと、検査を呼んだかと、stderr に出るべき文言を突き合わせる。
+# 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 expect_hook() {
   local name="$1"
   local check_exit="$2"
@@ -137,7 +139,7 @@ expect_hook() {
     reason="終了コードが ${expected_status} ではなく ${hook_status}"
   elif [ "$called" != "$expected_called" ]; then
     reason="検査を呼んだか: ${expected_called} を期待したが ${called}"
-  elif [ -n "$expected_message" ] && ! printf '%s' "$hook_output" | grep -qF "$expected_message"; then
+  elif ! [[ $hook_output == *"$expected_message"* ]]; then
     reason="出力に「${expected_message}」が無い"
   fi
   report "$name" "$reason" "$hook_output"

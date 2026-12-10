@@ -68,8 +68,9 @@ run_copy() {
   PATH="${2:-}$PATH" bash "$1/.claude/hooks/lib/cases-report-cases.sh" 2>/dev/null
 }
 
-# 根の下から写しの `tables_sourcing_cases_report` と同じ条件で集めた判定表の一覧の大きさを、パイプの容量と比べて出す
-# (`容量を超える` / `容量以下`)。一覧を出せなければ `一覧を出せなかった`。
+# 根の下から写しの `tables_sourcing_cases_report` と同じ条件で集めた判定表の一覧の大きさを、`cases-fixtures.sh` の
+# `bytes_against_pipe_capacity_of` でパイプの容量と比べて出す(`容量を超える` / `容量以下`)。一覧を出せなければ
+# `一覧を出せなかった`。
 #
 # $1 集める根
 table_list_against_pipe_capacity_of() {
@@ -79,11 +80,7 @@ table_list_against_pipe_capacity_of() {
     echo 一覧を出せなかった
     return 0
   fi
-  if [ "$((bytes))" -gt "$pipe_capacity_bytes" ]; then
-    echo 容量を超える
-    return 0
-  fi
-  echo 容量以下
+  bytes_against_pipe_capacity_of "$bytes"
 }
 
 with_partner_output=""

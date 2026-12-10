@@ -36,6 +36,7 @@ payload_of() {
 
 # 期待する終了コードと、stderr に出るべき文言・出てはいけない文言を突き合わせる。
 # stderr だけを受ける。PreToolUse が exit 2 で Claude に返すのは stderr だけなので。
+# 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 expect_result() {
   local name="$1"
   local expected="$2"
@@ -48,12 +49,15 @@ expect_result() {
   local output
   output="$(printf '%s' "$payload" | PATH="$path" "$bash_path" "$hook" 2>&1 >/dev/null)" || actual=$?
 
+  local unexpected_shown=no
+  [ -n "$unexpected_message" ] && [[ $output == *"$unexpected_message"* ]] && unexpected_shown=yes
+
   local reason=""
   if [ "$actual" -ne "$expected" ]; then
     reason="終了コードが ${expected} ではなく ${actual}"
-  elif [ -n "$expected_message" ] && ! printf '%s' "$output" | grep -qF -- "$expected_message"; then
+  elif ! [[ $output == *"$expected_message"* ]]; then
     reason="stderr に「${expected_message}」が無い"
-  elif [ -n "$unexpected_message" ] && printf '%s' "$output" | grep -qF -- "$unexpected_message"; then
+  elif [ "$unexpected_shown" = "yes" ]; then
     reason="stderr に「${unexpected_message}」が出た"
   fi
 
