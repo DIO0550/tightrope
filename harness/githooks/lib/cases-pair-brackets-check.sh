@@ -7,16 +7,17 @@
 # 隣の `io-places.sh` も読み込み、照らす場所を `io_places` で絞るので、その判定表は共有しない。
 #
 # 使い方: 判定表がこのファイルを source し、このファイルの関数の呼び出しに `|| exit 1` を付ける(このファイルを読み込めずに
-# 関数が無いときも、判定表を 1 で終える)。呼び出す時点で、`cases-fixtures.sh`・`cases-allowlist.sh` の関数と、次の大域変数・
+# 関数が無いときも、判定表を 1 で終える)。大域変数 `tree`(ケースの木の根。`place_tree` が消して置き直す)は、source する前に
+# 決め、source の後に変えない。それ以外は、呼び出す時点で、`cases-fixtures.sh`・`cases-allowlist.sh` の関数と、次の大域変数・
 # 関数が揃っていればよい。
 #   script          検査のスクリプトのパス
 #   work            標準出力・標準エラーと、失敗するプログラムと、検査の写し(`run_without_neighbor_case` が置く)を置くディレクトリ
-#   tree            ケースの木の根(`place_tree` が消して置き直す)
-#   infrastructure  木の infrastructure の crate のディレクトリ(`$tree/crates/infrastructure`)
-#   r1              `place_case` が置く `$infrastructure/src/r1.rs` の、根からのパス(U1〜U4 の期待の違反の行に使う)
 #   control_line    `place_control` が置く対照を報告する行(F3〜F8 の期待の違反の行に使う)
 #   place_control   判定表が定義する、対照の 1 行を `$infrastructure/src/control.rs` に置く関数(F3〜F8・E2〜E7 が呼ぶ)
-# 判定表は `place_tree`・`place_case` を定義し直さない。
+# このファイルは、読み込まれた時点で次の大域変数を決める。
+#   infrastructure  木の infrastructure の crate のディレクトリ(`$tree/crates/infrastructure`)
+#   r1              `place_case` が置く `$infrastructure/src/r1.rs` の、根からのパス(判定表と U1〜U4 の期待の違反の行に使う)
+# 判定表は `place_tree`・`place_case`・`infrastructure`・`r1` を定義し直さない。
 # 使う他の lib の関数は、`cases-fixtures.sh` の `place_file_under`・`failing_program_path_prefix` と、`cases-allowlist.sh` の
 # `run_case`・`run_unavailable_case`・`run_with_root`・`run_in_root`・`run_without_neighbor_case` と、`pair-brackets-check.sh` の
 # `show_pair_brackets_check_violations`(F9 が読み込んで呼ぶ)。
@@ -28,6 +29,9 @@
 # (除くのは `test-file-path.sh`・`rust-lexical.sh`・`rust-tokens.sh`・`pair-brackets-check.sh`)。
 #
 # 使う側は、このファイルを source する判定表(このファイルの名前で grep して引く)。
+
+infrastructure="$tree/crates/infrastructure"
+r1='crates/infrastructure/src/r1.rs'
 
 # 前のケースの木を消し、`control` と `r1` のモジュールを宣言するだけの `lib.rs` と、空の `tests/fixtures` を持つ
 # infrastructure を置く。
