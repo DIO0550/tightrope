@@ -104,10 +104,9 @@ report pass "$(verdict_of no-tests a.rs 300)" \
 report "deny a/b/tests.rs: 120 行,a/tests.rs: 101 行" "$(verdict_of two a/tests.rs 101 a/b/tests.rs 120)" \
   "上限を超えたファイルが 2 つあれば 2 つとも並べる"
 
-# CDPATH が設定された環境。pre-push と同じく、検査と <根> を相対パスで渡す。
+# CDPATH が設定された環境。pre-push と同じく、検査と <根> を相対パスで渡す。検査の写しは、隣の `*.sh` ごと置く。
 mkdir -p "$work/cdpath/harness/githooks/lib" "$work/cdpath/src/a"
-cp "$script" "$here/test-file-path.sh" "$work/cdpath/harness/githooks/lib/"
-cp "$here/crate-src-root.sh" "$work/cdpath/harness/githooks/lib/"
+place_script_copies "$here" "$work/cdpath/harness/githooks/lib" || exit 1
 write_lines "$work/cdpath/src/a/tests.rs" 1
 cdpath_output="$(cd "$work/cdpath" && CDPATH=. bash harness/githooks/lib/test-file-length.sh src)"
 cdpath_status=$?

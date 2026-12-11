@@ -5,10 +5,12 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 2 つ。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
-# PATH の先頭に置いて呼ぶ。
-# R1・D18 も基準の workspace B に手を入れて組む。E4〜E6 は E1〜E3 と同じ根を置き、検査できなかった理由が
-# 標準エラーに出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。
+# 走らせ方の例外は 3 つ。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。
+# R1・D18・D19 も基準の workspace B に手を入れて組み、D19 は根に壊れた `.cargo/config.toml` も置く。D20 は違反を足した
+# workspace B を名前が改行で終わる根 `ws<改行>` へ移し、違反の無い workspace B を `ws` に置いて、`ws<改行>` を渡す。
+# E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡し、検査できなかった理由が標準エラーに出るかまで照らす
+# (`cases-allowlist.sh` の `run_unavailable_case`)。E7b は E7 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 #
 # 使い方: bash harness/githooks/lib/crate-deps-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -217,6 +219,24 @@ place_member "$workspace/crates/extra" extra 'serde = "1"' || exit 1
 run_case deny 'extra: 許可表に行が無い crate' \
   'D18 表に行が無いメンバーの依存は照らさず、行が無いことの 1 行だけ出す' run_with_root "$workspace"
 
+place_workspace_b || exit 1
+append_to_member domain 'serde = "1"' || exit 1
+mkdir -p "$workspace/.cargo" || exit 1
+printf '[broken\n' >"$workspace/.cargo/config.toml"
+run_case deny 'domain: [dependencies] の serde(外部 crate)' \
+  'D19 根の外から根を渡すと、cargo は根の .cargo/config.toml を読まずに検査する' run_with_relative_root "$work" ws
+
+newline_root="$workspace
+"
+place_workspace_b || exit 1
+append_to_member domain 'serde = "1"' || exit 1
+rm -rf "$newline_root" || exit 1
+mv "$workspace" "$newline_root" || exit 1
+place_workspace_b || exit 1
+run_case deny 'domain: [dependencies] の serde(外部 crate)' \
+  'D20 名前が改行で終わる根を渡すと、改行を除いた名前の workspace ではなく渡した根を検査する' run_with_root "$newline_root"
+rm -rf "$newline_root" || exit 1
+
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace" || exit 1
 run_case unavailable '' 'E1 根に Cargo.toml が無ければ検査できない' run_with_root "$workspace"
@@ -240,5 +260,10 @@ run_unavailable_case 'cargo metadata が落ちました
 printf '[workspace]\nmembers = []\nresolver = "3"\n' >"$workspace/Cargo.toml"
 run_unavailable_case 'メンバーが 1 つもありません' \
   'E6 メンバー 0 件なら、メンバーが 1 つも無いことを標準エラーに出す' run_with_root "$workspace"
+
+run_unavailable_case '^crate-deps: 根 .*/missing に移れません$' \
+  'E7 存在しない根を渡すと、根に移れないことを出して検査できない' run_with_root "$work/missing"
+report "crate-deps: 根 $work/missing に移れません" "$(run_with_root "$work/missing" 2>&1 >/dev/null)" \
+  'E7b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 exit "$cases_failed"

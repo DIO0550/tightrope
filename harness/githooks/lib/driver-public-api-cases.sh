@@ -11,10 +11,11 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・P28・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13 は
-# `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`)。
+# 許可表を変えるケース(P3・P11・P24・P28・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14 は
+# `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`・
+# `root-directory.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
-# 失敗する awk を PATH の先頭に置いて呼ぶ。
+# 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # D104・D105・D107・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
@@ -2004,6 +2005,8 @@ run_unavailable_case '^driver-public-api: 根が空です$' \
 place_tree || exit 1
 run_unavailable_case '^driver-public-api: 根 .*/missing に移れません$' \
   'U3 存在しない根を渡すと検査できない' bash "$script" "$work/missing"
+report "driver-public-api: 根 $work/missing に移れません" "$(bash "$script" "$work/missing" 2>&1 >/dev/null)" \
+  'U3b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 place_tree || exit 1
 run_without_neighbor_case test-file-path.sh \
@@ -2054,6 +2057,10 @@ run_unavailable_case '^driver-public-api: exposable_spellings の行\(Foo bar\)�
 place_tree || exit 1
 run_without_neighbor_case rust-tokens.sh \
   'U13 隣の rust-tokens.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+place_tree || exit 1
+run_without_neighbor_case root-directory.sh \
+  'U14 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 走らせ方
 

@@ -10,13 +10,14 @@
 # infrastructure に path で依存する bin の crate で、lib.rs からラッパーを呼ぶ。Cargo.lock は `place_lockfile` で置き、
 # Cargo.toml を書き換えた・crate を足したケースは置き直す。多くのケースは driver/other.rs の 3 行目に `std::thread::spawn` の
 # 呼び出しを 1 つ足し(`place_control`)、その 1 行だけ(`control_line`)か、それに足した行を加えたものが報告されるかで照らす。
-# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U8 は、検査できなかった理由が標準エラーに
+# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U9 は、検査できなかった理由が標準エラーに
 # 出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1・M2 は見ない形で、何も報告されない(`miss`)ことを照らす。
 # 走らせ方の例外は次のとおり。E6 は別のディレクトリから相対の根を渡し、E10 は `./` を付けずに根の親を `CDPATH` に入れて
 # 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして
 # 根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの `spawn_places`・
-# `non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。
-# U6・U7 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`)。
+# `non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。U5b は
+# U5 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
+# U6・U7・U9 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 #
 # 使い方: bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
@@ -279,6 +280,8 @@ run_unavailable_case '^spawn-outside-thread-driver: 根が空です$' \
 
 run_unavailable_case '^spawn-outside-thread-driver: 根 .*/U5 に移れません$' \
   'U5 存在しない根を渡すと検査できない' bash "$script" "$work/U5"
+report "spawn-outside-thread-driver: 根 $work/U5 に移れません" "$(bash "$script" "$work/U5" 2>&1 >/dev/null)" \
+  'U5b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 place_case_tree U6 || exit 1
 with_case_target U6 run_without_neighbor_case io-places.sh \
@@ -292,5 +295,9 @@ place_case_tree U8 && place_control U8 || exit 1
 run_unavailable_case '^spawn-outside-thread-driver: clippy の出力を読めませんでした$' \
   'U8 clippy の出力をふるい分ける awk が失敗すると検査できない' \
   run_with_case_root U8 PATH="$(failing_program_path_prefix "$work/U8" awk)$PATH"
+
+place_case_tree U9 || exit 1
+with_case_target U9 run_without_neighbor_case root-directory.sh \
+  'U9 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$work/U9" || exit 1
 
 exit "$cases_failed"

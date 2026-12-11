@@ -6,10 +6,11 @@
 # P1〜P5・D1〜D17・E1・E2・E5〜E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。
 # 多くは presentation の Cargo.toml を `replace_presentation` で置き直す。メンバーの manifest を直に書くのは P4・D8・D9・D14・
 # D16 だけで、D12 は根の Cargo.toml を書き直して `crates/` の外にメンバーを足す。
-# E3・E4・E8 は根の Cargo.toml だけを置く(E3・E8 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは
-# `cases-allowlist.sh` の `decision_of`。期待の違反の行(package の名前)は、このファイルに直に書く。
+# E3・E4・E8 は根の Cargo.toml だけを置き(E3・E8 は置かない)、E9 は存在しない根を渡す。E9b は E9 と同じ根を渡し、
+# 標準エラーが根に移れないことの 1 行だけかを照らす。1 ケースの判定の綴りと、それを
+# どう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行(package の名前)は、このファイルに直に書く。
 # 走らせ方の例外は 2 つ。D13 は根をカレントにして引数なしで呼ぶ(`run_in_root`)。E5 は presentation のディレクトリ名に
-# タブを入れてから呼ぶ。E1〜E8 は、検査できなかった理由が標準エラーに出るかまで照らす
+# タブを入れてから呼ぶ。E1〜E9 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。
 #
 # 使い方: bash harness/githooks/lib/lints-inheritance-cases.sh
@@ -205,5 +206,10 @@ rm -rf "$workspace" || exit 1
 mkdir -p "$workspace" || exit 1
 run_unavailable_case '^lints-inheritance: .*cargo metadata が落ちました' \
   'E8 検査できなかった理由は lints-inheritance: から始める' run_with_root "$workspace"
+
+run_unavailable_case '^lints-inheritance: 根 .*/missing に移れません$' \
+  'E9 存在しない根を渡すと、根に移れないことを出して検査できない' run_with_root "$work/missing"
+report "lints-inheritance: 根 $work/missing に移れません" "$(run_with_root "$work/missing" 2>&1 >/dev/null)" \
+  'E9b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 exit "$cases_failed"

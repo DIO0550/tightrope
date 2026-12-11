@@ -9,17 +9,18 @@
 # I/O でないメソッドの呼び出しを 1 つ持つ。Cargo.lock は `place_lockfile` で置き、Cargo.toml を書き換えたケースは
 # 置き直す。多くのケースは translation.rs の 5 行目に I/O の呼び出しを 1 つ足し(`place_control`)、その 1 行だけが
 # 報告される(`control_line`)かで照らす。I/O を呼ぶ関数とテストは `append_io_function` / `append_io_test` で足す。
-# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U10 は、検査できなかった理由が
+# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U11 は、検査できなかった理由が
 # 標準エラーに出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1〜M4 は見ない形で、M1〜M3 は
 # 何も報告されない(`miss`)こと、M4 は対照の 1 行だけが報告されることを照らす。E11〜E20 は rustc のラッパ・cargo の別名・
 # `CARGO` を渡しても対照の 1 行が報告されるかを照らし、別名は何も出さずに exit 0 で終わる bin のクレート(`noop_crate`)を
 # `cargo run` で起動する。名前に「(塞がなくてよい)」と付けた E17〜E20 は、検査を走らせる側で塞がなくても検査が外れない経路。
 # 走らせ方の例外は 4 つ。E6 は別のディレクトリから相対の根を渡し、U4 は根を 2 つ、U5 は空の根、U7 は無い根を渡す。
+# U7b は U7 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして根を
 # 渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
-# U9・U10 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`)。
+# U9〜U11 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
 # C で始まるケースは検査を走らせず、`io-places.sh` と `folder-deps.sh`(または `folder-deps.sh` の写し)の本文の
 # ヒアドキュメントと、`clippy-config-cases.sh`(またはその写し)の `io_crates=(…)` の行を読んで照らす。
 #
@@ -415,6 +416,8 @@ report absent "$(lock_state_of U6)" 'U6b U6 の後も Cargo.lock を作ってい
 
 run_unavailable_case '^io-outside-driver: 根 .*/U7 に移れません$' \
   'U7 存在しない根を渡すと検査できない' bash "$script" "$work/U7"
+report "io-outside-driver: 根 $work/U7 に移れません" "$(bash "$script" "$work/U7" 2>&1 >/dev/null)" \
+  'U7b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 place_case_tree U8 && place_control U8 || exit 1
 run_unavailable_case '^io-outside-driver: clippy の出力を読めませんでした$' \
@@ -428,6 +431,10 @@ with_case_target U9 run_without_neighbor_case io-places.sh \
 place_case_tree U10 || exit 1
 with_case_target U10 run_without_neighbor_case disallowed-clippy.sh \
   'U10 隣の disallowed-clippy.sh を読み込めなければ、そのことを出して検査できない' "$work/U10" || exit 1
+
+place_case_tree U11 || exit 1
+with_case_target U11 run_without_neighbor_case root-directory.sh \
+  'U11 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$work/U11" || exit 1
 
 place_case_tree M1 || exit 1
 printf '\n#[macro_export]\nmacro_rules! read_env {\n    ($name:expr) => {\n        std::env::var($name).is_ok()\n    };\n}\n' \

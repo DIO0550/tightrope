@@ -8,7 +8,7 @@
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# E20・E46 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`)。
+# E20・E46・E47 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`・`root-directory.sh`)。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -1373,6 +1373,10 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/
 place_tree_b || exit 1
 run_without_neighbor_case rust-lexical.sh \
   'E46 隣の rust-lexical.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+place_tree_b || exit 1
+run_without_neighbor_case root-directory.sh \
+  'E47 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 見ない形
 

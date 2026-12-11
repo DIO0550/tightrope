@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# 根の綴りの判定表。根(とディレクトリ)を引数に受け取る検査が、`<識別子>=<名前>` の形の相対の根を、`./` を付けた同じ根と
-# 同じに読むかを照らす。この形の根を読み違える仕組みと避け方は `root-directory.sh` の冒頭。
+# 根の綴りの判定表。根(とディレクトリ)を引数に受け取る検査が、`<識別子>=<名前>` の形の相対の根と `-`・`<リンク>/..` を含む
+# 根を、`./` を付けた同じ木の根と同じに読むかを照らす。これらの形の根を読み違える仕組みと避け方は `root-directory.sh` の冒頭。
 #
 # 照らす検査は数えて決める。`harness/githooks/lib/*.sh`(`*-cases.sh` を除く)のうち、次のどちらかに当たるものをすべて数える。
 # - 使い方の行(`# 使い方: bash harness/githooks/lib/<名前>.sh …`)が `<…>` の引数を取る
@@ -27,7 +27,17 @@
 # 揃える。基準が表の 3 列目の終了コードで終わり、標準出力か標準エラーに何かを出すこと(空どうしの一致で通らないこと)も、
 # 検査ごとに対照として照らす。
 #
-# 木は根の種類ごとに 3 つ(表の 2 列目)。
+# `-` と `<リンク>/..` の照らし方: 根の種類(表の 2 列目)ごとに、違反を置いた本物の木 `$work/<根の種類>/-` と、同じ木に本物に
+# 無い違反を足した取り違え用の木 `$work/<根の種類>-link/-` を置き、取り違え用の木の隣に、本物の木の隣の空のディレクトリ
+# `$work/<根の種類>/sub` を指すシンボリックリンク `link` を置く。`root_taking_checks` の検査ごとに次の 4 つを照らす。比べ方
+# (終了コード・標準出力・標準エラーと、4 列目が yes の検査の根の揃え方)は上の `wf=x` と同じで、基準は P の結果。期待は表に
+# 列を持たず、K は `食い違う`、D・L は `一致` に決まっている(D・L で読み違える形が残る検査を表に書くときは、期待の列を足す)。
+# - P: 基準。本物の木の親をカレントにして `./-` を渡すと、表の 3 列目の終了コードで、標準出力か標準エラーに何かを出す
+# - K: 対照。取り違え用の木の親をカレントにして `./-` を渡すと、基準と食い違う(2 つの木の違いが結果に出る)
+# - D: 本物の木の親をカレントにして、OLDPWD を取り違え用の木にして `-` を渡すと、基準と一致する
+# - L: 取り違え用の木の親をカレントにして `link/../-` を渡すと、リンク先の親(本物の木の親)の `-` を読み、基準と一致する
+#
+# 根の種類は 3 つ(表の 2 列目)。どの照らし方も、種類ごとに同じ中身の木を置く。
 # - workspace: workspace の根を受け取る検査の木。clippy を走らせない検査には、どれにも違反を 1 つ以上置く。clippy は
 #   重いので走らせない。`crates/infrastructure/Cargo.toml` と `crates/domain` の clippy の設定を置かず、clippy を走らせる
 #   2 つの検査(`io-outside-driver`・`spawn-outside-thread-driver`)は clippy の前で検査できないとして止まる(基準の終了コードは 2)
@@ -164,11 +174,7 @@ done <<<"$excluded_checks"
 
 # 木を置く
 
-workspace_tree="$work/workspace/wf=x"
-src_tree="$work/src/wf=x"
-workflows_tree="$work/workflows/wf=x"
-
-# workspace の木を置く。違反は検査ごとに次のとおり。
+# workspace の木を、渡した根に置く。違反は検査ごとに次のとおり。
 # - crate-deps: 許可表に行が無い crate `zz` / lints-inheritance: `[lints]` を持たない domain と zz
 # - workspace-lint-levels: 根の Cargo.toml の `allow`
 # - chained-conditions・comment-style・lint-level-attributes・macro-rules・nested-value-if: domain の lib.rs
@@ -181,41 +187,48 @@ workflows_tree="$work/workflows/wf=x"
 #   その実体が通常のファイルの `*.sh` を同じ根からのパスへ写す(`cases-fixtures.sh` の `place_checked_lib_dir_copies`)
 # - io-outside-driver・spawn-outside-thread-driver: 違反の代わりに、`crates/infrastructure/Cargo.toml` と `crates/domain` の
 #   clippy の設定を置かず、clippy の前で検査できないとして止める(冒頭)
+#
+# $1 根
 place_workspace_tree() {
-  mkdir -p "$workspace_tree" || return 1
+  mkdir -p "$1" || return 1
   printf '[workspace]\nmembers = ["crates/domain", "crates/zz"]\nresolver = "3"\n\n[workspace.lints.clippy]\nunwrap_used = "allow"\n' \
-    >"$workspace_tree/Cargo.toml" || return 1
-  place_member "$workspace_tree/crates/domain" domain || return 1
-  place_member "$workspace_tree/crates/zz" zz || return 1
-  place_file_under "$workspace_tree" crates/domain/src/lib.rs <<'RS' || return 1
+    >"$1/Cargo.toml" || return 1
+  place_member "$1/crates/domain" domain || return 1
+  place_member "$1/crates/zz" zz || return 1
+  place_file_under "$1" crates/domain/src/lib.rs <<'RS' || return 1
 #[allow(dead_code)]
 macro_rules! m {}
 fn f() -> bool { a && b && c }
 fn g() -> u8 { let x = if a { 1 } else if b { 2 } else { 3 }; x }
 // x
 RS
-  place_file_under "$workspace_tree" crates/infrastructure/src/driver.rs <<<'pub fn list() -> std::fs::ReadDir { loop {} }' || return 1
-  mkdir -p "$workspace_tree/crates/infrastructure/src/driver" "$workspace_tree/crates/infrastructure/tests" || return 1
-  place_file_under "$workspace_tree" nested/.cargo/config.toml <<<'x = 1' || return 1
-  : >"$workspace_tree/nested/rust-toolchain.toml" || return 1
-  : >"$workspace_tree/nested/rustfmt.toml" || return 1
-  place_script_copies "$here" "$workspace_tree/harness/githooks/lib" || return 1
-  place_checked_lib_dir_copies "$here/lib-users.sh" "$here/../../.." "$workspace_tree" || return 1
-  printf '. "$(dirname -- "$0")/%s"\nx="$%s_awk"\n' rust-lexical.sh rust_lexical >"$workspace_tree/harness/githooks/lib/zz-user.sh"
+  place_file_under "$1" crates/infrastructure/src/driver.rs <<<'pub fn list() -> std::fs::ReadDir { loop {} }' || return 1
+  mkdir -p "$1/crates/infrastructure/src/driver" "$1/crates/infrastructure/tests" || return 1
+  place_file_under "$1" nested/.cargo/config.toml <<<'x = 1' || return 1
+  : >"$1/nested/rust-toolchain.toml" || return 1
+  : >"$1/nested/rustfmt.toml" || return 1
+  place_script_copies "$here" "$1/harness/githooks/lib" || return 1
+  place_checked_lib_dir_copies "$here/lib-users.sh" "$here/../../.." "$1" || return 1
+  printf '. "$(dirname -- "$0")/%s"\nx="$%s_awk"\n' rust-lexical.sh rust_lexical >"$1/harness/githooks/lib/zz-user.sh"
 }
 
-# src の木を置く。違反は、実装のファイル(lib.rs)の `#[test]`(test-placement)と、上限の行数を超える `m/tests.rs`(test-file-length)。
+# src の木を、渡した根に置く。違反は、実装のファイル(lib.rs)の `#[test]`(test-placement)と、上限の行数を超える `m/tests.rs`
+# (test-file-length)。
+#
+# $1 根
 place_src_tree() {
   local test_number
-  place_file_under "$src_tree" lib.rs <<<$'#[test]\nfn t() {}' || return 1
+  place_file_under "$1" lib.rs <<<$'#[test]\nfn t() {}' || return 1
   for test_number in $(seq 1 120); do
     printf '#[test] fn t%s() {}\n' "$test_number"
-  done | place_file_under "$src_tree" m/tests.rs
+  done | place_file_under "$1" m/tests.rs
 }
 
-# workflows の木を置く。違反は、toolchain ファイルの検査より前に cargo を起動するジョブ。
+# workflows の木を、渡した根に置く。違反は、toolchain ファイルの検査より前に cargo を起動するジョブ。
+#
+# $1 根
 place_workflows_tree() {
-  place_file_under "$workflows_tree" ci.yml <<'YML'
+  place_file_under "$1" ci.yml <<'YML'
 jobs:
   late:
     steps:
@@ -224,23 +237,106 @@ jobs:
 YML
 }
 
-place_workspace_tree || exit 1
-place_src_tree || exit 1
-place_workflows_tree || exit 1
+# 取り違え用の木に、同じ根の種類の本物の木に無い違反を足す。違反は根の種類ごとに次のとおり。
+# - workspace
+#   - chained-conditions・comment-style・lint-level-attributes・macro-rules・nested-value-if: domain の `decoy.rs`
+#   - driver-public-api: driver.rs が公開 API に出す `std::fs::File`
+#   - cargo-config-keys・toolchain-files・rustfmt-config-files: `decoy/` の下の設定ファイル(`nested/` と同じく根の直下には置かない)
+#   - crate-deps・lints-inheritance: 許可表に行が無く `[lints]` を持たない crate `zy` / workspace-lint-levels: 根の Cargo.toml の
+#     `expect_used = "allow"`
+#   - folder-deps: 許可表に行が無い場所 `domain/src/decoy` になる domain の `decoy.rs` と、domain の src のシンボリックリンク
+#     `decoy-link.rs`
+#   - lib-users: `rust-lexical.sh` の使う側の一覧に無い `zy-user.sh`。本物の木にもある `zz-user.sh` は、`rust-lexical.sh` の
+#     代わりに `rust-tokens.sh` を読み込む中身に変える(どちらの木のファイルを読んだかが、両方の木にあるファイルでも結果に出る)
+#   - io-outside-driver・spawn-outside-thread-driver: 足さない。検査できない理由に根の物理のパスが出るので、木の場所が結果に出る
+# - src: 実装のファイル `decoy.rs` の `#[test]` と、上限の行数を超える `n/tests.rs`
+# - workflows: toolchain ファイルの検査より前に cargo を起動するジョブを持つ `decoy.yml`
+#
+# $1 根の種類(workspace / src / workflows)
+# $2 取り違え用の木の根
+place_decoy_violations() {
+  local test_number
+  case "$1" in
+    workspace)
+      place_file_under "$2" crates/domain/src/decoy.rs <<'RS' || return 1
+#[allow(unused)]
+macro_rules! n {}
+fn h() -> bool { d && e && f }
+fn i() -> u8 { let y = if d { 1 } else if e { 2 } else { 3 }; y }
+// y
+RS
+      printf 'pub fn other() -> std::fs::File { loop {} }\n' >>"$2/crates/infrastructure/src/driver.rs" || return 1
+      place_file_under "$2" decoy/.cargo/config.toml <<<'y = 1' || return 1
+      : >"$2/decoy/rust-toolchain" || return 1
+      : >"$2/decoy/.rustfmt.toml" || return 1
+      printf '[workspace]\nmembers = ["crates/domain", "crates/zz", "crates/zy"]\nresolver = "3"\n\n[workspace.lints.clippy]\nunwrap_used = "allow"\nexpect_used = "allow"\n' \
+        >"$2/Cargo.toml" || return 1
+      place_member "$2/crates/zy" zy || return 1
+      ln -s lib.rs "$2/crates/domain/src/decoy-link.rs" || return 1
+      printf '. "$(dirname -- "$0")/%s"\nx="$%s_awk"\n' rust-lexical.sh rust_lexical >"$2/harness/githooks/lib/zy-user.sh" || return 1
+      printf '. "$(dirname -- "$0")/%s"\nx="$%s_awk"\n' rust-tokens.sh rust_tokens >"$2/harness/githooks/lib/zz-user.sh"
+      ;;
+    src)
+      place_file_under "$2" decoy.rs <<<$'#[test]\nfn u() {}' || return 1
+      for test_number in $(seq 1 130); do
+        printf '#[test] fn v%s() {}\n' "$test_number"
+      done | place_file_under "$2" n/tests.rs
+      ;;
+    workflows)
+      place_file_under "$2" decoy.yml <<'YML'
+jobs:
+  later:
+    steps:
+      - run: cargo test
+      - run: bash harness/githooks/lib/toolchain-files.sh
+YML
+      ;;
+    *)
+      printf '根の種類 %s の取り違え用の木はありません\n' "$1" >&2
+      return 1
+      ;;
+  esac
+}
+
+# 根の種類ごとに、`wf=x` の木と、`-` と `<リンク>/..` を照らす木(冒頭)を置く。
+for kind in workspace src workflows; do
+  place_"$kind"_tree "$work/$kind/wf=x" || exit 1
+  place_"$kind"_tree "$work/$kind/-" || exit 1
+  mkdir -p "$work/$kind/sub" || exit 1
+  place_"$kind"_tree "$work/$kind-link/-" || exit 1
+  place_decoy_violations "$kind" "$work/$kind-link/-" || exit 1
+  ln -s "$work/$kind/sub" "$work/$kind-link/link" || exit 1
+done
 
 
 # 照らす
 
 # 根の親をカレントにして、標準入力を空にして根を渡して検査を走らせ、標準出力・標準エラー・終了コードをファイルへ書く。
+# OLDPWD を渡せば、検査をその OLDPWD で走らせる。
 #
 # $1 検査の名前
 # $2 根の親
 # $3 根の綴り
 # $4 書くファイルの頭(`<頭>.stdout`・`<頭>.stderr`・`<頭>.status` に書く)
+# $5 検査に渡す OLDPWD(省くと、根の親へ移った後の OLDPWD のまま)
 run_check_with_relative_root() {
   local status=0
-  (cd "$2" && bash "$here/$1.sh" "$3" </dev/null) >"$4.stdout" 2>"$4.stderr" || status=$?
+  (
+    cd "$2" || exit
+    [ "$#" -lt 5 ] || export OLDPWD="$5"
+    bash "$here/$1.sh" "$3" </dev/null
+  ) >"$4.stdout" 2>"$4.stderr" || status=$?
   echo "$status" >"$4.status"
+}
+
+# 基準の結果の判定を出す。`終了コード <終了コード>` で、標準出力と標準エラーがどちらも空なら後ろに `(何も出さない)` を付ける。
+#
+# $1 結果のファイルの頭
+base_decision_of() {
+  local decision
+  decision="終了コード $(cat "$1.status")"
+  [ -n "$(cat "$1.stdout" "$1.stderr")" ] || decision="$decision(何も出さない)"
+  echo "$decision"
 }
 
 # ファイルの行を出す。根を揃えるなら、行頭の `<根>/` と、行の中の `(<根> の下)` を、字句で `<根>/` と `(<根> の下)` に置き換える。
@@ -315,9 +411,7 @@ result_decision_of() {
 cases_before=$cases_reported
 while IFS='|' read -r check tree base_status align expected target_status target_stdout target_stderr reason; do
   case "$tree" in
-    workspace) parent="$(dirname -- "$workspace_tree")" ;;
-    src) parent="$(dirname -- "$src_tree")" ;;
-    workflows) parent="$(dirname -- "$workflows_tree")" ;;
+    workspace | src | workflows) parent="$work/$tree" ;;
     *)
       report "workspace / src / workflows" "$tree" "R:$check 根の木の綴り"
       continue
@@ -338,9 +432,7 @@ while IFS='|' read -r check tree base_status align expected target_status target
   run_check_with_relative_root "$check" "$parent" ./wf=x "$work/base"
   run_check_with_relative_root "$check" "$parent" wf=x "$work/target"
 
-  base_output="$(cat "$work/base.stdout" "$work/base.stderr")"
-  base_decision="終了コード $(cat "$work/base.status")"
-  [ -n "$base_output" ] || base_decision="$base_decision(何も出さない)"
+  base_decision="$(base_decision_of "$work/base")"
   report "終了コード $base_status" "$base_decision" "B:$check 基準(./wf=x)は違反を置いた木で、決まった終了コードで何かを出す"
   [ "$base_decision" = "終了コード $base_status" ] || show_result 基準 "$work/base"
 
@@ -358,5 +450,52 @@ while IFS='|' read -r check tree base_status align expected target_status target
     "W:$check 食い違うを期待する行は、wf=x を渡した結果が表の終了コード・標準出力・標準エラーと一致する"
 done <<<"$root_taking_checks"
 report_cases_ran root_taking_checks "$cases_before"
+
+# 照らす結果を `-` と `<リンク>/..` の基準(`$work/dash-base`。根の綴りは `./-`)と照らし、一致したかを期待と照らして報告する。
+# 期待と違えば、食い違った欄と 2 つの結果を出す。
+#
+# $1 期待(一致 / 食い違う)
+# $2 照らす結果のファイルの頭
+# $3 照らす根の綴り
+# $4 根を揃えるか
+# $5 ケース名
+report_against_dash_base() {
+  local decision outcome=一致
+  decision="$(match_decision_of "$work/dash-base" "$2" ./- "$3" "$4")"
+  [ "$decision" = 一致 ] || outcome=食い違う
+  report "$1" "$outcome" "$5"
+  [ "$outcome" = "$1" ] && return 0
+  printf '       %s\n' "$decision"
+  show_result '基準(./-)' "$work/dash-base"
+  show_result "$3" "$2"
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r check tree base_status align _; do
+  case "$tree" in
+    workspace | src | workflows) ;;
+    *) continue ;;
+  esac
+  real_parent="$work/$tree"
+  decoy_parent="$work/$tree-link"
+
+  run_check_with_relative_root "$check" "$real_parent" ./- "$work/dash-base"
+  base_decision="$(base_decision_of "$work/dash-base")"
+  report "終了コード $base_status" "$base_decision" "P:$check 基準(./-)は違反を置いた木で、決まった終了コードで何かを出す"
+  [ "$base_decision" = "終了コード $base_status" ] || show_result 基準 "$work/dash-base"
+
+  run_check_with_relative_root "$check" "$decoy_parent" ./- "$work/decoy"
+  report_against_dash_base 食い違う "$work/decoy" ./- "$align" \
+    "K:$check 対照: 取り違え用の木を ./- で渡した結果は、基準と食い違う"
+
+  run_check_with_relative_root "$check" "$real_parent" - "$work/dash" "$decoy_parent/-"
+  report_against_dash_base 一致 "$work/dash" - "$align" \
+    "D:$check OLDPWD が取り違え用の木を指していても、- を渡した結果は ./- を渡した結果と一致する"
+
+  run_check_with_relative_root "$check" "$decoy_parent" link/../- "$work/link"
+  report_against_dash_base 一致 "$work/link" link/../- "$align" \
+    "L:$check link/../- を渡した結果は、リンク先の親の - を読み、./- を渡した結果と一致する"
+done <<<"$root_taking_checks"
+report_cases_ran 'root_taking_checks(- と <リンク>/..)' "$cases_before"
 
 exit "$cases_failed"
