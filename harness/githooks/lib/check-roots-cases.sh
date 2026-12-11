@@ -2,8 +2,8 @@
 #
 # pre-push が検査に渡す根の判定表。
 #
-# 本物の `pre-push` と `harness/githooks/lib/*.sh` を使い捨てのリポジトリへ写し(`lib-users.sh` の表の lib と使う側の候補の
-# ディレクトリ(`cases-fixtures.sh` の `checked_lib_dirs_of`)の `*.sh` も同じ根からのパスへ写す)、集計の `check-tally.sh`
+# 本物の `pre-push` と、`harness/githooks/lib/` の実体が通常のファイルの `*.sh` を使い捨てのリポジトリへ写し(`lib-users.sh` の表の
+# lib と使う側の候補のディレクトリの `*.sh` も、`cases-fixtures.sh` の `place_checked_lib_dir_copies` で同じ根からのパスへ写す)、集計の `check-tally.sh`
 # だけを、検査を走らせずに名前とコマンドをタブ区切りで 1 行に書き出す偽物に差し替えて流す(後ろの検査を飛ばす
 # `skip_following_checks` は、`skip_following_checks` と理由をタブ区切りで 1 行に書き出す)。根を決める
 # 処理は `check-tally.sh` 以外に置く前提(ここに置くと偽物に差し替わって見えなくなる)。
@@ -41,13 +41,9 @@ repo="$work/repo"
 
 mkdir -p "$repo/harness/githooks/lib" || exit 1
 git -C "$repo" init -q || exit 1
-cp "$here"/*.sh "$repo/harness/githooks/lib/" || exit 1
+place_script_copies "$here" "$repo/harness/githooks/lib" || exit 1
 cp "$here/../pre-push" "$repo/harness/githooks/pre-push" || exit 1
-lib_users_dirs="$(checked_lib_dirs_of "$here/lib-users.sh")" || exit 1
-while IFS= read -r dir_from_root; do
-  [ -n "$dir_from_root" ] || continue
-  mkdir -p "$repo/$dir_from_root" && cp "$repo_root/$dir_from_root"/*.sh "$repo/$dir_from_root/" || exit 1
-done <<<"$lib_users_dirs"
+place_checked_lib_dir_copies "$here/lib-users.sh" "$repo_root" "$repo" || exit 1
 cat >"$repo/harness/githooks/lib/check-tally.sh" <<'TALLY'
 run_check() {
   printf '%s' "$1"

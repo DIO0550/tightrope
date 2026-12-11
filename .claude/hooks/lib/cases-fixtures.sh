@@ -6,7 +6,9 @@
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
-# それを置き換えた写しを置くもの、`lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、clippy の設定ファイルの禁止の一覧を読むもの、行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
+# それを置き換えた写しを置くもの、`lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
+# 写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
+# 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
@@ -297,6 +299,41 @@ checked_lib_dirs_of() {
     match($1, /.*\//) { print substr($1, 1, RLENGTH - 1) }
     { field_total = split($2, dirs, " "); for (k = 1; k <= field_total; k++) print dirs[k] }
   ' | LC_ALL=C sort -u
+}
+
+# ディレクトリの直下の `*.sh` のうち、実体が通常のファイルのもの(シンボリックリンクはリンク先で見る)を、写し先のディレクトリへ写す。
+# 写し先のディレクトリが無ければ作る。`*.sh` が 1 つも無ければ、写し先のディレクトリを作るだけで 0 を返す。写す元がディレクトリで
+# なければ、そのパスを標準エラーへ出して 1 を返す。写せなければ 1 を返す。
+#
+# $1 写す元のディレクトリ
+# $2 写し先のディレクトリ
+place_script_copies() {
+  local file
+  if [ ! -d "$1" ]; then
+    printf '%s はディレクトリではありません\n' "$1" >&2
+    return 1
+  fi
+  mkdir -p "$2" || return 1
+  for file in "$1"/*.sh; do
+    [ -f "$file" ] || continue
+    cp "$file" "$2/" || return 1
+  done
+}
+
+# `lib-users.sh` の表の lib と使う側の候補のディレクトリ(`checked_lib_dirs_of`)ごとに、元の根の下のそのディレクトリの `*.sh` を、
+# 写し先の根の下の同じ根からのパスへ `place_script_copies` で写す。表のディレクトリが元の根の下に無ければ、そのパスを標準エラーへ
+# 出して 1 を返す。写せなければ 1 を返す。
+#
+# $1 `lib-users.sh` のパス
+# $2 元の根
+# $3 写し先の根
+place_checked_lib_dir_copies() {
+  local dirs dir_from_root
+  dirs="$(checked_lib_dirs_of "$1")" || return 1
+  while IFS= read -r dir_from_root; do
+    [ -n "$dir_from_root" ] || continue
+    place_script_copies "$2/$dir_from_root" "$3/$dir_from_root" || return 1
+  done <<<"$dirs"
 }
 
 # 設定ファイルの disallowed-macros / disallowed-methods / disallowed-types の配列に並ぶ項目を、1 行 1 つ、並べ替えて
