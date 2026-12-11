@@ -59,7 +59,7 @@ show_pair_brackets_check_unavailable_reason() {
 # `report` に渡したものか、`rust-tokens.sh` の `rust_token_check_awk` が出す `読めない形(<形>)`(<形> は冒頭の「読めない形」)。
 #
 # 戻り値: 違反が無ければ何も出さずに 0、あれば 1。検査できないとき(隣の `test-file-path.sh` / `rust-lexical.sh` /
-# `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない / 走査(find・awk・sort)に失敗した)は、理由を
+# `rust-tokens.sh` を読み込めない / `<根>/crates` がディレクトリでない / 走査(find・xargs・awk・sort)に失敗した)は、理由を
 # `<検査の名前>: <理由>` で標準エラーへ出し、標準出力へは何も出さずに 2。読み込めない lib は、`pair_brackets_check_dir` の
 # 下のパスで出す。
 #

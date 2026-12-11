@@ -44,7 +44,7 @@
 #   根を 2 つ以上受け取った / 根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外は
 #   ファイルとして探す) /
 #   `exposable_spellings` の行が `<綴り> <結ぶもの>` の形でない / `exposable_spellings` の同じ最初の段に違う結ぶものが 2 つある /
-#   走査(find か awk)か sort に失敗した
+#   走査(find・xargs・awk)か sort に失敗した
 #
 # 照らすファイル: `<根>/crates` の下の `.rs` のうち、根からのパスが `io_places` に当たり、`test-file-path.sh` の
 # `is_test_file_path` に当たらないもの。
