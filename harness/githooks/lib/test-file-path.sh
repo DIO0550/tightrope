@@ -30,6 +30,7 @@
 #   `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む
 # - pair-brackets-check.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(照らすファイルを決める
 #   `is_checked_file` の中)
+# - test-file-path-cases.sh: `awk_rs_files_under` の判定表。直に呼んで走らせ、連結した awk の関数はどれも呼ばない
 #
 # 読み込むと、`awk_rs_files_under` が使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
 # `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、
