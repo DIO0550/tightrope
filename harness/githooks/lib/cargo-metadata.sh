@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 #
-# workspace を cargo metadata で読む検査(`crate-deps.sh` / `lints-inheritance.sh`)が共有する、cargo metadata の
-# 出力の取り方と、そこから workspace のメンバーを jq で読む手順。source して使う。
+# workspace を cargo metadata で読む検査が共有する、cargo metadata の出力の取り方と、そこから workspace のメンバーを jq で
+# 読む手順。
+#
+# 使う側(どれも source し、`cargo_metadata_of` の出力を `workspace_member_lines_of` へ渡して、メンバーごとの行を受け取る)
+# - crate-deps.sh: メンバーの行と、その後ろに続くメンバーの依存の行を受け取り、crate の依存の許可表と照らす
+# - lints-inheritance.sh: メンバーの名前と Cargo.toml のパスの行を受け取り、メンバーが workspace の lints を継承するかを照らす
 #
 # どちらの関数も、検査できなかったとき(理由は関数ごとの doc)は `<理由の頭>: <理由>` を標準エラーへ出し、
 # 標準出力へは何も出さずに 2 を返す。呼ぶ検査は、これを受けて exit 2 で終える。
