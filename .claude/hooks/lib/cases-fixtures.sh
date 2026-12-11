@@ -12,7 +12,8 @@
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
-# 超える数と長さの判定表を置くものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
+# 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
+# 行かを見るものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -441,23 +442,46 @@ place_tables_past_pipe_capacity() {
   done
 }
 
-# 出力のうち、行末が「空白 1 つと対象のケース名」の行の先頭の語を出す。その行がちょうど 1 行でなければ
-# `該当 <行数> 行` を出す。
+# 出力のうち、当てる関数が選ぶ行がちょうど 1 行なら、その行を出して 0 を返す。そうでなければ `該当 <選んだ行数> 行` を
+# 出して 1 を返す。当てる関数は出力の行ごとに、その行と対象のケース名を渡して呼ぶ。
+#
+# $1 判定表・テストのスクリプトの出力
+# $2 対象のケース名
+# $3 当てる関数(行と対象のケース名を受け、その行を選ぶなら 0 を返す)
+case_line_of() {
+  local output="$1" target="$2" matcher="$3" line matched="" hits=0
+  while IFS= read -r line; do
+    "$matcher" "$line" "$target" || continue
+    hits=$((hits + 1))
+    matched="$line"
+  done <<<"$output"
+  if [ "$hits" -ne 1 ]; then
+    echo "該当 $hits 行"
+    return 1
+  fi
+  printf '%s\n' "$matched"
+}
+
+# 行末が「空白 1 つと対象のケース名」なら 0 を返す。
+#
+# $1 行
+# $2 対象のケース名
+is_report_line_of_case() {
+  [[ "$1" == *" $2" ]]
+}
+
+# `case_line_of`(当てる関数は `is_report_line_of_case`)で選んだ行の先頭の語を出す。選べなければ `case_line_of` の
+# 出力をそのまま出す。
 #
 # $1 写しの判定表の出力
 # $2 対象のケース名
 verdict_of_case() {
-  local output="$1" target="$2" line first_word="" hits=0
-  while IFS= read -r line; do
-    [[ "$line" == *" $target" ]] || continue
-    hits=$((hits + 1))
-    first_word="${line%% *}"
-  done <<<"$output"
-  if [ "$hits" -ne 1 ]; then
-    echo "該当 $hits 行"
+  local line
+  if ! line="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
+    echo "$line"
     return 0
   fi
-  echo "$first_word"
+  echo "${line%% *}"
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで
