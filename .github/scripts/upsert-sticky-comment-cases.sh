@@ -16,7 +16,7 @@
 # 本物の `gh` へ届かないよう PATH の先頭に差し替えを置く。
 set -uo pipefail
 
-scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 repo_root="$(cd "$scripts_dir/../.." && pwd)"
 script="$scripts_dir/upsert-sticky-comment.sh"
 work="$(mktemp -d)"

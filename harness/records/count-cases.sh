@@ -17,7 +17,7 @@
 # 畳まれず、読み分けも踏めないため。
 set -uo pipefail
 
-records_dir="$(cd "$(dirname "$0")" && pwd)"
+records_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 

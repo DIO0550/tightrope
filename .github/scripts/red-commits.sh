@@ -17,7 +17,7 @@
 #   127 = 読み込む `lib/usage.sh` / `lib/commit-range.sh` を読み込めない
 set -uo pipefail
 
-scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
 . "$scripts_dir/lib/usage.sh" || exit 127
 . "$scripts_dir/lib/commit-range.sh" || exit 127
 

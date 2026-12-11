@@ -69,7 +69,7 @@
 # 表を持たない `all_in_category` と `selected_line_count_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
-lib_dir="$(cd "$(dirname "$0")" && pwd)"
+lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

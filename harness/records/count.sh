@@ -35,7 +35,7 @@
 # そのもので書かれた `対策済` だけが、その分類へ畳まれる綴りすべての窓を閉じる。
 set -euo pipefail
 
-cd "$(dirname "$0")"
+CDPATH= cd -- "$(dirname -- "$0")"
 
 # 常時ロード(AGENTS.md + rules/)と harness-growth スキルの行数の予算。
 # ラチェット: 足すなら同量削り、縮めたら実測に合わせて下げる。上げない。

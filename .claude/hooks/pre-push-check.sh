@@ -11,7 +11,7 @@
 # 終了コード: 検査が落ちたら 2（コマンドを止め、stderr を Claude に返す）。それ以外は 0。
 set -uo pipefail
 
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # shellcheck source=lib/git-push-command.sh
 source "${hooks_dir}/lib/git-push-command.sh"
 

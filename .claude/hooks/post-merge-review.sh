@@ -12,7 +12,7 @@
 # 終了コード: 常に 0。
 set -uo pipefail
 
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # shellcheck source=lib/gh-pr-merge-command.sh
 source "${hooks_dir}/lib/gh-pr-merge-command.sh"
 

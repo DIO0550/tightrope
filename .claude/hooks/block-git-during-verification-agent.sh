@@ -19,7 +19,7 @@
 # フェイルオープンになるとしても、判定自体は bash の組み込みだけで完結させる)。
 set -uo pipefail
 
-hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
 . "$hook_dir/lib/hook-input.sh" || exit 0
 
 input="$(cat)"
