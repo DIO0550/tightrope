@@ -9,7 +9,7 @@
 # パス(`crates/…`)。
 # 検査できないときは、理由を `lint-level-attributes: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `test-file-path.sh` を読み込めない / 隣の `rust-lexical.sh` を読み込めない / `<根>/crates` がディレクトリでない /
-# 走査(find か awk)に失敗した、のどれか。
+# 走査(find・xargs・awk)に失敗した、のどれか。
 #
 # 拾う行
 # - `<根>/crates` の下のすべての `.rs`(`tests/fixtures/` の下も含む)で、語 `allow` / `expect` / `warn` の後に、

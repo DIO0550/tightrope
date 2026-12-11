@@ -30,6 +30,7 @@
 #   `crate_fixtures_pattern` から、シンボリックリンクのパスを照らす式と、置き場の直下の `main.rs`・`mod.rs` の式も組む
 # - pair-brackets-check.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(照らすファイルを決める
 #   `is_checked_file` の中)
+# - test-file-path-cases.sh: `awk_rs_files_under` の判定表。直に呼んで走らせ、連結した awk の関数はどれも呼ばない
 #
 # 読み込むと、`awk_rs_files_under` が使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
 # `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、
@@ -63,8 +64,9 @@ function is_crate_fixtures_path(path) {
 '
 
 # <根> の下の `*.rs` をすべて awk へ渡す。awk の FILENAME は `./` 始まりで、`relative_path_of(FILENAME)` が
-# <根> からの相対パスにする。<根> へは `root-directory.sh` の `with_root_as_cwd` で移る。終了コードは、<根> へ移れなければ
-# cd のもの、移れたら走査(find と awk)のもの。
+# <根> からの相対パスにする。<根> へは `root-directory.sh` の `with_root_as_cwd` で移る。awk へ渡す引数(`-v` の値と
+# プログラム)は `{}` を含んでよい。`*.rs` が 1 つも無ければ awk を走らせない(BEGIN・END も走らず、標準入力も読まない)。
+# 終了コードは、<根> へ移れなければ cd のもの、移れたら走査(find・xargs・awk)のもの(`awk_rs_files_in_cwd`)。
 #
 # Why(<根> へ移ってから相対パスで探す): 絶対パスで見ると、<根> の上に `tests/` があるだけで根の中の全部が
 # テストのファイルになる。
@@ -74,5 +76,22 @@ function is_crate_fixtures_path(path) {
 awk_rs_files_under() {
   local root="$1"
   shift
-  with_root_as_cwd "$root" find . -type f -name '*.rs' -exec awk "$@" {} +
+  with_root_as_cwd "$root" awk_rs_files_in_cwd "$@"
+}
+
+# カレントディレクトリの下の `*.rs` を、`./` 始まりのパスで find から xargs へ NUL 区切りで渡し、xargs が走らせる sh で
+# awk を exec して読む。sh は、xargs が足したファイルの引数が 1 つも無ければ awk を走らせずに 0 で終わる(空の入力でも
+# 1 回走らせる xargs で、`*.rs` が 1 つも無いとき)。終了コードは、find が 0 以外で終わればその値(呼ぶ側が pipefail を
+# 立てていなくても)、それ以外は xargs のもの(awk が 0 以外で終われば 0 以外)。
+#
+# $@ awk へ渡す引数(`-v` とプログラム)
+awk_rs_files_in_cwd() {
+  find . -type f -name '*.rs' -print0 |
+    xargs -0 sh -c 'awk_argument_count=$1; shift; [ "$#" -gt "$awk_argument_count" ] || exit 0; exec awk "$@"' \
+      awk_rs_files_in_cwd "$#" "$@"
+  local find_status="${PIPESTATUS[0]}" xargs_status="${PIPESTATUS[1]}"
+  if [ "$find_status" -ne 0 ]; then
+    return "$find_status"
+  fi
+  return "$xargs_status"
 }

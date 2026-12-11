@@ -21,7 +21,7 @@
 #   `[package]` に `build =` を書いている / crate の Cargo.toml が `lib` を見出し(`[lib]`)の外に書いている /
 #   `non_io_modules` が識別子でない行を持つ / `io_module_exceptions` に 3 段でない行か、モジュールが `non_io_modules` にある
 #   行がある / 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にある /
-#   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find か awk)に失敗した。
+#   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find・xargs・awk)に失敗した。
 #   Cargo.toml の見出しの名前とキーは、引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
 # あるとみなして照らすので、そうみなせない workspace は検査しない。
