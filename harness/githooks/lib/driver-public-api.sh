@@ -644,7 +644,7 @@ function parse_use(k, checked,   e, j, t, prefix, depth, prefixes, leaf, use_pat
 function parse_const(k, checked,   e, colon) {
   e = stop_at(k, " ; ")
   if (!checked) return e
-  colon = stop_at(k, " : ")
+  colon = stop_at(k, " : ; ")
   if (colon < e) check_region(colon + 1, stop_outside_angles(colon, " = ; "))
   return e
 }
