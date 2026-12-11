@@ -36,6 +36,7 @@ mkdir -p "$empty_path"
 # stdout だけを受ける。SessionStart が Claude のコンテキストに入れるのは stdout なので。
 # 第 5 引数に空文字を渡すと CLAUDE_CODE_REMOTE_SESSION_ID を未設定にする。
 # 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
+# フックへ標準入力を渡す形は `.claude/hooks/README.md`「`*-test.sh` がフックへ標準入力を渡す形」。
 expect_result() {
   local name="$1"
   local expected_message="$2"
@@ -47,13 +48,13 @@ expect_result() {
   local actual=0
   local output
   if [ -n "$session_id" ]; then
-    output="$(printf '{}' | env -u CLAUDE_CODE_REMOTE_SESSION_ID PATH="$path" \
+    output="$(env -u CLAUDE_CODE_REMOTE_SESSION_ID PATH="$path" \
       CLAUDE_PROJECT_DIR="$project_dir" CLAUDE_CODE_REMOTE_SESSION_ID="$session_id" \
-      "$bash_path" "$hook" 2>/dev/null)" || actual=$?
+      "$bash_path" "$hook" </dev/null 2>/dev/null)" || actual=$?
   else
-    output="$(printf '{}' | env -u CLAUDE_CODE_REMOTE_SESSION_ID PATH="$path" \
+    output="$(env -u CLAUDE_CODE_REMOTE_SESSION_ID PATH="$path" \
       CLAUDE_PROJECT_DIR="$project_dir" \
-      "$bash_path" "$hook" 2>/dev/null)" || actual=$?
+      "$bash_path" "$hook" </dev/null 2>/dev/null)" || actual=$?
   fi
 
   local unexpected_shown=no

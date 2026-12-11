@@ -45,6 +45,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-report-cases-cases.sh` | `harness/githooks/pre-push` | `cases-report-cases.sh` の判定表。判定表を並べた一覧がパイプの容量を何倍も超えても、写しの相手役の照合を取り違えないかを見る |
 | `lib/table-sourcing-cases-cases.sh` | `harness/githooks/pre-push` | `table-sourcing-cases.sh` の判定表。判定表を並べた一覧と `chained-conditions-cases.sh` の出力がパイプの容量を超えても、写しの照合と走らせ方の判定を取り違えないかを見る |
 | `lib/hook-canary-test-cases.sh` | `harness/githooks/pre-push` | `hook-canary-test.sh` の判定表。フックの標準エラーがパイプの容量を超えても、写しの `hook-canary-test.sh` が出るべき文言・出てはいけない文言を取り違えないかを見る |
+| `lib/hook-test-stdin-cases.sh` | `harness/githooks/pre-push` | `session-url-notice-test.sh`・`post-merge-review-test.sh` の判定表。フックへ JSON を書く側の出力がパイプの容量を超えても、2 本がフックの結果だけで ok / FAIL を決め、書く側が落ちたこと(SIGPIPE の 141 か EPIPE の 1)で落ちないかを見る |
 | `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭） |
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と `lib-users.sh` の表のディレクトリの `*.sh` を写す `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つのケースの判定を読む `verdict_of_case` の判定表。写す 2 つは何を写し、どんなときに 1 を返すかを、`case_line_of` はどの行を選び、どんなときに `該当 <行数> 行` を出して 1 を返すかを、`verdict_of_case` はどの行の判定を読むかを見る |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する |
@@ -188,6 +189,38 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 `post-edit-rust-test.sh`・`post-merge-review-test.sh`・`pre-push-check-test.sh`・`session-url-notice-test.sh` の行にも
 検査は無い。
 
+## `*-test.sh` がフックへ標準入力を渡す形
+
+直下の `*-test.sh` は、**フックが標準入力を読む前に終わりうるなら、フックへパイプで渡さない。** 読まないフックへは
+`</dev/null`、読む経路もあるフックへは here-string(`<<<"$input"`)で渡す。パイプで渡すと、フックが読まずに終わったときに
+書いている側が落ちうる(必ず落ちるのは、書き手がパイプの容量を超えて書くとき)。落ちると `set -o pipefail` の下で
+フックの結果によらず FAIL になる。SIGPIPE が既定なら書き手は SIGPIPE で落ちて「終了コードが 0 ではなく 141」、SIGPIPE が
+無視された状態で起動した環境(GitHub Actions のランナー)では SIGPIPE で死なずに EPIPE の書き込みエラーで 1 を返して
+「終了コードが 0 ではなく 1」になる(bash は起動時に無視されていたシグナルを trap で戻せない)。
+
+- `session-url-notice-test.sh` はフックが標準入力を一度も読まないので `</dev/null`、`post-merge-review-test.sh` は
+  フックが jq が無ければ読む前に終わるので here-string
+- 残りの 3 本はパイプのまま。`hook-canary-test.sh` はフックが `read -d ''` で必ず読み切る。`pre-push-check-test.sh` の
+  フックは jq が、`post-edit-rust-test.sh` のフックは jq か cargo が無ければ読む前に終わるが、2 本とも入力を jq で組み、
+  `harness/githooks/pre-push` は前者を jq の要る区間で、後者を jq と cargo の要る区間で走らせる
+- here-string の仕組みは `lib/cases-report.sh` の冒頭と、上の節の「here-string で `grep` に渡さない」が持つ。違うのは
+  一時ファイルに書けなかったときの倒れ方だけで、フックへ渡す側はフックが走らずに 1 で終わり「終了コードが 0 ではなく 1」の
+  FAIL へ倒れる(`grep` に渡す側は不一致と読んで ok へ倒れうる)
+
+落ちる検査があるのは、`session-url-notice-test.sh`・`post-merge-review-test.sh` のフックへ渡す 3 行がパイプへ戻ること
+(`lib/hook-test-stdin-cases.sh` が、上書きした `printf`・`echo` で書き手の出力をパイプの容量より大きくして確かめる。
+どの書き手に埋め草を足すかの条件は、そのファイルの冒頭が持つ)。どの形まで落ちるかは 2 本で違う。
+
+- `post-merge-review-test.sh` は、入力を組む `mcp_input` の `printf` にも埋め草が付き(フックの出力を `jq` へ渡す
+  `printf '%s' "$output"` にも付くが、`jq` が読み切るので落ちない)、フックへ渡す入力そのものがパイプの容量を超える。
+  このため `printf`・`echo`・`command printf`・`cat <<<"$input"` のどれでパイプへ戻しても書き手が落ちて 141(SIGPIPE が
+  無視された環境では 1)で落ち、
+  `/usr/bin/printf '%s' "$input" |` は引数が長すぎて起動できず 126 で落ちる(SIGPIPE とは別の理由)
+- `session-url-notice-test.sh` は入力が 2 バイトの `{}` なので、落ちるのは上書きを通る `printf '{}' |`・`echo '{}' |` へ
+  戻したときだけ。`cat <<<… |`・`command printf`・`/usr/bin/printf` へ戻しても検査しない側へ倒れる
+- lib の関数の中の書き手には埋め草が付かないので、フックへ渡す書き手を lib の関数へ移すと検査しない側へ倒れる。
+  残りの 3 本も検査しない
+
 ## 動作確認
 
 ```bash
@@ -207,6 +240,7 @@ bash .claude/hooks/lib/table-sourcing-cases.sh
 bash .claude/hooks/lib/cases-report-cases-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 bash .claude/hooks/lib/hook-canary-test-cases.sh
+bash .claude/hooks/lib/hook-test-stdin-cases.sh
 
 # 発火ログが書き出されること(見出し + skill の 2 行)
 d="$(mktemp -d)"
