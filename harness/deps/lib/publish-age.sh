@@ -4,7 +4,9 @@
 # 読み方・sparse index の読み方・期間を経たかの比べ方。source して使う。どの関数も exit しない。読めなければ、
 # 使う側が渡した接頭辞を付けた理由を標準エラーに出して 0 以外を返す(終了コードは使う側が決める)。
 #
-# 使う側: harness/deps/tool-cooldown.sh / .github/scripts/lock-publish-age.sh
+# 使う側(どれも source して、期間・sparse index・比べ方の関数を呼ぶ)
+# - .github/scripts/lock-publish-age.sh: Cargo.lock に足した版を比べる
+# - harness/deps/tool-cooldown.sh: `cargo install` で入れる道具の版を比べる
 
 seconds_per_day=86400
 # index へつながるまでと、取得し終えるまでの上限。超えたら index を読めないとして扱う。

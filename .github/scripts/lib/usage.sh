@@ -5,8 +5,11 @@
 # 読むのは source した側の `$0`(このファイルではなく、走っているスクリプト)。節は `# 使い方:` の
 # 行から、次の `#` だけの行まで。
 #
-# 使う側: `.github/scripts/upsert-sticky-comment.sh` / `.github/scripts/red-commits.sh` /
-# `.github/scripts/check-red-commits.sh` / `.github/scripts/lock-publish-age.sh`
+# 使う側(どれも source して `usage` を呼ぶ)
+# - .github/scripts/check-red-commits.sh: 引数の数が違えば呼ぶ
+# - .github/scripts/lock-publish-age.sh: 引数の数が違えば呼ぶ
+# - .github/scripts/red-commits.sh: 引数の数が違えば呼ぶ
+# - .github/scripts/upsert-sticky-comment.sh: 引数か環境変数が受け付ける形でなければ呼ぶ
 
 usage() {
   sed -n '/^# 使い方:/,/^#$/p' "$0" | sed 's/^# \{0,1\}//' >&2
