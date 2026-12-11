@@ -107,8 +107,10 @@ checked_libs="$(cat <<'checked_libs'
 .github/scripts/lib/commit-range.sh|.github/scripts
 .github/scripts/lib/usage.sh|.github/scripts
 harness/deps/lib/publish-age.sh|harness/deps .github/scripts
+harness/githooks/lib/cargo-metadata.sh|harness/githooks/lib
 harness/githooks/lib/crate-src-root.sh|harness/githooks/lib
 harness/githooks/lib/disallowed-clippy.sh|harness/githooks/lib
+harness/githooks/lib/files-by-name.sh|harness/githooks/lib
 harness/githooks/lib/io-places.sh|harness/githooks/lib
 harness/githooks/lib/pair-brackets-check.sh|harness/githooks/lib
 harness/githooks/lib/rust-lexical.sh|harness/githooks/lib
