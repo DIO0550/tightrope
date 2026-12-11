@@ -22,6 +22,11 @@
 #
 # 表(`期待|ケース名|対象のケース名`)の判定は、写しの `hook-canary-test.sh` の出力から `test_case_line_outcome_of` で読んだ、
 # 対象のケースの結果。写しのほかのケースと写しの終了コードは見ない(偽物の出力では、写しのケースのいくつかが FAIL になり、写しは 1 で終わる)。
+#
+# 表の後の 4 件(L1〜L4)は、写しを走らせずに組んだ出力を `test_case_line_outcome_of` に直に渡す。
+# - L1: `x ok   <ケース名>` の行と同じケースの `FAIL` の行から、`FAIL` の行の結果だけを読む
+# - L2・L3: 対象のケース名の行が無い出力・同じ `ok   <ケース名>` の行が 2 行ある出力なら、`該当 <行数> 行` を出す
+# - L4: ケース名を頭に持つ別の名前の `ok` の行・`FAIL` の行と、同じケースの `FAIL` の行から、後者の結果だけを読む
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -72,26 +77,34 @@ file_against_pipe_capacity_of() {
   bytes_against_pipe_capacity_of "$bytes"
 }
 
-# `*-test.sh` の出力から、1 つのケースの結果を出す。`ok   <ケース名>` の行なら `ok`、`FAIL <ケース名>: <理由>` の行なら
-# `FAIL: <理由>`。そのどちらかに当たる行がちょうど 1 行でなければ `該当 <行数> 行`。
+# 行が `*-test.sh` の 1 つのケースの結果の行か。`ok   <ケース名>` と一致するか、`FAIL <ケース名>: ` で始まるなら 0 を返す。
+#
+# $1 行
+# $2 対象のケース名
+is_test_line_of_case() {
+  case "$1" in
+    "ok   $2" | "FAIL $2: "*) return 0 ;;
+  esac
+  return 1
+}
+
+# `*-test.sh` の出力から、`cases-fixtures.sh` の `case_line_of`(当てる関数は `is_test_line_of_case`)で選んだ行の
+# 結果を出す。`FAIL <ケース名>: <理由>` の行なら `FAIL: <理由>`、それ以外の行なら `ok`。選べなければ `case_line_of` の
+# 出力をそのまま出す。
 #
 # $1 `*-test.sh` の出力
 # $2 対象のケース名
 test_case_line_outcome_of() {
-  local output="$1" name="$2" line outcome="" hits=0
-  while IFS= read -r line; do
-    case "$line" in
-      "ok   $name") outcome=ok ;;
-      "FAIL $name: "*) outcome="FAIL: ${line#"FAIL $name: "}" ;;
-      *) continue ;;
-    esac
-    hits=$((hits + 1))
-  done <<<"$output"
-  if [ "$hits" -ne 1 ]; then
-    echo "該当 $hits 行"
+  local line
+  if ! line="$(case_line_of "$1" "$2" is_test_line_of_case)"; then
+    echo "$line"
     return 0
   fi
-  echo "$outcome"
+  if [[ "$line" == "FAIL "* ]]; then
+    echo "FAIL: ${line#"FAIL $2: "}"
+    return 0
+  fi
+  echo ok
 }
 
 filler_decision="写しを置けなかった"
@@ -113,5 +126,20 @@ FAIL: stderr に「素通りします: jq」が無い|C1 出力がパイプの�
 ok|C2 出力がパイプの容量を超えても出てはいけない文言が無ければ、写しの「jq と cargo が揃っていれば欠けているとは出さない」は ok|jq と cargo が揃っていれば欠けているとは出さない
 CASES
 report_cases_ran CASES "$cases_before"
+
+inline_output="$(printf '%s\n' 'x ok   L1対象' 'FAIL L1対象: 対照の理由')"
+report 'FAIL: 対照の理由' "$(test_case_line_outcome_of "$inline_output" L1対象)" \
+  "L1 行の途中に ok   <ケース名> を含んで終わる行は、そのケースの行と読まない"
+
+report '該当 0 行' "$(test_case_line_outcome_of 'ok   別のケース' L2対象)" \
+  "L2 対象のケース名の行が無ければ、該当 0 行 を出す"
+
+duplicated_output="$(printf '%s\n' 'ok   L3対象' 'ok   L3対象')"
+report '該当 2 行' "$(test_case_line_outcome_of "$duplicated_output" L3対象)" \
+  "L3 同じケースの ok   <ケース名> の行が 2 行あれば、該当 2 行 を出す"
+
+longer_name_output="$(printf '%s\n' 'ok   L4対象の続き' 'FAIL L4対象の続き: 別のケースの理由' 'FAIL L4対象: 対照の理由')"
+report 'FAIL: 対照の理由' "$(test_case_line_outcome_of "$longer_name_output" L4対象)" \
+  "L4 ケース名を頭に持つ別の名前の ok の行・FAIL の行は、そのケースの行と読まない"
 
 exit "$cases_failed"

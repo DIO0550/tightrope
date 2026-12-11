@@ -103,14 +103,16 @@
 # domain の設定ファイルのパスを受ける awk は、T10 で禁止の一覧を読む `disallowed_items_of` だけ(ほかの awk が受けるのは
 # clippy の出力と見出しの一覧)。
 #
-# 表(`期待|ケース名|組|対象のケース名`)の答えは、その組の写しの出力のうち、行末が「空白 1 つと対象のケース名」の行が
-# ちょうど 1 行なら、`ok` の行は 2 つ目の語、`NG` の行は `got=` の値(前後の空白を除く)。その行がちょうど 1 行でなければ
-# `該当 <行数> 行`。`見出しの一覧を作る awk が落ちる` の組だけは、答えの後ろに ` 終了コード <写しの終了コード>` を足す。
+# 表(`期待|ケース名|組|対象のケース名`)の答えは、その組の写しの出力から `answer_of_case` で読んだもの。
+# `見出しの一覧を作る awk が落ちる` の組だけは、答えの後ろに ` 終了コード <写しの終了コード>` を足す。
 # 偽の rust-checks.sh は I/O を持たない crate の probe のファイルを指す見出しを出さないので、基本の写しはケースを報告すれば
 # T1 が NG になって 1 で終わる。`該当 0 行 終了コード 1` は、ケースを 1 件も報告する前に 1 で止まったと読む
 # (`該当 0 行 終了コード 0` は、止まったのに成功と読める終わり方)。
 #
-# 表の後の 3 件は、`grep -c が件数 0 で落ちる` の組で置いた grep と、`failing_program_path_prefix` で `-c` を受けたら
+# 表の後の 1 件(D1)は、写しを走らせずに組んだ出力(空白でない字の直後にケース名が続く `ok` の行と、行末が空白とケース名の
+# `NG` の行)を `answer_of_case` に直に渡し、`NG` の行の答えだけを読むかを見る。
+#
+# その後の 3 件は、`grep -c が件数 0 で落ちる` の組で置いた grep と、`failing_program_path_prefix` で `-c` を受けたら
 # 落ちるように置いた grep を、PATH から引かずに置いたパスで直に走らせ、`<標準出力の行数> 行 <標準出力> 終了コード <終了コード>`
 # を見る(`placed_program_result_of`)。入力は `probe` の 1 行だけのファイル。
 set -uo pipefail
@@ -255,23 +257,18 @@ answer_of_line() {
   echo "$answer"
 }
 
-# 出力のうち、行末が「空白 1 つと対象のケース名」の行の答え(`answer_of_line`)を出す。その行がちょうど 1 行でなければ
-# `該当 <行数> 行` を出す。
+# `cases-fixtures.sh` の `case_line_of`(当てる関数は `is_report_line_of_case`)で選んだ行の答え(`answer_of_line`)を出す。
+# 選べなければ `case_line_of` の出力をそのまま出す。
 #
 # $1 写しの `clippy-config-cases.sh` の出力
 # $2 対象のケース名
 answer_of_case() {
-  local output="$1" target="$2" line matched="" hits=0
-  while IFS= read -r line; do
-    [[ "$line" == *" $target" ]] || continue
-    hits=$((hits + 1))
-    matched="$line"
-  done <<<"$output"
-  if [ "$hits" -ne 1 ]; then
-    echo "該当 $hits 行"
+  local line
+  if ! line="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
+    echo "$line"
     return 0
   fi
-  answer_of_line "$matched" "$target"
+  answer_of_line "$line" "$2"
 }
 
 # 置き場に置いた偽のプログラムを、PATH から引かずに置いたパスで直に走らせ、
@@ -418,6 +415,10 @@ done <<'CASES'
 確かめられない|L11 禁止の一覧の項目を並べる sort だけが落ちたら、禁止の一覧に probe の表に無い項目が 1 つある domain の T10 は 一致・食い違う と読まない|禁止の一覧にだけある項目を並べる sort が落ちる|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
 CASES
 report_cases_ran CASES "$cases_before"
+
+decoy_answer_output="$(printf '%s\n' 'ok   1件   前D1対象' 'NG   expected=1件 got=確かめられない  D1対象')"
+report 確かめられない "$(answer_of_case "$decoy_answer_output" D1対象)" \
+  "D1 answer_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の答えを読む"
 
 report "1 行 0 終了コード 2" "$(placed_program_result_of "$zero_count_grep_prefix" grep -c probe "$work/grep-input")" \
   "Z1 zero_count_failing_program_path_prefix で置いた grep は、-c を受けたら 0 の 1 行を出して 2 で終わる"
