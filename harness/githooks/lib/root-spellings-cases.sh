@@ -177,10 +177,12 @@ workflows_tree="$work/workflows/wf=x"
 # - cargo-config-keys・toolchain-files・rustfmt-config-files: `nested/` の下の設定ファイル。cargo と rustup はカレント
 #   ディレクトリから上の設定ファイルを読むので、根へ移って clippy を走らせる検査が木の手直しで clippy まで進んでも読まないよう、
 #   根の直下には置かない
-# - lib-users: `rust-lexical.sh` の使う側の一覧に無い `zz-user.sh`
+# - lib-users: `rust-lexical.sh` の使う側の一覧に無い `zz-user.sh`。検査の表の lib と使う側の候補のディレクトリ
+#   (`cases-fixtures.sh` の `checked_lib_dirs_of`)は、このリポジトリのその `*.sh` を同じ根からのパスへ写す
 # - io-outside-driver・spawn-outside-thread-driver: 違反の代わりに、`crates/infrastructure/Cargo.toml` と `crates/domain` の
 #   clippy の設定を置かず、clippy の前で検査できないとして止める(冒頭)
 place_workspace_tree() {
+  local dir_from_root lib_users_dirs
   mkdir -p "$workspace_tree" || return 1
   printf '[workspace]\nmembers = ["crates/domain", "crates/zz"]\nresolver = "3"\n\n[workspace.lints.clippy]\nunwrap_used = "allow"\n' \
     >"$workspace_tree/Cargo.toml" || return 1
@@ -200,6 +202,11 @@ RS
   : >"$workspace_tree/nested/rustfmt.toml" || return 1
   mkdir -p "$workspace_tree/harness/githooks/lib" || return 1
   cp "$here"/*.sh "$workspace_tree/harness/githooks/lib/" || return 1
+  lib_users_dirs="$(checked_lib_dirs_of "$here/lib-users.sh")" || return 1
+  while IFS= read -r dir_from_root; do
+    [ -n "$dir_from_root" ] || continue
+    mkdir -p "$workspace_tree/$dir_from_root" && cp "$here/../../../$dir_from_root"/*.sh "$workspace_tree/$dir_from_root/" || return 1
+  done <<<"$lib_users_dirs"
   printf '. "$(dirname -- "$0")/%s"\nx="$%s_awk"\n' rust-lexical.sh rust_lexical >"$workspace_tree/harness/githooks/lib/zz-user.sh"
 }
 

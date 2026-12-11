@@ -6,7 +6,7 @@
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
-# それを置き換えた写しを置くもの、clippy の設定ファイルの禁止の一覧を読むもの、行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
+# それを置き換えた写しを置くもの、`lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、clippy の設定ファイルの禁止の一覧を読むもの、行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
@@ -285,6 +285,18 @@ place_script_with_heredoc_body() {
     $0 == name { inside = 0 }
     !inside
   ' "$1" >"$4"
+}
+
+# `lib-users.sh` の表 `checked_libs`(1 行 1 つの `<lib の根からのパス>|<照らすディレクトリ>…`)から、表の lib のディレクトリと
+# 照らすディレクトリを、根からのパスで 1 行 1 つ、並べ替えて重複を除いて出す。`/` を含まない lib のパスからはディレクトリを
+# 出さず、`|` の無い行からは照らすディレクトリを出さない。表が無ければ何も出さない。
+#
+# $1 `lib-users.sh` のパス
+checked_lib_dirs_of() {
+  heredoc_of "$1" checked_libs | awk -F '|' '
+    match($1, /.*\//) { print substr($1, 1, RLENGTH - 1) }
+    { field_total = split($2, dirs, " "); for (k = 1; k <= field_total; k++) print dirs[k] }
+  ' | LC_ALL=C sort -u
 }
 
 # 設定ファイルの disallowed-macros / disallowed-methods / disallowed-types の配列に並ぶ項目を、1 行 1 つ、並べ替えて
