@@ -4,8 +4,9 @@
 #
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree` が
 # 置く木に手を入れて組む。多くのケースは `place_case` で形を置き、違反の行は `r1` の行で書く。
-# `place_tree`・`place_case` と、見出し「照らすファイル」の F1〜F9・見出し「読めない形」の U1〜U4・見出し「検査できない」の
-# E1〜E7 は `cases-pair-brackets-check.sh` が持つ。
+# `place_tree`・`place_case`・`infrastructure`・`r1` と、見出し「照らすファイル」の F1〜F9・見出し「読めない形」の U1〜U4・
+# 見出し「検査できない」の E1〜E7 は `cases-pair-brackets-check.sh` が持つ。`tree` の決め方は `cases-pair-brackets-check.sh` の
+# 冒頭の使い方に従う。
 # 対照の 1 行(`control_line`)は、`place_control` が置く `crates/infrastructure/src/control.rs` の 1 行目。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` の後ろに渡すコマンド(このファイルのケースはどれも、根を引数に渡す `run_with_root`)。
@@ -24,22 +25,16 @@ script="$here/chained-conditions.sh"
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
-source "$here/cases-pair-brackets-check.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
 tree="$work/tree"
+source "$here/cases-pair-brackets-check.sh" || exit 1
 
 # 検査が違反を報告するときの見出し(続く `(&& / ||)` まで書くと、`grep -E` は括弧をグループ、`||` を空の選択肢と読み、
 # 見出しに当たらない)。
 heading='^3 つ以上の条件を論理演算子'
-
-# 木の infrastructure の crate のディレクトリ。
-infrastructure="$tree/crates/infrastructure"
-
-# 多くのケースが形を置くファイルの、根からのパス。
-r1='crates/infrastructure/src/r1.rs'
 
 # `place_control` が置く対照を報告する行。
 control_line='crates/infrastructure/src/control.rs:1: 3 つ以上の条件をつないだ式'
