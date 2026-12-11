@@ -589,13 +589,52 @@ report "見出し=1 名前=implementation-reviewer" \
 
 # 段 2 の「発火 0 のスキル」にはスキルだけが出て、エージェントは出ない(エージェントは段 1 が数える)。
 # 段 2 の門(発火を計測できた記録 10 本)を越えるため、記録 10 本に `- 発火:` の行を置く。
-# pr-1 だけ名前付きにするのは、全部 `無し` だと発火回数の grep が不一致で段 2 が exit 1 になるため
-# (移植元の design-composer での変更前からの挙動)。
+# pr-1 の名前は木のスキル名を前に含む別の名前にし、残りは `無し` にする(発火 0 の照合が前方一致で
+# 済ませていないことの対照。すべて `無し` の木は下のケースが見る)。
 build_reviewer_tree 10
-append_line 1 '- 発火: `implementation-flow` 1回'
+append_line 1 '- 発火: `harness-growth-x` 1回'
 for number in $(seq 2 10); do append_line "$number" '- 発火: 無し'; done
 report "harness-growth" \
   "$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
   "発火 0 のスキルにはスキルだけが出て、定義のあるエージェント(alpha-reviewer)は出ない"
+
+build_tree 0 0
+for number in $(seq 10); do append_line "$number" '- 発火: 無し'; done
+report "終了コード=0 発火回数=該当なし 発火0=harness-growth" \
+  "終了コード=$(shrink_exit_status) 発火回数=$(under_heading '発火回数' | awk '{$1 = $1} 1' | paste -sd' ' -) 発火0=$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
+  "すべての記録の発火が無しでも、発火回数の下に該当なしを出し、発火 0 のスキルまで出して 0 で終わる"
+
+build_tree 0 0
+append_line 1 '- 発火: `harness-growth` 2回'
+for number in $(seq 2 10); do append_line "$number" '- 発火: 無し'; done
+report "発火回数=harness-growth 2 回 発火0=該当なし" \
+  "発火回数=$(under_heading '発火回数' | awk '{$1 = $1} 1' | paste -sd' ' -) 発火0=$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
+  "すべてのスキルが発火していれば、発火回数にその回数の和を出し、発火 0 のスキルの下に該当なしを出す"
+
+build_tree 0 0
+append_line 1 '- 発火: `harness-growth` 2回'
+append_line 2 '- 発火: `harness-growth` 2回'
+append_line 3 '- 発火: `alpha-skill` 3回'
+for number in $(seq 4 10); do append_line "$number" '- 発火: 無し'; done
+report "harness-growth 4 回 alpha-skill 3 回" \
+  "$(under_heading '発火回数' | awk '{$1 = $1} 1' | paste -sd' ' -)" \
+  "同じ名前の発火は記録をまたいで回数の和を出し、和の多い順に並ぶ"
+
+build_tree 0 0
+mkdir -p "$work/.claude/skills/alpha-skill"
+append_line 1 '- 発火: `alpha-skill` 1回'
+append_line 2 '- 発火: `harness-growth-old` 1回'
+append_line 3 '- 発火: `old-harness-growth` 1回'
+for number in $(seq 4 10); do append_line "$number" '- 発火: 無し'; done
+report "harness-growth" \
+  "$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
+  "一部のスキルだけが発火していれば、名前が前後に重なる発火に引きずられず、発火していないスキルだけを出す"
+
+build_tree 0 0
+rm -rf "$work/.claude/skills/harness-growth"
+for number in $(seq 10); do append_line "$number" '- 発火: 無し'; done
+report "終了コード=0 発火0=該当なし" \
+  "終了コード=$(shrink_exit_status) 発火0=$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
+  "スキルが 1 つも無ければ、発火 0 のスキルの下に該当なしを出す"
 
 exit "$cases_failed"

@@ -233,6 +233,21 @@ defined_reviewers() {
   done
 }
 
+# `.claude/skills/` のスキルのうち、発火した装置の一覧に名前の無いものを glob 順に 1 行ずつ、5 字下げで返す。
+# 不一致の glob は文字列のまま残るので `[ -d ]` で飛ばす
+# 引数: <発火した装置ごとの `<名前><タブ><回数>` を 1 行ずつ並べたもの>
+unfired_skills_of() {
+  local device name
+  for device in ../../.claude/skills/*/; do
+    [ -d "$device" ] || continue
+    name="$(basename "$device")"
+    case $'\n'"$1" in
+      (*$'\n'"$name"$'\t'*) continue ;;
+    esac
+    printf '     %s\n' "$name"
+  done
+}
+
 # 節 3 段 1 の表。先頭に退役候補(最後に指摘を残した記録から <閾値> 本以上経った装置)を
 # 1 行で出し、その下に定義のある装置の行を本数の昇順で並べる。まだ指摘を残していない装置は
 # 観測期間が決められない(新設直後と区別できない)ので候補にも表にも出さず、名前だけを後ろに出す。
@@ -344,16 +359,18 @@ if [ "${1:-}" = "--shrink" ]; then
     printf '   %s\n' "(10 本未満のため候補は出さない)"
     exit 0
   fi
+  # 発火した装置ごとの回数の和を `<名前><タブ><回数>` で 1 行ずつ持つ。発火回数の表と発火 0 のスキルの
+  # 両方をここから出す
+  fired_sums="$(awk -F'`' '
+    /^- 発火: `[^`]+` [0-9]+回/ { sum[$2] += $3 }
+    END { for (name in sum) printf "%s\t%d\n", name, sum[name] }
+  ' pr-*.md)"
   printf '%s\n' "   計測した記録での発火回数:"
-  grep -hoE '^- 発火: `[^`]+` [0-9]+回' pr-*.md \
-    | sed 's/^- 発火: `\([^`]*\)` \([0-9]*\)回/\1 \2/' \
-    | awk '{sum[$1] += $2} END {for (name in sum) printf "     %-34s %4d 回\n", name, sum[name]}' \
-    | sort -k2 -rn
+  fired="$(printf '%s' "$fired_sums" | awk -F'\t' '{ printf "     %-34s %4d 回\n", $1, $2 }' | sort -k2 -rn)"
+  printf '%s\n' "${fired:-     該当なし}"
   printf '%s\n' "   計測した記録で発火 0 のスキル:"
-  for device in ../../.claude/skills/*/; do
-    name="$(basename "$device")"
-    grep -qE "^- 発火: \`$name\`" pr-*.md || printf '     %s\n' "$name"
-  done
+  unfired="$(unfired_skills_of "$fired_sums")"
+  printf '%s\n' "${unfired:-     該当なし}"
   exit 0
 fi
 
