@@ -4,7 +4,9 @@
 # 止めるときは、source した側の `$0` のファイル名から `.sh` を除いたものを前に付けた理由を標準エラーへ出して
 # exit 2 で終わる。
 #
-# 使う側: `.github/scripts/red-commits.sh` / `.github/scripts/lock-publish-age.sh`
+# 使う側(どれも source して `stop_if_shallow_clone` と `commit_of` を呼ぶ)
+# - .github/scripts/lock-publish-age.sh: Cargo.lock に足した版を辿る前に呼ぶ
+# - .github/scripts/red-commits.sh: Red のコミットを辿る前に呼ぶ
 
 # 浅いクローンなら、理由を出して exit 2 で終わる。浅いクローンでは `<base>..<head>` が途中で切れ、
 # 切れた先のコミットを黙って取りこぼす。
