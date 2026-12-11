@@ -10,6 +10,10 @@
 # - spawn-outside-thread-driver.sh: workspace のすべての crate を照らし、std のスレッドを起こしてよい場所の外を指す
 #   std のスレッドを起こす項目の報告を違反とする
 #
+# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを `<パス> を読み込めません` で
+# 標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて
+# 出す)。
+#
 # 関数は、検査できないときに理由を `<検査の名前>: <理由>` で標準エラーへ出して 2 を返す。呼び手は `|| exit 2` で終える。
 # 理由は次のとおり。
 #   `<根>/crates/domain` に clippy.toml も .clippy.toml も無い / 一時ファイルを作れない /
@@ -43,6 +47,8 @@
 #   `CLIPPY_CONF_DIR` を渡すので効かない
 
 disallowed_clippy_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$disallowed_clippy_dir/root-directory.sh" ||
+  { printf '%s を読み込めません\n' "$disallowed_clippy_dir/root-directory.sh" >&2; return 1; }
 
 # 一覧を持つディレクトリ(`<根>/crates/domain`)を標準出力へ出して 0 を返す。そこに `clippy.toml` も `.clippy.toml` も
 # 無ければ、そのことを標準エラーへ出して 2 を返す。
@@ -71,9 +77,9 @@ disallowed_config_dir_of() {
 run_disallowed_clippy() {
   local check_name="$1" root="$2" config_dir="$3" log="$4" status=0
   shift 4
-  (CDPATH= cd -- "$root" && env CLIPPY_CONF_DIR="$config_dir" \
+  with_root_as_cwd "$root" env CLIPPY_CONF_DIR="$config_dir" \
     bash "$disallowed_clippy_dir/isolated-clippy.sh" --locked "$@" --all-targets --message-format=short --color never -- \
-    --cap-lints warn -W warnings -W clippy::disallowed_macros -W clippy::disallowed_methods -W clippy::disallowed_types) \
+    --cap-lints warn -W warnings -W clippy::disallowed_macros -W clippy::disallowed_methods -W clippy::disallowed_types \
     >"$log" 2>&1 || status=$?
   [ "$status" -eq 0 ] && return 0
   cat "$log" >&2

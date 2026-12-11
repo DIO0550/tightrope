@@ -31,6 +31,10 @@
 # - pair-brackets-check.sh: `awk_rs_files_under` で走らせ、呼ぶのは `is_crate_fixtures_path`(照らすファイルを決める
 #   `is_checked_file` の中)
 #
+# 読み込むと、`awk_rs_files_under` が使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
+# `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、
+# 1 を受けた読み込む側が続けて出す)。
+#
 # Why(`is_test_file_path` の 1 つの一覧を、一覧から漏れたときと広げたときの倒れ方が違う使う側で使い回す。`rules/coding.md`
 # 「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 倒れ方は使う側ごとに違う(上の一覧の項)が、漏れて
 # 見逃す向きは別の使う側が止め、広げて照らさなくなるファイルは test のビルドにしか入らない。広げるかは、広げると緩む使う側で
@@ -38,6 +42,10 @@
 # Why(`crate_fixtures_pattern` を使い回す): `is_crate_fixtures_path` を呼ぶ使う側(上の一覧の項)はどれも、当たるファイルを
 # 照らさないのに使い、式を広げると見逃しへ倒れ、狭めると照らすファイルが増える。式を直す先は「crate の結合テストが入力に
 # 使うファイルの置き場はどこか」の 1 つしかない。
+
+test_file_path_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$test_file_path_dir/root-directory.sh" ||
+  { printf '%s を読み込めません\n' "$test_file_path_dir/root-directory.sh" >&2; return 1; }
 
 crate_fixtures_pattern='^crates/[^/]+/tests/fixtures/'
 
@@ -55,16 +63,16 @@ function is_crate_fixtures_path(path) {
 '
 
 # <根> の下の `*.rs` をすべて awk へ渡す。awk の FILENAME は `./` 始まりで、`relative_path_of(FILENAME)` が
-# <根> からの相対パスにする。終了コードは走査(find と awk)のもの。
+# <根> からの相対パスにする。<根> へは `root-directory.sh` の `with_root_as_cwd` で移る。終了コードは、<根> へ移れなければ
+# cd のもの、移れたら走査(find と awk)のもの。
 #
 # Why(<根> へ移ってから相対パスで探す): 絶対パスで見ると、<根> の上に `tests/` があるだけで根の中の全部が
 # テストのファイルになる。
-# Why(`CDPATH=` で cd する): CDPATH が設定されていると、相対パスの cd が移動先を標準出力へ書き、走査の結果に混ざる。
 #
 # $1 <根>
 # $2 以降 awk へ渡す引数(`-v` とプログラム)
 awk_rs_files_under() {
   local root="$1"
   shift
-  (CDPATH= cd -- "$root" && find . -type f -name '*.rs' -exec awk "$@" {} +)
+  with_root_as_cwd "$root" find . -type f -name '*.rs' -exec awk "$@" {} +
 }

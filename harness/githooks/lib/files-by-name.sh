@@ -3,6 +3,10 @@
 # 決まった名前のものが根の下に無いかを、中身を読まずに名前だけで照らす検査が共有する本体 `show_files_by_name`。何を・なぜ
 # 落とすか・避け方・置き場所は、呼ぶ検査の冒頭が持つ。
 #
+# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを `<パス> を読み込めません` で
+# 標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて
+# 出す)。
+#
 # 使う側(どれも source し、標準エラーの理由の頭・見出し・根・名前の一覧を渡して `show_files_by_name` を呼ぶ)
 # - toolchain-files.sh: rustup の toolchain ファイルの名前を渡す
 # - rustfmt-config-files.sh: rustfmt の設定ファイルの名前を渡す
@@ -15,6 +19,10 @@
 # - `<根>/target` と `<根>/.git` の下(commit したものも見ない。cargo の設定のキーの検査と同じ範囲で、範囲を決め直すときは
 #   2 つをまとめて直す)
 # - 名前の違うディレクトリへのシンボリックリンクの下(`find` は辿らない)
+
+files_by_name_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$files_by_name_dir/root-directory.sh" ||
+  { printf '%s を読み込めません\n' "$files_by_name_dir/root-directory.sh" >&2; return 1; }
 
 # <根> の下で名前が一致するものを探し、見つかれば見出しの下に根からのパスを並べ替えて出す。
 #
@@ -41,8 +49,7 @@ show_files_by_name() {
 
   found="$(
     export LC_ALL=C
-    CDPATH= cd -- "$root" &&
-      find . \( -path ./target -o -path ./.git \) -prune -o \( "${name_tests[@]}" \) -print | sed 's|^\./||'
+    with_root_as_cwd "$root" find . \( -path ./target -o -path ./.git \) -prune -o \( "${name_tests[@]}" \) -print | sed 's|^\./||'
   )"
   scan_status=$?
   if [ "$scan_status" -ne 0 ]; then

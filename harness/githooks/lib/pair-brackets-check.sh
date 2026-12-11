@@ -32,7 +32,8 @@
 # - 使う側の awk は、`rust-tokens.sh` の冒頭の「`rust_token_check_awk` と使う側の約束」が定義を求める 2 つの関数のうち
 #   `check_tokens()` だけを定義し、`is_checked_file` は定義しない(この関数が上の照らすファイルで定義する)。その約束のほかの
 #   項は、そのまま使う側の awk にかかる
-# - 隣の 3 lib とこの lib が行頭で定義する名前を定義し直さない(関数を呼ぶと、隣の 3 lib の名前が大域に入る)
+# - 隣の 3 lib と、`test-file-path.sh` が読み込む `root-directory.sh` と、この lib が行頭で定義する名前を定義し直さない
+#   (関数を呼ぶと、隣の 3 lib と `root-directory.sh` の名前が大域に入る)
 #
 # 使う側(どれも source して `show_pair_brackets_check_violations` を呼ぶ)
 # - chained-conditions.sh: 自分の検査の名前・見出し・awk と、受け取った引数を渡す。使う側の awk で、論理演算子でつないだ条件を

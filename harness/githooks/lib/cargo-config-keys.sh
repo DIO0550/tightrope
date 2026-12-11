@@ -19,7 +19,8 @@
 # から写した字を診断に出さない。cargo は設定ファイルから `registries.<名前>.token` や `http.proxy` を読み、この検査は
 # git を使わず作業ツリーを `find` で読むので、追跡していないファイルも commit 前の変更も読む。
 # 検査できないときは、理由を `cargo-config-keys: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `test-file-path.sh` を読み込めない / <根> がディレクトリでない / 走査(find か awk)に失敗した、のどれか。
+# 隣の `root-directory.sh` か `test-file-path.sh` を読み込めない / <根> がディレクトリでない / 走査(find か awk)に失敗した、
+# のどれか。
 #
 # 拾う行
 # - <根> の下(`<根>/target` と `<根>/.git` の下を除く)の `.cargo/config.toml` と `.cargo/config` の行のうち、
@@ -93,6 +94,7 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 
 root="${1:-.}"
@@ -205,12 +207,11 @@ fi
 found="$(
   export ALLOWED_KEYS="$allowed_keys" MAX_DAYS_DIGITS="$max_days_digits" HEADER_PATTERN="$header_pattern" \
     KEY_LINE_PATTERN="$key_line_pattern" LC_ALL=C
-  CDPATH= cd -- "$root" &&
-    find . \( -path ./target -o -path ./.git \) -prune -o \
-      -type l \( -name .cargo -o -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
-      -exec awk "$test_file_path_awk$symlink_awk" {} + -o \
-      -type f \( -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
-      -exec awk "$test_file_path_awk$found_awk" {} +
+  with_root_as_cwd "$root" find . \( -path ./target -o -path ./.git \) -prune -o \
+    -type l \( -name .cargo -o -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
+    -exec awk "$test_file_path_awk$symlink_awk" {} + -o \
+    -type f \( -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
+    -exec awk "$test_file_path_awk$found_awk" {} +
 )"
 scan_status=$?
 if [ "$scan_status" -ne 0 ]; then

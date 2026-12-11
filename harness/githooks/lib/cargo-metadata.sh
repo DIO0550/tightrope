@@ -10,7 +10,15 @@
 # どちらの関数も、検査できなかったとき(理由は関数ごとの doc)は `<理由の頭>: <理由>` を標準エラーへ出し、
 # 標準出力へは何も出さずに 2 を返す。呼ぶ検査は、これを受けて exit 2 で終える。
 #
+# 読み込むと、根の Cargo.toml を物理のパスで指すのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
+# `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は、上の理由の行と違って `<理由の頭>: ` を持たない(頭の
+# 付いた理由の行は、1 を受けた読み込む側が続けて出す)。
+#
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
+
+cargo_metadata_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$cargo_metadata_dir/root-directory.sh" ||
+  { printf '%s を読み込めません\n' "$cargo_metadata_dir/root-directory.sh" >&2; return 1; }
 
 # jq の定義 `workspace_member_packages`。cargo metadata の出力から、workspace のメンバーの package を配列で返す。
 # `workspace_member_lines_of` が、渡されたフィルタの頭に付ける。
@@ -18,18 +26,31 @@ workspace_member_packages_def='def workspace_member_packages:
   .workspace_members as $ids
   | [.packages[] | select(.id as $id | any($ids[]; . == $id))];'
 
-# `<workspace の根>/Cargo.toml` を渡した `cargo metadata --no-deps` の出力を、標準出力へ出す。
+# カレントディレクトリの Cargo.toml のパス `$PWD/Cargo.toml` を標準出力へ出す。`with_root_as_cwd` は `cd -P` で移るので、
+# その中で呼ぶと `$PWD` は根のリンクを解いた絶対パス。
+cwd_manifest_path() {
+  printf '%s/Cargo.toml\n' "$PWD"
+}
+
+# `<workspace の根>/Cargo.toml` を渡した `cargo metadata --no-deps` の出力を、標準出力へ出す。根の Cargo.toml は
+# `root-directory.sh` の `with_root_as_cwd` で根へ移った中で `cwd_manifest_path` が出す物理のパスで渡し、cargo は
+# カレントディレクトリのまま走らせる。
 # cargo の標準エラーは、cargo が落ちたときだけ出す。
-# 検査できなかったとき: jq が無い / cargo の標準エラーを受ける一時ファイルを作れない / cargo metadata が落ちた。
+# 検査できなかったとき: jq が無い / 根に移れない / cargo の標準エラーを受ける一時ファイルを作れない / cargo metadata が落ちた。
 #
 # $1 workspace の根
 # $2 理由の頭(呼ぶ検査の名前)
 cargo_metadata_of() {
-  local root="$1" prefix="$2" cargo_errors metadata cargo_status
+  local root="$1" prefix="$2" manifest cargo_errors metadata cargo_status
   if ! command -v jq >/dev/null 2>&1; then
     echo "$prefix: jq が無いので検査できません" >&2
     return 2
   fi
+
+  manifest="$(with_root_as_cwd "$root" cwd_manifest_path 2>/dev/null)" || {
+    printf '%s: 根 %s に移れません\n' "$prefix" "$root" >&2
+    return 2
+  }
 
   cargo_errors="$(mktemp)" || {
     echo "$prefix: cargo の標準エラーを受ける一時ファイルを作れません" >&2
@@ -37,7 +58,7 @@ cargo_metadata_of() {
   }
 
   metadata="$(cargo metadata --no-deps --format-version 1 --locked --offline \
-    --manifest-path "$root/Cargo.toml" 2>"$cargo_errors")"
+    --manifest-path "$manifest" 2>"$cargo_errors")"
   cargo_status=$?
   if [ "$cargo_status" -ne 0 ]; then
     printf '%s: %s/Cargo.toml の cargo metadata が落ちました(終了コード %s)\n' "$prefix" "$root" "$cargo_status" >&2
