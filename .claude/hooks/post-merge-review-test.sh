@@ -89,6 +89,7 @@ expect_not_merge "echo の引数の gh pr merge には当たらない" 'echo gh 
 # フックを走らせ、終了コードが 0 で、stdout の additionalContext に期待する文言が
 # 含まれるか（期待が空なら stdout が空か）を確かめる。
 # 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
+# フックへ標準入力を渡す形は `.claude/hooks/README.md`「`*-test.sh` がフックへ標準入力を渡す形」。
 expect_hook() {
   local name="$1"
   local input="$2"
@@ -97,7 +98,7 @@ expect_hook() {
 
   local actual=0
   local output
-  output="$(printf '%s' "$input" | env PATH="$path" "$bash_path" "$hook" 2>/dev/null)" || actual=$?
+  output="$(env PATH="$path" "$bash_path" "$hook" <<<"$input" 2>/dev/null)" || actual=$?
 
   local reason=""
   if [ "$actual" -ne 0 ]; then

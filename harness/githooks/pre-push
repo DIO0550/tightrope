@@ -144,6 +144,7 @@ run_check "Red のコミットの検査の判定表" bash .github/scripts/red-co
 command -v jq >/dev/null 2>&1 || skip_following_checks "jq が無い"
 run_check "push 前の検査フックのテスト" bash .claude/hooks/pre-push-check-test.sh
 run_check "マージ後の振り返りの促しのテスト" bash .claude/hooks/post-merge-review-test.sh
+run_check "フックのテストが標準入力を渡す形の判定表" bash .claude/hooks/lib/hook-test-stdin-cases.sh
 run_check "PR が閉じる Issue の検査の判定表" bash .github/scripts/check-pr-closing-issue-cases.sh
 run_check "同じ Issue を閉じる他の PR の検査の判定表" bash .github/scripts/check-duplicate-issue-pr-cases.sh
 run_check "sticky コメントの投稿・差し替えの判定表" bash .github/scripts/upsert-sticky-comment-cases.sh
