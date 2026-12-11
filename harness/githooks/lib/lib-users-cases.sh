@@ -8,20 +8,20 @@
 # 使う側にした木として置く。
 # その木には、検査の表にある lib と同じ根からのパスの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う使う側を置く。
 # - `harness/githooks/lib/`: 偽の lib `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・
-#   `crate-src-root.sh`・`pair-brackets-check.sh`・`cargo-metadata.sh`・`files-by-name.sh` と、使う側 `alder.sh`・`birch.sh`・`cedar.sh`・
-#   `elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`
+#   `crate-src-root.sh`・`pair-brackets-check.sh`・`cargo-metadata.sh`・`files-by-name.sh`・`root-directory.sh` と、使う側 `alder.sh`・
+#   `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh`
 # - `.github/scripts/lib/`: 偽の lib `usage.sh`・`commit-range.sh`。使う側は `.github/scripts/hazel.sh`
 # - `harness/deps/lib/`: 偽の lib `publish-age.sh`。使う側は `harness/deps/yew.sh` と、`../../harness/deps/lib/publish-age.sh` で読み込む
 #   `.github/scripts/willow.sh`
 # 偽の lib が定義する名前は、本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・
-# `places_part`・`clippy_part`・`root_part`・`brackets_part`・`metadata_part`・`by_name_part`・`usage_part`・`range_part`・`age_part`・`deps_usage_part`)にする。偽の lib の行には `a` を
+# `places_part`・`clippy_part`・`root_part`・`brackets_part`・`metadata_part`・`by_name_part`・`cwd_part`・`usage_part`・`range_part`・`age_part`・`deps_usage_part`)にする。偽の lib の行には `a` を
 # 語として書かない(P18 が置く 1 字の名前の使う側 `a.sh` の語幹として、一覧の外の行に当たる)。
 # このファイルは本物の lib と同じディレクトリに置き、偽の木へ置く `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh` を
 # 読み込む行を持つので、その本物の名前を `#` で始まらない行に書くと、本物の木を照らす検査がこのファイルを使う側に数える。偽の lib は 1・2 行目を `# shellcheck shell=bash` と `#` にし、
 # 見出しを 3 行目より後に置く(見出しの無い lib を報告する 1 行目と、見出しの行への報告を重ねない)。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 例外は C33・C34・D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8・U10・U12・U13 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
+# 例外は C33・C34・D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8・U10・U12・U13・U14 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
 # 親をカレントにして相対の根(P13 は `=` を含む `review=tree`、P14 は `./review=tree`、P19 は `-` で始まる `-tree`)を渡し、標準入力を
 # 空にして呼ぶ(`run_with_relative_root`)。P17 は `CDPATH=.` を入れて、根の親をカレントにして `./` の無い相対の根 `review=tree` を渡し、
 # 標準入力を空にして呼ぶ。P21 は `$work/P21-anchor` を指すリンク `link` を置いた `$work/P21-decoy` をカレントにして相対の根 `link/../tree` を
@@ -32,6 +32,7 @@
 # 後ろが空白だけの行)にした、C33 はその表を先頭の重なる 2 つの照らすディレクトリ(`.github/scripts/lib`・`.github/scripts`)を
 # 持つ `usage.sh` の 1 行だけにした、C34 はその表をファイル名が同じ 2 つの lib(`.github/scripts/lib/usage.sh`・
 # `harness/deps/lib/usage.sh`)の 2 行だけにした、検査のスクリプトの写し(`script_copy_of`)を呼ぶ。
+# U14 は `run_without_neighbor_case` で呼ぶ(除くのは `root-directory.sh`)。
 # 検査は照らす lib の表を `checked_libs="$(cat <<'checked_libs'` で始まるヒアドキュメント(1 行 1 つの
 # `<lib の根からのパス>|<照らすディレクトリ>…`)に持つ。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行(`place_control` が置く `zz-control.sh` を
@@ -77,6 +78,7 @@ src_root='harness/githooks/lib/crate-src-root.sh'
 brackets='harness/githooks/lib/pair-brackets-check.sh'
 metadata='harness/githooks/lib/cargo-metadata.sh'
 by_name='harness/githooks/lib/files-by-name.sh'
+root_directory='harness/githooks/lib/root-directory.sh'
 usage='.github/scripts/lib/usage.sh'
 range='.github/scripts/lib/commit-range.sh'
 age='harness/deps/lib/publish-age.sh'
@@ -244,8 +246,9 @@ SH
   place_sourcing_file_under "$tree/harness/deps" yew.sh lib/publish-age.sh <<<'age="$age_part"'
 }
 
-# 前のケースの木を消し、`harness/githooks/lib` の 9 つの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・
-# `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh` を置き、`place_outside_libs` で外の偽の lib と使う側を置く。
+# 前のケースの木を消し、`harness/githooks/lib` の 10 の偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・
+# `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh` を置き、`place_outside_libs` で
+# 外の偽の lib と使う側を置く。
 place_tree() {
   rm -rf "$tree" || return 1
   place_lexical_lib && place_tokens_lib && place_paths_lib || return 1
@@ -261,6 +264,8 @@ place_tree() {
   place_single_user_lib files-by-name.sh beech.sh "by_name_part() { :; }" || return 1
   place_sourcing_user aspen.sh cargo-metadata.sh <<<'metadata="$metadata_part"' || return 1
   place_sourcing_user beech.sh files-by-name.sh <<<'by_name_part' || return 1
+  place_single_user_lib root-directory.sh linden.sh "cwd_part() { :; }" || return 1
+  place_sourcing_user linden.sh root-directory.sh <<<'cwd_part' || return 1
   place_in_lib_dir alder.sh <<'SH' || return 1
 #!/usr/bin/env bash
 . "$(dirname -- "$0")/rust-lexical.sh"
@@ -576,6 +581,12 @@ place_tree || exit 1
 place_sourcing_user larch.sh files-by-name.sh <<<'by_name_part' || exit 1
 run_case deny "$by_name:5: 一覧に無い使う側 larch.sh" \
   'T6 files-by-name.sh を読み込んで関数を呼ぶ一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_sourcing_user larch.sh root-directory.sh <<<'cwd_part' || exit 1
+run_case deny "$root_directory:5: 一覧に無い使う側 larch.sh" \
+  'T7 root-directory.sh を読み込んで関数を呼ぶ一覧に無い使う側(larch.sh)を、その lib の見出しの行に出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -1435,5 +1446,9 @@ blank_dirs_script="$(script_copy_of "$work/U13-script" checked_libs "$lexical|  
 run_unavailable_case '^lib-users: .*照らすディレクトリがありません' \
   'U13 | の後ろが空白だけの表の行(harness/githooks/lib/rust-lexical.sh|   )があれば検査できない' \
   bash "$blank_dirs_script" "$tree"
+
+place_tree || exit 1
+run_without_neighbor_case root-directory.sh \
+  'U14 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 exit "$cases_failed"

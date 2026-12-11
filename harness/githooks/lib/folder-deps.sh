@@ -13,7 +13,7 @@
 #   <場所>: 許可表に行が無い場所
 #   <ファイル>[:<行>]: 読めない参照の形(<形>)
 # 検査できないときは、理由を `folder-deps: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   隣の `test-file-path.sh` か `rust-lexical.sh` を読み込めない / <根>/crates がディレクトリでない /
+#   隣の `root-directory.sh`・`test-file-path.sh`・`rust-lexical.sh` のどれかを読み込めない / <根>/crates がディレクトリでない /
 #   `<根>/crates/*/Cargo.toml` が 1 つも無い / crate のディレクトリ名に `-` がある /
 #   `[package]` の name が無いかディレクトリ名と違う / `[lib]` の name がディレクトリ名と違う /
 #   `[package]` か `[lib]` の name が 3 重引用符の文字列(`"""…"""` / `'''…'''`)で読めない /
@@ -87,6 +87,7 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 
@@ -679,7 +680,7 @@ exit_if_table_allows_non_io_module
 crate_names=''
 for manifest in "$root"/crates/*/Cargo.toml; do
   [ -f "$manifest" ] || continue
-  crate_dir="$(basename "$(dirname "$manifest")")"
+  crate_dir="$(basename -- "$(dirname -- "$manifest")")"
   case "$crate_dir" in
     *-*) exit_unavailable "$root/crates/$crate_dir の名前に - があります(参照に出る crate 名は _ になる)" ;;
   esac
@@ -693,7 +694,7 @@ if [ -f "$root/Cargo.toml" ]; then
 fi
 
 # `find -type f` はシンボリックリンクを辿らないので、リンクは読めない参照の形として別に出す。
-symlinks="$(CDPATH= cd -- "$root" && find crates -type l)"
+symlinks="$(with_root_as_cwd "$root" find crates -type l)"
 symlink_status=$?
 [ "$symlink_status" -eq 0 ] ||
   exit_unavailable "$root/crates のシンボリックリンクの走査に失敗しました(終了コード $symlink_status)"

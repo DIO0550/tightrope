@@ -77,10 +77,9 @@ report pass "$(verdict_of in-string a.rs $'pub const S: &str = "#[test] mod test
 report pass "$(verdict_of cfg-test-then-code a.rs $'#[cfg(test)]\nuse std::fmt;\n\nmod real {\n    pub fn f() {}\n}\n')" \
   "#[cfg(test)] が別の項目に掛かった後のモジュールは拾わない"
 
-# CDPATH が設定された環境。pre-push と同じく、検査と <根> を相対パスで渡す。
+# CDPATH が設定された環境。pre-push と同じく、検査と <根> を相対パスで渡す。検査の写しは、隣の `*.sh` ごと置く。
 mkdir -p "$work/cdpath/harness/githooks/lib" "$work/cdpath/src/a"
-cp "$script" "$here/test-file-path.sh" "$work/cdpath/harness/githooks/lib/"
-cp "$here/crate-src-root.sh" "$work/cdpath/harness/githooks/lib/"
+place_script_copies "$here" "$work/cdpath/harness/githooks/lib" || exit 1
 printf '%s' "$out_of_line" >"$work/cdpath/src/a.rs"
 printf '%s' "$test_fn" >"$work/cdpath/src/a/tests.rs"
 cdpath_output="$(cd "$work/cdpath" && CDPATH=. bash harness/githooks/lib/test-placement.sh src)"
@@ -131,5 +130,15 @@ run_without_neighbor_case test-file-path.sh \
   "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
 run_without_neighbor_case crate-src-root.sh \
   "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
+
+# 共有のファイルが読み込む lib が読めないとき。検査の写しを、隣の `*.sh` から `test-file-path.sh` が読み込む `root-directory.sh`
+# だけを除いて置く。
+lib_copy="$(script_copy_of "$work/without-lib-root-directory")" || exit 1
+lib_copy_dir="$(CDPATH= cd -- "$work/without-lib-root-directory" && pwd)" || exit 1
+rm -f -- "$lib_copy_dir/root-directory.sh" || exit 1
+run_unavailable_case "^$(literal_ere_of "$lib_copy_dir/root-directory.sh を読み込めません")\$
+^$(literal_ere_of "test-placement: $lib_copy_dir/test-file-path.sh を読み込めません")\$" \
+  "隣の test-file-path.sh が root-directory.sh を読み込めなければ、そのことと test-file-path.sh を読み込めないことを出して検査できない" \
+  bash "$lib_copy" "$work/unshared"
 
 exit "$cases_failed"

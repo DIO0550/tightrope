@@ -14,7 +14,8 @@
 #   <ファイル>:<行>: use of a disallowed method `<項目>`
 # 検査できないときは、理由を `spawn-outside-thread-driver: <理由>` で標準エラーへ出して exit 2。理由は次のものと、
 # `disallowed-clippy.sh` の冒頭の理由。
-#   隣の `io-places.sh` か `disallowed-clippy.sh` を読み込めない / 根を 2 つ以上受け取った / 根が空 / 根に移れない
+#   隣の `root-directory.sh`・`io-places.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
+#   根に移れない
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
 # 走らせ方は、その冒頭)。照らす crate は `--workspace` で選び、workspace のすべての crate(後から足す crate も)を照らす。
@@ -41,13 +42,14 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
 . "$here/disallowed-clippy.sh" || exit_unavailable "$here/disallowed-clippy.sh を読み込めません"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
 [ -n "$root_argument" ] || exit_unavailable "根が空です"
-root="$(CDPATH= cd -- "$root_argument" 2>/dev/null && pwd -P)" || exit_unavailable "根 $root_argument に移れません"
+root="$(with_root_as_cwd "$root_argument" pwd -P 2>/dev/null)" || exit_unavailable "根 $root_argument に移れません"
 
 # std のスレッドを起こしてよい場所。綴りは `io-places.sh` の `listed_place_awk` の doc(`io_places` と同じ綴り)。行を足すと、
 # その場所での起動を許す(緩む)。ラッパーが移って行を直し忘れたら、ラッパーの起動が報告されて落ちる。
