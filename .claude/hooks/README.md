@@ -46,6 +46,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/table-sourcing-cases-cases.sh` | `harness/githooks/pre-push` | `table-sourcing-cases.sh` の判定表。判定表を並べた一覧と `chained-conditions-cases.sh` の出力がパイプの容量を超えても、写しの照合と走らせ方の判定を取り違えないかを見る |
 | `lib/hook-canary-test-cases.sh` | `harness/githooks/pre-push` | `hook-canary-test.sh` の判定表。フックの標準エラーがパイプの容量を超えても、写しの `hook-canary-test.sh` が出るべき文言・出てはいけない文言を取り違えないかを見る |
 | `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭） |
+| `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と `lib-users.sh` の表のディレクトリの `*.sh` を写す `place_checked_lib_dir_copies` の判定表。何を写し、どんなときに 1 を返すかを見る |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
 
@@ -201,6 +202,7 @@ bash .claude/hooks/post-merge-review-test.sh
 bash .claude/hooks/lib/verification-agent-cases.sh
 bash .claude/hooks/lib/parent-session-edit-cases.sh
 bash .claude/hooks/lib/cases-report-cases.sh
+bash .claude/hooks/lib/cases-fixtures-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases.sh
 bash .claude/hooks/lib/cases-report-cases-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases-cases.sh

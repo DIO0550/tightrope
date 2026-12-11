@@ -124,6 +124,7 @@ run_check "自分の置き場を素の cd で解決する行の判定表" bash h
 run_check "作業ツリーを書き換えるサブエージェントの実行中フラグの判定表" bash .claude/hooks/lib/verification-agent-cases.sh
 run_check "親セッションの編集の判定表" bash .claude/hooks/lib/parent-session-edit-cases.sh
 run_check "判定の読み取りと報告と照合の判定表" bash .claude/hooks/lib/cases-report-cases.sh
+run_check "判定表の前提の置き方の判定表" bash .claude/hooks/lib/cases-fixtures-cases.sh
 run_check "判定表が共有の lib を読む行の判定表" bash .claude/hooks/lib/table-sourcing-cases.sh
 run_check "判定表が共有の lib を読む行の判定表の判定表" bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 run_check "判定の読み取りと報告と照合の判定表の判定表" bash .claude/hooks/lib/cases-report-cases-cases.sh
@@ -151,7 +152,7 @@ run_check "lock の公開からの期間の判定表" bash .github/scripts/lock-
 resume_checks
 
 # 編集後の fmt / clippy フックのテストは使い捨てのクレートを作り、crate の依存と workspace の lints の継承の検査は cargo metadata を jq で読むので、cargo と jq の両方が要る。
-# 根の綴りの判定表は、その 2 つの検査も走らせる。
+# 根の綴りの判定表と、それを写した根で走らせる lib の表のディレクトリの写し方の判定表は、その 2 つの検査も走らせる。
 { command -v cargo >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; } || skip_following_checks "cargo か jq が無い"
 run_check "編集後の fmt / clippy フックのテスト" bash .claude/hooks/post-edit-rust-test.sh
 run_check "crate の依存の許可表" bash harness/githooks/lib/crate-deps.sh
@@ -159,6 +160,7 @@ run_check "crate の依存の許可表の判定表" bash harness/githooks/lib/cr
 run_check "workspace の lints の継承" bash harness/githooks/lib/lints-inheritance.sh
 run_check "workspace の lints の継承の判定表" bash harness/githooks/lib/lints-inheritance-cases.sh
 run_check "根の綴りの判定表" bash harness/githooks/lib/root-spellings-cases.sh
+run_check "lib の表のディレクトリの写し方の判定表" bash harness/githooks/lib/checked-lib-dir-copies-cases.sh
 resume_checks
 
 # rustup が選ぶ toolchain で cargo の検査の道具が差し替わる形の判定表は、rustup の cargo を走らせるので、cargo と rustup の両方が要る。
