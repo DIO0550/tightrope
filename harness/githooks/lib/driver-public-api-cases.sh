@@ -17,7 +17,7 @@
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
-# D104・D105・D107・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
+# D104・D105・D107・D108・D109・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
@@ -1056,6 +1056,24 @@ place_tree || exit 1
 run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:8001: std::fs::File" \
   'D107 inline の mod の閉じ括弧で終わる type(mod m { pub type })を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、1 行目に 読めない形(終わらない項目)を、最後の行の -> std::fs::File を出す' \
   run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+{ repeated_lines_of 8000 'pub const X = 1;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+run_case deny "$r1:8001: std::fs::File" \
+  'D108 型の無い const(pub const X = 1;)を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+{ repeated_lines_of 8000 'pub const X;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+run_case deny "$r1:8001: std::fs::File" \
+  'D109 型も初期化式も無い const(pub const X;)を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+printf 'pub const X = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'D110 型の無い const の初期化式(pub const X = 1 < 2;)の < を <…> の開きと読まず、閉じない < を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
 
 # 読めない形
 
