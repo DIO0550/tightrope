@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
-# `place_checked_lib_dir_copies` の判定表。どちらも一時ディレクトリに置いた元を直に写させ、終了コードと、写し先のパスに何が
-# あるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか(`entry_of`)。
+# `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
+# ケースの判定を読む `verdict_of_case` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
+# パスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
+# (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。
+# `verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
@@ -14,6 +17,10 @@
 # - F1・R0〜R2: lib のパスが `/` で始まり、表のディレクトリに空の行が出る表(F1 で確かめる)で、0 で終わり、照らすディレクトリ
 #   `sub` の `*.sh` は写り、元の根の直下の `*.sh` は写らない
 # - L1: `lib-users.sh` が無ければ 1 を返す
+# - K1〜K5: `case_line_of` は、当てる関数が選ぶ行がちょうど 1 行ならその行を出して 0 を返し、0 行・2 行なら `該当 <行数> 行` を
+#   出して 1 を返す。行末の当て方(`is_report_line_of_case`)は、名前を行の途中に含む行・空白でない字の直後に名前が続く行を
+#   選ばず、名前の `*` を字として当てる。当てる関数を渡し替えれば、選ぶ行も変わる
+# - K6: `verdict_of_case` は、空白でない字の直後に名前が続く行と、行末が空白と名前の行を並べた出力から、後者の判定を読む
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -144,5 +151,51 @@ report 無い "$(entry_of "$work/rows/dst/top.sh")" "R2 表のディレクトリ
 unreadable_status=0
 place_checked_lib_dir_copies "$work/no-lib-users.sh" "$work/rows/src" "$work/unreadable-dst" 2>/dev/null || unreadable_status=$?
 report 1 "$unreadable_status" "L1 lib-users.sh が無ければ、1 を返す"
+
+
+# 当てる関数が選ぶ行をちょうど 1 行出す
+
+# `case_line_of` に渡した引数のまま呼び、出したものに `・終了コード <終了コード>` を足して出す。
+#
+# $@ `case_line_of` に渡す引数(出力・ケース名・当てる関数)
+case_line_result_of() {
+  local line status=0
+  line="$(case_line_of "$@")" || status=$?
+  echo "$line・終了コード $status"
+}
+
+# 行が対象のケース名で始まるか。
+#
+# $1 行
+# $2 対象のケース名
+is_line_starting_with_case() {
+  [[ "$1" == "$2"* ]]
+}
+
+single_line_output="$(printf '%s\n' 'ok   K1対象' 'ok   K1対象 の後ろ' 'ok   前K1対象')"
+report 'ok   K1対象・終了コード 0' "$(case_line_result_of "$single_line_output" K1対象 is_report_line_of_case)" \
+  "K1 行末が空白とケース名の行が 1 行だけなら、その行を出して 0 を返す(名前を行の途中に含む行・空白でない字の直後に名前が続く行は選ばない)"
+
+two_lines_output="$(printf '%s\n' 'ok   K2対象' 'NG   K2対象')"
+report '該当 2 行・終了コード 1' "$(case_line_result_of "$two_lines_output" K2対象 is_report_line_of_case)" \
+  "K2 当たる行が 2 行なら、該当 2 行 を出して 1 を返す"
+
+report '該当 0 行・終了コード 1' "$(case_line_result_of 'ok   別のケース' K3対象 is_report_line_of_case)" \
+  "K3 当たる行が無ければ、該当 0 行 を出して 1 を返す"
+
+star_output="$(printf '%s\n' 'ok   K4*対象' 'ok   K4の対象')"
+report 'ok   K4*対象・終了コード 0' "$(case_line_result_of "$star_output" 'K4*対象' is_report_line_of_case)" \
+  "K4 ケース名の * は字として当て、* の位置に別の字が入った行は選ばない"
+
+starting_output="$(printf '%s\n' 'K5対象: 先頭' 'ok   K5対象')"
+report 'K5対象: 先頭・終了コード 0' "$(case_line_result_of "$starting_output" K5対象 is_line_starting_with_case)" \
+  "K5 渡した当てる関数が選ぶ行を出す(行末がケース名の行ではなく、ケース名で始まる行)"
+
+
+# 写しの判定表の出力から 1 つのケースの判定を読む
+
+decoy_verdict_output="$(printf '%s\n' 'ok   前K6対象' 'NG   K6対象')"
+report NG "$(verdict_of_case "$decoy_verdict_output" K6対象)" \
+  "K6 verdict_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の判定を読む"
 
 exit "$cases_failed"
