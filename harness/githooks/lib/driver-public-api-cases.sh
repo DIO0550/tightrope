@@ -16,6 +16,7 @@
 # `root-directory.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
+# U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # D104・D105・D107・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
@@ -1992,6 +1993,16 @@ run_case deny "$r1:4: std::fs::File" \
   'R153 内側の属性だけを持つ inline の mod(mod m {<改行>    #![allow(dead_code)]<改行>})は、読めない形(終わらない項目)も 読めない形(項目でない字句 )も出さず、mod の外の次の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+const S: &str = "x;
+fn f() {}
+fn g() {}
+RS
+run_case deny "$r1:3: 読めない形(閉じない文字列かコメント)" \
+  'R154 最後の行より前で開いた閉じない文字列は、開いた行ではなくファイルの最後の行に 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -2061,6 +2072,12 @@ run_without_neighbor_case rust-tokens.sh \
 place_tree || exit 1
 run_without_neighbor_case root-directory.sh \
   'U14 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+place_tree && place_control || exit 1
+failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
+run_unavailable_case '^driver-public-api: 違反の行を並べ替えられませんでした$' \
+  'U15 違反の行を並べ替える sort が落ちれば、違反の行があっても並べ替えられなかったことを出して検査できない' \
+  env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
 
 # 走らせ方
 
