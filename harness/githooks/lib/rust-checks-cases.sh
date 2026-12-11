@@ -27,7 +27,7 @@
 # `rust-checks-toolchain-cases.sh`)で、期待は通る(`pass`)。T14 も期待は通る(`pass`)。
 # M13 は runner を置いたディレクトリを PATH の先頭に足し、runner をその名前で渡す。M14 は runner を `[target.<手元の triple>]` の
 # 形で、配列の形で書く(`$CARGO_HOME/config.toml` に triple の形や cfg の形の runner があっても、M14 の runner が使われる)。
-# F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを置き、pre-push と同じくクレートの根を
+# F29 は F1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き、pre-push と同じくクレートの根を
 # カレントにして、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # F30 は F1 と同じクレートで、`CARGO_HOME` に手元の cargo-clippy だけを `bin/` に置いたディレクトリを渡し、PATH には
 # 手元の PATH から cargo-clippy を持つ要素を除いて cargo と rustc を足した値を渡して、検査を走らせる。
@@ -493,9 +493,9 @@ report deny "$(disallowed_method_decision_of "$f28" RUSTC_WRAPPER="$empty_config
   "F28 RUSTC_WRAPPER に CLIPPY_CONF_DIR を差し替えるラッパを渡しても、禁止した std::fs::metadata で clippy が落ちる"
 
 # CDPATH が設定された環境。pre-push と同じく、クレートの根をカレントにして、検査を相対パスで呼ぶ(`script` を相対パスに差し替える)。
+# 検査の写しは、隣の `*.sh` ごと置く。
 f29="$(crate_with_denied_unwrap_of f29 "$unwrap_source")" || exit 1
-mkdir -p "$f29/harness/githooks/lib" || exit 1
-cp "$script" "$here/isolated-clippy.sh" "$f29/harness/githooks/lib/" || exit 1
+place_script_copies "$here" "$f29/harness/githooks/lib" || exit 1
 report deny "$(script=harness/githooks/lib/rust-checks.sh unwrap_decision_of "$f29" CDPATH=.)" \
   "F29 CDPATH=. を付けて、pre-push と同じく ./ の無い相対パスで呼んでも、deny にした unwrap() で clippy が落ちる"
 

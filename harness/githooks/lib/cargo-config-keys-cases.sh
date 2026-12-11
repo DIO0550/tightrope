@@ -12,8 +12,8 @@
 # `run_with_root`)。例外は 7 つ(D1・E2・E3・E4・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
 # E2 は失敗する awk を PATH の先頭に置いて呼び、E3・E4 は `run_without_neighbor_case` で呼ぶ(除くのは E3 が `test-file-path.sh`、
 # E4 が `root-directory.sh`)。
-# C54 は許したキーの一覧(`allowed_keys`)の中身を空にした検査のスクリプトを、隣の `*.sh`(`cases-fixtures.sh` の
-# `place_script_copies` が写すもの)と一緒に別のディレクトリへ写して呼ぶ。
+# C54 は検査のスクリプトを隣の `*.sh` ごと別のディレクトリへ写し(`cases-fixtures.sh` の `place_script_copies`)、写しの
+# 許したキーの一覧(`allowed_keys`)の中身を空にして(`place_script_with_heredoc_body`)呼ぶ。
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
 # C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
 # (`status_with_mention_count_of`)。
@@ -170,7 +170,8 @@ run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれ�
 
 place_tree || exit 1
 place_script_copies "$here" "$work/script-no-keys" || exit 1
-[ ! -f "$script" ] || sed "/<<'allowed_keys'\$/,/^allowed_keys\$/{/^allowed_keys/!d}" "$script" >"$work/script-no-keys/cargo-config-keys.sh" || exit 1
+no_keys_script="$work/script-no-keys/$(basename -- "$script")"
+place_script_with_heredoc_body "$script" allowed_keys '' "$no_keys_script" || exit 1
 cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 printf '  \n\t\n\t# x\n' >>"$config_toml" || exit 1
 run_case deny '.cargo/config.toml:11: 許した見出しとキーの行のどれでもない
@@ -180,7 +181,7 @@ run_case deny '.cargo/config.toml:11: 許した見出しとキーの行のどれ
 .cargo/config.toml:19: 許した見出しとキーの行のどれでもない
 .cargo/config.toml:22: 許した見出しとキーの行のどれでもない' \
   'C54 許したキーの一覧を空にすると、空行とコメント行のほかはすべて落とす' \
-  bash "$work/script-no-keys/cargo-config-keys.sh" "$tree"
+  bash "$no_keys_script" "$tree"
 
 # 落とす形: 表とキーの組
 
@@ -382,13 +383,14 @@ run_case deny '.cargo/config.toml:2: registry.global-min-publish-age の値が�
   'C64 桁数が上限より 1 桁多い最小の日数を落とす' run_with_root "$tree"
 
 place_tree || exit 1
+no_value_keys="$(heredoc_of "$script" allowed_keys 2>/dev/null | sed 's/^unstable\.min-publish-age .*$/unstable.min-publish-age/')" || exit 1
 place_script_copies "$here" "$work/script-no-value" || exit 1
-[ ! -f "$script" ] || sed "/<<'allowed_keys'\$/,/^allowed_keys\$/s/^unstable\.min-publish-age .*\$/unstable.min-publish-age/" \
-  "$script" >"$work/script-no-value/cargo-config-keys.sh" || exit 1
+no_value_script="$work/script-no-value/$(basename -- "$script")"
+place_script_with_heredoc_body "$script" allowed_keys "$no_value_keys" "$no_value_script" || exit 1
 printf '[unstable]\nmin-publish-age = true\n' >"$config_toml" || exit 1
 run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値に当たらない' \
   'C66 許したキーの一覧で許す値を欠いたキーは、どの値も落とす' \
-  bash "$work/script-no-value/cargo-config-keys.sh" "$tree"
+  bash "$no_value_script" "$tree"
 
 # 落とす形: 出す理由と、行の中身
 
