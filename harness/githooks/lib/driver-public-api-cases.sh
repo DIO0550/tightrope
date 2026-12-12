@@ -402,6 +402,12 @@ run_case deny "$control_line" \
   'P29 pub でない fn の名前の無い const 引数(fn f<const>() {})は照らさず、読めない形(名前の無い const 引数)を出さない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn f<fn>() {}' || exit 1
+run_case deny "$control_line" \
+  'P30 pub でない fn の名前の位置がキーワードの型引数(fn f<fn>() {})は照らさず、fn も 読めない形(名前の無い型引数)も出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -1073,6 +1079,18 @@ place_tree || exit 1
 printf 'pub const X = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:2: std::fs::File" \
   'D110 型の無い const の初期化式(pub const X = 1 < 2;)の < を <…> の開きと読まず、閉じない < を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<r#fn>() {}' || exit 1
+run_case deny "$r1:1: 型引数 r#fn" \
+  'D111 生の識別子の型引数(pub fn f<r#fn>() {})は、キーワードと読まずに 型引数 r#fn を出し、読めない形(名前の無い型引数)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<crate>() -> crate::<u8> {}' || exit 1
+run_case deny "$r1:1: crate"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(名前の無い型引数)" \
+  'D112 型引数の名前の位置のキーワード(pub fn f<crate>() -> crate::<u8> {})は、読めない形(名前の無い型引数)を出して型引数と宣言せず、戻り値の crate を宣言した型引数と読まずに crate と u8 を出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -2019,6 +2037,54 @@ fn g() {}
 RS
 run_case deny "$r1:3: 読めない形(閉じない文字列かコメント)" \
   'R154 最後の行より前で開いた閉じない文字列は、開いた行ではなくファイルの最後の行に 読めない形(閉じない文字列かコメント)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<fn>() {}' || exit 1
+run_case deny "$r1:1: fn"$'\n'"$r1:1: 読めない形(名前の無い型引数)" \
+  'R155 キーワードの fn を名前の位置に置いた型引数(pub fn f<fn>() {})は、照らす範囲の fn と 読めない形(名前の無い型引数)を出し、型引数 fn を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<const const>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R156 const の後ろがキーワードの const の引数(pub fn f<const const>() {})は、読めない形(名前の無い const 引数)だけを出し、型引数 const を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<Self>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R157 パスの最初の段に書けるキーワードの Self を名前の位置に置いた型引数(pub fn f<Self>() {})は、読めない形(名前の無い型引数)だけを出し、型引数 Self を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<const Self>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い const 引数)" \
+  'R158 const の後ろがパスの最初の段に書けるキーワードの Self の引数(pub fn f<const Self>() {})は、読めない形(名前の無い const 引数)だけを出し、型引数 Self を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<\nwhere\n>() {}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(名前の無い型引数)" \
+  'R159 名前の位置がキーワードの型引数が行をまたぐ(pub fn f<<改行>where<改行>>() {})ときは、< の行でも > の行でもなく where の行に 読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S<type>' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R160 名前の位置がキーワードの型引数の後ろで字句の列が終わる struct(pub struct S<type>)は、読めない形(名前の無い型引数)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl<where> X {}\npub fn g<where>() {}\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: 読めない形(名前の無い型引数)" \
+  'R161 名前の位置がキーワードの型引数を持つ項目が 2 つある(impl<where> X {}<改行>pub fn g<where>() {})と、self の型の X と、項目ごとに 読めない形(名前の無い型引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<crate>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R162 後ろに :: の続かない crate を名前の位置に置いた型引数(pub fn f<crate>() {})は、読めない形(名前の無い型引数)だけを出し、型引数 crate を出さない' \
   run_with_root "$tree"
 
 # 検査できない
