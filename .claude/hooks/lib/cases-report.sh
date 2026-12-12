@@ -13,7 +13,7 @@
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
 # PreToolUse フックの判定表は、`decide` の代わりに `decide_by_permission` を呼ぶ（フックを流すところから
-# 任せるなら `hook_verdict_by_permission`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
+# 任せるなら `hook_verdict_by_permission`、フックを `bash` 以外のコマンドを通して走らせるなら `verdict_by_permission_of`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
 # 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
 # 1 ファイルか木か）ので、
@@ -108,14 +108,21 @@ decide_by_permission() {
   echo "pass"
 }
 
-# 標準入力を PreToolUse フックへ流し、出力と終了コードから deny / pass / broken を返す（`decide_by_permission`）。
+# 標準入力をコマンドへ流し、出力と終了コードから deny / pass / broken を返す（`decide_by_permission`）。
+#
+# $@ PreToolUse フックを走らせるコマンドと引数
+verdict_by_permission_of() {
+  local output status
+  output="$("$@")"
+  status=$?
+  decide_by_permission "$output" "$status"
+}
+
+# 標準入力を PreToolUse フックへ流し、出力と終了コードから deny / pass / broken を返す（`verdict_by_permission_of`）。
 #
 # $1 フックのパス（`bash` で走らせる。相対なら呼び出し側のカレントディレクトリから辿る）
 hook_verdict_by_permission() {
-  local output status
-  output="$(bash "$1")"
-  status=$?
-  decide_by_permission "$output" "$status"
+  verdict_by_permission_of bash "$1"
 }
 
 # 報告が 1 行以上あり、すべての行が期待した見出しで始まるか。違反を分類で報告する検出器の、落とす側の

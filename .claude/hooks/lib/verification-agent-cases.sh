@@ -6,13 +6,16 @@
 # 含む)が期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash .claude/hooks/lib/verification-agent-cases.sh
-# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では 2 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 2 本を通しで流すのは、守りたいのが片方の判定ではなく「印が残っている間だけ git 操作が
 # 止まる」という 2 本の間の約束だから。ケースごとに一時の TMPDIR と session_id を分け、
 # 前のケースの印を持ち越さない。
 #
-# 判定は `cases-report.sh` の `hook_verdict_by_permission`。
+# 判定は `cases-report.sh` の `hook_verdict_by_permission`(一時ファイルを書けなくして走らせる 2 件は `verdict_by_permission_of`)。
+# 一時ファイルを書けなくして走らせる 2 件は、Task/Agent のフックを一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash
+# (`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で走らせる。2 件は、同じ bash で 1 行のヒアドキュメントが
+# 落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを `skip` の行で出す。
 # JSON は jq を使わず printf で組む(フック本体と同じく、jq の無い環境でも走らせるため)。
 #
 # **Agent / Task の入力は Agent ツールの引数名に合わせて組んだもので、実物の PreToolUse から写していない。**
@@ -31,16 +34,36 @@ TMPDIR="$(mktemp -d)"
 export TMPDIR
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# Task/Agent のフックへ 1 回分の呼び出しを流し、判定を返す。ツール名は `TOOL_NAME` で
+# Task/Agent のフックへ流す 1 回分の呼び出しの入力を組む。ツール名は `TOOL_NAME` で
 # 差し替えられる(既定は Agent)。
 #
 # $1 セッション(ケースごとに分ける)
 # $2 `PreToolUse` / `PostToolUse`
 # $3 tool_input の中身(`{` `}` を除いた JSON)
-agent_verdict() {
+agent_input() {
   local session="$1" event="$2" tool_input="$3" tool_name="${TOOL_NAME:-Agent}"
   printf '{"session_id":"%s","hook_event_name":"%s","tool_name":"%s","tool_input":{%s}}' \
-    "$session" "$event" "$tool_name" "$tool_input" | hook_verdict_by_permission "$track_hook"
+    "$session" "$event" "$tool_name" "$tool_input"
+}
+
+# Task/Agent のフックへ 1 回分の呼び出しを流し、判定を返す。
+#
+# $1 セッション(`agent_input` と同じ)
+# $2 `PreToolUse` / `PostToolUse`
+# $3 tool_input の中身(`agent_input` と同じ)
+agent_verdict() {
+  agent_input "$@" | hook_verdict_by_permission "$track_hook"
+}
+
+# 一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`run_compat50_bash_with_unwritable_temp_files`)で、Task/Agent の
+# フックへ 1 回分の呼び出しを流し、判定を返す。
+# フックの標準エラーは、この判定表の標準エラーへそのまま出る。
+#
+# $1 セッション(`agent_input` と同じ)
+# $2 `PreToolUse` / `PostToolUse`
+# $3 tool_input の中身(`agent_input` と同じ)
+unwritable_agent_verdict() {
+  agent_input "$@" | verdict_by_permission_of run_compat50_bash_with_unwritable_temp_files "$track_hook"
 }
 
 # git コマンドを書いた Bash の呼び出しの入力を組む。
@@ -193,6 +216,16 @@ if [[ "$quoted_output" == *"$escaped_marker_location"* ]]; then
   marker_location_in_reason=escaped
 fi
 report escaped "$marker_location_in_reason" "TMPDIR に \" と \\ が入っていても、拒否文の印の場所は JSON の文字列としてエスケープされる"
+
+unwritable_deny_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、run_in_background: true を明示した implementer は起動が拒否される'
+unwritable_pass_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、前面で起動した implementer は拒否されない'
+if heredoc_readable_in_compat50_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+    "$unwritable_deny_label" "$unwritable_pass_label"
+else
+  report deny "$(unwritable_agent_verdict s29 PreToolUse "$background_implementer")" "$unwritable_deny_label"
+  report pass "$(unwritable_agent_verdict s30 PreToolUse "$foreground_implementer")" "$unwritable_pass_label"
+fi
 
 report pass "$(agent_verdict s21 PreToolUse '"subagent_type":"planner","prompt":"x","run_in_background":true')" "planner は背景で起動しても拒否されない"
 report pass "$(agent_verdict s11 PreToolUse '"subagent_type":"Explore","prompt":"x","run_in_background":true')" "対象外のエージェントは背景で起動しても拒否されない"

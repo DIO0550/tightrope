@@ -2,14 +2,14 @@
 #
 # `report` 自身（NG なら `cases_failed` を立て、ok なら立てない）と、
 # 表のケースが走ったかの照合（`report_cases_ran`）と、
-# 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `normalize_miss`）と、
+# 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `verdict_by_permission_of` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
 # 判定の取り出し（`reporting_verdict_of`）の判定表。`report` の表は `report` だけを呼び、NG を出して
 # `cases_failed` を立てるか ok だけを出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
-# スタブを一時ディレクトリに置いて流す）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
+# スタブを一時ディレクトリに置いて流す。`verdict_by_permission_of` は、それが委ねる先として同じ表で見る）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
 # `report_tables_exit_with_cases_failed` を呼び、最後に本物のリポジトリのルートでも呼んで、
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
 # 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる(判定表の
