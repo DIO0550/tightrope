@@ -127,10 +127,15 @@ run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clip
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
 
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
-# ここと CI でしか気づけない。どれも bash だけで走るので飛ばさない。
+# ここと CI でしか気づけない。次の 3 本は、PreToolUse フックの出力を jq で読む拒否の判定(cases-report.sh の
+# `decide_by_permission`)の行を持ち、jq が無い環境では判定が変わっていなくても落ちるので飛ばす。前の 2 本はフックの
+# 拒否と素通りをそれで読む。cases-report-cases.sh は大半のケースが jq に関係しないが、拒否の判定の行があるので丸ごと飛ぶ。
+# 残りは bash だけで走るので飛ばさない。
+command -v jq >/dev/null 2>&1 || skip_following_checks "jq が無い"
 run_check "作業ツリーを書き換えるサブエージェントの実行中フラグの判定表" bash .claude/hooks/lib/verification-agent-cases.sh
 run_check "親セッションの編集の判定表" bash .claude/hooks/lib/parent-session-edit-cases.sh
 run_check "判定の読み取りと報告と照合の判定表" bash .claude/hooks/lib/cases-report-cases.sh
+resume_checks
 run_check "判定表の前提の置き方の判定表" bash .claude/hooks/lib/cases-fixtures-cases.sh
 run_check "判定表が共有の lib を読む行の判定表" bash .claude/hooks/lib/table-sourcing-cases.sh
 run_check "判定表が共有の lib を読む行の判定表の判定表" bash .claude/hooks/lib/table-sourcing-cases-cases.sh

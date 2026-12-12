@@ -65,7 +65,8 @@
 #
 # 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
-# `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ）と、
+# `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
+# PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す）と、
 # 表を持たない `all_in_category` と `selected_line_count_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
@@ -310,8 +311,30 @@ pass|PreToolUse フックが exit 0 で additionalContext だけを返すなら 
 pass|PreToolUse フックが exit 0 で ask の JSON を返すなら deny と読まず pass|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}
 pass|PreToolUse フックが exit 0 で allow の JSON を返すなら deny と読まず pass|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}
 broken|PreToolUse フックが deny の JSON を返しても exit 0 以外なら broken|1|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
+broken|閉じ括弧が欠けて JSON として読めない deny の出力は、exit 0 でも deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}
+broken|JSON のオブジェクトになっていない permissionDecision と deny の綴りだけの出力は、exit 0 でも deny と読まず broken|0|"permissionDecision": "deny"
+broken|permissionDecisionReason の引用符がエスケープされず JSON として読めない deny の出力は、exit 0 でも deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"a"b"}}
+broken|deny の JSON の後に別の JSON が続く出力は、exit 0 でも deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}} {"x":1}
+broken|hookEventName が PreToolUse でない deny の JSON は、exit 0 でも deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PostToolUse","permissionDecision":"deny"}}
+broken|hookEventName の無い deny の JSON は、exit 0 でも deny と読まず broken|0|{"hookSpecificOutput":{"permissionDecision":"deny"}}
+broken|hookSpecificOutput の外に permissionDecision の deny を置いた JSON は、exit 0 でも deny と読まず broken|0|{"permissionDecision":"deny"}
+broken|JSON として読めない出力は、deny の綴りが無くても exit 0 を pass と読まず broken|0|deny と言いたかった行
+broken|decision と reason を持つ旧い形の拒否の JSON は、想定外のトップレベルのキーとして exit 0 を pass と読まず broken|0|{"decision":"block","reason":"x"}
+broken|オブジェクトでない数の値だけの出力は、exit 0 を pass と読まず broken|0|1
+broken|オブジェクトでない null だけの出力は、exit 0 を pass と読まず broken|0|null
+broken|PreToolUse の deny の JSON でも、トップレベルに decision のような想定外のキーを併せ持てば、exit 0 でも deny と読まず broken|0|{"decision":"block","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
+broken|hookSpecificOutput がオブジェクトでも null でもない文字列の出力は、exit 0 を pass と読まず broken|0|{"hookSpecificOutput":"deny"}
+deny|PreToolUse の deny の JSON がトップレベルに systemMessage を併せ持っても、exit 0 なら deny|0|{"systemMessage":"x","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
+pass|hookEventName の無い allow の JSON は、deny でないので hookEventName を見ず exit 0 なら pass|0|{"hookSpecificOutput":{"permissionDecision":"allow"}}
 PERMISSION_CASES
 report_cases_ran PERMISSION_CASES "$cases_before"
+
+no_jq_path="$work/no-jq-path"
+mkdir -p "$no_jq_path" || exit 1
+report broken "$(PATH="$no_jq_path" decide_by_permission '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}' 0 2>/dev/null)" "jq が無ければ、deny の JSON を exit 0 で返しても deny と読まず broken"
+report pass "$(decide_by_permission $' \t\n\t ' 0)" "空白とタブだけの出力は、何も出さないのと同じく exit 0 なら pass"
+denied_past_pipe_capacity="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$(repeated_lines_of "$pipe_capacity_bytes" x | tr -d '\n')\"}}"
+report deny "$(with_unwritable_here_string decide_by_permission "$denied_past_pipe_capacity" 0)" "here-string の一時ファイルを書けなくても、パイプの容量を超える deny の JSON は deny"
 
 # 標準入力が `hook-input` のときだけ、表に書いた出力と終了コードを返す PreToolUse フックのスタブを置く。
 # 標準入力が違えば exit 3 で落ちるので、フックへ標準入力を渡さない実装は broken になる。

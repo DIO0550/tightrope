@@ -56,7 +56,8 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 コマンドの判定の部品（`command-segments.sh` / `git-push-command.sh` / `gh-pr-merge-command.sh`）は、
 `pre-push-check-test.sh` / `post-merge-review-test.sh` がそれぞれのフックと同じ部品を読むので、読めなければ 0 以外で終わる
 （層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。`hook-input.sh` / `firings-log.sh` は、それを読むフックを
-走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる。
+走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる
+（この 2 本は判定でフックの出力を jq で読むので jq が要り、層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。
 落とすのは部品そのもので、読めない間にフックがしなかったこと（止める・促す・記録する）を後から拾えるかは、
 フックが発火しないときと同じ（「カバー範囲と残る穴」）。
 
@@ -172,7 +173,9 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 判定表・検査を手で確かめるときは標準出力の文字列だけで済ませず、`; echo "exit=$?"` を付ける。
 
 **PreToolUse の deny だけは例外で、判定は出力に出る。** `permissionDecision` の JSON を返して
-`exit 0` で終わるので、終了コードでは deny と pass が区別できない（判定表は `decide_by_permission` で読む）。
+`exit 0` で終わるので、終了コードでは deny と pass が区別できない（判定表は `decide_by_permission` で、出力を
+jq で読む。jq が読めない出力は deny とも pass とも読まず broken。jq は JSON の文法の外の形も受け入れるので、
+それを含む出力も deny と読みうる。受け入れる形は `decide_by_permission` の doc）。
 
 ## 拒否の JSON をヒアドキュメントで出さない
 
@@ -238,6 +241,7 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 ## 動作確認
 
 ```bash
+# jq が要るものは、`harness/githooks/pre-push` で jq が無ければ飛ばす区間にあるもの
 # フック本体のテスト(dryguard から移したもの)
 bash .claude/hooks/pre-push-check-test.sh
 bash .claude/hooks/post-edit-rust-test.sh
