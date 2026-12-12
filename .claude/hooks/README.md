@@ -183,9 +183,10 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
   here-string を使う前提の「pass・成功の側へ倒れる読み方にしない」が、この枝では成り立たない。`[[ ]]` は一時ファイルを使わない
 - 出るべき文言が空なら `*""*` がいつも一致するので、何も見ない。出てはいけない文言は、空を除いてから探す
 
-落ちる検査があるのは、`hook-canary-test.sh` の 2 行（出るべき文言・出てはいけない文言を見る枝）がパイプの先の
-`grep -q` へ戻ることだけ（`lib/hook-canary-test-cases.sh` が、パイプの容量を超える出力で確かめる）。引用符を外す
-（`*$message*`）ことと here-string へ戻すことは、上の決まりにあるだけで落ちる検査は無い。残りの
+落ちる検査があるのは、`hook-canary-test.sh` の 2 行（出るべき文言・出てはいけない文言を見る枝）をパイプの先の
+`grep -q` へ戻すことと、here-string で `grep` に渡す形にすること（`lib/hook-canary-test-cases.sh` が、パイプの容量を
+超える出力と、その出力を here-string の一時ファイルに書けない状態で確かめる）。引用符を外す（`*$message*`）ことは、
+上の決まりにあるだけで落ちる検査は無い。残りの
 `post-edit-rust-test.sh`・`post-merge-review-test.sh`・`pre-push-check-test.sh`・`session-url-notice-test.sh` の行にも
 検査は無い。
 

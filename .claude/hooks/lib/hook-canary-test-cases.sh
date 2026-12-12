@@ -27,6 +27,12 @@
 # - L1: `x ok   <ケース名>` の行と同じケースの `FAIL` の行から、`FAIL` の行の結果だけを読む
 # - L2・L3: 対象のケース名の行が無い出力・同じ `ok   <ケース名>` の行が 2 行ある出力なら、`該当 <行数> 行` を出す
 # - L4: ケース名を頭に持つ別の名前の `ok` の行・`FAIL` の行と、同じケースの `FAIL` の行から、後者の結果だけを読む
+#
+# 最後の 2 件(W1・W2)は、表と同じ写しを `cases-fixtures.sh` の `with_unwritable_here_string` で here-string の一時ファイルを
+# 書けなくしてもう 1 回走らせ、H1・H2 と同じ対象のケースの結果を、表と同じく `test_case_line_outcome_of` で読む。写しの
+# `hook-canary-test.sh` が文言を here-string で `grep` に渡して探す形にすると、出るべき文言を見る枝なら W1、出てはいけない
+# 文言を見る枝なら W2 が NG になる。出力がパイプの容量を超える前提は P1 が、here-string の一時ファイルを書けなくなる前提は
+# `cases-report-cases.sh` が見る。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -141,5 +147,11 @@ report '該当 2 行' "$(test_case_line_outcome_of "$duplicated_output" L3対象
 longer_name_output="$(printf '%s\n' 'ok   L4対象の続き' 'FAIL L4対象の続き: 別のケースの理由' 'FAIL L4対象: 対照の理由')"
 report 'FAIL: 対照の理由' "$(test_case_line_outcome_of "$longer_name_output" L4対象)" \
   "L4 ケース名を頭に持つ別の名前の ok の行・FAIL の行は、そのケースの行と読まない"
+
+unwritable_output="$(with_unwritable_here_string run_copy "$work/copy")"
+report ok "$(test_case_line_outcome_of "$unwritable_output" 'echo hook-canary を止める')" \
+  "W1 here-string の一時ファイルを書けなくても、出るべき文言が出力の先頭にあれば、写しの「echo hook-canary を止める」は ok"
+report 'FAIL: stderr に「フックが発火しています」が出た' "$(test_case_line_outcome_of "$unwritable_output" 'ほかのコマンドは通す')" \
+  "W2 here-string の一時ファイルを書けなくても、出てはいけない文言が出力の先頭にあれば、写しの「ほかのコマンドは通す」はその文言が出たと言って FAIL"
 
 exit "$cases_failed"
