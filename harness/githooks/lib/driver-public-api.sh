@@ -60,8 +60,8 @@
 # - `type` の右辺(可視性によらない)
 # - impl(可視性によらない): 型引数と境界、self の型、`where`、中のすべての fn のシグネチャ・関連型・関連 const の型。
 #   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`。対の `>` が無い `<` なら `<` だけ)の後ろに `for` があれば
-#   trait の impl で、trait のパスは `<…>` の中だけを照らし、`for` の後ろから `where` か `{` までを self の型として照らす。
-#   `for` が無ければ、型引数の後ろから `{` までを丸ごと照らす
+#   trait の impl で、trait のパスは `<…>` の中だけを照らし、`for` の後ろから `{` までを、
+#   self の型と `where` 節を分けない 1 つの範囲として照らす。`for` が無ければ、型引数の後ろから `{` までを丸ごと照らす
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
@@ -77,10 +77,11 @@
 # 綴りで照らす: 照らす範囲の名前を `::` でつないだパス全体の綴りにし、許可表の綴りと完全一致しなければ出す。前が `::` の段は
 # `::` から綴り、`crate::` / `self::` / `super::` で始まるパスはその段から綴る。`impl` / `dyn` は後ろの下の「パス」全体(先頭の
 # `::` を含む。`Self`・`for`・`async` などのキーワードで始まるものも 1 つのパスとして読む)を綴りにして `impl <綴り>` /
-# `dyn <綴り>` で照らし、`impl` / `dyn` の行に出す。後ろがパスでなければ、後ろの字句 1 つを綴りにする。後ろのパスが下の
-# 「型の位置のマクロ」なら、`impl` / `dyn` は照らさず、型の位置のマクロだけを出す。ただし、最後の段がキーワードのパス
-# (`impl crate!()`・`dyn ::Self![]`・`impl Self::Self!()`)は型の位置のマクロと読まず、`impl crate` / `dyn ::Self` /
-# `impl Self::Self` で照らし、括弧の中も照らす。
+# `dyn <綴り>` で照らし、`impl` / `dyn` の行に出す。後ろがパスでなければ、後ろの字句 1 つを綴りにする。`impl` / `dyn` が
+# 照らす範囲の最後の字句なら(後ろが範囲の終わりの字句か、項目の並びの閉じ括弧か、字句の列の終わり)、後ろの字句を読まずに
+# 綴りを空にする(`impl ` / `dyn `)。後ろのパスが下の「型の位置のマクロ」なら、`impl` / `dyn` は照らさず、型の位置のマクロ
+# だけを出す。ただし、最後の段がキーワードのパス(`impl crate!()`・`dyn ::Self![]`・`impl Self::Self!()`)は型の位置の
+# マクロと読まず、`impl crate` / `dyn ::Self` / `impl Self::Self` で照らし、括弧の中も照らす。
 #
 # パス: 任意の先頭の `::` と、`::` でつないだ名前の並び(`crate::` / `self::` / `super::` で始まるものを含む)。
 #
@@ -425,10 +426,13 @@ function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, s
   if (!(spelling in exposable)) report(tline[j], spelling)
   return last
 }
-function check_opaque(j,   first, last, spelling, names_keyword_last, names_macro) {
-  first = path_first_at(j + 1)
+function check_opaque(j, b,   ends_after_opaque, first, last, spelling, names_keyword_last, names_macro) {
+  ends_after_opaque = j + 1 >= b
+  first = 0
+  if (!ends_after_opaque) first = path_first_at(j + 1)
   last = j
-  spelling = tok[j] " " tok[j + 1]
+  spelling = tok[j] " "
+  if (!ends_after_opaque) spelling = spelling tok[j + 1]
   if (first) { last = path_last(first); spelling = tok[j] " " spelling_of(first, last) }
   names_keyword_last = first && is_keyword(tok[last])
   names_macro = first && !names_keyword_last && opens_macro_call(last + 2)
@@ -447,7 +451,7 @@ function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth,
     if (t == "<") angle_depth++
     if (t == ">") angle_depth--
     opens_opaque = t == "impl" || t == "dyn"
-    if (opens_opaque) { j = check_opaque(j); continue }
+    if (opens_opaque) { j = check_opaque(j, b); continue }
     if (t == "fn") { report(tline[j], "fn"); continue }
     j = check_path(j, angle_depth)
   }

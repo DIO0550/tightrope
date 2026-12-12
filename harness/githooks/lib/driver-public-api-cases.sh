@@ -1196,6 +1196,24 @@ run_case deny "$r1:1: dyn " \
   'D123 dyn の後ろがフィールドの型の終わりの ,(pub struct S { pub a: dyn, })のときは、, を綴りに入れずに 綴りの空の dyn だけを出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub fn f(x: impl) {}' || exit 1
+run_case deny "$r1:1: impl )" \
+  'D124 impl の後ろが照らす範囲の中の閉じ括弧(pub fn f(x: impl) {})のときは、閉じ括弧を綴りに入れた impl ) を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl' || exit 1
+run_case deny "$r1:1: impl "$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'D125 impl がファイルの字句の列の最後の字句(pub fn f() -> impl)のときは、綴りの空の impl と、読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl X for dyn where T: Y {}' || exit 1
+run_case deny "$r1:1: dyn where"$'\n'"$r1:1: Y" \
+  'D126 trait の impl の dyn の後ろが where(impl X for dyn where T: Y {})のときは、where を self の型と同じ範囲の字句と読み、where を綴りに入れた dyn where と、where の後ろの Y を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
