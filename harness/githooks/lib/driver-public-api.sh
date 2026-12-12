@@ -26,12 +26,7 @@
 #     `rust_tokens_awk` と `rust_token_check_awk`。項目の位置の閉じ括弧は、項目でない字句として重ねて出さない
 #     閉じない < は、下の「照らす範囲」の終わりを探す走査と、impl の trait のパスの後ろの `<…>` を探す走査で括弧の外に
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
-#     名前の無い const 引数は、照らす項目の型引数の並びで `const` の後ろの字句がキーワード(`rust-lexical.sh` の `is_keyword`)で
-#     ない識別子でない(`<const>`・`<const, T>`・`<const 'a>`・`<const 1>`・`<const "x">`・`<const const>`・`<const Self>`)とき、
-#     `const` の行に出す
-#     名前の無い型引数は、照らす項目の型引数の並びで、const でない型引数の名前の位置の字句がキーワード(`is_keyword`。`r#` の
-#     付かないもの。`<fn>`・`<Self>`・`<crate>`・`<where>`)のとき、その字句の行に出す。名前の位置の名前でない字句(`<1>`・
-#     `<,>`)は出さない
+#     名前の無い const 引数・名前の無い型引数は、下の「型引数」の名前の位置の字句の読み方のとおりに出す
 #     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
 #     属性・可視性・修飾子を飛ばした後ろでファイルの字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に
 #     出す。inline の mod・impl・trait の本体の閉じ括弧で終わるもの(`mod m { #![a] }`)は出さない
@@ -110,10 +105,17 @@
 #
 # 型引数: 照らす項目(pub な fn・pub な trait と impl の中の fn・pub な struct / union / enum / trait・impl・`type`)が宣言した
 # ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む。対の `>` が無い `<` は
-# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。`const` の後ろの字句がキーワードでない識別子でなければ
-# const 引数を宣言せず(照らす項目なら上の読めない形(名前の無い const 引数)を出す)、const でない型引数の名前の位置の字句が
-# キーワードなら型引数を宣言しない(照らす項目なら上の読めない形(名前の無い型引数)を出す)。宣言した名前は、その項目の中では名前と
-# して照らさない。
+# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。宣言した名前は、その項目の中では名前として照らさない。
+# 名前の位置は、型引数の並びの各引数の先頭の字句(`<` の直後と、括弧の外の深さ 1 の `,` の直後。並びを閉じる `>` は数えないので、
+# `<>`・`<T,>`・`<'a,>` の `>` は名前の位置でない)。名前の位置の字句は次のとおり読む。
+# - キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの)でない識別子: 型引数を宣言する
+# - ライフタイム・属性の始まり(`rust-lexical.sh` の `opens_attribute`): 何もしない
+# - `const`: 後ろの字句がキーワードでない識別子なら const 引数を宣言し、そうでなければ(`<const>`・`<const, T>`・`<const 'a>`・
+#   `<const 1>`・`<const "x">`・`<const const>`・`<const Self>`)、照らす項目なら上の読めない形(名前の無い const 引数)を `const`
+#   の行に出す
+# - それ以外(キーワード(`<fn>`・`<Self>`・`<crate>`・`<where>`)・数・文字列・記号・括弧・空の引数の `,`(`<,>`・`<'a,,>`)・
+#   属性の始まりでない `#`(`<#>`・`<#!x T>`)): 型引数を宣言せず、照らす項目なら上の読めない形(名前の無い型引数)を、その字句の
+#   行に字句ごとに出す
 # impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
 #
 # mod: inline の mod は中を読む。mod のパスは、このファイルの段(ファイルのパスから `.rs` を除いたもの。mod.rs・lib.rs・
@@ -168,6 +170,7 @@
 #   テストからも使える)
 # - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
+# - 型引数の並びの名前の位置(上の「型引数」)の後ろの、名前でない字句の並び(`<'a 'b>`・`<'a 1>`)。中の識別子は名前として照らす
 # - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
 # - 項目の並び(ファイル・inline の mod・impl・trait の本体)の途中の、本体を持たない項目(`pub struct S`・`pub enum E`・
 #   `pub union U`・`pub trait T`・`impl X` など。rustc が受け付けない形)。本体が無いことを読めない形として出さず、見出しの
@@ -452,10 +455,15 @@ function read_const_generic(k, checked) {
   if (is_declarable_name(k + 1)) { declare_generic(k + 1, checked); return }
   if (checked) report_unreadable(tline[k], "名前の無い const 引数")
 }
-function read_type_generic(k, checked) {
+function read_type_generic(k, checked,   allowed_without_declaring) {
   if (is_declarable_name(k)) { declare_generic(k, checked); return }
-  if (tkind[k] != "I") return
+  allowed_without_declaring = tkind[k] == "L" || opens_attribute(k)
+  if (allowed_without_declaring) return
   if (checked) report_unreadable(tline[k], "名前の無い型引数")
+}
+function read_generic(k, checked) {
+  if (tok[k] == "const") { read_const_generic(k, checked); return }
+  read_type_generic(k, checked)
 }
 function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
   if (k >= item_list_end) return k - 1
@@ -467,13 +475,10 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
   for (k++; k < last; k++) {
     if (tok[k] == "<") depth++
     if (tok[k] == ">") depth--
+    if (expects_name) read_generic(k, checked)
     separates_parameter = depth == 1 && tok[k] == ","
-    if (separates_parameter) { expects_name = 1; continue }
-    if (is_opener(tok[k])) { expects_name = 0; k = group_end(k); continue }
-    if (!expects_name) continue
-    expects_name = 0
-    if (tok[k] == "const") { read_const_generic(k, checked); continue }
-    read_type_generic(k, checked)
+    expects_name = separates_parameter
+    if (is_opener(tok[k])) k = group_end(k)
   }
   return last
 }
