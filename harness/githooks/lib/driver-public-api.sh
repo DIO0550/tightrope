@@ -43,8 +43,10 @@
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `root-directory.sh` / `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない /
 #   根を 2 つ以上受け取った / 根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外は
-#   ファイルとして探す) /
+#   ファイルとして探す) / `io_places` から照らす場所を 1 つも読めない(空のときや、here-string を一時ファイルに書けないとき) /
 #   `exposable_spellings` の行が `<綴り> <結ぶもの>` の形でない / `exposable_spellings` の同じ最初の段に違う結ぶものが 2 つある /
+#   `exposable_spellings` の読み終えた行を読めず、同じ最初の段に違う結ぶものがあるかを確かめられない(here-string を一時ファイルに
+#   書けないときなど) / `exposable_spellings` から出してよい型を 1 つも読めない(空のときや、here-string を一時ファイルに書けないとき) /
 #   走査(find・xargs・awk)か sort に失敗した
 #
 # 照らすファイル: `<根>/crates` の下の `.rs` のうち、根からのパスが `io_places` に当たり、`test-file-path.sh` の
@@ -243,7 +245,7 @@ exposable_spellings
 
 heading='infrastructure の driver の公開 API に出せない形があります(出してよい型は harness/githooks/lib/driver-public-api.sh の exposable_spellings、照らす場所は harness/githooks/lib/io-places.sh の io_places)'
 
-missing_place="$(first_missing_io_place_of "$root")"
+missing_place="$(first_missing_io_place_of "$root")" || exit_unavailable "io_places から照らす場所を 1 つも読めません"
 [ -z "$missing_place" ] || exit_unavailable "io_places の行($missing_place)が根の下にありません"
 
 # 結ぶものの綴りか(`prelude` / `driver` / `::` を含むパス)。
@@ -265,17 +267,22 @@ first_segment_of() {
   printf '%s\n' "${spelling%%::*}"
 }
 
-# 読み終えた行(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`)のうち、最初の段が $1 の行の
-# 結ぶものを 1 行 1 件で出す。
+# 読み終えた行(1 行 `<綴り><タブ><結ぶもの><タブ><最初の段><タブ><結ぶものの最初の段>`)のうち、最初の段が $1 で結ぶものが
+# $2 と違う行の結ぶものを 1 行 1 件で出す。読み終えた行の here-string を読めなければ(一時ファイルに書けないときなど)、
+# 何も出さずに 1 を返す。
 #
 # $1 最初の段
-# $2 読み終えた行
-binders_of_first_segment() {
-  local spelling binder first binder_first
+# $2 今の行の結ぶもの
+# $3 読み終えた行(まだ無ければ空。空は空の 1 行として読む)
+other_binders_of_first_segment() {
+  local spelling binder first binder_first read_row=no other_binder
   while IFS=$'\t' read -r spelling binder first binder_first; do
-    [ "$first" = "$1" ] && printf '%s\n' "$binder"
-  done <<<"$2"
-  return 0
+    read_row=yes
+    other_binder=no
+    [ "$first" = "$1" ] && [ "$binder" != "$2" ] && other_binder=yes
+    [ "$other_binder" = yes ] && printf '%s\n' "$binder"
+  done <<<"$3"
+  [ "$read_row" = yes ]
 }
 
 exposable_table=''
@@ -287,7 +294,8 @@ while IFS= read -r row; do
   [ -n "$spelling" ] && [ "$spelling" != "$row" ] && is_binder "$binder" && row_has_binder=yes
   [ "$row_has_binder" = yes ] || exit_unavailable "exposable_spellings の行($row)が <綴り> <結ぶもの> の形ではありません"
   first="$(first_segment_of "$spelling")"
-  other_binders="$(binders_of_first_segment "$first" "$exposable_table" | grep -vxF -- "$binder")"
+  other_binders="$(other_binders_of_first_segment "$first" "$binder" "$exposable_table")" ||
+    exit_unavailable "exposable_spellings の最初の段($first)に結ぶものが 2 つあるかを確かめられません"
   [ -z "$other_binders" ] || exit_unavailable "exposable_spellings の最初の段($first)に結ぶものが 2 つあります"
   binder_first=''
   case "$binder" in
@@ -295,6 +303,7 @@ while IFS= read -r row; do
   esac
   exposable_table="$exposable_table$spelling"$'\t'"$binder"$'\t'"$first"$'\t'"$binder_first"$'\n'
 done <<<"$exposable_spellings"
+[ -n "$exposable_table" ] || exit_unavailable "exposable_spellings から出してよい型を 1 つも読めません"
 
 # 照らすファイルの字句を読み、公開 API を許可表と照らして、違反の行を `<ファイル>:<行>: <文>` で 1 件 1 行に出す awk。
 # `rust-tokens.sh` の `rust_token_check_awk` の後ろに連結し、その awk がファイルごとに溜めた字句の列を、次のファイルを読み

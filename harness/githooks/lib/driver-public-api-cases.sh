@@ -12,14 +12,21 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・P28・U9・U10)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14 は
+# 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14 は
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`・
 # `root-directory.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
+# U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
+# 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量(`cases-fixtures.sh` の
+# `pipe_capacity_bytes`)を超えるまで繰り返した写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
+# (`run_with_unwritable_temp_files`)呼ぶ。U18 は、一時ファイルを書けなくした bash で、繰り返した後の `io_places` の中身の
+# here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# U19 は `exposable_spellings` に 20000 字の名前の行 2 つと `fmt::Result prelude` を足した写しを呼び、U20 は同じ写しを一時ファイルを
+# 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
+# それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D104・D105・D107・D108・D109・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
-# 許可表に行を足す U12 も、P3・P11・P24・P28・U9・U10 と同じく検査の写しを呼ぶ。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -225,8 +232,37 @@ run_with_root_within_cpu_seconds() (
   bash "$script" "$2"
 )
 
+# 渡したコマンドを、書けるファイルの大きさの上限を 0 にしたサブシェルで走らせる。上限の掛け方は `cases-fixtures.sh` の
+# `with_unwritable_here_string` と同じで、掛け方の理由はその doc が持つ。上限は here-string の一時ファイルに限らず、コマンドが
+# 書くすべての通常のファイルに掛かる(名前の temp_files はそれを指す)。標準出力と標準エラーは、どちらも上限の外の `cat` が
+# パイプで受けるので、呼ぶ側はそれぞれを通常のファイルへ書いてよい。`cat` が落ちなければ、この判定表の `pipefail` の下で
+# コマンドの終了コードが返る。
+#
+# $@ 走らせるコマンドと引数
+run_with_unwritable_temp_files() {
+  { (
+    trap '' XFSZ
+    ulimit -f 0
+    "$@"
+  ) 2>&1 1>&3 3>&- | cat >&2; } 3>&1 | cat
+}
+
+# 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash で、渡した文字列の here-string を読めるか。
+#
+# $1 here-string に渡す文字列
+here_string_readable_without_temp_files() {
+  run_with_unwritable_temp_files bash -c ': <<<"$1"' _ "$1" >/dev/null 2>&1
+}
+
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
+
+io_place_rows="$(heredoc_of "$here/io-places.sh" io_places)"
+[ -n "$io_place_rows" ] || exit 1
+past_capacity_places="$(repeated_lines_of "$((pipe_capacity_bytes / (${#io_place_rows} + 1) + 1))" "$io_place_rows")"
+past_capacity_places_script="$(script_copy_of "$work/past-capacity-places")" || exit 1
+place_script_with_heredoc_body "$here/io-places.sh" io_places "$past_capacity_places" \
+  "$work/past-capacity-places/io-places.sh" || exit 1
 
 # 出さない
 
@@ -444,6 +480,11 @@ printf 'impl CodebaseError { #![allow(dead_code)] }\npub fn g() -> std::fs::File
 run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
   'P36 内側の属性だけを持つ impl の本体(impl CodebaseError { #![allow(dead_code)] })は、読めない形(項目でない字句 )を出さず、impl の外の次の行の -> std::fs::File は出す' \
   run_with_root "$tree"
+
+place_tree && place_control || exit 1
+run_case deny "$control_line" \
+  'P37 隣の io-places.sh の io_places の中身をパイプの容量を超えるまで繰り返しても、照らす場所を読めて、対照の 1 行だけを出す' \
+  bash "$past_capacity_places_script" "$tree"
 
 # 落とす
 
@@ -2445,6 +2486,52 @@ failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
 run_unavailable_case '^driver-public-api: 違反の行を並べ替えられませんでした$' \
   'U15 違反の行を並べ替える sort が落ちれば、違反の行があっても並べ替えられなかったことを出して検査できない' \
   env PATH="$failing_sort_prefix$PATH" bash "$script" "$tree"
+
+place_tree && place_control || exit 1
+copied_script="$(script_copy_of "$work/empty-io-places")" || exit 1
+place_script_with_heredoc_body "$here/io-places.sh" io_places '' "$work/empty-io-places/io-places.sh" || exit 1
+run_unavailable_case '^driver-public-api: io_places から照らす場所を 1 つも読めません$' \
+  'U16 隣の io-places.sh の io_places が空なら、対照の違反を通さず、照らす場所を 1 つも読めないことを出して検査できない' \
+  bash "$copied_script" "$tree"
+
+place_tree || exit 1
+copied_script="$(script_copy_of "$work/empty-exposable" exposable_spellings '')" || exit 1
+run_unavailable_case '^driver-public-api: exposable_spellings から出してよい型を 1 つも読めません$' \
+  'U17 exposable_spellings が空なら、driver の型を違反として出さず、出してよい型を 1 つも読めないことを出して検査できない' \
+  bash "$copied_script" "$tree"
+
+past_capacity_places_label='U18 P37 の写しを一時ファイルを書けなくして走らせると、対照の違反を通さず、照らす場所を 1 つも読めないことを出して検査できない'
+if here_string_readable_without_temp_files "$past_capacity_places"; then
+  printf 'skip %s(一時ファイルを書けない bash で、繰り返した後の io_places の here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$past_capacity_places_label"
+else
+  place_tree && place_control || exit 1
+  run_unavailable_case '^driver-public-api: io_places から照らす場所を 1 つも読めません$' \
+    "$past_capacity_places_label" run_with_unwritable_temp_files bash "$past_capacity_places_script" "$tree"
+fi
+
+long_name="$(printf '%19999s' '')"
+long_name="${long_name// /a}"
+past_capacity_rows="$exposable_rows"$'\n'"${long_name}x driver"$'\n'"${long_name}y driver"$'\n''fmt::Result prelude'
+past_capacity_script="$(script_copy_of "$work/past-capacity" exposable_spellings "$past_capacity_rows")" || exit 1
+
+place_tree || exit 1
+run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(fmt\)に結ぶものが 2 つあります$' \
+  'U19 exposable_spellings に 20000 字の名前の行 2 つと fmt::Result prelude を足し、読み終えた行がパイプの容量を超えても、最初の段 fmt に結ぶものが 2 つあるので検査できない' \
+  bash "$past_capacity_script" "$tree"
+
+past_capacity_label='U20 U19 の写しを一時ファイルを書けなくして走らせると、重複を見逃して通さず、最初の段 fmt に結ぶものが 2 つあるかを確かめられないことを出して検査できない'
+past_capacity_premise=no
+here_string_readable_without_temp_files "$past_capacity_rows" &&
+  ! here_string_readable_without_temp_files "$past_capacity_rows$past_capacity_rows" && past_capacity_premise=yes
+if [ "$past_capacity_premise" = no ]; then
+  printf 'skip %s(一時ファイルを書けない bash で、足した後の exposable_spellings の here-string が通り、それを 2 つ並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$past_capacity_label"
+else
+  place_tree || exit 1
+  run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(fmt\)に結ぶものが 2 つあるかを確かめられません$' \
+    "$past_capacity_label" run_with_unwritable_temp_files bash "$past_capacity_script" "$tree"
+fi
 
 # 走らせ方
 
