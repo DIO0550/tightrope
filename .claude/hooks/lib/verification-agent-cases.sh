@@ -16,7 +16,6 @@
 # 一時ファイルを書けなくして走らせる 2 件は、Task/Agent のフックを一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash
 # (`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で走らせる。2 件は、同じ bash で 1 行のヒアドキュメントが
 # 落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを `skip` の行で出す。
-# JSON は jq を使わず printf で組む(フック本体と同じく、jq の無い環境でも走らせるため)。
 #
 # **Agent / Task の入力は Agent ツールの引数名に合わせて組んだもので、実物の PreToolUse から写していない。**
 # Claude Code が `tool_input` に `run_in_background` を載せるかは、この表では確かめられない。
