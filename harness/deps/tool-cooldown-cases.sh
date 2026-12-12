@@ -5,6 +5,10 @@
 # 一時ディレクトリに偽の sparse index と設定を置き、file:// で読ませて、終了コードと見出しから
 # pass（期間が経っている）/ deny（経っていない）/ broken（読めないので通さない）を読む。
 #
+# 版の一覧か版の 1 行がパイプの容量（`cases-fixtures.sh` の `pipe_capacity_bytes`）を超える index のうち読めるものは、
+# 一時ファイルを書けなくして（`cases-fixtures.sh` の `run_with_unwritable_temp_files`）も走らせる。そのケースは、一時ファイルを書けない
+# bash で、パイプの容量を超える here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+#
 # 使い方: bash harness/deps/tool-cooldown-cases.sh
 # 食い違ったケースがあれば exit 1（`ok` だけなら期待どおり）。
 
@@ -29,17 +33,32 @@ days_ago() {
   jq -rn --argjson days "$1" 'now - $days * 86400 | floor | todate'
 }
 
-# 偽の index と渡した設定で検出器を走らせ、判定を 1 語で出す。
+# 偽の index と渡した設定で検出器を走らせる。
 #
 # $1 設定ファイル（`-` なら既定の、このリポジトリの .cargo/config.toml）
 # $2 以降 検出器へ渡す引数
-verdict_of() {
-  local config="$1" output status
+run_detector() {
+  local config="$1"
   shift
-  output="$(run_with_config TOOL_COOLDOWN_CONFIG "$config" \
-    env TOOL_COOLDOWN_INDEX_URL="file://$index" bash "$detector" "$@" 2>/dev/null)"
+  run_with_config TOOL_COOLDOWN_CONFIG "$config" \
+    env TOOL_COOLDOWN_INDEX_URL="file://$index" bash "$detector" "$@"
+}
+
+# 渡したコマンドを走らせ、標準出力と終了コードから判定を 1 語で出す（`decide`）。標準エラーは捨てる。
+#
+# $@ 走らせるコマンドと引数（`run_detector` か、それを包んだもの）
+verdict_of_command() {
+  local output status
+  output="$("$@" 2>/dev/null)"
   status=$?
   decide "$output" "$status" "$heading"
+}
+
+# 偽の index と渡した設定で検出器を走らせ（`run_detector`）、判定を 1 語で出す（`verdict_of_command`）。
+#
+# $@ `run_detector` へ渡す引数
+verdict_of() {
+  verdict_of_command run_detector "$@"
 }
 
 fourteen_days="$(publish_age_config_of "$work" 14)"
@@ -116,5 +135,86 @@ serde|se/rd/serde|名前が 4 文字以上なら <先頭 2 文字>/<3〜4 文字
 Inflector|in/fl/inflector|大文字を含む名前は小文字にしたパスを読む
 PATHS
 report_cases_ran PATHS "$cases_before"
+
+# パイプの容量を超える版の一覧。many-versions は版の一覧が、wide-entry はその版の 1 行が、引数 1 つの上限も超える。
+# garbled は JSON として読める 0.9.0 の行をパイプの容量を超えるまで並べ、最後の行を JSON でなくする。
+
+# ページが 4KiB の Linux が引数 1 つ・環境変数 1 つに許すバイト数（MAX_ARG_STRLEN = ページの 32 倍。終わりの NUL を含む）。
+single_argument_max_bytes=131072
+
+# バイト数を `single_argument_max_bytes` と比べて、超えれば `上限を超える`、超えなければ `上限以下` を出す。
+#
+# $1 比べるバイト数（`wc -c` の出力のように前後に空白があってもよい）
+bytes_against_single_argument_max_of() {
+  if [ "$(($1))" -gt "$single_argument_max_bytes" ]; then
+    echo 上限を超える
+    return 0
+  fi
+  echo 上限以下
+}
+
+garbled_line="{\"name\":\"garbled\",\"vers\":\"0.9.0\",\"pubtime\":\"$long_ago\"}"
+printf -v wide_key '%*s' "$((single_argument_max_bytes + 1))" ''
+wide_key="${wide_key// /f}"
+
+put_index_line "$index" ma/ny/many-versions \
+  "$(lines_past_pipe_capacity "{\"name\":\"many-versions\",\"vers\":\"0.9.0\",\"pubtime\":\"$long_ago\"}")"
+put_index_line "$index" ma/ny/many-versions "{\"name\":\"many-versions\",\"vers\":\"1.0.0\",\"pubtime\":\"$long_ago\"}"
+put_index_line "$index" ma/ny/many-versions "{\"name\":\"many-versions\",\"vers\":\"1.1.0\",\"pubtime\":\"$(days_ago 0)\"}"
+put_index_line "$index" wi/de/wide-entry \
+  "{\"name\":\"wide-entry\",\"vers\":\"1.0.0\",\"features\":{\"$wide_key\":[]},\"pubtime\":\"$long_ago\"}"
+put_index_line "$index" ga/rb/garbled "{\"name\":\"garbled\",\"vers\":\"1.0.0\",\"pubtime\":\"$long_ago\"}"
+put_index_line "$index" ga/rb/garbled \
+  "$(repeated_lines_of "$((pipe_capacity_bytes / ${#garbled_line} + 1))" "$garbled_line")"
+put_index_line "$index" ga/rb/garbled 'not json'
+
+many_versions_bytes="$(wc -c <"$index/ma/ny/many-versions")"
+wide_entry_bytes="$(wc -c <"$index/wi/de/wide-entry")"
+garbled_bytes="$(wc -c <"$index/ga/rb/garbled")"
+index_sizes="$(bytes_against_pipe_capacity_of "$many_versions_bytes") $(bytes_against_pipe_capacity_of "$wide_entry_bytes")"
+index_sizes+=" $(bytes_against_pipe_capacity_of "$garbled_bytes")"
+index_sizes+=" $(bytes_against_single_argument_max_of "$many_versions_bytes")"
+index_sizes+=" $(bytes_against_single_argument_max_of "$wide_entry_bytes")"
+report "容量を超える 容量を超える 容量を超える 上限を超える 上限を超える" "$index_sizes" \
+  "many-versions・wide-entry・garbled がパイプの容量を超え、many-versions・wide-entry は引数 1 つの上限も超える"
+
+past_capacity_premise=no
+here_string_readable_without_temp_files "$(lines_past_pipe_capacity xxxx)" || past_capacity_premise=yes
+
+# 一時ファイルを書けなくして（`run_with_unwritable_temp_files`）検出器を走らせ（`run_detector`）、判定を期待と照らして
+# `report` する。`past_capacity_premise` が yes でなければ、走らせずに飛ばしたことを `skip` の行で出す。
+#
+# $1 表に書かれた期待
+# $2 ケース名
+# $3 以降 `run_detector` へ渡す引数
+report_with_unwritable_temp_files() {
+  local expected="$1" label="$2"
+  shift 2
+  if [ "$past_capacity_premise" != yes ]; then
+    printf 'skip %s(一時ファイルを書けない bash で、パイプの容量を超える here-string が落ちる、が成り立たないので飛ばした)\n' \
+      "$label"
+    return 0
+  fi
+  report "$expected" "$(verdict_of_command run_with_unwritable_temp_files run_detector "$@")" "$label"
+}
+
+report_with_unwritable_temp_files pass \
+  "版の一覧がパイプの容量を超え、一時ファイルを書けなくても、期間が経った版は通す" \
+  "$fourteen_days" many-versions 1.0.0
+report_with_unwritable_temp_files deny \
+  "版の一覧がパイプの容量を超え、一時ファイルを書けなくても、期間が経っていない版は落とす" \
+  "$fourteen_days" many-versions 1.1.0
+report_with_unwritable_temp_files pass \
+  "その版の 1 行がパイプの容量を超え、一時ファイルを書けなくても、期間が経った版は通す" \
+  "$fourteen_days" wide-entry 1.0.0
+
+report pass "$(verdict_of "$fourteen_days" many-versions 1.0.0)" \
+  "版の一覧がパイプの容量を超えても、期間が経った版は通す"
+report deny "$(verdict_of "$fourteen_days" many-versions 1.1.0)" \
+  "版の一覧がパイプの容量を超えても、期間が経っていない版は落とす"
+report pass "$(verdict_of "$fourteen_days" wide-entry 1.0.0)" \
+  "その版の 1 行がパイプの容量を超えても、期間が経った版は通す"
+report broken "$(verdict_of "$fourteen_days" garbled 1.0.0)" \
+  "パイプの容量を超える版の一覧の最後の行が JSON でなければ、その前に期間が経った版があっても exit 2（通さない）"
 
 exit "$cases_failed"
