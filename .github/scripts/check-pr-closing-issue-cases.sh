@@ -8,11 +8,16 @@
 #
 # 配線は層 2(`pre-push`)と CI(`rust.yml` の `harness`)の両方
 # (層 2 にも置いた理由は `.claude/hooks/README.md`「カバー範囲と残る穴」)。判定は終了コードで見る
-# (問い合わせの節だけは結果の種別で見る。理由はその節)。
+# (問い合わせの節だけは結果の種別で見る。読めないときの節は終了コード・標準出力・理由の行と待ちの行の
+# 件数・スタブの呼び出しの回数をまとめて見る。理由はそれぞれの節)。
+#
+# 差し替えるのは、問い合わせ結果の JSON(ファイルで渡すか、`gh` のスタブに返させる)・jq(1 つの呼び出しだけで
+# 落ちる偽物)・script を走らせる bash(一時ファイルを書けなくして `BASH_COMPAT=50` を付けたもの)で、
+# 差し替え方はそれぞれの節が持つ。
 #
 # **表をここへ置くのは、CI の run が流れると判定の根拠が残らないため。** 覆うのは
 # 「問い合わせ結果 → 終了コード」「5xx のときの再試行」「未反映のときの問い合わせ直し」
-# 「イベント種別が無いときに問い合わせずに落ちること」の 4 つ。GraphQL のクエリ本体
+# 「イベント種別が無いときに問い合わせずに落ちること」「問い合わせ結果を読めないとき」の 5 つ。GraphQL のクエリ本体
 # (フィールド名)とワークフローの配線は覆えないので、そこは CI で実際に叩いて確かめる。
 #
 # **件数(`totalCount`)と中身(`nodes`)は別々に渡す。** クエリは `files(first: 1)` なので
@@ -87,12 +92,14 @@ run_case 1 "$no_issue"  1 "$records_readme"  'harness/records/ でも pr-<番号
 # 表から踏めなくなる。
 not_record='[{"path":"AGENTS.md","changeType":"MODIFIED"}]'
 
-run_fetch_case() {
-  local expected="$1" expected_calls="$2" label="$3"
-  local dir output status=0 actual calls
-
-  dir="$(mktemp -d)"
-  place_program "$dir/bin/gh" <<'STUB' || exit 1
+# `gh` のスタブを置き場の `bin/` に置き、スタブが返す `empty.json`・`linked.json` を置き場の直下に置く。
+# 変更したファイルは `STUB_FILES_TOTAL`(既定 9)と `STUB_FILES`(既定は記録でない 1 件)で差し替える。
+# 置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+place_gh_stub() {
+  local dir="$1"
+  place_program "$dir/bin/gh" <<'STUB' || return 1
 calls=$(( $(cat "$STUB_COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
 echo "$calls" >"$STUB_COUNT_FILE"
 read -ra replies <<<"$STUB_REPLIES"
@@ -103,14 +110,31 @@ if [ "$reply" = fail ]; then
 fi
 cat "$STUB_DIR/$reply.json"
 STUB
-  result_json "$no_issue" "${STUB_FILES_TOTAL:-9}" "${STUB_FILES:-$not_record}" >"$dir/empty.json"
+  result_json "$no_issue" "${STUB_FILES_TOTAL:-9}" "${STUB_FILES:-$not_record}" >"$dir/empty.json" || return 1
   result_json "$one_issue" "${STUB_FILES_TOTAL:-9}" "${STUB_FILES:-$not_record}" >"$dir/linked.json"
+}
 
-  output="$(
-    PATH="$dir/bin:$PATH" STUB_COUNT_FILE="$dir/count" STUB_REPLIES="${STUB_REPLIES:-}" \
-      PR_CLOSING_ISSUE_LINK_WAIT=0 PR_CLOSING_ISSUE_RETRY_WAIT=0 STUB_DIR="$dir" GITHUB_REPOSITORY=owner/repo PR_NUMBER=1 PR_ACTION="$PR_ACTION" \
-      bash "$script" 2>/dev/null
-  )" || status=$?
+# `place_gh_stub` で置いたスタブを PATH の先頭に置き、待ちを 0 にし、問い合わせ先と `PR_ACTION` を渡してコマンドを走らせる。
+# スタブが返す語は `STUB_REPLIES`(空白区切り)、呼び出しの回数は置き場の `count` に書く。
+#
+# $1   スタブの置き場のディレクトリ
+# $2.. 走らせるコマンドと引数
+with_stubbed_gh() {
+  local dir="$1"
+  shift
+  PATH="$dir/bin:$PATH" STUB_COUNT_FILE="$dir/count" STUB_REPLIES="${STUB_REPLIES:-}" \
+    PR_CLOSING_ISSUE_LINK_WAIT=0 PR_CLOSING_ISSUE_RETRY_WAIT=0 STUB_DIR="$dir" GITHUB_REPOSITORY=owner/repo PR_NUMBER=1 PR_ACTION="$PR_ACTION" \
+    "$@"
+}
+
+run_fetch_case() {
+  local expected="$1" expected_calls="$2" label="$3"
+  local dir output status=0 actual calls
+
+  dir="$(mktemp -d)"
+  place_gh_stub "$dir" || exit 1
+
+  output="$(with_stubbed_gh "$dir" bash "$script" 2>/dev/null)" || status=$?
   calls="$(cat "$dir/count" 2>/dev/null || echo 0)"
   rm -rf "$dir"
 
@@ -153,5 +177,108 @@ PR_ACTION=edited STUB_REPLIES='empty' run_fetch_case missing 1 \
 PR_ACTION=opened STUB_REPLIES='empty' STUB_FILES_TOTAL=1 \
   STUB_FILES="$record" run_fetch_case pass 1 \
   '記録 PR は PR を作った直後でも問い合わせ直さずに通す'
+
+# --- 問い合わせ結果を読めないとき ---
+#
+# 問い合わせ結果を読めないとき(一時ファイルを書けない bash で here-string が渡らない、jq が落ちる)に、閉じ忘れの案内を
+# 出さず、問い合わせ直しもせずに、何を読めなかったかを理由の行として標準エラーにちょうど 1 件出して exit 1 で終えることを
+# 固定する。終了コードだけでは閉じ忘れの赤と区別できない(問い合わせの節と同じ)ので、照らす形は `run_unreadable_case` が持つ。
+#
+# R1・R2 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の
+# `run_compat50_bash_with_unwritable_temp_files`)で走らせる。同じ bash で 1 行のヒアドキュメントが落ちることを先に確かめ
+# (`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを `skip` の行で出す。R2 ではスタブも
+# 同じ bash で走り、`STUB_REPLIES` を読む here-string が落ちるので、スタブは常に `linked` を返す(`STUB_REPLIES` は効かない)。
+# 呼び出しの回数ファイルも書けないので、R2 は問い合わせ直しを待ちの行の件数だけで見る。
+# R3・R4・R6・R7 は、配列の位置に文字列を置いた問い合わせ結果で実物の jq を落とす(変更したファイルの `nodes`・閉じる Issue の
+# `nodes`)。R5 だけは、記録 PR と判定できた結果から同じ式で記録のパスを読むので実物の jq では落とせず、その呼び出しの綴りで
+# だけ落ちる偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)を PATH の先頭に足して走らせる。
+unreadable_work="$(mktemp -d)" || exit 1
+trap 'rm -rf "$unreadable_work"' EXIT
+
+closing_unreadable='問い合わせ結果から「閉じる Issue」を読めないので確かめられない'
+files_unreadable='問い合わせ結果から「変更したファイル」を読めないので確かめられない'
+record_path_unreadable='問い合わせ結果から「記録のファイルのパス」を読めないので確かめられない'
+
+# コマンドを走らせ、`exit=<終了コード> 標準出力=<空|あり> 理由=<理由の行の件数> 待ち=<待ちの行の件数>` に、
+# スタブの呼び出しの回数ファイルを渡したときだけ ` 問い合わせ=<呼び出しの回数>` を足した形にまとめ、`expected` と照らす。
+# 理由の行の件数は、標準エラーの行のうち理由の行と完全に一致するものの件数(偽の jq も標準エラーに書くので、
+# 標準エラー全体の行数では照らさない)。待ちの行の件数は、標準エラーの「閉じる Issue がまだ反映されていない」で
+# 始まる行の件数で、スタブが回数を書けないケースでも問い合わせ直しを数えられる。
+#
+# $1   スタブの呼び出しの回数ファイル。スタブを使わないとき・スタブが回数を書けないときは空
+# $2   理由の行
+# $3   ケース名
+# $4.. 走らせるコマンドと引数
+run_unreadable_case() {
+  local count_file="$1" reason_line="$2" label="$3" captured status=0 printed=空 reasons waits actual
+  local expected='exit=1 標準出力=空 理由=1 待ち=0'
+  shift 3
+
+  captured="$(mktemp -d)" || exit 1
+  "$@" >"$captured/stdout" 2>"$captured/stderr" || status=$?
+  [ -s "$captured/stdout" ] && printed=あり
+  reasons="$(grep -cxF "$reason_line" "$captured/stderr")"
+  waits="$(grep -c '^閉じる Issue がまだ反映されていない' "$captured/stderr")"
+  rm -rf "$captured"
+  actual="exit=$status 標準出力=$printed 理由=$reasons 待ち=$waits"
+  if [ -n "$count_file" ]; then
+    expected+=' 問い合わせ=1'
+    actual+=" 問い合わせ=$(cat "$count_file" 2>/dev/null || echo 0)"
+  fi
+
+  if [ "$actual" = "$expected" ]; then
+    printf 'ok   %s  %s\n' "$actual" "$label"
+    return
+  fi
+  printf 'NG   %s (期待 %s)  %s\n' "$actual" "$expected" "$label"
+  failed=1
+}
+
+result_json "$one_issue" 9 "$not_record" >"$unreadable_work/linked.json" || exit 1
+result_json "$no_issue" 1 "$record" >"$unreadable_work/record.json" || exit 1
+result_json "$no_issue" 1 '"x"' >"$unreadable_work/garbled-files.json" || exit 1
+
+compat_labels=(
+  'R1 一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash では、閉じる Issue のある PR でも、閉じる Issue を読めないことを出して落とす'
+  'R2 同じ bash で PR を作った直後に問い合わせると、閉じる Issue を読めないことを出し、問い合わせ直しを待たずに落とす'
+)
+if heredoc_readable_in_compat50_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+    "${compat_labels[@]}"
+else
+  run_unreadable_case '' "$closing_unreadable" "${compat_labels[0]}" \
+    run_compat50_bash_with_unwritable_temp_files "$script" "$unreadable_work/linked.json"
+  place_gh_stub "$unreadable_work/R2" || exit 1
+  PR_ACTION=opened run_unreadable_case '' "$closing_unreadable" "${compat_labels[1]}" \
+    with_stubbed_gh "$unreadable_work/R2" run_compat50_bash_with_unwritable_temp_files "$script"
+fi
+
+run_unreadable_case '' "$files_unreadable" \
+  'R3 記録 PR でも、変更したファイルを読めなければ閉じ忘れとせず、そのことを出して落とす' \
+  bash "$script" "$unreadable_work/garbled-files.json"
+
+STUB_FILES_TOTAL=1 STUB_FILES='"x"' place_gh_stub "$unreadable_work/R4" || exit 1
+PR_ACTION=opened STUB_REPLIES='empty' run_unreadable_case "$unreadable_work/R4/count" "$files_unreadable" \
+  'R4 PR を作った直後の記録 PR で変更したファイルを読めなければ、問い合わせ直さずにそのことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R4" bash "$script"
+
+record_path_jq_prefix="$(
+  failing_program_path_prefix "$unreadable_work/R5" jq '.data.repository.pullRequest.files.nodes[0].path'
+)" || exit 1
+PATH="$record_path_jq_prefix$PATH" run_unreadable_case '' "$record_path_unreadable" \
+  'R5 記録 PR で記録のファイルのパスを読めなければ、通さずにそのことを出して落とす' \
+  bash "$script" "$unreadable_work/record.json"
+
+place_gh_stub "$unreadable_work/R6" || exit 1
+result_json '"x"' 9 "$not_record" >"$unreadable_work/R6/garbled.json" || exit 1
+PR_ACTION=opened STUB_REPLIES='garbled' run_unreadable_case "$unreadable_work/R6/count" "$closing_unreadable" \
+  'R6 PR を作った直後に閉じる Issue を読めなければ、問い合わせ直しを待たずにそのことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R6" bash "$script"
+
+place_gh_stub "$unreadable_work/R7" || exit 1
+result_json '"x"' 9 "$not_record" >"$unreadable_work/R7/garbled.json" || exit 1
+PR_ACTION=synchronize STUB_REPLIES='garbled' run_unreadable_case "$unreadable_work/R7/count" "$closing_unreadable" \
+  'R7 PR を作った直後でなくても、閉じる Issue を読めなければ、そのことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R7" bash "$script"
 
 exit "$failed"
