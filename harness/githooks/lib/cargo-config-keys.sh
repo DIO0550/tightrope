@@ -19,8 +19,8 @@
 # から写した字を診断に出さない。cargo は設定ファイルから `registries.<名前>.token` や `http.proxy` を読み、この検査は
 # git を使わず作業ツリーを `find` で読むので、追跡していないファイルも commit 前の変更も読む。
 # 検査できないときは、理由を `cargo-config-keys: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `root-directory.sh` か `test-file-path.sh` を読み込めない / <根> がディレクトリでない / 走査(find か awk)に失敗した、
-# のどれか。
+# 隣の `root-directory.sh` か `test-file-path.sh` を読み込めない / 許したキーと値の表 `allowed_keys` を読めない /
+# <根> がディレクトリでない / 走査(find か awk)に失敗した、のどれか。
 #
 # 拾う行
 # - <根> の下(`<根>/target` と `<根>/.git` の下を除く)の `.cargo/config.toml` と `.cargo/config` の行のうち、
@@ -109,7 +109,7 @@ unstable.min-publish-age true
 registry.global-min-publish-age "14 days"
 resolver.incompatible-publish-age "deny"
 allowed_keys
-)"
+)" || exit_unavailable '許したキーと値の表 allowed_keys を読めません'
 
 # `"<日数> days"` の値で許す日数の桁数の上限。どの値に当たるかは上の「拾う行」。判定表がこの `max_days_digits=<数>` の
 # 行から読む。

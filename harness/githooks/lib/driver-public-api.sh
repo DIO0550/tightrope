@@ -43,7 +43,7 @@
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `root-directory.sh` / `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない /
 #   根を 2 つ以上受け取った / 根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外は
-#   ファイルとして探す) / `io_places` から照らす場所を 1 つも読めない(空のときや、here-string を一時ファイルに書けないとき) /
+#   ファイルとして探す) / `io_places` から照らす場所を 1 つも読めない(空のとき) /
 #   `exposable_spellings` の行が `<綴り> <結ぶもの>` の形でない / `exposable_spellings` の同じ最初の段に違う結ぶものが 2 つある /
 #   `exposable_spellings` の読み終えた行を読めず、同じ最初の段に違う結ぶものがあるかを確かめられない(here-string を一時ファイルに
 #   書けないときなど) / `exposable_spellings` から出してよい型を 1 つも読めない(空のときや、here-string を一時ファイルに書けないとき) /
