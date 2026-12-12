@@ -88,6 +88,7 @@ git hooks へ移せるのは **push 前に痕跡が残る検査だけ**。CI の
 | matcher の外の道具 | `NotebookEdit` / `MultiEdit` は matcher(`Edit\|Write`)に入っていない |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない。コマンド文字列から書き換え先のパスを確定できない |
 | 正規化しないパス | `..` を挟んだ絶対パスや symlink 越しのパスは、綴りがルートと前方一致しないとリポジトリの外として通る |
+| 発火ログを書けない | ディスクが一杯などで `record-firings.sh` が発火ログを書けないと、区切りが無いので親の編集を止めない |
 
 **不発がカナリアで確定したら、「記録のみ」で終わらせず手で肩代わりする。**
 
@@ -170,6 +171,16 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 
 **PreToolUse の deny だけは例外で、判定は出力に出る。** `permissionDecision` の JSON を返して
 `exit 0` で終わるので、終了コードでは deny と pass が区別できない（判定表は `decide_by_permission` で読む）。
+
+## 拒否の JSON をヒアドキュメントで出さない
+
+`block-parent-session-edit.sh` と `track-verification-agent-activity.sh` は、拒否の JSON を変数に入れて `printf` で出す。
+小さなヒアドキュメントも一時ファイルに書く bash(`BASH_COMPAT=50` を付けた bash 5.2 以降)は、一時ファイルを書けないと
+(ディスクが一杯・ファイルの大きさの上限など)拒否の JSON を出さずに次の `exit 0` へ進み、拒否が消える。
+
+落ちる検査があるのは、2 本をヒアドキュメントへ戻すこと(`lib/parent-session-edit-cases.sh` と
+`lib/verification-agent-cases.sh` が、一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash で確かめる)。
+その bash で 1 行のヒアドキュメントが落ちる、が成り立たない bash では、確かめる 2 件は `skip` になる。
 
 ## `*-test.sh` が出力に文言を探す形
 

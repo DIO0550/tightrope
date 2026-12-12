@@ -11,7 +11,8 @@
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
-# 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るもの、
+# 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るものと、
+# そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
@@ -520,4 +521,18 @@ run_with_unwritable_temp_files() {
 # $1 here-string に渡す文字列
 here_string_readable_without_temp_files() {
   run_with_unwritable_temp_files bash -c ': <<<"$1"' _ "$1" >/dev/null 2>&1
+}
+
+# 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash に `BASH_COMPAT=50` を付けて、渡した引数で走らせる。
+# 標準入力・標準出力・標準エラーと終了コードは `run_with_unwritable_temp_files` と同じ。
+#
+# $@ その bash に渡す引数
+run_compat50_bash_with_unwritable_temp_files() {
+  run_with_unwritable_temp_files env BASH_COMPAT=50 bash "$@"
+}
+
+# `run_compat50_bash_with_unwritable_temp_files` の bash で、1 行のヒアドキュメントを読めるか。呼ぶ側が `pipefail` を
+# 立てていれば、その bash の終了コードで答える。
+heredoc_readable_in_compat50_without_temp_files() {
+  run_compat50_bash_with_unwritable_temp_files -c $': <<\'E\'\nx\nE' >/dev/null 2>&1
 }

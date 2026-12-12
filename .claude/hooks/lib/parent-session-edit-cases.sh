@@ -4,13 +4,18 @@
 # Edit / Write の PreToolUse を流し、親の編集の拒否と素通りが期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash .claude/hooks/lib/parent-session-edit-cases.sh
-# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では 2 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
 #
 # ログを手で書かずに `record-firings.sh` へ SessionStart と Skill / Agent の PostToolUse を流すのは、守りたいのが
 # 「書く側の綴りを読む側が読める」という 2 本の間の約束だから。ログを書き足さないケースは同じセッションを
 # 共有し、区切りを書くケースはそれぞれ新しいセッションにして、前のケースのログを持ち越さない。フックは
 # 置き場所のまま走らせ、file_path は本物のリポジトリのルートの下に組む(ファイルは作らない)。判定は
-# `cases-report.sh` の `hook_verdict_by_permission`。
+# `cases-report.sh` の `hook_verdict_by_permission`(一時ファイルを書けなくして走らせる 2 件は `verdict_by_permission_of`)。
+#
+# 一時ファイルを書けなくして走らせる 2 件は、発火ログを書かせた後に、フックを一時ファイルを書けなくして `BASH_COMPAT=50` を
+# 付けた bash(`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で走らせる。2 件は、同じ bash で 1 行の
+# ヒアドキュメントが落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを
+# `skip` の行で出す。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -60,6 +65,17 @@ edit_input() {
 # $3 tool_input の中身(`edit_input` と同じ)
 edit_verdict() {
   edit_input "$@" | hook_verdict_by_permission "$hook"
+}
+
+# 一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`run_compat50_bash_with_unwritable_temp_files`)で、Edit / Write の
+# PreToolUse を 1 回流し、判定を返す。
+# フックの標準エラーは、この判定表の標準エラーへそのまま出る。
+#
+# $1 セッション
+# $2 session_id と tool_input の間に挟むフィールド(`edit_input` と同じ)
+# $3 tool_input の中身(`edit_input` と同じ)
+unwritable_edit_verdict() {
+  edit_input "$@" | verdict_by_permission_of run_compat50_bash_with_unwritable_temp_files "$hook"
 }
 
 parent_edit='"hook_event_name":"PreToolUse","tool_name":"Edit",'
@@ -166,6 +182,18 @@ report deny "$(edit_verdict s22 "$parent_edit" "$edit_in_repo")" "名前が harn
 
 write_firings_log s18 agent:plan-reviewer agent:test-reviewer agent:Explore
 report pass "$(edit_verdict s18 "$parent_edit" "$edit_in_repo")" "planner / implementer 以外のエージェントを起動しただけでは、親の Edit は通る"
+
+write_firings_log s23 implementation-flow
+write_firings_log s24 implementation-flow harness-record
+unwritable_deny_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、implementation-flow の中の親の Edit は拒否される'
+unwritable_pass_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、implementation-flow の後に harness-record を起動したら、親の Edit は通る'
+if heredoc_readable_in_compat50_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+    "$unwritable_deny_label" "$unwritable_pass_label"
+else
+  report deny "$(unwritable_edit_verdict s23 "$parent_edit" "$edit_in_repo")" "$unwritable_deny_label"
+  report pass "$(unwritable_edit_verdict s24 "$parent_edit" "$edit_in_repo")" "$unwritable_pass_label"
+fi
 
 # session_id の無い入力のログは、書く側では `unknown` のパスに落ちる。そこに区切りがあっても読まない。
 write_firings_log unknown implementation-flow

@@ -58,13 +58,13 @@ flow_exit_pattern=$'\tskill\t(harness-record|harness-growth)$'
 last_flow_boundary="$(grep -E -e "$flow_entry_pattern" -e "$flow_exit_pattern" "$log_file" 2>/dev/null | tail -n 1)"
 [[ "$last_flow_boundary" =~ $flow_entry_pattern ]] || exit 0
 
-cat <<'JSON'
-{
+# 拒否の JSON を変数から出す理由は .claude/hooks/README.md「拒否の JSON をヒアドキュメントで出さない」。
+deny_json='{
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "deny",
     "permissionDecisionReason": "implementation-flow の中で、親セッションがリポジトリの中のファイルを編集しようとしています(分類: subagent-control)。implementation-flow では親は指示役で、編集は implementer が担います(implementation-flow「役割の分担」)。この Edit / Write は implementer に渡してください。"
   }
-}
-JSON
+}'
+printf '%s\n' "$deny_json"
 exit 0
