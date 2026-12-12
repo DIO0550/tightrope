@@ -568,4 +568,26 @@ else
   report "broken reason=yes reason_line=yes" "$to_check_overflow_summary" "$to_check_overflow_label"
 fi
 
+start_repo g19 young@1.0.0
+write_lock base@1.0.0
+commit_at "$added_at" "removes young"
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh"
+report "deny commits=2 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G19 版を消すだけのコミットは足した版 0 件として読み、止めずに後のコミットの期間を経ていない fresh を落とす"
+
+start_repo g20
+write_lock base@1.0.0 localdep@0.1.0@path
+commit_at "$added_at" "adds localdep"
+report "pass commits=1 checked=0 denied=" "$(summary_of "$missing_index" "$fourteen_days" main pr)" \
+  "G20 path の版だけを足すコミットは、確かめる crates.io の版 0 件として index を読めなくても通す"
+
+start_repo g21
+write_lock base@1.0.0 young@1.0.0
+commit_at "$added_at" "adds young"
+write_lock base@1.0.0
+commit_at "$added_at" "removes young"
+report "pass commits=2 checked=0 denied=" "$(summary_of "$missing_index" "$fourteen_days" main pr)" \
+  "G21 範囲の中で足して消した版は、確かめる版 0 件として index を読めなくても通す"
+
 exit "$cases_failed"
