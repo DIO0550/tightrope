@@ -21,7 +21,8 @@
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 # U10・U11 は、検査の写しの `spawn_places`・`non_spawning_thread_items` の中身をパイプの容量を超えるまで繰り返し(`cases-fixtures.sh` の
 # `rows_repeated_past_pipe_capacity_of`)、その写しを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)
-# 呼ぶ(`run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
+# 呼ぶ(`cases-allowlist.sh` の `run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行は、それが呼ぶ
+# `run_past_capacity_rows_case` の doc に書く)。
 #
 # 使い方: bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -119,34 +120,6 @@ run_with_case_root() {
   local case_name="$1"
   shift
   with_case_target "$case_name" env "$@" bash "$script" "$work/$case_name"
-}
-
-# 検査の写しの表(ヒアドキュメント)の中身を `rows_repeated_past_pipe_capacity_of` で繰り返し、ケースの workspace の基準の木を
-# 根に渡して、その写しを一時ファイルを書けなくして(`run_with_unwritable_temp_files`)走らせ、表を読めないことの 1 行を出して
-# 検査できないかを照らす(`run_unavailable_case`)。一時ファイルを書けない bash で、元の中身の here-string が通り、繰り返した後の
-# here-string が落ちる、が成り立たなければ、走らせずに飛ばしたことを `skip` の行で出す。表はヒアドキュメントだが、一時ファイルを
-# 書けない bash でヒアドキュメントと here-string が落ちる大きさの境目は同じなので、here-string で確かめる。表の中身を読めない・木や写しを置けない
-# なら 1 を返す。
-#
-# $1 ケース名
-# $2 表の名前(ヒアドキュメントの名前)
-# $3 標準エラーに出るはずの、`spawn-outside-thread-driver: ` の後ろの理由
-# $4 ケースのラベル
-run_past_capacity_table_case() {
-  local rows repeated copy premise=no
-  rows="$(heredoc_of "$script" "$2")" || return 1
-  [ -n "$rows" ] || return 1
-  repeated="$(rows_repeated_past_pipe_capacity_of "$rows")" || return 1
-  here_string_readable_without_temp_files "$rows" && ! here_string_readable_without_temp_files "$repeated" && premise=yes
-  if [ "$premise" = no ]; then
-    printf 'skip %s(一時ファイルを書けない bash で、元の %s の here-string が通り、繰り返した後の here-string が落ちる、が成り立たないので飛ばした)\n' \
-      "$4" "$2"
-    return 0
-  fi
-  place_case_tree "$1" || return 1
-  copy="$(script_copy_of "$work/$1-script" "$2" "$repeated")" || return 1
-  run_unavailable_case "^$(literal_ere_of "spawn-outside-thread-driver: $3")\$" "$4" \
-    with_case_target "$1" run_with_unwritable_temp_files bash "$copy" "$work/$1"
 }
 
 place_case_tree P1 || exit 1
@@ -331,12 +304,14 @@ place_case_tree U9 || exit 1
 with_case_target U9 run_without_neighbor_case root-directory.sh \
   'U9 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$work/U9" || exit 1
 
-run_past_capacity_table_case U10 spawn_places 'std のスレッドを起こしてよい場所の表 spawn_places を読めません' \
-  'U10 spawn_places の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、spawn_places を読めないことを出して検査できない' ||
-  exit 1
+place_case_tree U10 || exit 1
+run_past_capacity_table_case spawn_places 'std のスレッドを起こしてよい場所の表 spawn_places を読めません' \
+  'U10 spawn_places の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、spawn_places を読めないことを出して検査できない' \
+  "$work/U10-script" "$work/U10" with_case_target U10 || exit 1
 
-run_past_capacity_table_case U11 non_spawning_thread_items 'スレッドを起こさない項目の表 non_spawning_thread_items を読めません' \
-  'U11 non_spawning_thread_items の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、non_spawning_thread_items を読めないことを出して検査できない' ||
-  exit 1
+place_case_tree U11 || exit 1
+run_past_capacity_table_case non_spawning_thread_items 'スレッドを起こさない項目の表 non_spawning_thread_items を読めません' \
+  'U11 non_spawning_thread_items の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、non_spawning_thread_items を読めないことを出して検査できない' \
+  "$work/U11-script" "$work/U11" with_case_target U11 || exit 1
 
 exit "$cases_failed"

@@ -11,7 +11,11 @@
 # E20・E46・E47 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`・`root-directory.sh`)。
 # E48 は対照の違反を置いた木で、検査を `BASH_COMPAT=50` を付けて一時ファイルを書けなくして(`cases-fixtures.sh` の
 # `run_with_unwritable_temp_files`)呼ぶ。E48 は、一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash で、小さな here-string が
-# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。E49〜E51 は、検査の写しの `allowed_dependencies`・
+# `non_io_modules`・`io_module_exceptions` の中身をパイプの容量を超えるまで繰り返し、その写しを一時ファイルを書けなくして呼ぶ
+# (`cases-allowlist.sh` の `run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行は、それが呼ぶ
+# `run_past_capacity_rows_case` の doc に書く)。E50・E51 は、表を読めずに空のまま進めば違反になる参照(`std::fmt`・
+# `std::io::Error`)を domain/src/entity/r1.rs に置く。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -1417,16 +1421,33 @@ place_tree_b || exit 1
 run_without_neighbor_case root-directory.sh \
   'E47 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
-compat_label='E48 対照の違反を置いた木を、一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、許可表に行が無い場所を出さず、allowed_dependencies から許可表の行を 1 つも読めないことを出して検査できない'
+compat_label='E48 対照の違反を置いた木を、一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、許可表に行が無い場所を出さず、許可表 allowed_dependencies を読めないことを出して検査できない'
 if run_with_unwritable_temp_files env BASH_COMPAT=50 bash -c ': <<<x' >/dev/null 2>&1; then
   printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、小さな here-string が落ちる、が成り立たないので飛ばした)\n' \
     "$compat_label"
 else
   place_tree_b || exit 1
   place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
-  run_unavailable_case '^folder-deps: allowed_dependencies から許可表の行を 1 つも読めません$' \
+  run_unavailable_case '^folder-deps: 許可表 allowed_dependencies を読めません$' \
     "$compat_label" run_with_unwritable_temp_files env BASH_COMPAT=50 bash "$script" "$tree"
 fi
+
+place_tree_b || exit 1
+run_past_capacity_table_case allowed_dependencies '許可表 allowed_dependencies を読めません' \
+  'E49 allowed_dependencies の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、許可表に行が無い場所を出さず、allowed_dependencies を読めないことを出して検査できない' \
+  "$work/past-capacity-script" "$tree" || exit 1
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::fmt;' || exit 1
+run_past_capacity_table_case non_io_modules 'I/O と数えないモジュールの表 non_io_modules を読めません' \
+  'E50 non_io_modules の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、std::fmt を I/O と数えず、non_io_modules を読めないことを出して検査できない' \
+  "$work/past-capacity-script" "$tree" || exit 1
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::io::Error;' || exit 1
+run_past_capacity_table_case io_module_exceptions 'I/O と数えない項目の表 io_module_exceptions を読めません' \
+  'E51 io_module_exceptions の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、std::io::Error を I/O と数えず、io_module_exceptions を読めないことを出して検査できない' \
+  "$work/past-capacity-script" "$tree" || exit 1
 
 # 見ない形
 
