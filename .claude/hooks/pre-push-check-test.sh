@@ -6,6 +6,12 @@
 # end-to-end で走らせる。後半は使い捨ての git リポジトリに**落ちる / 通る検査**を置き、
 # どちらが呼ばれたかと終了コードを突き合わせる（本物の cargo を毎回走らせないため）。
 #
+# 後半の最初の 3 件は、フックを `bash` ではなく `run_with_unwritable_temp_files bash`（lib/cases-fixtures.sh）で
+# 走らせ、here-string の一時ファイルを書けない状態にする。1 件目は `ls` の後ろに ` -la` を並べたパイプの容量を超える
+# 1 行を、2 件目は短い `git push` を、3 件目はその 1 行の後ろに `; git push` を付けたものを渡す。一時ファイルを書けない
+# bash で、短い `git push` の here-string が通り、その 1 行の here-string が落ちる（`here_string_readable_without_temp_files`）、
+# が成り立たなければ、3 件とも飛ばしたことを `skip` の行で出す。
+#
 # 使い方: bash .claude/hooks/pre-push-check-test.sh
 set -euo pipefail
 
@@ -96,13 +102,16 @@ exit ${check_exit}
 EOF
 }
 
+# フックを走らせるコマンド。後ろにフックのパスを付けて呼ぶ。
+hook_runner=(bash)
+
 run_hook() {
   local dir="$1"
   local input="$2"
   local status=0
   # stderr だけを受ける。PreToolUse が exit 2 のときに Claude へ返すのは stderr だけなので、
   # 検査の出力が stdout に出ていたら返らない。
-  hook_output="$(printf '%s' "$input" | CLAUDE_PROJECT_DIR="$dir" bash "$hook" 2>&1 >/dev/null)" || status=$?
+  hook_output="$(printf '%s' "$input" | CLAUDE_PROJECT_DIR="$dir" "${hook_runner[@]}" "$hook" 2>&1 >/dev/null)" || status=$?
   hook_status="$status"
 }
 
@@ -144,6 +153,34 @@ expect_hook() {
   fi
   report "$name" "$reason" "$hook_output"
 }
+
+# `expect_hook` と同じ照らし方で、フックを一時ファイルを書けなくした bash（`run_with_unwritable_temp_files env LC_ALL=C bash`）で
+# 走らせる。bash の診断は翻訳されない C ロケールで出させる。引数は `expect_hook` と同じ。
+expect_hook_with_unwritable_temp_files() {
+  local hook_runner=(run_with_unwritable_temp_files env LC_ALL=C bash)
+  expect_hook "$@"
+}
+
+printf -v long_flags '%*s' "$pipe_overflow_lines" ''
+long_command="ls${long_flags// / -la}"
+long_command_label="一時ファイルを書けないとき、パイプの容量を超える push でないコマンドは検査を呼ばずに通す"
+short_push_label="一時ファイルを書けなくても、短い git push は検査を走らせて止める"
+push_after_unreadable_label="一時ファイルを書けなくても、読めない区切りの後ろの git push は検査を走らせて止める"
+unwritable_premise=no
+here_string_readable_without_temp_files 'git push' &&
+  ! here_string_readable_without_temp_files "$long_command" && unwritable_premise=yes
+if [ "$unwritable_premise" = no ]; then
+  for label in "$long_command_label" "$short_push_label" "$push_after_unreadable_label"; do
+    printf 'skip %s（一時ファイルを書けない bash で、短い git push の here-string が通り、パイプの容量を超える 1 行の here-string が落ちる、が成り立たないので飛ばした）\n' \
+      "$label"
+  done
+else
+  expect_hook_with_unwritable_temp_files "$long_command_label" 1 "$(bash_input "$long_command")" 0 no \
+    "cannot create temp file for here-document"
+  expect_hook_with_unwritable_temp_files "$short_push_label" 1 "$(bash_input 'git push')" 2 yes "pre-push: fake check output"
+  expect_hook_with_unwritable_temp_files "$push_after_unreadable_label" 1 "$(bash_input "${long_command}; git push")" 2 yes \
+    "pre-push: fake check output"
+fi
 
 expect_hook "検査が落ちたら push を止めて出力を返す" 1 "$(bash_input 'cargo fmt && git push')" 2 yes "pre-push: fake check output"
 expect_hook "検査が通れば push を通す" 0 "$(bash_input 'git push')" 0 yes ""

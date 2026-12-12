@@ -26,13 +26,14 @@ is_git_push_command() {
   return 1
 }
 
-# 区切った 1 つ分のコマンドが `git push` なら 0 を返す。
+# 区切った 1 つ分のコマンドが `git push` なら 0 を返す。1 つ分を読めなかったとき（here-string の一時ファイルを
+# 書けないなど）は 1 を返す。
 #
 # 先頭の環境変数の代入と、`git` の大域オプション（`-C <dir>` / `-c <k=v>` / その他の `-*`）を
 # 飛ばした次の語が `push` かを見る。
 segment_is_git_push() {
   local words
-  read -ra words <<< "$1"
+  read -ra words <<< "$1" || return 1
 
   local i=0
   local count="${#words[@]}"
