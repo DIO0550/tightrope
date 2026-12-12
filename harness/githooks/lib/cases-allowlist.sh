@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
-# このファイルを source する `harness/githooks/lib/*-cases.sh`(検査の判定表)が共有する、1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
+# このファイルを source する判定表(`*-cases.sh`)が共有する、1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
 # 隣のファイルを 1 つ除いた写しを走らせるケース(`run_without_neighbor_case`)も、写しの置き方(`script_copy_of`)を使う。
 # 表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせるケース(`run_past_capacity_rows_case`
 # と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。
 #
 # 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときと、
 # `run_past_capacity_rows_case`・`run_past_capacity_table_case` は、`cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
-#   script   検査のスクリプトのパス
+#   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`script_copy_of`・
+#            `run_without_neighbor_case`・`run_past_capacity_rows_case`・`run_past_capacity_table_case` を使う表だけが要る
 #   work     標準出力・標準エラーを書く置き場のディレクトリ
 #   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)。判定を出す `decision_of` と、それを(直接か間接に)呼ぶ
 #            `run_case`・`run_unavailable_case`・`run_without_neighbor_case`・`run_past_capacity_rows_case`・

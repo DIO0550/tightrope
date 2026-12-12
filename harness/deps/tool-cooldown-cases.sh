@@ -3,7 +3,8 @@
 # 道具の cooldown（`tool-cooldown.sh`）の判定表。
 #
 # 一時ディレクトリに偽の sparse index と設定を置き、file:// で読ませて、終了コードと見出しから
-# pass（期間が経っている）/ deny（経っていない）/ broken（読めないので通さない）を読む。
+# pass（期間が経っている）/ deny（経っていない）を読む。経っているかを決められない側のケースは、exit 2 で、標準出力が空で、
+# ケースごとの理由の行が標準エラーに出たことを照らす（`harness/githooks/lib/cases-allowlist.sh` の `run_unavailable_case`）。
 #
 # 版の一覧か版の 1 行がパイプの容量（`cases-fixtures.sh` の `pipe_capacity_bytes`）を超える index のうち読めるものは、
 # 一時ファイルを書けなくして（`cases-fixtures.sh` の `run_with_unwritable_temp_files`）も走らせる。そのケースは、一時ファイルを書けない
@@ -21,6 +22,7 @@ trap 'rm -rf "$work"' EXIT
 
 source "$here/../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$here/../githooks/lib/cases-allowlist.sh" || exit 1
 
 heading='^tool-cooldown: .* 日経っていない$'
 index="$work/index"
@@ -103,24 +105,28 @@ report deny "$(verdict_of "$no_spaces" cargo-mutants 1.2.0)" \
 report deny "$(verdict_of "$leading_zero" cargo-mutants 1.6.0)" \
   "0 始まりの日数を 10 進数で読む（010 days なら 9 日前の版を落とす）"
 
-report broken "$(verdict_of "$fourteen_days" cargo-mutants 9.9.9)" \
-  "index に無い版は exit 2（通さない）"
-report broken "$(verdict_of "$fourteen_days" cargo-mutants 1.4.0)" \
-  "pubtime を持たない版は exit 2（通さない）"
-report broken "$(verdict_of "$fourteen_days" cargo-mutants 1.5.0)" \
-  "pubtime が日時として読めない版は exit 2（通さない）"
-report broken "$(verdict_of "$no_age" cargo-mutants 1.0.0)" \
-  "設定に global-min-publish-age が無ければ exit 2（通さない）"
-report broken "$(verdict_of "$other_table_only" cargo-mutants 1.0.0)" \
-  "global-min-publish-age が [registry] に無く別のテーブルにだけあれば exit 2（通さない）"
-report broken "$(verdict_of "$weeks" cargo-mutants 1.0.0)" \
-  "日数でない書き方（2 weeks）は exit 2（通さない）"
-report broken "$(verdict_of "$work/missing.toml" cargo-mutants 1.0.0)" \
-  "設定ファイルが無ければ exit 2（通さない）"
-report broken "$(verdict_of "$fourteen_days" no-such-crate 1.0.0)" \
-  "index にその crate のファイルが無ければ exit 2（通さない）"
-report broken "$(verdict_of "$fourteen_days" cargo-mutants)" \
-  "版を渡さなければ exit 2（通さない）"
+# 設定の `[registry]` の `global-min-publish-age` を日数として読めないときの理由の行の、設定ファイルのパスより後ろの正規表現。
+unreadable_age_reason=' の \[registry\] の global-min-publish-age を "N days" として 1 つ読めない$'
+
+run_unavailable_case '^tool-cooldown: cargo-mutants 9\.9\.9 が index に無い$' \
+  "index に無い版は exit 2（通さない）" run_detector "$fourteen_days" cargo-mutants 9.9.9
+run_unavailable_case '^tool-cooldown: cargo-mutants 1\.4\.0 の pubtime が無い・読めない$' \
+  "pubtime を持たない版は exit 2（通さない）" run_detector "$fourteen_days" cargo-mutants 1.4.0
+run_unavailable_case '^tool-cooldown: cargo-mutants 1\.5\.0 の pubtime が無い・読めない$' \
+  "pubtime が日時として読めない版は exit 2（通さない）" run_detector "$fourteen_days" cargo-mutants 1.5.0
+run_unavailable_case "^tool-cooldown: $(literal_ere_of "$no_age")$unreadable_age_reason" \
+  "設定に global-min-publish-age が無ければ exit 2（通さない）" run_detector "$no_age" cargo-mutants 1.0.0
+run_unavailable_case "^tool-cooldown: $(literal_ere_of "$other_table_only")$unreadable_age_reason" \
+  "global-min-publish-age が [registry] に無く別のテーブルにだけあれば exit 2（通さない）" \
+  run_detector "$other_table_only" cargo-mutants 1.0.0
+run_unavailable_case "^tool-cooldown: $(literal_ere_of "$weeks")$unreadable_age_reason" \
+  "日数でない書き方（2 weeks）は exit 2（通さない）" run_detector "$weeks" cargo-mutants 1.0.0
+run_unavailable_case "^tool-cooldown: $(literal_ere_of "$work/missing.toml") を読めない\$" \
+  "設定ファイルが無ければ exit 2（通さない）" run_detector "$work/missing.toml" cargo-mutants 1.0.0
+run_unavailable_case "^tool-cooldown: no-such-crate の版の一覧を $(literal_ere_of "file://$index") から読めない\$" \
+  "index にその crate のファイルが無ければ exit 2（通さない）" run_detector "$fourteen_days" no-such-crate 1.0.0
+run_unavailable_case '^tool-cooldown: 使い方: tool-cooldown\.sh <crate> <版>$' \
+  "版を渡さなければ exit 2（通さない）" run_detector "$fourteen_days" cargo-mutants
 
 # 名前の長さごとの、sparse index のパスの組み方。パスを読み違えると index が読めず broken になる。
 cases_before=$cases_reported
@@ -214,7 +220,8 @@ report deny "$(verdict_of "$fourteen_days" many-versions 1.1.0)" \
   "版の一覧がパイプの容量を超えても、期間が経っていない版は落とす"
 report pass "$(verdict_of "$fourteen_days" wide-entry 1.0.0)" \
   "その版の 1 行がパイプの容量を超えても、期間が経った版は通す"
-report broken "$(verdict_of "$fourteen_days" garbled 1.0.0)" \
-  "パイプの容量を超える版の一覧の最後の行が JSON でなければ、その前に期間が経った版があっても exit 2（通さない）"
+run_unavailable_case '^tool-cooldown: garbled の版の一覧を JSON として読めない$' \
+  "パイプの容量を超える版の一覧の最後の行が JSON でなければ、その前に期間が経った版があっても exit 2（通さない）" \
+  run_detector "$fourteen_days" garbled 1.0.0
 
 exit "$cases_failed"
