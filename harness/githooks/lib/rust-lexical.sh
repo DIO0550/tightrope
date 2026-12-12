@@ -26,8 +26,9 @@
 #   関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` を使わない(空白の字が識別子にくっついた語は、
 #   この検査の「見ない形」)。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
-#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`
-#   (項目の前の属性を飛ばす)。`rust-tokens.sh` の `opens_macro_call` を通って `rust_keyword` を読む(型の位置のマクロか。
+#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。型引数の名前と読まない語にも使い、一覧から漏れた語は
+#   `型引数 <語>` を出して落とす側へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`(項目の前の
+#   属性を飛ばす)。`rust-tokens.sh` の `opens_macro_call` を通って `rust_keyword` を読む(型の位置のマクロか。
 #   一覧から漏れた語の `!(…)`(配列の長さの `[u8; if !(A) { 1 } else { 0 }]`)を型の位置のマクロと出して括弧の中の名前を
 #   照らさず、照らす範囲の終わりの前の漏れた語の `! {`(`-> &'static mut ! { … }`。stable の rustc は受け付けない)では範囲を
 #   後ろの項目まで延ばす。どちらも出す行は残り、落とす側へ倒れる)

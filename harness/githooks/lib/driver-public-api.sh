@@ -20,13 +20,18 @@
 #   <ファイル>:<行>: cfg(test) の無い、テストのパスに当たる mod
 #   <ファイル>:<行>: 読めない形(<形>)
 #     形は 項目の位置のマクロ / 型の位置のマクロ / 項目でない字句 <字句> / 項目の並びの外の impl / 閉じない < /
-#     閉じない括弧 / 余分な閉じ括弧 / 閉じない文字列かコメント / 文字 / 終わらない項目 / 名前の無い const 引数
+#     閉じない括弧 / 余分な閉じ括弧 / 閉じない文字列かコメント / 文字 / 終わらない項目 / 名前の無い const 引数 /
+#     名前の無い型引数
 #     閉じない括弧・余分な閉じ括弧・閉じない文字列かコメント・文字をどの行に出すかは `rust-tokens.sh` の冒頭の
 #     `rust_tokens_awk` と `rust_token_check_awk`。項目の位置の閉じ括弧は、項目でない字句として重ねて出さない
 #     閉じない < は、下の「照らす範囲」の終わりを探す走査と、impl の trait のパスの後ろの `<…>` を探す走査で括弧の外に
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
-#     名前の無い const 引数は、照らす項目の型引数の並びで `const` の後ろの字句が識別子かキーワードでない(`<const>`・
-#     `<const, T>`・`<const 'a>`・`<const 1>`・`<const "x">`)とき、`const` の行に出す
+#     名前の無い const 引数は、照らす項目の型引数の並びで `const` の後ろの字句がキーワード(`rust-lexical.sh` の `is_keyword`)で
+#     ない識別子でない(`<const>`・`<const, T>`・`<const 'a>`・`<const 1>`・`<const "x">`・`<const const>`・`<const Self>`)とき、
+#     `const` の行に出す
+#     名前の無い型引数は、照らす項目の型引数の並びで、const でない型引数の名前の位置の字句がキーワード(`is_keyword`。`r#` の
+#     付かないもの。`<fn>`・`<Self>`・`<crate>`・`<where>`)のとき、その字句の行に出す。名前の位置の名前でない字句(`<1>`・
+#     `<,>`)は出さない
 #     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
 #     属性・可視性・修飾子を飛ばした後ろでファイルの字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に
 #     出す。inline の mod・impl・trait の本体の閉じ括弧で終わるもの(`mod m { #![a] }`)は出さない
@@ -105,8 +110,9 @@
 #
 # 型引数: 照らす項目(pub な fn・pub な trait と impl の中の fn・pub な struct / union / enum / trait・impl・`type`)が宣言した
 # ライフタイムでない型引数・const 引数を出す(`<…>` は「照らす範囲」の終わりの項目の `<…>` と同じに読む。対の `>` が無い `<` は
-# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。`const` の後ろの字句が識別子かキーワードでなければ
-# const 引数を宣言しない(照らす項目なら上の読めない形(名前の無い const 引数)を出す)。宣言した名前は、その項目の中では名前と
+# 型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。`const` の後ろの字句がキーワードでない識別子でなければ
+# const 引数を宣言せず(照らす項目なら上の読めない形(名前の無い const 引数)を出す)、const でない型引数の名前の位置の字句が
+# キーワードなら型引数を宣言しない(照らす項目なら上の読めない形(名前の無い型引数)を出す)。宣言した名前は、その項目の中では名前と
 # して照らさない。
 # impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
 #
@@ -439,9 +445,17 @@ function forget_generic(name) {
   generic[name]--
   if (generic[name] <= 0) delete generic[name]
 }
+function is_declarable_name(k) {
+  return tkind[k] == "I" && !is_keyword(tok[k])
+}
 function read_const_generic(k, checked) {
-  if (tkind[k + 1] == "I") { declare_generic(k + 1, checked); return }
+  if (is_declarable_name(k + 1)) { declare_generic(k + 1, checked); return }
   if (checked) report_unreadable(tline[k], "名前の無い const 引数")
+}
+function read_type_generic(k, checked) {
+  if (is_declarable_name(k)) { declare_generic(k, checked); return }
+  if (tkind[k] != "I") return
+  if (checked) report_unreadable(tline[k], "名前の無い型引数")
 }
 function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
   if (k >= item_list_end) return k - 1
@@ -459,7 +473,7 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
     if (!expects_name) continue
     expects_name = 0
     if (tok[k] == "const") { read_const_generic(k, checked); continue }
-    if (tkind[k] == "I") declare_generic(k, checked)
+    read_type_generic(k, checked)
   }
   return last
 }

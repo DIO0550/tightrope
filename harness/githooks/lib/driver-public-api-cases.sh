@@ -402,6 +402,12 @@ run_case deny "$control_line" \
   'P29 pub でない fn の名前の無い const 引数(fn f<const>() {})は照らさず、読めない形(名前の無い const 引数)を出さない' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'fn f<fn>() {}' || exit 1
+run_case deny "$control_line" \
+  'P30 pub でない fn の名前の位置がキーワードの型引数(fn f<fn>() {})は照らさず、fn も 読めない形(名前の無い型引数)も出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -1073,6 +1079,18 @@ place_tree || exit 1
 printf 'pub const X = 1 < 2;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:2: std::fs::File" \
   'D110 型の無い const の初期化式(pub const X = 1 < 2;)の < を <…> の開きと読まず、閉じない < を出さずに、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<r#fn>() {}' || exit 1
+run_case deny "$r1:1: 型引数 r#fn" \
+  'D111 生の識別子の型引数(pub fn f<r#fn>() {})は、キーワードと読まずに 型引数 r#fn を出し、読めない形(名前の無い型引数)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<crate>() -> crate::<u8> {}' || exit 1
+run_case deny "$r1:1: crate"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(名前の無い型引数)" \
+  'D112 型引数の名前の位置のキーワード(pub fn f<crate>() -> crate::<u8> {})は、読めない形(名前の無い型引数)を出して型引数と宣言せず、戻り値の crate を宣言した型引数と読まずに crate と u8 を出す' \
   run_with_root "$tree"
 
 # 読めない形
