@@ -2,7 +2,7 @@
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
-# ケースの判定を読む `verdict_of_case` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
+# ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
 # パスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。
 # `verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
@@ -21,6 +21,8 @@
 #   出して 1 を返す。行末の当て方(`is_report_line_of_case`)は、名前を行の途中に含む行・空白でない字の直後に名前が続く行を
 #   選ばず、名前の `*` を字として当てる。当てる関数を渡し替えれば、選ぶ行も変わる
 # - K6: `verdict_of_case` は、空白でない字の直後に名前が続く行と、行末が空白と名前の行を並べた出力から、後者の判定を読む
+# - B1・B2: `rows_repeated_past_pipe_capacity_of` が出したもののバイト数はパイプの容量を超え、1 回分を減らせば容量以下になる
+#   (`repeated_bytes_answer_of`)。B1 は 1 行、B2 は改行を含む並びを渡す
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -197,5 +199,24 @@ report 'K5対象: 先頭・終了コード 0' "$(case_line_result_of "$starting_
 decoy_verdict_output="$(printf '%s\n' 'ok   前K6対象' 'NG   K6対象')"
 report NG "$(verdict_of_case "$decoy_verdict_output" K6対象)" \
   "K6 verdict_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の判定を読む"
+
+
+# 行の並びをパイプの容量を超えるまで繰り返す
+
+# 渡した並びを `rows_repeated_past_pipe_capacity_of` で繰り返したもののバイト数と、そこから 1 回分（並びと改行）を減らした
+# バイト数を、それぞれ `bytes_against_pipe_capacity_of` で `<全体>・1 回減らすと<減らした後>` の形に出す。数えられなければ 1 を返す。
+#
+# $1 繰り返す行の並び
+repeated_bytes_answer_of() {
+  local bytes
+  bytes="$(rows_repeated_past_pipe_capacity_of "$1" | wc -c)" || return 1
+  printf '%s・1 回減らすと%s\n' "$(bytes_against_pipe_capacity_of "$bytes")" \
+    "$(bytes_against_pipe_capacity_of "$((bytes - ${#1} - 1))")"
+}
+
+report '容量を超える・1 回減らすと容量以下' "$(repeated_bytes_answer_of abc)" \
+  "B1 1 行の並びは、繰り返すとパイプの容量を超え、1 回分を減らせば容量以下になる"
+report '容量を超える・1 回減らすと容量以下' "$(repeated_bytes_answer_of $'ab\ncd')" \
+  "B2 改行を含む並びも、繰り返すとパイプの容量を超え、1 回分を減らせば容量以下になる"
 
 exit "$cases_failed"

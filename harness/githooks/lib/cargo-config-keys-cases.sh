@@ -9,9 +9,12 @@
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。例外は C68 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 7 つ(D1・E2・E3・E4・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
+# `run_with_root`)。例外は 8 つ(D1・E2・E3・E4・E5・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
 # E2 は失敗する awk を PATH の先頭に置いて呼び、E3・E4 は `run_without_neighbor_case` で呼ぶ(除くのは E3 が `test-file-path.sh`、
 # E4 が `root-directory.sh`)。
+# E5 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の
+# `run_compat50_bash_with_unwritable_temp_files`)で呼ぶ。E5 は、同じ bash で 1 行のヒアドキュメントが落ちることを先に確かめ
+# (`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを `skip` の行で出す。
 # C54 は検査のスクリプトを隣の `*.sh` ごと別のディレクトリへ写し(`cases-fixtures.sh` の `place_script_copies`)、写しの
 # 許したキーの一覧(`allowed_keys`)の中身を空にして(`place_script_with_heredoc_body`)呼ぶ。
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
@@ -603,5 +606,16 @@ run_without_neighbor_case test-file-path.sh \
 place_tree || exit 1
 run_without_neighbor_case root-directory.sh \
   'E4 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+compat_label='E5 このリポジトリの .cargo/config.toml を置いた木を、一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、許したキーの行を違反として出さず、allowed_keys を読めないことを出して検査できない'
+if heredoc_readable_in_compat50_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+    "$compat_label"
+else
+  place_tree || exit 1
+  cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
+  run_unavailable_case '^cargo-config-keys: 許したキーと値の表 allowed_keys を読めません$' \
+    "$compat_label" run_compat50_bash_with_unwritable_temp_files "$script" "$tree"
+fi
 
 exit "$cases_failed"
