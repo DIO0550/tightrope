@@ -21,7 +21,7 @@
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量(`cases-fixtures.sh` の
 # `pipe_capacity_bytes`)を超えるまで繰り返した写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
-# (`run_with_unwritable_temp_files`)呼ぶ。U18 は、一時ファイルを書けなくした bash で、繰り返した後の `io_places` の中身の
+# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。U18 は、一時ファイルを書けなくした bash で、繰り返した後の `io_places` の中身の
 # here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # U19 は `exposable_spellings` に 20000 字の名前の行 2 つと `fmt::Result prelude` を足した写しを呼び、U20 は同じ写しを一時ファイルを
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
@@ -231,28 +231,6 @@ run_with_root_within_cpu_seconds() (
   fi
   bash "$script" "$2"
 )
-
-# 渡したコマンドを、書けるファイルの大きさの上限を 0 にしたサブシェルで走らせる。上限の掛け方は `cases-fixtures.sh` の
-# `with_unwritable_here_string` と同じで、掛け方の理由はその doc が持つ。上限は here-string の一時ファイルに限らず、コマンドが
-# 書くすべての通常のファイルに掛かる(名前の temp_files はそれを指す)。標準出力と標準エラーは、どちらも上限の外の `cat` が
-# パイプで受けるので、呼ぶ側はそれぞれを通常のファイルへ書いてよい。`cat` が落ちなければ、この判定表の `pipefail` の下で
-# コマンドの終了コードが返る。
-#
-# $@ 走らせるコマンドと引数
-run_with_unwritable_temp_files() {
-  { (
-    trap '' XFSZ
-    ulimit -f 0
-    "$@"
-  ) 2>&1 1>&3 3>&- | cat >&2; } 3>&1 | cat
-}
-
-# 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash で、渡した文字列の here-string を読めるか。
-#
-# $1 here-string に渡す文字列
-here_string_readable_without_temp_files() {
-  run_with_unwritable_temp_files bash -c ': <<<"$1"' _ "$1" >/dev/null 2>&1
-}
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1

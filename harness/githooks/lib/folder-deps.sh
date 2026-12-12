@@ -21,6 +21,8 @@
 #   `[package]` に `build =` を書いている / crate の Cargo.toml が `lib` を見出し(`[lib]`)の外に書いている /
 #   `non_io_modules` が識別子でない行を持つ / `io_module_exceptions` に 3 段でない行か、モジュールが `non_io_modules` にある
 #   行がある / 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にある /
+#   `allowed_dependencies` か、空でない `non_io_modules`・`io_module_exceptions` から行を 1 つも読めない(空の
+#   `allowed_dependencies` は空の 1 行として読むのでこれに当たらず、どの場所も許可表に行が無い場所として出す) /
 #   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find・xargs・awk)に失敗した。
 #   Cargo.toml の見出しの名前とキーは、引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
@@ -639,35 +641,42 @@ exit_if_non_io_module() {
 }
 
 # `non_io_modules` が識別子でない行を持つか、`io_module_exceptions` が 3 段でないかモジュールが `non_io_modules` に
-# ある行を持てば、検査できないとして終える。
+# ある行を持つか、空でないどちらかの一覧から行を 1 つも読めなければ、検査できないとして終える。
 exit_if_io_module_lists_unreadable() {
-  local module item
+  local module item read_module=no read_item=no
   if [ -n "$non_io_modules" ]; then
     while IFS= read -r module; do
+      read_module=yes
       [[ "$module" =~ $identifier_pattern ]] ||
         exit_unavailable "non_io_modules の行($module)が std の下の段の名前ではありません"
     done <<<"$non_io_modules"
+    [ "$read_module" = yes ] || exit_unavailable 'non_io_modules から I/O と数えないモジュールを 1 つも読めません'
   fi
   [ -n "$io_module_exceptions" ] || return 0
   while IFS= read -r item; do
+    read_item=yes
     [[ "$item" =~ $io_module_exception_pattern ]] ||
       exit_unavailable "io_module_exceptions の行($item)が std::<モジュール>::<項目> の 3 段ではありません"
     exit_if_non_io_module "${BASH_REMATCH[1]}" "io_module_exceptions の行($item)"
   done <<<"$io_module_exceptions"
+  [ "$read_item" = yes ] || exit_unavailable 'io_module_exceptions から除く項目を 1 つも読めません'
   return 0
 }
 
-# 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にあれば、検査できないとして終える。相手は既定の
+# 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にあるか、許可表から行を 1 つも読めなければ(空の
+# 許可表は空の 1 行として読む)、検査できないとして終える。相手は既定の
 # IFS(空白・タブ・改行)で分ける(`violations_awk` の `allows` が相手を分ける `split(…, " ")` と同じ区切り)。
 exit_if_table_allows_non_io_module() {
-  local row partners i
+  local row partners i read_row=no
   while IFS= read -r row; do
+    read_row=yes
     read -r -a partners <<<"${row#*|}"
     for ((i = 0; i < ${#partners[@]}; i++)); do
       [[ "${partners[i]}" =~ $std_partner_pattern ]] || continue
       exit_if_non_io_module "${BASH_REMATCH[1]}" "allowed_dependencies の相手(${partners[i]})"
     done
   done <<<"$allowed_dependencies"
+  [ "$read_row" = yes ] || exit_unavailable 'allowed_dependencies から許可表の行を 1 つも読めません'
   return 0
 }
 
