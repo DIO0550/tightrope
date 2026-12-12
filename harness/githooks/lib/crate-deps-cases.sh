@@ -13,6 +13,7 @@
 # R1・D18・D19 も基準の workspace B に手を入れて組み、D19 は根に壊れた `.cargo/config.toml` も置く。D20 は違反を足した
 # workspace B を名前が改行で終わる根 `ws<改行>` へ移し、違反の無い workspace B を `ws` に置いて、`ws<改行>` を渡す。
 # D21 と E8 は基準の workspace B に、名前が 2000 字で外部 crate への依存を 40 本持つメンバー(`place_long_member`)を足す。
+# D22 は基準の workspace B を使わず、`[dependencies]` に何も並べないメンバー domain だけを members に並べた workspace を置く。
 # E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡す。E4〜E8 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。E7b は E7 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # E8 は、一時ファイルを書けなくした bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を
@@ -264,6 +265,12 @@ place_workspace_b && place_long_member || exit 1
 run_case deny "$long_member_name: 許可表に行が無い crate" \
   'D21 名前が 2000 字のメンバーに外部依存を 40 本持たせ、メタデータから作る行がパイプの容量を超えても、許可表に行が無いことの 1 行を出す' \
   env CARGO_TERM_QUIET=true bash "$script" "$workspace"
+
+rm -rf "$workspace" "$outside" || exit 1
+mkdir -p "$workspace/crates" || exit 1
+printf '[workspace]\nmembers = ["crates/domain"]\nresolver = "3"\n' >"$workspace/Cargo.toml" || exit 1
+place_member "$workspace/crates/domain" domain || exit 1
+run_case pass '' 'D22 どのメンバーも依存を 1 本も持たない workspace は、検査できないとせずに通す' run_with_root "$workspace"
 
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace" || exit 1

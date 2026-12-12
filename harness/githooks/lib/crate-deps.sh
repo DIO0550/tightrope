@@ -8,8 +8,8 @@
 #   <crate>: [<節>] の <依存>(workspace の crate)   または   (外部 crate)
 #   <crate>: 許可表に行が無い crate
 # 検査できなかったとき(cargo metadata からメンバーを読めない(理由は隣の cargo-metadata.sh の冒頭と関数の doc) /
-# jq の出力に知らない行の種類か分類がある / 隣の cargo-metadata.sh を読み込めない)は、理由を標準エラーへ出して
-# exit 2。
+# jq の出力に知らない行の種類か分類がある / cargo metadata から作った行を 1 つも読めない / 隣の cargo-metadata.sh を
+# 読み込めない)は、理由を標準エラーへ出して exit 2。
 #
 # 読むのは `<workspace の根>/Cargo.toml` を渡した `cargo metadata --no-deps` の出力。
 # - メンバーごとに、依存の種類(dependencies / dev-dependencies / build-dependencies、target 付きのもの)を
@@ -87,9 +87,9 @@ matches_column() {
 
 # jq の出力を読めなかったことを標準エラーへ出し、exit 2 で終える。
 #
-# $1 読めなかったものの説明
+# $1 理由の文のうち「cargo metadata から作った行」に続く部分(`に知らない分類 'x' があります` など)
 exit_unreadable_line() {
-  printf 'crate-deps: %s/Cargo.toml の cargo metadata から作った行に%s\n' "$root" "$1" >&2
+  printf 'crate-deps: %s/Cargo.toml の cargo metadata から作った行%s\n' "$root" "$1" >&2
   exit 2
 }
 
@@ -118,14 +118,16 @@ metadata_lines="$(workspace_member_lines_of "$root" crate-deps '
 # 今読んでいるメンバーの許可表の行の添字。許可表に行が無いメンバーでは空。
 current_row=''
 violations=()
+read_metadata_line=no
 while IFS=$'\t' read -r line_kind crate section dependency class; do
+  read_metadata_line=yes
   case "$line_kind" in
     member)
       current_row="$(row_of "$crate")" || violations+=("$crate: 許可表に行が無い crate")
       continue
       ;;
     dependency) ;;
-    *) exit_unreadable_line "知らない行の種類 '$line_kind' があります" ;;
+    *) exit_unreadable_line "に知らない行の種類 '$line_kind' があります" ;;
   esac
 
   # 分類から、照らす許可表の列と違反の行の語を決める。許可表に行が無いメンバーでは列を引かない。
@@ -138,13 +140,14 @@ while IFS=$'\t' read -r line_kind crate section dependency class; do
       allowed_column="${current_row:+${allowed_external_columns[$current_row]}}"
       class_label='外部 crate'
       ;;
-    *) exit_unreadable_line "知らない分類 '$class' があります" ;;
+    *) exit_unreadable_line "に知らない分類 '$class' があります" ;;
   esac
   [ -n "$current_row" ] || continue
 
   matches_column "$dependency" "$allowed_column" && continue
   violations+=("$crate: [$section] の $dependency($class_label)")
 done <<<"$metadata_lines"
+[ "$read_metadata_line" = yes ] || exit_unreadable_line 'を 1 つも読めません'
 
 if [ "${#violations[@]}" -eq 0 ]; then
   exit 0

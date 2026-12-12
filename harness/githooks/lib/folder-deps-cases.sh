@@ -865,6 +865,42 @@ crates/domain/src/entity/r1.rs:9: std::io(許可表の行 domain/src/entity|doma
   'F45 clippy の一覧に並ぶ、またはメソッドを並べた std::io の項目(Read・Write・BufRead・Seek・BufReader・read_to_string・copy・BufWriter・LineWriter)は 1 行ずつ I/O と数え、同じファイルの std::io::Cursor と Result は数えない' \
   run_with_root "$tree"
 
+place_tree_b || exit 1
+no_table_script="$(script_copy_of "$work/no-table-script" allowed_dependencies '')" || exit 1
+run_case deny 'application/src/dto: 許可表に行が無い場所
+application/src/error: 許可表に行が無い場所
+application/src/lib.rs: 許可表に行が無い場所
+application/src/mapping: 許可表に行が無い場所
+application/src/port: 許可表に行が無い場所
+application/src/usecase: 許可表に行が無い場所
+application/tests: 許可表に行が無い場所
+domain/src/aggregate: 許可表に行が無い場所
+domain/src/entity: 許可表に行が無い場所
+domain/src/lib.rs: 許可表に行が無い場所
+domain/src/policy: 許可表に行が無い場所
+domain/src/value_object: 許可表に行が無い場所
+domain/src/workflow: 許可表に行が無い場所
+domain/tests: 許可表に行が無い場所
+infrastructure/src/adapter: 許可表に行が無い場所
+infrastructure/src/driver: 許可表に行が無い場所
+infrastructure/src/lib.rs: 許可表に行が無い場所
+infrastructure/src/translation: 許可表に行が無い場所
+infrastructure/tests: 許可表に行が無い場所
+presentation/src/controller: 許可表に行が無い場所
+presentation/src/lib.rs: 許可表に行が無い場所
+presentation/src/presenter: 許可表に行が無い場所
+presentation/src/view: 許可表に行が無い場所
+presentation/src/view_model: 許可表に行が無い場所
+presentation/tests: 許可表に行が無い場所
+tightrope/src/composition: 許可表に行が無い場所
+tightrope/src/exit_code: 許可表に行が無い場所
+tightrope/src/lib.rs: 許可表に行が無い場所
+tightrope/src/main.rs: 許可表に行が無い場所
+tightrope/src/sink: 許可表に行が無い場所
+tightrope/tests: 許可表に行が無い場所' \
+  'F46 folder-deps.sh の写しで allowed_dependencies を空にすると、検査できないとせず、どの場所も許可表に行が無い場所として出す' \
+  bash "$no_table_script" "$tree"
+
 # 場所
 
 place_tree_b || exit 1
