@@ -426,6 +426,12 @@ run_case deny "$control_line" \
   "P33 末尾に , の付いたライフタイムの型引数の並び(pub fn f<'a,>() {})は、, の後ろを空の引数と読まず、読めない形(名前の無い型引数)を出さない" \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+place_case <<<'#![allow(dead_code)]' || exit 1
+run_case deny "$control_line" \
+  'P34 内側の属性(#![allow(dead_code)])だけのファイルは、読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -2193,6 +2199,66 @@ place_tree || exit 1
 printf 'pub fn f<(\n)>() {}\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
   'R175 名前の位置の括弧が行をまたぐ(pub fn f<(<改行>)>() {})ときは、閉じ括弧の行でなく開き括弧の行に 読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\n    pub\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R176 可視性で終わる inline の mod の本体(mod m {<改行>    pub<改行>})は、閉じ括弧の行でなく pub の行に 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { #[allow(dead_code)] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R177 外側の属性で終わる inline の mod の本体(mod m { #[allow(dead_code)] })は、読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl X { #[a] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R178 外側の属性で終わる impl の本体(impl X { #[a] })は、X と 読めない形(項目でない字句 )を出し、impl の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait T { pub }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R179 可視性で終わる trait の本体(trait T { pub })は、読めない形(項目でない字句 )を出し、trait の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub mod m { pub(crate) }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R180 範囲付きの可視性で終わる pub な inline の mod の本体(pub mod m { pub(crate) })は、読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { unsafe }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R181 修飾子で終わる inline の mod の本体(mod m { unsafe })は、読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { fn f() {} pub }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R182 項目の後ろの可視性で終わる inline の mod の本体(mod m { fn f() {} pub })は、読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { #![allow(dead_code)] #[allow(dead_code)] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R183 内側の属性の後ろの外側の属性で終わる inline の mod の本体(mod m { #![allow(dead_code)] #[allow(dead_code)] })は、内側の属性だけとは読まずに 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { fn f() {} #![allow(dead_code)] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R184 項目の後ろの内側の属性で終わる inline の mod の本体(mod m { fn f() {} #![allow(dead_code)] })は、並びの先頭から並ぶ内側の属性とは読まずに 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub }\nmod n { pub struct }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R185 可視性で終わる inline の mod の次の行に、終わらない項目を持つ inline の mod が並ぶ(mod m { pub }<改行>mod n { pub struct })と、1 行目に 読めない形(項目でない字句 )を出し、2 行目の 読めない形(終わらない項目)を重ねず、次の行の -> std::fs::File を出す' \
   run_with_root "$tree"
 
 # 検査できない
