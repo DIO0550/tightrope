@@ -5,12 +5,18 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 3 つ。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
-# PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。
+# 走らせ方の例外は 5 つ。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。D21 は `CARGO_TERM_QUIET=true`
+# を付けて呼び、E8 はそれを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。
+# stable の cargo はこのリポジトリの根の `.cargo/config.toml` のキーに警告を出し、一時ファイルを書けないとその警告を書けずに
+# 落ちるので、E8 と、E8 と同じ workspace を一時ファイルを書ける状態で走らせる D21 は `CARGO_TERM_QUIET=true` で警告を止める。
 # R1・D18・D19 も基準の workspace B に手を入れて組み、D19 は根に壊れた `.cargo/config.toml` も置く。D20 は違反を足した
 # workspace B を名前が改行で終わる根 `ws<改行>` へ移し、違反の無い workspace B を `ws` に置いて、`ws<改行>` を渡す。
-# E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡し、検査できなかった理由が標準エラーに出るかまで照らす
+# D21 と E8 は基準の workspace B に、名前が 2000 字で外部 crate への依存を 40 本持つメンバー(`place_long_member`)を足す。
+# E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡す。E4〜E8 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。E7b は E7 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
+# E8 は、一時ファイルを書けなくした bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を
+# 40 行並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 #
 # 使い方: bash harness/githooks/lib/crate-deps-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -81,6 +87,23 @@ remove_from_member() {
   local manifest="$workspace/crates/$1/Cargo.toml"
   awk -v prefix="$2" 'index($0, prefix) != 1' "$manifest" >"$manifest.next"
   mv "$manifest.next" "$manifest"
+}
+
+# `place_long_member` が足すメンバーの名前(`a` を 2000 字)。
+long_member_name="$(printf '%2000s' '')"
+long_member_name="${long_member_name// /a}"
+
+# `place_long_member` が足すメンバーに持たせる外部 crate への依存の数。
+long_member_dependency_count=40
+
+# 基準の workspace B に、名前が `long_member_name` のメンバーを `crates/long` に足す。メンバーは外部 crate
+# (`external0` 〜 `external39`)への依存を `long_member_dependency_count` 本持つ。
+place_long_member() {
+  local dependencies=() n
+  for ((n = 0; n < long_member_dependency_count; n++)); do
+    dependencies+=("external$n = \"1\"")
+  done
+  place_member "$workspace/crates/long" "$long_member_name" "${dependencies[@]}"
 }
 
 # 本物の cargo の出力の `"kind":"build"` を `"kind":"future"` に置き換える偽の cargo を置き、PATH の先頭に足す値を出す。
@@ -237,6 +260,11 @@ run_case deny 'domain: [dependencies] の serde(外部 crate)' \
   'D20 名前が改行で終わる根を渡すと、改行を除いた名前の workspace ではなく渡した根を検査する' run_with_root "$newline_root"
 rm -rf "$newline_root" || exit 1
 
+place_workspace_b && place_long_member || exit 1
+run_case deny "$long_member_name: 許可表に行が無い crate" \
+  'D21 名前が 2000 字のメンバーに外部依存を 40 本持たせ、メタデータから作る行がパイプの容量を超えても、許可表に行が無いことの 1 行を出す' \
+  env CARGO_TERM_QUIET=true bash "$script" "$workspace"
+
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace" || exit 1
 run_case unavailable '' 'E1 根に Cargo.toml が無ければ検査できない' run_with_root "$workspace"
@@ -265,5 +293,21 @@ run_unavailable_case '^crate-deps: 根 .*/missing に移れません$' \
   'E7 存在しない根を渡すと、根に移れないことを出して検査できない' run_with_root "$work/missing"
 report "crate-deps: 根 $work/missing に移れません" "$(run_with_root "$work/missing" 2>&1 >/dev/null)" \
   'E7b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
+
+place_workspace_b && place_long_member || exit 1
+long_member_label='E8 D21 の workspace を一時ファイルを書けなくして走らせると、許可表に行が無い crate を通さず、cargo metadata から作った行を 1 つも読めないことを出して検査できない'
+long_member_metadata="$(CARGO_TERM_QUIET=true cargo metadata --no-deps --format-version 1 --locked --offline \
+  --manifest-path "$workspace/Cargo.toml" 2>/dev/null)"
+long_member_premise=no
+here_string_readable_without_temp_files "$long_member_metadata" &&
+  ! here_string_readable_without_temp_files "$(repeated_lines_of "$long_member_dependency_count" "$long_member_name")" &&
+  long_member_premise=yes
+if [ "$long_member_premise" = no ]; then
+  printf 'skip %s(一時ファイルを書けない bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を 40 行並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$long_member_label"
+else
+  run_unavailable_case "^$(literal_ere_of "crate-deps: $workspace/Cargo.toml の cargo metadata から作った行を 1 つも読めません")\$" \
+    "$long_member_label" run_with_unwritable_temp_files env CARGO_TERM_QUIET=true bash "$script" "$workspace"
+fi
 
 exit "$cases_failed"

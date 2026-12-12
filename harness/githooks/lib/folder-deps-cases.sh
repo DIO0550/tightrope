@@ -9,6 +9,9 @@
 # このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
 # E20・E46・E47 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`・`root-directory.sh`)。
+# E48 は対照の違反を置いた木で、検査を `BASH_COMPAT=50` を付けて一時ファイルを書けなくして(`cases-fixtures.sh` の
+# `run_with_unwritable_temp_files`)呼ぶ。E48 は、一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash で、小さな here-string が
+# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -1377,6 +1380,17 @@ run_without_neighbor_case rust-lexical.sh \
 place_tree_b || exit 1
 run_without_neighbor_case root-directory.sh \
   'E47 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+compat_label='E48 対照の違反を置いた木を、一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、許可表に行が無い場所を出さず、allowed_dependencies から許可表の行を 1 つも読めないことを出して検査できない'
+if run_with_unwritable_temp_files env BASH_COMPAT=50 bash -c ': <<<x' >/dev/null 2>&1; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、小さな here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$compat_label"
+else
+  place_tree_b || exit 1
+  place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
+  run_unavailable_case '^folder-deps: allowed_dependencies から許可表の行を 1 つも読めません$' \
+    "$compat_label" run_with_unwritable_temp_files env BASH_COMPAT=50 bash "$script" "$tree"
+fi
 
 # 見ない形
 

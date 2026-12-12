@@ -11,6 +11,7 @@
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
+# 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
@@ -498,3 +499,25 @@ with_unwritable_here_string() (
   ulimit -f 0
   "$@" 2>/dev/null
 )
+
+# 渡したコマンドを、書けるファイルの大きさの上限を 0 にしたサブシェルで走らせる。上限の掛け方は `with_unwritable_here_string`
+# と同じで、掛け方の理由はその doc が持つ。上限は here-string の一時ファイルに限らず、コマンドが書くすべての通常のファイルに
+# 掛かる(名前の temp_files はそれを指す)。標準出力と標準エラーは、どちらも上限の外の `cat` がパイプで受けるので、呼ぶ側は
+# それぞれを通常のファイルへ書いてよい。呼ぶ側が `pipefail` を立てていれば、`cat` が落ちない限りコマンドの終了コードが返る。
+#
+# $@ 走らせるコマンドと引数
+run_with_unwritable_temp_files() {
+  { (
+    trap '' XFSZ
+    ulimit -f 0
+    "$@"
+  ) 2>&1 1>&3 3>&- | cat >&2; } 3>&1 | cat
+}
+
+# 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash で、渡した文字列の here-string を読めるか。呼ぶ側が
+# `pipefail` を立てていれば、その bash の終了コードで答える。
+#
+# $1 here-string に渡す文字列
+here_string_readable_without_temp_files() {
+  run_with_unwritable_temp_files bash -c ': <<<"$1"' _ "$1" >/dev/null 2>&1
+}
