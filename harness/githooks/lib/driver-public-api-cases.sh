@@ -2087,6 +2087,84 @@ run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
   'R162 後ろに :: の続かない crate を名前の位置に置いた型引数(pub fn f<crate>() {})は、読めない形(名前の無い型引数)だけを出し、型引数 crate を出さない' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'pub fn f<1>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R163 数を名前の位置に置いた型引数(pub fn f<1>() {})は、読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<,>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R164 名前の位置が , の空の型引数(pub fn f<,>() {})は、読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<"x">() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R165 文字列を名前の位置に置いた型引数(pub fn f<"x">() {})は、読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"pub fn f<'a, 1>() {}" || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  "R166 ライフタイムの後ろの , の後ろの名前の位置に数を置いた型引数(pub fn f<'a, 1>() {})は、読めない形(名前の無い型引数)だけを出し、ライフタイムの名前 a を型引数として出さない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<T, 1>() {}' || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(名前の無い型引数)" \
+  'R167 型引数の後ろの , の後ろの名前の位置に数を置いた型引数(pub fn f<T, 1>() {})は、型引数 T と 読めない形(名前の無い型引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"pub fn f<'a,,>() {}" || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  "R168 ライフタイムの後ろの空の型引数(pub fn f<'a,,>() {})は、2 つ目の , に 読めない形(名前の無い型引数)を 1 回だけ出し、並びを閉じる > の前の , を空の引数と読まない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<()>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R169 括弧を名前の位置に置いた型引数(pub fn f<()>() {})は、読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<\n1\n>() {}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(名前の無い型引数)" \
+  'R170 名前の位置が数の型引数が行をまたぐ(pub fn f<<改行>1<改行>>() {})ときは、< の行でも > の行でもなく数の行に 読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S<1>' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R171 名前の位置が数の型引数の後ろで字句の列が終わる struct(pub struct S<1>)は、読めない形(名前の無い型引数)だけを出し、読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl<1> X {}\npub fn g<1>() {}\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: 読めない形(名前の無い型引数)" \
+  'R172 名前の位置が数の型引数を持つ項目が 2 つある(impl<1> X {}<改行>pub fn g<1>() {})と、self の型の X と、項目ごとに 読めない形(名前の無い型引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<#>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R173 後ろが [ でない # を名前の位置に置いた型引数(pub fn f<#>() {})は、属性の始まりと読まずに 読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<1, 2>() {}' || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:1: 読めない形(名前の無い型引数)" \
+  'R174 名前の位置が数の型引数が同じ行に 2 つある(pub fn f<1, 2>() {})と、字句ごとに 読めない形(名前の無い型引数)を 2 回出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<(\n)>() {}\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(名前の無い型引数)" \
+  'R175 名前の位置の括弧が行をまたぐ(pub fn f<(<改行>)>() {})ときは、閉じ括弧の行でなく開き括弧の行に 読めない形(名前の無い型引数)だけを出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
