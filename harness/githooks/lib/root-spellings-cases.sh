@@ -153,23 +153,29 @@ elif [ -z "$run_by_pre_push" ]; then
 fi
 counted="$(printf '%s\n%s\n' "$with_usage_args" "$run_by_pre_push" | grep -v '^$' | LC_ALL=C sort -u)"
 
+cases_before=$cases_reported
 while IFS= read -r check; do
   [ -n "$check" ] || continue
   rows="$(($(row_count_of "$root_taking_checks" "$check") + $(row_count_of "$excluded_checks" "$check")))"
   report 1 "$rows" "C:$check 数えた検査は、照らす表か外す表のどちらか 1 つにだけ行がある"
 done <<<"$counted"
+report_cases_ran counted "$cases_before"
 
+cases_before=$cases_reported
 while IFS='|' read -r check _; do
   listed=no
   grep -qxF -- "$check" <<<"$counted" && listed=yes
   report yes "$listed" "T:$check 表の検査は、数えた検査"
 done <<<"$(printf '%s\n%s\n' "$root_taking_checks" "$excluded_checks")"
+report_cases_ran 'root_taking_checks と excluded_checks' "$cases_before"
 
+cases_before=$cases_reported
 while IFS='|' read -r check reason; do
   has_reason=no
   [ -n "$reason" ] && has_reason=yes
   report yes "$has_reason" "X:$check 外す行は理由を持つ"
 done <<<"$excluded_checks"
+report_cases_ran excluded_checks "$cases_before"
 
 
 # 木を置く
