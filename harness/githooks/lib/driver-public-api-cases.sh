@@ -19,10 +19,11 @@
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
-# 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量(`cases-fixtures.sh` の
-# `pipe_capacity_bytes`)を超えるまで繰り返した写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
+# 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
+# (`cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
 # (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。U18 は、一時ファイルを書けなくした bash で、繰り返した後の `io_places` の中身の
-# here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# here-string が落ちることを先に確かめ(`io_places` はヒアドキュメントだが、一時ファイルを書けない bash でヒアドキュメントと
+# here-string が落ちる大きさの境目は同じ)、成り立たなければ飛ばしたことを `skip` の行で出す。
 # U19 は `exposable_spellings` に 20000 字の名前の行 2 つと `fmt::Result prelude` を足した写しを呼び、U20 は同じ写しを一時ファイルを
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
@@ -244,7 +245,7 @@ display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Displ
 
 io_place_rows="$(heredoc_of "$here/io-places.sh" io_places)"
 [ -n "$io_place_rows" ] || exit 1
-past_capacity_places="$(repeated_lines_of "$((pipe_capacity_bytes / (${#io_place_rows} + 1) + 1))" "$io_place_rows")"
+past_capacity_places="$(rows_repeated_past_pipe_capacity_of "$io_place_rows")"
 past_capacity_places_script="$(script_copy_of "$work/past-capacity-places")" || exit 1
 place_script_with_heredoc_body "$here/io-places.sh" io_places "$past_capacity_places" \
   "$work/past-capacity-places/io-places.sh" || exit 1
@@ -2485,13 +2486,13 @@ run_unavailable_case '^driver-public-api: exposable_spellings から出してよ
   'U17 exposable_spellings が空なら、driver の型を違反として出さず、出してよい型を 1 つも読めないことを出して検査できない' \
   bash "$copied_script" "$tree"
 
-past_capacity_places_label='U18 P37 の写しを一時ファイルを書けなくして走らせると、対照の違反を通さず、照らす場所を 1 つも読めないことを出して検査できない'
+past_capacity_places_label='U18 P37 の写しを一時ファイルを書けなくして走らせると、対照の違反を通さず、隣の io-places.sh を読み込めないことを出して検査できない'
 if here_string_readable_without_temp_files "$past_capacity_places"; then
   printf 'skip %s(一時ファイルを書けない bash で、繰り返した後の io_places の here-string が落ちる、が成り立たないので飛ばした)\n' \
     "$past_capacity_places_label"
 else
   place_tree && place_control || exit 1
-  run_unavailable_case '^driver-public-api: io_places から照らす場所を 1 つも読めません$' \
+  run_unavailable_case "^$(literal_ere_of "driver-public-api: $work/past-capacity-places/io-places.sh を読み込めません")\$" \
     "$past_capacity_places_label" run_with_unwritable_temp_files bash "$past_capacity_places_script" "$tree"
 fi
 

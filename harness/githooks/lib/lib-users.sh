@@ -20,10 +20,10 @@
 #   <lib>:1: 見出し `# 使う側` が無い
 #     一覧の見出しが無い lib は、規則 A の報告をこの 1 行にまとめる
 # 検査できないときは、理由を `lib-users: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `root-directory.sh` を読み込めない / 根を 2 つ以上受け取った / 表 `checked_libs` が空 / 表 `checked_libs` から lib を
-# 1 つも読めない / 表の行が照らすディレクトリを持たない / 表の照らすディレクトリが `<根>` の下のディレクトリでない / 表の lib が無い /
-# 表の lib から行頭で定義する名前を 1 つも読めない / 走査(awk・sort)に失敗した、のどれか。照らすディレクトリをすべて確かめてから
-# lib を確かめる。
+# 隣の `root-directory.sh` を読み込めない / 表 `checked_libs` を読めない / 根を 2 つ以上受け取った / 表 `checked_libs` が空 /
+# 表 `checked_libs` から lib を 1 つも読めない / 表の行が照らすディレクトリを持たない / 表の照らすディレクトリが `<根>` の下の
+# ディレクトリでない / 表の lib が無い / 表の lib から行頭で定義する名前を 1 つも読めない / 走査(awk・sort)に失敗した、のどれか。
+# 照らすディレクトリをすべて確かめてから lib を確かめる。
 #
 # 照らすもの
 # - lib が定義する名前: lib の行のうち、行頭で `<名前>=`(変数)か `<名前>()`(関数)と定義する名前
@@ -122,7 +122,7 @@ harness/githooks/lib/root-directory.sh|harness/githooks/lib
 harness/githooks/lib/rust-tokens.sh|harness/githooks/lib
 harness/githooks/lib/test-file-path.sh|harness/githooks/lib
 checked_libs
-)"
+)" || exit_unavailable '照らす lib の表 checked_libs を読めません'
 
 # 走査の awk が、行頭で定義する名前を 1 つも読めない lib を見つけたときの終了コード(標準出力はその lib のパス)。
 no_definitions_status=3

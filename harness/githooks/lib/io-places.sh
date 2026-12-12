@@ -2,6 +2,7 @@
 #
 # infrastructure の中で I/O を持ってよい場所の一覧 `io_places` と、パスが場所の一覧に当たるかを決める awk `listed_place_awk`、
 # 行が根の下にあるかを確かめる bash の関数 `first_missing_io_place_of`(空でない行を 1 行も読めなければ確かめられないことを返す)。
+# `io_places` のヒアドキュメントを読めなければ(一時ファイルに書けないときなど)、読み込み(source)は 1 を返す。
 #
 # `io_places` は 1 行 1 つで、根からのパス。`/` で終わる行はその下すべて(前方一致)、それ以外はそのファイルだけ(完全一致)。
 # `listed_place_awk` は、環境変数 `LISTED_PLACES` で受け取った一覧で照らす関数 `is_listed_place(path)`(path は根からのパス)を持つ。
@@ -24,11 +25,10 @@ crates/infrastructure/src/driver.rs
 crates/infrastructure/src/driver/
 crates/infrastructure/tests/
 io_places
-)"
+)" || return 1
 
 # `io_places` のうち、根の下に無い最初の行を出す(`/` で終わる行はディレクトリ、それ以外はファイルとして探す)。
-# すべての行があれば何も出さない。空でない行を 1 行も読めなければ(`io_places` が空のときや、読む here-string を一時
-# ファイルに書けないとき)、何も出さずに 1 を返す。
+# すべての行があれば何も出さない。空でない行を 1 行も読めなければ(`io_places` が空のとき)、何も出さずに 1 を返す。
 #
 # $1 根
 first_missing_io_place_of() {

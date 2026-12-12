@@ -21,7 +21,7 @@
 # 見出しを 3 行目より後に置く(見出しの無い lib を報告する 1 行目と、見出しの行への報告を重ねない)。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 例外は C33・C34・D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8・U10・U12・U13・U14 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
+# 例外は C33・C34・D1・P13・P14・P17・P19・P21・P22・U4・U5・U6・U8・U10・U12・U13・U14・U15 で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、P13・P14・P19 は根の
 # 親をカレントにして相対の根(P13 は `=` を含む `review=tree`、P14 は `./review=tree`、P19 は `-` で始まる `-tree`)を渡し、標準入力を
 # 空にして呼ぶ(`run_with_relative_root`)。P17 は `CDPATH=.` を入れて、根の親をカレントにして `./` の無い相対の根 `review=tree` を渡し、
 # 標準入力を空にして呼ぶ。P21 は `$work/P21-anchor` を指すリンク `link` を置いた `$work/P21-decoy` をカレントにして相対の根 `link/../tree` を
@@ -33,6 +33,9 @@
 # 持つ `usage.sh` の 1 行だけにした、C34 はその表をファイル名が同じ 2 つの lib(`.github/scripts/lib/usage.sh`・
 # `harness/deps/lib/usage.sh`)の 2 行だけにした、検査のスクリプトの写し(`script_copy_of`)を呼ぶ。
 # U14 は `run_without_neighbor_case` で呼ぶ(除くのは `root-directory.sh`)。
+# U15 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で
+# 呼ぶ。U15 は、同じ bash で 1 行のヒアドキュメントが落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、
+# 成り立たなければ飛ばしたことを `skip` の行で出す。
 # 検査は照らす lib の表を `checked_libs="$(cat <<'checked_libs'` で始まるヒアドキュメント(1 行 1 つの
 # `<lib の根からのパス>|<照らすディレクトリ>…`)に持つ。
 # 見出し「通す形」と「見ない形」の下のケースは、その形と同じ木に置いた対照の 1 行(`place_control` が置く `zz-control.sh` を
@@ -1406,7 +1409,8 @@ run_unavailable_case '^lib-users: .*根' 'U5 根を 2 つ渡せば検査でき�
 
 place_tree || exit 1
 no_libs_script="$(script_copy_of "$work/U6-script" checked_libs '')" || exit 1
-run_unavailable_case '^lib-users: .*表' 'U6 照らす lib の表が空なら検査できない' bash "$no_libs_script" "$tree"
+run_unavailable_case '^lib-users: 照らす lib の表 checked_libs が空です$' 'U6 照らす lib の表が空なら検査できない' \
+  bash "$no_libs_script" "$tree"
 
 place_tree || exit 1
 rm -rf "$lib_dir" || exit 1
@@ -1450,5 +1454,15 @@ run_unavailable_case '^lib-users: .*照らすディレクトリがありませ�
 place_tree || exit 1
 run_without_neighbor_case root-directory.sh \
   'U14 隣の root-directory.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+compat_label='U15 一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、checked_libs を読めないことを出して検査できない'
+if heredoc_readable_in_compat50_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+    "$compat_label"
+else
+  place_tree || exit 1
+  run_unavailable_case '^lib-users: 照らす lib の表 checked_libs を読めません$' \
+    "$compat_label" run_compat50_bash_with_unwritable_temp_files "$script" "$tree"
+fi
 
 exit "$cases_failed"

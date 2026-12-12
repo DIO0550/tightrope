@@ -15,7 +15,8 @@
 # 検査できないときは、理由を `spawn-outside-thread-driver: <理由>` で標準エラーへ出して exit 2。理由は次のものと、
 # `disallowed-clippy.sh` の冒頭の理由。
 #   隣の `root-directory.sh`・`io-places.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
-#   根に移れない
+#   根に移れない / std のスレッドを起こしてよい場所の表 `spawn_places` か、スレッドを起こさない項目の表
+#   `non_spawning_thread_items` を読めない
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
 # 走らせ方は、その冒頭)。照らす crate は `--workspace` で選び、workspace のすべての crate(後から足す crate も)を照らす。
@@ -58,14 +59,14 @@ crates/infrastructure/src/driver/thread.rs
 crates/infrastructure/src/driver/thread/tests.rs
 crates/infrastructure/src/driver/thread/tests/
 spawn_places
-)"
+)" || exit_unavailable 'std のスレッドを起こしてよい場所の表 spawn_places を読めません'
 
 # `crates/domain` の一覧の `std::thread::` で始まる項目のうち、スレッドを起こさないもの。1 行 1 つで、一覧と同じ綴り。
 # 行を足すと、その項目をどこで使っても通す(緩む)。一覧に足された `std::thread::` の項目は、ここに無ければ起こす項目として落とす。
 non_spawning_thread_items="$(cat <<'non_spawning_thread_items'
 std::thread::available_parallelism
 non_spawning_thread_items
-)"
+)" || exit_unavailable 'スレッドを起こさない項目の表 non_spawning_thread_items を読めません'
 
 heading='driver のスレッドのラッパーの外で std のスレッドを起こしています(起こす項目は crates/domain の clippy.toml(か .clippy.toml)の std::thread:: の項目から harness/githooks/lib/spawn-outside-thread-driver.sh の non_spawning_thread_items を除いたもの、起こしてよい場所は同じファイルの spawn_places)'
 

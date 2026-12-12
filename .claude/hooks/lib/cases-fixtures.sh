@@ -9,7 +9,8 @@
 # それを置き換えた写しを置くもの、`lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
 # 写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
-# バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、パイプの容量を超える行を出して決まった終了コードで終わる偽の
+# バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、行の並びをパイプの容量を超えるまで繰り返して出すもの、
+# パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るものと、
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
@@ -404,6 +405,14 @@ repeated_lines_of() {
 # $1 出す行
 lines_past_pipe_capacity() {
   repeated_lines_of "$pipe_overflow_lines" "$1"
+}
+
+# 渡した行の並びを `repeated_lines_of` で `pipe_capacity_bytes / (<並びの字数> + 1) + 1` 回並べて出す。並べた全体(1 回ごとに
+# 終える改行を含む)はパイプの容量(`pipe_capacity_bytes`)を超え、並びが ASCII なら、超える回数のうち最も少ない。
+#
+# $1 繰り返す行の並び(改行を含めば、その改行で分かれた複数の行を 1 回に出す)
+rows_repeated_past_pipe_capacity_of() {
+  repeated_lines_of "$((pipe_capacity_bytes / (${#1} + 1) + 1))" "$1"
 }
 
 # 根の下の `harness/githooks/lib/chained-conditions-cases.sh` に、渡した行を `lines_past_pipe_capacity` で並べて出し、
