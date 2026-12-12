@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+#
+# 道具の cooldown の判定表(`tool-cooldown-cases.sh`)の判定表。検出器(`tool-cooldown.sh`)が経っているかを決められないときの
+# 約束(exit 2 で、理由を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが ok にならないかを確かめる。
+#
+# 使い方: bash harness/deps/tool-cooldown-cases-cases.sh
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+#
+# 一時ディレクトリに `harness/deps`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
+# (`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml` を元と同じ相対パスで写し、写しの
+# `tool-cooldown-cases.sh` を走らせる。写しの組み方は 5 つ。
+# - 壊さない: 写したまま
+# - 検出器が無い: 写しの `tool-cooldown.sh` を消す(判定表が走らせる bash が 127 で終わる)
+# - publish-age.sh が無い: 写しの `harness/deps/lib/publish-age.sh` を消す(検出器が別の理由を出して exit 2 で終わる)
+# - 見出しを出さずに 1 で終わる: 写しの `tool-cooldown.sh` を `wrapped-tool-cooldown.sh` に改名し、`tool-cooldown.sh` の位置に、
+#   同じディレクトリの `wrapped-tool-cooldown.sh` を受け取った引数のまま走らせ、終了コードが 2 なら 1、それ以外ならそのまま
+#   返す包みを置く(決められないときの理由は標準エラーにそのまま出る)
+# - 決められないとき理由を標準出力にも出す: 見出しを出さずに 1 で終わる写しと同じく改名した `wrapped-tool-cooldown.sh` を、
+#   `tool-cooldown.sh` の位置に置いた包みが受け取った引数のまま走らせ、終了コードと標準エラーの中身は変えずに、終了コードが
+#   2 のときだけ標準エラーに出た行を標準出力にも出す
+#
+# 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
+# 読んだ判定を 5 つ照らす。H は見出しを出さずに 1 で終わる写し、M は検出器が無い写し、L は publish-age.sh が無い写し、
+# S は決められないとき理由を標準出力にも出す写しで、どれも `ok` にならない(`NG`)こと。U は壊さない写しで `ok` になること。
+# 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、見出しを出さずに 1 で終わる写し(C)でも、決められない
+# とき理由を標準出力にも出す写し(D)でも `ok` になること。写しのほかのケースと写しの終了コードは見ない。
+#
+# 表の外の 1 件(K1)は、壊さない写しの出力のうち、`ok broken` で始まる行が 0 行で、`ok unavailable` で始まる行が
+# UNDECIDABLE の行の数とちょうど同じであることを照らす。決められない側のケースを、終了コードと標準出力だけで判定を
+# 決める `decide` の経路で足すと、`ok broken` の行が出て気づける。
+set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+repo_root="$(cd -- "$here/../.." && pwd)" || exit 1
+
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+# `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml` を元と同じ相対パスで写し、組み方が決める
+# 形に壊す。写せない・壊せなければ 1 を返す。
+#
+# $1 写す先のツリー
+# $2 写しの組み方(`壊さない` / `検出器が無い` / `publish-age.sh が無い` / `見出しを出さずに 1 で終わる` /
+#    `決められないとき理由を標準出力にも出す`。それ以外なら 1 を返す)
+place_copy() {
+  local tree="$1" kind="$2" dir
+  for dir in harness/deps harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
+    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
+  done
+  place_cargo_config "$tree" <"$repo_root/.cargo/config.toml" || return 1
+  case "$kind" in
+    壊さない) return 0 ;;
+    検出器が無い) rm -- "$tree/harness/deps/tool-cooldown.sh" ;;
+    'publish-age.sh が無い') rm -- "$tree/harness/deps/lib/publish-age.sh" ;;
+    '見出しを出さずに 1 で終わる')
+      printf '%s\n' 'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-tool-cooldown.sh" "$@"' 'status=$?' \
+        '[ "$status" -eq 2 ] && exit 1' 'exit "$status"' | place_detector_wrapper "$tree"
+      ;;
+    決められないとき理由を標準出力にも出す)
+      printf '%s\n' 'exec 3>&1' \
+        'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-tool-cooldown.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"' \
+        'status=$?' 'errors="${errors%x}"' 'printf '"'"'%s'"'"' "$errors" >&2' \
+        '[ "$status" -eq 2 ] && printf '"'"'%s'"'"' "$errors"' 'exit "$status"' | place_detector_wrapper "$tree"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# 写しの `tool-cooldown.sh` を同じディレクトリの `wrapped-tool-cooldown.sh` に改名し、`tool-cooldown.sh` の位置に、標準入力から
+# 読んだ中身の包みを置く。改名できない・置けなければ 1 を返す。
+#
+# $1 写したツリー
+place_detector_wrapper() {
+  mv -- "$1/harness/deps/tool-cooldown.sh" "$1/harness/deps/wrapped-tool-cooldown.sh" || return 1
+  place_program "$1/harness/deps/tool-cooldown.sh"
+}
+
+# 組み方を決めた写しを置き(`place_copy`)、写しの `tool-cooldown-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
+# 写しを置けなければ何も出さない。
+#
+# $1 写す先のツリー
+# $2 写しの組み方(`place_copy` の $2)
+output_of_copy() {
+  place_copy "$1" "$2" || return 0
+  bash "$1/harness/deps/tool-cooldown-cases.sh" 2>/dev/null
+}
+
+intact_output="$(output_of_copy "$work/intact" 壊さない)"
+no_detector_output="$(output_of_copy "$work/no-detector" 検出器が無い)"
+no_publish_age_output="$(output_of_copy "$work/no-publish-age" 'publish-age.sh が無い')"
+no_heading_output="$(output_of_copy "$work/no-heading" '見出しを出さずに 1 で終わる')"
+stdout_reason_output="$(output_of_copy "$work/stdout-reason" 決められないとき理由を標準出力にも出す)"
+
+undecidable_rows=0
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  undecidable_rows=$((undecidable_rows + 1))
+  report NG "$(verdict_of_case "$no_heading_output" "$target")" \
+    "H$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は ok にならない"
+  report NG "$(verdict_of_case "$no_detector_output" "$target")" \
+    "M$number 検出器が無く 127 で終わる写しでは、「$target」は ok にならない"
+  report NG "$(verdict_of_case "$no_publish_age_output" "$target")" \
+    "L$number publish-age.sh が無く別の理由を出して exit 2 で終わる写しでは、「$target」は ok にならない"
+  report NG "$(verdict_of_case "$stdout_reason_output" "$target")" \
+    "S$number 決められないとき理由を標準出力にも出す写しでは、「$target」は ok にならない"
+  report ok "$(verdict_of_case "$intact_output" "$target")" \
+    "U$number 壊さない写しでは、「$target」は ok"
+done <<'UNDECIDABLE'
+1|index に無い版は exit 2（通さない）
+2|pubtime を持たない版は exit 2（通さない）
+3|pubtime が日時として読めない版は exit 2（通さない）
+4|設定に global-min-publish-age が無ければ exit 2（通さない）
+5|global-min-publish-age が [registry] に無く別のテーブルにだけあれば exit 2（通さない）
+6|日数でない書き方（2 weeks）は exit 2（通さない）
+7|設定ファイルが無ければ exit 2（通さない）
+8|index にその crate のファイルが無ければ exit 2（通さない）
+9|版を渡さなければ exit 2（通さない）
+10|パイプの容量を超える版の一覧の最後の行が JSON でなければ、その前に期間が経った版があっても exit 2（通さない）
+UNDECIDABLE
+report_cases_ran UNDECIDABLE "$cases_before"
+
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  report ok "$(verdict_of_case "$no_heading_output" "$target")" \
+    "C$number 決められないとき見出しを出さずに 1 で終わる写しでも、「$target」は ok"
+  report ok "$(verdict_of_case "$stdout_reason_output" "$target")" \
+    "D$number 決められないとき理由を標準出力にも出す写しでも、「$target」は ok"
+done <<'DECIDABLE'
+1|公開から期間が経った版は通す
+2|公開から期間が経っていない版は落とす
+DECIDABLE
+report_cases_ran DECIDABLE "$cases_before"
+
+ok_broken_lines="$(selected_line_count_of -E '^ok +broken ' <<<"$intact_output")" || ok_broken_lines=数えられない
+ok_unavailable_lines="$(selected_line_count_of -E '^ok +unavailable ' <<<"$intact_output")" || ok_unavailable_lines=数えられない
+report "0 $undecidable_rows" "$ok_broken_lines $ok_unavailable_lines" \
+  "K1 壊さない写しの出力では、ok broken で始まる行が 0 行で、ok unavailable で始まる行がちょうど $undecidable_rows 行(UNDECIDABLE の行の数)"
+
+exit "$cases_failed"

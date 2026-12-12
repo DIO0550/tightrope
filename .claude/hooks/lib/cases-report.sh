@@ -72,7 +72,9 @@ selected_line_count_of() {
 # exit 0 で見出しが無ければ pass、exit 1 で見出しがあれば deny、それ以外（見出しを出したまま exit 0 /
 # 見出しの無い exit 1 / exit 0・1 以外）は broken。見出しの有無を確かめられない（`selected_line_count_of` が
 # 件数を出さずに失敗する）ときも、終了コードによらず broken。見出しは $3 に当たる行が 1 行でも
-# あるかを見るので、$3 に当たらない見出しを出したまま exit 0 で終わる退行は pass と読む。
+# あるかを見るので、$3 に当たらない見出しを出したまま exit 0 で終わる退行は pass と読む。exit 2 も broken にまとめ、
+# 標準エラーを受け取らないので、決められないときに exit 2 で理由を出す約束は照らせない。照らすなら
+# `harness/githooks/lib/cases-allowlist.sh` の `run_unavailable_case`。
 #
 # $1 検出器の標準出力
 # $2 検出器の終了コード
