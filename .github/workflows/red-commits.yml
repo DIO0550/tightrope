@@ -48,5 +48,6 @@ jobs:
           rustup default stable
           rustup component add rustfmt clippy
 
+      # Why(rust.yml の harness ジョブと違い、判定表の skip の行を失敗に数えさせない): 結果の行の `失敗 N` を Red で落ちたと数えるので、Red の木で skip の行が出ただけで Red の確かめが通る。
       - name: Red のコミットと PR の先端の pre-push
         run: bash .github/scripts/check-red-commits.sh HEAD^1 HEAD^2

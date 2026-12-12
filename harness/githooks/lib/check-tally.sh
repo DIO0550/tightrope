@@ -39,11 +39,38 @@ resume_checks() {
   skip_reason=""
 }
 
+# 検査の出力を 1 行ずつ変えずに流し、判定表が前提の成り立たないケースを飛ばしたときに出す行(行頭が
+# `skip` で、次が空白か行の終わり)を数える。改行で終わらない最後の行も 1 行として流し、改行を足す。
+# 別の綴り(`SKIP`・`skip:`・行頭に空白のある `skip`)は数えない。
+#
+# $1 検査の名前(数えた行があるときに出す行に入る)
+# 標準入力: 検査の出力
+# 戻り値: 数えた行が無ければ 0。1 行以上あれば、件数と失敗に数える理由を言う行を出して 1
+relay_rejecting_skipped_cases() {
+  local name="$1" line skipped=0
+  local skipped_case_pattern='^skip([[:space:]]|$)'
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "$line"
+    if [[ "$line" =~ $skipped_case_pattern ]]; then
+      skipped=$((skipped + 1))
+    fi
+  done
+  [ "$skipped" -eq 0 ] && return 0
+  echo "pre-push: ${name} は飛ばしたケースが ${skipped} 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます"
+  return 1
+}
+
 # 検査を 1 つ走らせ、成否を数える。落ちても止めない。飛ばしている区間なら走らせずに数える。
+#
+# `PRE_PUSH_REQUIRE_ALL_CASES=1` なら、検査の標準出力と標準エラーを 1 本にまとめて `relay_rejecting_skipped_cases` に
+# 通し、終了コード 0 で終わっても判定表が前提の成り立たないケースを飛ばした行があれば失敗に数える。このときの検査は
+# パイプラインの中(サブシェル)で走るので、検査のコマンドが変えたシェルの変数は呼んだ側へ戻らない。また、検査が
+# 起こした子が標準出力を開いたまま居残ると、その子が閉じるまで待つ。
 #
 # $1 検査の名前(見出しと内訳に出る)
 # $2... 走らせるコマンド。終了コード 0 だけを通過とし、それ以外(違反ありの 1・
-#       検査できなかった 2 を含む)はすべて失敗に数える
+#       検査できなかった 2 を含む)はすべて失敗に数える。`PRE_PUSH_REQUIRE_ALL_CASES=1` なら、0 で終わっても
+#       飛ばしたケースの行を出した検査は失敗に数える
 run_check() {
   local name="$1"
   shift
@@ -54,7 +81,15 @@ run_check() {
     return 0
   fi
   echo "pre-push: ${name}"
-  if "$@"; then
+  local passed=no
+  if [ "${PRE_PUSH_REQUIRE_ALL_CASES:-}" = "1" ]; then
+    "$@" 2>&1 | relay_rejecting_skipped_cases "$name"
+    local statuses=("${PIPESTATUS[@]}")
+    [ "${statuses[0]}" -eq 0 ] && [ "${statuses[1]}" -eq 0 ] && passed=yes
+  elif "$@"; then
+    passed=yes
+  fi
+  if [ "$passed" = "yes" ]; then
     checks_passed=$((checks_passed + 1))
     return 0
   fi

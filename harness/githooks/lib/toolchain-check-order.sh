@@ -23,8 +23,9 @@
 # - toolchain の検査のステップは、`steps:` の下の 1 つのステップで、`run:` の値がちょうど
 #   `bash harness/githooks/lib/toolchain-files.sh` か `bash harness/githooks/pre-push`(最初の検査が toolchain-files.sh)で、
 #   キーが `name` / `run` / `env` だけのもの。キーは `- <キー>:` と 8 字下げの `<キー>:` の形で読み、ほかの行は 10 字下げの
-#   `PRE_PUSH_REQUIRE_ALL:`(`env:` の下の名前)だけを許す。それ以外の行(キーの形に見えない行・別の字下げの行・複数行に
-#   続けた値・ほかの名前の環境変数)を持つステップと、値を同じ行に書いた `env:` を持つステップは数えない
+#   `PRE_PUSH_REQUIRE_ALL:` と `PRE_PUSH_REQUIRE_ALL_CASES:`(`env:` の下の名前)だけを許す。それ以外の行(キーの形に見えない
+#   行・別の字下げの行・複数行に続けた値・ほかの名前の環境変数)を持つステップと、値を同じ行に書いた `env:` を持つステップは
+#   数えない
 # - 読めない形の行: 列 0 のブロックの形の `jobs:` が無いファイル・`jobs:` の後ろの列 0 の行(タブで始まる行を含む。
 #   `jobs:` はワークフローの最後のキーにする)・2 字下げのブロックの形のジョブの名前より前にある行・2 字下げでジョブの
 #   名前の形でない行・ジョブの中で 4 字下げでキーの形でない行と、ブロックの形でない `steps:`・同じジョブの 2 つ目の
@@ -92,7 +93,7 @@ workflow_violations_of() {
       }
       function read_step_line(depth) {
         if (depth == 8) { read_step_key(substr($0, 9)); return }
-        if ($0 !~ /^          PRE_PUSH_REQUIRE_ALL:([ ]|$)/) step_disqualified = 1
+        if ($0 !~ /^          PRE_PUSH_REQUIRE_ALL(_CASES)?:([ ]|$)/) step_disqualified = 1
       }
       function start_job(depth,   is_job_name) {
         leave_step_list()

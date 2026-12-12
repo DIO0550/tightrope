@@ -30,7 +30,8 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 
 `lib/` はフック本体から読む共有部品と、フックの判定を固定する判定表(`*-cases.sh`)の置き場。
 `settings.json` からは参照しない。判定表はどれも `harness/githooks/pre-push` が走らせ、CI の
-`harness` ジョブがそれを `PRE_PUSH_REQUIRE_ALL=1` で走らせる（層 1）。
+`harness` ジョブがそれを `PRE_PUSH_REQUIRE_ALL=1 PRE_PUSH_REQUIRE_ALL_CASES=1` で走らせ、飛ばしたケースの行を出した
+判定表も失敗に数える（層 1。数える行は `harness/githooks/lib/check-tally.sh` の `run_check`）。
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
