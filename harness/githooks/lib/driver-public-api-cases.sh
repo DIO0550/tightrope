@@ -6,7 +6,8 @@
 # が置く基準の木(今の driver の公開面と、そこに出る名前を結ぶ use を 1 つにまとめた `crates/infrastructure/src/driver.rs`、
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
 # `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
-# `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。
+# `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。P35・P36 は
+# 対照に加えて、`driver/r1.rs` の 2 行目に置いた対照(`-> std::fs::File`)の行も報告されるかで照らす。
 # `driver/r2.rs` は、2 つ目のファイルが要るケース(前のファイルで読んだ状態を次のファイルへ持ち越さないかを照らすものなど)が
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
@@ -430,6 +431,18 @@ place_tree && place_control || exit 1
 place_case <<<'#![allow(dead_code)]' || exit 1
 run_case deny "$control_line" \
   'P34 内側の属性(#![allow(dead_code)])だけのファイルは、読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'mod m { #![allow(dead_code)] #![allow(unused)] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P35 内側の属性を 2 つ並べただけの inline の mod(mod m { #![allow(dead_code)] #![allow(unused)] })は、読めない形(項目でない字句 )を出さず、mod の外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'impl CodebaseError { #![allow(dead_code)] }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P36 内側の属性だけを持つ impl の本体(impl CodebaseError { #![allow(dead_code)] })は、読めない形(項目でない字句 )を出さず、impl の外の次の行の -> std::fs::File は出す' \
   run_with_root "$tree"
 
 # 落とす
@@ -2259,6 +2272,30 @@ place_tree || exit 1
 printf 'mod m { pub }\nmod n { pub struct }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
   'R185 可視性で終わる inline の mod の次の行に、終わらない項目を持つ inline の mod が並ぶ(mod m { pub }<改行>mod n { pub struct })と、1 行目に 読めない形(項目でない字句 )を出し、2 行目の 読めない形(終わらない項目)を重ねず、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n#![allow(dead_code)]\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R186 項目の後ろの内側の属性(fn f() {}<改行>#![allow(dead_code)])で終わるファイルは、並びの先頭から並ぶ内側の属性とは読まずに、最後の字句の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'#![a' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'R187 閉じない内側の属性(#![a)で終わるファイルは、内側の属性だけとは読まずに、読めない形(閉じない括弧)と、最後の字句の行の 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { #[(x)] pub(crate) }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R188 ( で始まる外側の属性の後ろの範囲付きの可視性で終わる inline の mod の本体(mod m { #[(x)] pub(crate) })は、内側の属性の並びとは読まずに 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'mod m { #![allow(dead_code)]' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)" \
+  'R189 閉じない inline の mod の本体が内側の属性だけ(mod m { #![allow(dead_code)])なら、読めない形(閉じない括弧)だけを出し、読めない形(項目でない字句 )を出さない' \
   run_with_root "$tree"
 
 # 検査できない

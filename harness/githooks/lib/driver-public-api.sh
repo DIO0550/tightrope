@@ -28,12 +28,13 @@
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
 #     名前の無い const 引数・名前の無い型引数は、下の「型引数」の名前の位置の字句の読み方のとおりに出す
 #     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
-#     属性・可視性・修飾子を飛ばした後ろでファイルの字句の列が終わると、項目でない字句の <字句> を空にして、最後の字句の行に
-#     出す。inline の mod・impl・trait の本体の閉じ括弧で終わるもの(`mod m { #![a] }`)は出さない
-#     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わる(ファイルなら
-#     字句の列が終わる、inline の mod・impl・trait の本体なら閉じ括弧に着く)と、属性・可視性・修飾子を飛ばした後ろの項目の
-#     キーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に出す。項目の終わりの字句は、その項目を
-#     囲む並びの終わりより先では探さない。
+#     属性・可視性・修飾子を飛ばした後ろで項目の並びが終わる(ファイルなら字句の列が終わる、inline の mod・impl・trait の本体
+#     なら閉じ括弧に着く。下の終わらない項目の「項目の並びが終わる」も同じ)と、項目でない字句の <字句> を空にして、並びの
+#     最後の字句の行に出す。ただし飛ばしたものが、並びの先頭から並ぶ内側の属性(`#![…]`。閉じないものは数えない)だけなら
+#     出さない(`#![a]` だけのファイル・`mod m { #![a] }` は出さず、`fn f() {} #![a]`・`mod m { #![a] #[b] }` は出す)
+#     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わると、属性・
+#     可視性・修飾子を飛ばした後ろの項目のキーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に
+#     出す。項目の終わりの字句は、その項目を囲む並びの終わりより先では探さない。
 #     ファイルは字句分け・括弧の対・項目の順に読み、終わらない項目は項目を並びの終わり(閉じ括弧か字句の列の終わり)まで読んだ
 #     ところで調べる。そこまでにそのファイルで読めない形を 1 つでも出していれば出さない(字句分けと括弧の対で後ろの行に出した
 #     ものも数える)。そこより後ろで出す読めない形(後ろの項目の項目でない字句、項目を読み終えた後に出す項目の並びの外の impl
@@ -322,6 +323,19 @@ done <<<"$exposable_spellings"
 # - `item_list_end`: 読んでいる項目を囲む項目の並びの終わりの位置。ファイルなら `ntok + 1`(ファイルごとに `check_tokens` が
 #   置く)、inline の mod・impl・trait の本体ならその閉じ括弧の位置(`parse_items_in` が置き、本体を読み終えたら戻す)。
 #   項目の終わりの字句を探す走査(`stop_at`)はここで止まり、見つからなければこの位置を返す
+# - `item_list`: inline の mod・impl・trait の本体の開き括弧の位置を印にした表(`parse_items_in` が立て、ファイルごとに
+#   `check_tokens` が消す)
+# - `item_start`: 読んでいる項目の、属性・可視性・修飾子を飛ばす前の位置(`parse_item_body` が置く)。読んでいる項目の位置を
+#   指すのは、`parse_item_body` がそれを置いてから項目のキーワードを読みに進む(`parse_keyword_item`)までのあいだだけ。
+#   その後は、`parse_keyword_item` が読む mod・impl・trait の本体の項目を `parse_items_in` から入れ子の `parse_item_body` が
+#   読むたびに、その項目の位置へ置き直される
+# - `report_list_end_without_item()`: 属性・可視性・修飾子を飛ばした後ろで項目の並びが終わったときに、`item_list_end` の 1 つ
+#   前の字句の行に「項目でない字句 」を出す。出すかは冒頭の違反の行の決まりで決め、`item_start` が並びの先頭(ファイルの最初の
+#   字句か、`item_list` の印の次)で、そこから `item_list_end` までが閉じた内側の属性だけ(`is_inner_attribute_run`)なら出さない
+# - `attribute_end(k)`: k から始まる属性(`#[` か `#![`。`opens_attribute`)の `[` と対の閉じ括弧の位置。対が無ければ
+#   `ntok + 1`(`rust-tokens.sh` の `group_end`)
+# - `is_inner_attribute_run(a, b)`: 字句の列の a から b の手前までが、閉じた内側の属性(`opens_inner_attribute`)だけで
+#   ちょうど埋まるか
 # - `enclosing_list_end`: 項目の並びの閉じ括弧の位置 → その並びを読み始める前の `item_list_end`(`parse_items_in` が退避し、
 #   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
@@ -485,11 +499,14 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
 function is_cfg_test_at(k) {
   return tok[k] == "#" && tok[k + 1] == "[" && tok[k + 2] == "cfg" && tok[k + 3] == "(" && tok[k + 4] == "test" && tok[k + 5] == ")" && tok[k + 6] == "]"
 }
+function attribute_end(k) {
+  if (tok[k + 1] == "!") k++
+  return group_end(k + 1)
+}
 function skip_attributes(k) {
   while (opens_attribute(k)) {
     if (is_cfg_test_at(k)) has_cfg_test = 1
-    if (tok[k + 1] == "!") k++
-    k = group_end(k + 1) + 1
+    k = attribute_end(k) + 1
   }
   return k
 }
@@ -745,16 +762,28 @@ function parse_keyword_item(k, checked,   t) {
   if (is_opener(t)) return group_end(k)
   return k
 }
+function opens_inner_attribute(k) { return opens_attribute(k) && tok[k + 1] == "!" }
+function is_inner_attribute_run(a, b) {
+  for (; a < b; a = attribute_end(a) + 1)
+    if (!opens_inner_attribute(a)) return 0
+  return a == b
+}
+function report_list_end_without_item(   opens_item_list, inner_attributes_only) {
+  opens_item_list = item_start == 1 || ((item_start - 1) in item_list)
+  inner_attributes_only = opens_item_list && is_inner_attribute_run(item_start, item_list_end)
+  if (inner_attributes_only) return
+  report_unreadable(tline[item_list_end - 1], "項目でない字句 ")
+}
 function parse_item_body(k, inside_checked,   checked, last) {
   has_cfg_test = 0
   async_line = 0
   all_fields = 0
   is_pub = 0
+  item_start = k
   k = skip_attributes(k)
   k = skip_visibility(k)
   k = skip_qualifiers(k)
-  if (k > ntok) { report_unreadable(tline[ntok], "項目でない字句 "); return k }
-  if (k == item_list_end) return k
+  if (k >= item_list_end) { report_list_end_without_item(); return k }
   checked = is_pub || inside_checked
   last = parse_keyword_item(k, checked)
   if (last >= item_list_end) report_unended_item(k)
