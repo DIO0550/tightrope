@@ -56,15 +56,15 @@ if [ "$event_name" = "PreToolUse" ] && [[ "$input" =~ $background_pattern ]]; th
   launching_in_background=true
 fi
 if [ "$launching_in_background" = true ]; then
-  cat <<'JSON'
-{
+  # 拒否の JSON を変数から出す理由は .claude/hooks/README.md「拒否の JSON をヒアドキュメントで出さない」。
+  deny_json='{
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "deny",
     "permissionDecisionReason": "作業ツリーを書き換えるサブエージェントは背景で起動できません(分類: subagent-control)。背景で起動すると実行中の印が起動の直後に消え、作業ツリーを書き換えている途中の git add / commit / push を止められません。run_in_background を付けずに前面で起動し直してください。"
   }
-}
-JSON
+}'
+  printf '%s\n' "$deny_json"
   exit 0
 fi
 
