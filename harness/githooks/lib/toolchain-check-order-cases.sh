@@ -95,6 +95,24 @@ place_empty_workflow_directory || exit 1
 place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
 jobs:
 $late_job
+  harness:
+    steps:
+      - uses: actions/checkout@v5
+      - name: pre-push
+        env:
+          PRE_PUSH_REQUIRE_ALL: "1"
+          PRE_PUSH_REQUIRE_ALL_CASES: "1"
+        run: bash harness/githooks/pre-push
+      - run: cargo build
+EOF_YML
+run_case deny 'ci.yml:4: late: toolchain ファイルの検査より前に cargo を起動する行' \
+  'W32 env: に PRE_PUSH_REQUIRE_ALL と PRE_PUSH_REQUIRE_ALL_CASES を並べた pre-push のステップも、toolchain ファイルの検査と数える' \
+  run_with_root "$workflows"
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" ci.yml <<EOF_YML || exit 1
+jobs:
+$late_job
   commented:
     # cargo は toolchain ファイルの検査の後で起動する。
     steps:
@@ -285,6 +303,28 @@ jobs:
 EOF_YML
 run_case deny 'ci.yml:8: injected: toolchain ファイルの検査より前に cargo を起動する行' \
   'W22 env: に許可していない名前(BASH_ENV)を持つ toolchain ファイルの検査のステップは、検査と数えない' run_with_root "$workflows"
+
+place_empty_workflow_directory || exit 1
+place_file_under "$workflows" ci.yml <<'EOF_YML' || exit 1
+jobs:
+  near-miss:
+    steps:
+      - name: pre-push
+        env:
+          PRE_PUSH_REQUIRE_ALL_CASE: "1"
+        run: bash harness/githooks/pre-push
+      - run: cargo build
+  other-suffix:
+    steps:
+      - name: pre-push
+        env:
+          PRE_PUSH_REQUIRE_ALL_X: "1"
+        run: bash harness/githooks/pre-push
+      - run: cargo build
+EOF_YML
+run_case deny $'ci.yml:15: other-suffix: toolchain ファイルの検査より前に cargo を起動する行\nci.yml:8: near-miss: toolchain ファイルの検査より前に cargo を起動する行' \
+  'W33 env: に許可した名前と似た名前(PRE_PUSH_REQUIRE_ALL_CASE・PRE_PUSH_REQUIRE_ALL_X)を持つ pre-push のステップは、検査と数えない' \
+  run_with_root "$workflows"
 
 place_empty_workflow_directory || exit 1
 place_file_under "$workflows" ci.yml <<'EOF_YML' || exit 1

@@ -11,7 +11,7 @@ git ネイティブのフック置き場。`core.hooksPath` をここへ向け�
 | `pre-push` | fmt / clippy / doc / test（cargo の引数は [`lib/rust-checks.sh`](lib/rust-checks.sh) が持つ。例外は [`lib/disallowed-clippy.sh`](lib/disallowed-clippy.sh) を通る clippy（使う側はその冒頭）で、cargo の引数はそのファイルが持つ。clippy はどれも [`lib/isolated-clippy.sh`](lib/isolated-clippy.sh) を通して走らせる）、常時ロードのラチェット（`harness/records/count.sh --ratchet`）、ハーネス自身の判定表（`*-cases.sh` / `*-test.sh`） |
 
 検査の一覧の原本は [`pre-push`](pre-push) 自身。ここ・スキル・CI へ写さない
-（CI の `harness` ジョブは `PRE_PUSH_REQUIRE_ALL=1 bash harness/githooks/pre-push` をそのまま走らせる）。
+（CI の `harness` ジョブは `PRE_PUSH_REQUIRE_ALL=1 PRE_PUSH_REQUIRE_ALL_CASES=1 bash harness/githooks/pre-push` をそのまま走らせる）。
 例外は [`lib/toolchain-files.sh`](lib/toolchain-files.sh) で、pre-push を走らせずに cargo を起動する CI のジョブにも写す
 （理由と、写したステップの並びの検査は、そちらの冒頭「置き場所」）。
 
@@ -81,6 +81,10 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
 - **`PRE_PUSH_REQUIRE_ALL=1` のときは、飛ばした検査も失敗に数える。** push 前手順
   （`implementation-flow` フェーズ 7）と CI はこのモードで走らせ、「すべて確かめた」を終了コードだけで判定する。
   引数にしないのは、git が `pre-push` へリモート名と URL を位置引数で渡すため
+- **`PRE_PUSH_REQUIRE_ALL_CASES=1` のときは、判定表が前提の成り立たないケースを飛ばした検査も失敗に数える。**
+  CI の `harness` ジョブだけがこのモードで走らせ、検査が 0 で終わっても飛ばしたケースの行を出した判定表を失敗に数える
+  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `run_check`）。手元の push 前手順（`PRE_PUSH_REQUIRE_ALL=1`）では
+  飛ばしたケースの行を残したまま通す
 
 ## 動作確認
 

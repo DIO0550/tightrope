@@ -112,7 +112,10 @@ jobs:
           rustup component add rustfmt clippy
 
       # PRE_PUSH_REQUIRE_ALL=1: 道具が無くて飛ばした検査も失敗に数える。CI で飛ばしたまま緑にしない。
+      # PRE_PUSH_REQUIRE_ALL_CASES=1: 飛ばしたケースの行を出した判定表も失敗に数える(数える行は harness/githooks/lib/check-tally.sh の
+      # run_check)。red-commits.yml の pre-push には付けない(理由はそちら)。
       - name: pre-push
         env:
           PRE_PUSH_REQUIRE_ALL: "1"
+          PRE_PUSH_REQUIRE_ALL_CASES: "1"
         run: bash harness/githooks/pre-push

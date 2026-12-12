@@ -6,12 +6,14 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 4 つ見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 6 つ見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
 # `harness/githooks/lib/self-location-cd-cases.sh` が本物のルートで自分の置き場を素の `cd` で解決する行を照らす
-# 呼び出しを持つこと。
+# 呼び出しを持つこと、`.github/workflows/rust.yml` の harness ジョブで pre-push を走らせるステップの `env:` に
+# `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
+# `.github/scripts/check-red-commits.sh` に `PRE_PUSH_REQUIRE_ALL_CASES` が無いこと。
 #
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -30,9 +32,13 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 # $1 集計の手順(`run_check` などを並べた文字列。最後に `finish_checks` を足す)
 tally() {
   (
-    # pre-push を PRE_PUSH_REQUIRE_ALL=1 で走らせるとここへも引き継がれるので、各ケースの
-    # 手順が書いたときだけ効くように外す。
-    unset PRE_PUSH_REQUIRE_ALL
+    # pre-push を PRE_PUSH_REQUIRE_ALL=1 / PRE_PUSH_REQUIRE_ALL_CASES=1 で走らせるとここへも引き継がれるので、
+    # 各ケースの手順が書いたときだけ効くように外す。
+    unset PRE_PUSH_REQUIRE_ALL PRE_PUSH_REQUIRE_ALL_CASES
+    # pre-push は pipefail を立てずに run_check を呼ぶので、同じ条件で走らせる(この表の `set -o pipefail` を
+    # 引き継ぐと、PIPESTATUS を見ずにパイプラインの終了コードだけを見る run_check でも落ちた検査が失敗に数えられ、
+    # その取り違えを止められない)。
+    set +o pipefail
     # shellcheck source=/dev/null
     . "$lib" || exit 99
     eval "$1"
@@ -52,6 +58,23 @@ breakdown() {
 }
 
 stub_exit_2() { return 2; }
+
+# 判定表が前提の成り立たないケースを飛ばしたときに出す行。
+skipped_case_line='skip T2(前提が成り立たないので飛ばした)'
+
+stub_skip_then_pass() { printf 'ok   allow T1\n%s\n' "$skipped_case_line"; }
+stub_skip_then_fail() { printf '%s\n' "$skipped_case_line"; return 1; }
+stub_skip_on_stderr() { printf '%s\n' "$skipped_case_line" >&2; }
+stub_skip_without_newline() { printf 'ok   allow T1\n%s' "$skipped_case_line"; }
+stub_bare_skip_and_tab_skip() { printf 'skip\nskip\tT3(前提が成り立たないので飛ばした)\n'; }
+stub_skip_inside_other_words() {
+  printf 'ok   deny T6 --skip=shown\nskip_following_checks\tx\nskipped 1\n %s\nSKIP T4\nskip: T5\n' "$skipped_case_line"
+}
+
+# 行頭の空白・バックスラッシュ・`-n` を含む、検査が出す行。流した後もこのまま残るかを見る。報告の行に skip の行が
+# 行頭のまま出ると、この表そのものが PRE_PUSH_REQUIRE_ALL_CASES=1 の pre-push で数えられるので、照らすときは行を `|` でつなぐ。
+literal_lines="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$skipped_case_line")"
+stub_literal_lines() { printf '%s\n' "$literal_lines"; }
 
 tally 'run_check "型" true; run_check "lint" true'
 report 0 "$(status)" "すべて通れば exit 0"
@@ -109,6 +132,60 @@ report 1 "$(status)" "検査を 1 つも走らせず飛ばしも無ければ exi
 report "pre-push: 結果 失敗(検査を 1 つも走らせていない)" "$(last_line)" \
   "検査を 1 つも走らせず飛ばしも無ければ「すべて通過」と言わない"
 
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_then_pass'
+report 1 "$(status)" "R1 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、0 で終わった検査でも出力に行頭が skip の行があれば exit 1"
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "R2 PRE_PUSH_REQUIRE_ALL_CASES=1 で skip の行を出した検査は、最後の行で失敗に数える"
+report "判定表" "$(breakdown 失敗した検査)" "R3 PRE_PUSH_REQUIRE_ALL_CASES=1 で skip の行を出した検査の名前が、失敗の内訳に出る"
+report yes "$(grep -qxF 'pre-push: 判定表 は飛ばしたケースが 1 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "R6 PRE_PUSH_REQUIRE_ALL_CASES=1 で skip の行を出した検査は、飛ばしたケースの件数と失敗に数える理由を言う"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_on_stderr'
+report 1 "$(status)" "R4 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、標準エラーに出た skip の行も数えて exit 1"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_without_newline'
+report 1 "$(status)" "R5 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、末尾に改行の無い skip の行も数えて exit 1"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_bare_skip_and_tab_skip'
+report yes "$(grep -qxF 'pre-push: 判定表 は飛ばしたケースが 2 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "R8 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、skip だけの行と、skip の後ろがタブの行も数える"
+
+tally 'run_check "判定表" stub_skip_then_pass'
+report "0|pre-push: 結果 すべて通過(失敗 0 / 通過 1 / 飛ばした 0)" "$(status)|$(last_line)" \
+  "C1 PRE_PUSH_REQUIRE_ALL_CASES が無ければ、skip の行を出した検査も通過に数える"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=0; run_check "判定表" stub_skip_then_pass'
+report 0 "$(status)" "C2 PRE_PUSH_REQUIRE_ALL_CASES が 1 でなければ、skip の行を数えない"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_inside_other_words'
+report 0 "$(status)" \
+  "C3 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、行の途中の skip・skip に続く語(skip_following_checks・skipped)・行頭に空白のある skip・大文字の SKIP・skip: は数えない"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_literal_lines'
+report "$(printf '%s\n' "$literal_lines" | tr '\n' '|')" "$(sed -n '2,5p' "$work/out" | tr '\n' '|')" \
+  "C4 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、検査の出力の行は行頭の空白・バックスラッシュ・-n を含めてそのまま残る"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_then_fail'
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "C5 PRE_PUSH_REQUIRE_ALL_CASES=1 で skip の行を出して落ちた検査は、失敗を 1 つだけ数える"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "型" false'
+report "1|型" "$(status)|$(breakdown 失敗した検査)" \
+  "C6 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、skip の行を出さずに落ちた検査は失敗に数える"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "型" true'
+report "0|pre-push: 結果 すべて通過(失敗 0 / 通過 1 / 飛ばした 0)" "$(status)|$(last_line)" \
+  "C7 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、skip の行を出さずに通った検査は通過に数える"
+
+tally 'PRE_PUSH_REQUIRE_ALL=1; run_check "判定表" stub_skip_then_pass'
+report "0|pre-push: 結果 すべて通過(失敗 0 / 通過 1 / 飛ばした 0)" "$(status)|$(last_line)" \
+  "C8 PRE_PUSH_REQUIRE_ALL=1 だけなら、skip の行を出した検査も通過に数える(手元の push 前手順)"
+
+tally "PRE_PUSH_REQUIRE_ALL_CASES=1; skip_following_checks \"jq が無い\"; run_check \"カナリア\" touch \"$work/ran-while-skipping-cases\"; resume_checks; run_check \"型\" true"
+report "no|pre-push: 結果 飛ばした検査があるまま通過(失敗 0 / 通過 1 / 飛ばした 1)" \
+  "$([ -f "$work/ran-while-skipping-cases" ] && echo yes || echo no)|$(last_line)" \
+  "C10 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、飛ばしている区間の検査は走らせず、飛ばした検査に数える"
+
 # pre-push の終了コードは最後の文の終了コードなので、`finish_checks` の後ろに文があると
 # 集計が失敗を返しても push が通る。上のケースは lib だけを見るので、ここで配線を見る。
 report "finish_checks" "$(last_statement "$here/../pre-push")" "pre-push の最後の文が finish_checks で、その終了コードがフックの終了コードになる"
@@ -130,5 +207,42 @@ report yes "$(grep -qxF 'report_tables_fail_when_cases_lib_unreadable "$repo_roo
 self_location_cd_cases="$here/self-location-cd-cases.sh"
 report yes "$(grep -qE '^report_bare_cd_self_location "\$repo_root"([[:space:]]|$)' "$self_location_cd_cases" && echo yes || echo no)" \
   "self-location-cd-cases.sh が、本物のリポジトリのルートで自分の置き場を素の cd で解決する行を照らしている"
+
+# rust.yml のジョブ `harness` で `bash harness/githooks/pre-push` を走らせるステップのうち、`env:` に
+# `PRE_PUSH_REQUIRE_ALL: "1"` と `PRE_PUSH_REQUIRE_ALL_CASES: "1"` を並べて持つものの数を出す。
+#
+# $1 ワークフローのファイル
+prepush_steps_requiring_all_cases_of() {
+  awk '
+    function close_step(   requires_both) {
+      requires_both = runs_prepush && requires_all && requires_all_cases
+      if (requires_both) found++
+      runs_prepush = 0; requires_all = 0; requires_all_cases = 0; in_env = 0
+    }
+    function read_step_key(text) {
+      in_env = text ~ /^env:[ ]*$/
+      if (text ~ /^run:[ ]+bash harness\/githooks\/pre-push[ ]*$/) runs_prepush = 1
+    }
+    /^  [^ #]/ { close_step(); in_harness = $0 ~ /^  harness:[ ]*$/; next }
+    /^    [^ ]/ { close_step(); next }
+    !in_harness { next }
+    /^      - / { close_step(); read_step_key(substr($0, 9)); next }
+    /^        [A-Za-z_-]+:/ { read_step_key(substr($0, 9)); next }
+    in_env && /^          PRE_PUSH_REQUIRE_ALL: "1"[ ]*$/ { requires_all = 1 }
+    in_env && /^          PRE_PUSH_REQUIRE_ALL_CASES: "1"[ ]*$/ { requires_all_cases = 1 }
+    END { close_step(); print found + 0 }
+  ' "$1"
+}
+
+# skip の行を失敗に数えるのは run_check が変数を読んだときだけなので、CI が変数を渡しているかをここで見る。
+workflows_dir="$here/../../../.github/workflows"
+report 1 "$(prepush_steps_requiring_all_cases_of "$workflows_dir/rust.yml")" \
+  "R7 rust.yml の harness ジョブで pre-push を走らせるステップの env: に、PRE_PUSH_REQUIRE_ALL と並んで PRE_PUSH_REQUIRE_ALL_CASES がある"
+
+# Red のコミットの pre-push は、結果の行の「失敗 N」を Red で落ちたと数えるので、skip の行を失敗に数えさせない。
+check_red_commits="$here/../../../.github/scripts/check-red-commits.sh"
+report "0|0" \
+  "$(selected_line_count_of -F PRE_PUSH_REQUIRE_ALL_CASES "$workflows_dir/red-commits.yml")|$(selected_line_count_of -F PRE_PUSH_REQUIRE_ALL_CASES "$check_red_commits")" \
+  "C9 red-commits.yml と check-red-commits.sh は PRE_PUSH_REQUIRE_ALL_CASES を渡さない"
 
 exit "$cases_failed"
