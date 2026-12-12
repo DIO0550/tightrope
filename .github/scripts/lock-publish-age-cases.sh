@@ -17,6 +17,13 @@
 # 偽の index と設定は、環境変数 `LOCK_PUBLISH_AGE_INDEX_URL`(sparse index の根)と
 # `LOCK_PUBLISH_AGE_CONFIG`(期間を読む設定ファイル)で渡す。設定を渡さないケースは、このリポジトリの
 # `.cargo/config.toml` を読ませる。author の時刻は committer の時刻より前の決まった値にする。
+#
+# G17 は、`base@1.0.0`・`fresh@1.0.0` と path の版 `p00000@0.1.0@path`〜`p01199@0.1.0@path`(`path_package_count` 件)を
+# 並べた Cargo.lock を 1 つのコミットで足す。G18 は G17 と同じリポジトリで、検出器を一時ファイルを書けなくして
+# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせ、要約が `broken` なら後ろに
+# ` reason_line=<標準エラーに `lock-publish-age: 確かめる版の一覧を 1 行も読めない` の行があるか>` を足して照らす。G18 は、
+# 一時ファイルを書けなくした bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の
+# 記録を `path_package_count` + 1 行並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -163,16 +170,24 @@ denied_of() {
     | awk '{ print $2 "@" $3 }' | sort | paste -sd , -
 }
 
-# 検出器を走らせ、終了コードごとの要約(このファイルの冒頭)を出す。標準エラーは `$run_stderr` に残す。
+# 偽の index の根と設定を渡して検出器を走らせる。
 #
 # $1 index の根のディレクトリ
 # $2 設定ファイル(`-` なら渡さず、このリポジトリの .cargo/config.toml を読ませる)
 # $3 以降 検出器へ渡す引数
-summary_of() {
-  local index_root="$1" config="$2" output status=0 reason=no
+run_detector() {
+  local index_root="$1" config="$2"
   shift 2
-  output="$(run_with_config LOCK_PUBLISH_AGE_CONFIG "$config" \
-    env LOCK_PUBLISH_AGE_INDEX_URL="file://$index_root" bash "$detector" "$@" 2>"$run_stderr")" || status=$?
+  run_with_config LOCK_PUBLISH_AGE_CONFIG "$config" \
+    env LOCK_PUBLISH_AGE_INDEX_URL="file://$index_root" bash "$detector" "$@"
+}
+
+# 渡したコマンドを走らせ、その終了コードごとの要約(このファイルの冒頭)を出す。標準エラーは `$run_stderr` に残す。
+#
+# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
+summary_of_command() {
+  local output status=0 reason=no
+  output="$("$@" 2>"$run_stderr")" || status=$?
   case "$status" in
     0) printf 'pass %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
     1) printf 'deny %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
@@ -182,6 +197,13 @@ summary_of() {
       ;;
     *) printf 'exit%s' "$status" ;;
   esac
+}
+
+# 検出器を走らせ(`run_detector`)、終了コードごとの要約を出す(`summary_of_command`)。標準エラーは `$run_stderr` に残す。
+#
+# $@ `run_detector` へ渡す引数
+summary_of() {
+  summary_of_command run_detector "$@"
 }
 
 # --- 足した時刻で見る ---
@@ -515,5 +537,35 @@ workflow_args="$(sed -n 's|^[[:space:]]*run: bash \.github/scripts/lock-publish-
 read -ra g16_args <<<"$workflow_args"
 report "deny commits=3 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" "${g16_args[@]}")" \
   "G16 ワークフローの引数では、PR が main を取り込んだ後に main が消した版を確かめない。マージでも足した fresh は PR のコミットの時刻で見る"
+
+# --- 確かめる版の一覧を読めないとき ---
+
+start_repo g17
+path_package_count=1200
+path_packages=()
+for ((n = 0; n < path_package_count; n++)); do
+  path_packages+=("$(printf 'p%05d@0.1.0@path' "$n")")
+done
+write_lock base@1.0.0 fresh@1.0.0 "${path_packages[@]}"
+commit_at "$added_at" "adds fresh and path packages"
+report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G17 path の版を 1200 件と期間を経ていない fresh を足せば、確かめる版の一覧がパイプの容量を超えても fresh を落とす"
+
+to_check_overflow_label='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
+path_package_record="$(printf 'p%05d\x1f0.1.0\x1f\x1f%s\x1f%s' 0 "$(git show -s --format=%ct pr)" "$(git rev-parse pr)")"
+to_check_overflow_premise=no
+here_string_readable_without_temp_files "$(git show pr:Cargo.lock)" &&
+  ! here_string_readable_without_temp_files "$(repeated_lines_of "$((path_package_count + 1))" "$path_package_record")" &&
+  to_check_overflow_premise=yes
+if [ "$to_check_overflow_premise" = no ]; then
+  printf 'skip %s(一時ファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を %s 行並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$to_check_overflow_label" "$((path_package_count + 1))"
+else
+  to_check_overflow_summary="$(summary_of_command run_with_unwritable_temp_files run_detector "$index" "$fourteen_days" main pr)"
+  reason_line=no
+  grep -qxF 'lock-publish-age: 確かめる版の一覧を 1 行も読めない' "$run_stderr" && reason_line=yes
+  [[ "$to_check_overflow_summary" == broken* ]] && to_check_overflow_summary+=" reason_line=$reason_line"
+  report "broken reason=yes reason_line=yes" "$to_check_overflow_summary" "$to_check_overflow_label"
+fi
 
 exit "$cases_failed"
