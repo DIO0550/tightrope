@@ -2,6 +2,9 @@
 #
 # この PR がマージ時に閉じる Issue を持っているかを検査する。1 件も無ければ exit 1。
 #
+# 問い合わせ結果を読めないとき(一時ファイルを書けない bash で here-string が渡らない、jq が落ちる)は、閉じ忘れの
+# 案内を出さず、何を読めなかったかを標準エラーへ出して exit 1。問い合わせが 3 回とも通らないときと同じ赤。
+#
 # **判定は本文の綴りではなく、GitHub の GraphQL `closingIssuesReferences` に聞く。**
 # 自前の正規表現で本文を見ると、`Closes: #1` のように GitHub が実際にはリンクしない
 # 綴りでも緑になり、閉じ忘れがそこで素通りする。規約が求めるのは本文へ
@@ -21,9 +24,9 @@
 #   bash .github/scripts/check-pr-closing-issue.sh              # GitHub へ問い合わせる(CI)
 #   bash .github/scripts/check-pr-closing-issue.sh <file.json>  # 問い合わせ結果を差し替える(動作確認)
 #
-# **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)は
-# `gh` を差し替えて振る舞いを覆う(覆う範囲は判定表の冒頭)が、クエリのフィールド名・
-# `permissions` の過不足が分かるのは CI で実際に叩いたときだけ。
+# **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)が何を差し替えて
+# どこまで覆うかは判定表の冒頭が持つが、クエリのフィールド名・`permissions` の過不足が分かるのは
+# CI で実際に叩いたときだけ。
 set -euo pipefail
 
 # PR が閉じる Issue と、変更したファイルを 1 度の問い合わせで取る。
@@ -62,13 +65,23 @@ fetch_pull_request() {
   return 1
 }
 
-# 問い合わせ結果が閉じる Issue を「#1 #2」の形で返す。無ければ空
+# 問い合わせ結果から何かを読めなかったことを標準エラーへ出し、exit 1 で終える。
+#
+# $1 読めなかったもの
+exit_unreadable_result() {
+  printf '問い合わせ結果から「%s」を読めないので確かめられない\n' "$1" >&2
+  exit 1
+}
+
+# 問い合わせ結果が閉じる Issue を「#1 #2」の形で返す。無ければ空。
+# 読めなければ 0 以外を返し、呼ぶ側が exit_unreadable_result で受ける
 closing_issues_of() {
   jq -r '.data.repository.pullRequest.closingIssuesReferences.nodes
          | map("#\(.number)") | join(" ")' <<<"$1"
 }
 
-# 記録 PR かどうか。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形
+# 記録 PR かどうか。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形。
+# 変更したファイルを読めなければ 0 / 1 を返さず、exit_unreadable_result で終える
 is_record_pull_request() {
   local verdict
   verdict="$(
@@ -76,7 +89,7 @@ is_record_pull_request() {
            | .totalCount == 1
              and .nodes[0].changeType == "ADDED"
              and (.nodes[0].path | test("^harness/records/pr-[0-9]+\\.md$"))' <<<"$1"
-  )"
+  )" || exit_unreadable_result '変更したファイル'
   [ "$verdict" = "true" ]
 }
 
@@ -85,9 +98,12 @@ is_record_pull_request() {
 # 数秒は空で返る(`harness/records/pr-757.md` 指摘 12)。記録 PR は閉じる Issue が無くても通るので待たない。
 # `edited` は含めない。本文の手直しのたびに走るので、本来の赤(閉じ忘れ)に毎回待ちが乗る。
 # 本文へ `Closes` を足した `edited` も反映待ちで赤になりうるが、次の編集・push か再実行で揃う。
+# 閉じる Issue か変更したファイルを読めなければ、待たずに exit_unreadable_result で終える。
 awaits_closing_issue_link() {
+  local closing
   [ "$PR_ACTION" = "opened" ] || return 1
-  [ -z "$(closing_issues_of "$1")" ] || return 1
+  closing="$(closing_issues_of "$1")" || exit_unreadable_result '閉じる Issue'
+  [ -z "$closing" ] || return 1
   ! is_record_pull_request "$1"
 }
 
@@ -96,6 +112,7 @@ awaits_closing_issue_link() {
 # 反映された回があったため(`harness/records/pr-919.md` 指摘 13 / `pr-920.md` 指摘 1)。
 # 数分から 1 時間かかる回もあり(`pr-914.md` 指摘 11 / `pr-918.md` 指摘 12)、そこまでは
 # 待たない。ジョブの timeout(5 分)に収め、全部空なら閉じ忘れとして赤にして再実行に任せる。
+# 問い合わせ結果を読めなければ、問い合わせ直さずに exit_unreadable_result で終える。
 # `PR_CLOSING_ISSUE_LINK_WAIT`(既定 10)は判定表が待ちを 0 にするための差し替え口。
 refetch_while_awaiting_link() {
   local result="$1" attempt
@@ -119,7 +136,7 @@ else
   result="$(refetch_while_awaiting_link "$result")"
 fi
 
-closing_issues="$(closing_issues_of "$result")"
+closing_issues="$(closing_issues_of "$result")" || exit_unreadable_result '閉じる Issue'
 
 if [ -n "$closing_issues" ]; then
   echo "マージ時に閉じる Issue: ${closing_issues}"
@@ -127,7 +144,8 @@ if [ -n "$closing_issues" ]; then
 fi
 
 if is_record_pull_request "$result"; then
-  record="$(jq -r '.data.repository.pullRequest.files.nodes[0].path' <<<"$result")"
+  record="$(jq -r '.data.repository.pullRequest.files.nodes[0].path' <<<"$result")" ||
+    exit_unreadable_result '記録のファイルのパス'
   echo "記録 PR のため対象外: ${record}"
   exit 0
 fi
