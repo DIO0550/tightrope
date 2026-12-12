@@ -120,6 +120,9 @@ run_check "*.rs を awk へ渡す走査の判定表" bash harness/githooks/lib/t
 # 冒頭。bash だけで走るので飛ばさない。
 run_check "cases-allowlist.sh の走らせ方の判定表" bash harness/githooks/lib/cases-allowlist-cases.sh
 
+# clippy の起動(harness/githooks/lib/isolated-clippy.sh)の判定表。偽の cargo-clippy を置くので、cargo が無くても飛ばさない。
+run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clippy-cases.sh
+
 # 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)。bash だけで走るので飛ばさない。
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
 

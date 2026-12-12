@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 5 つ。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# 走らせ方の例外は 7 つ(D23・E9 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
 # PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。D21 は `CARGO_TERM_QUIET=true`
 # を付けて呼び、E8 はそれを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。
 # stable の cargo はこのリポジトリの根の `.cargo/config.toml` のキーに警告を出し、一時ファイルを書けないとその警告を書けずに
@@ -14,10 +14,14 @@
 # workspace B を名前が改行で終わる根 `ws<改行>` へ移し、違反の無い workspace B を `ws` に置いて、`ws<改行>` を渡す。
 # D21 と E8 は基準の workspace B に、名前が 2000 字で外部 crate への依存を 40 本持つメンバー(`place_long_member`)を足す。
 # D22 は基準の workspace B を使わず、`[dependencies]` に何も並べないメンバー domain だけを members に並べた workspace を置く。
-# E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡す。E4〜E8 は、検査できなかった理由が標準エラーに出るかまで照らす
+# E4〜E6 は E1〜E3 と同じ根を置き、E7 は存在しない根を渡す。E4〜E9 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。E7b は E7 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # E8 は、一時ファイルを書けなくした bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を
 # 40 行並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# D23 は基準の workspace B を、許可表の中身を空にした検査の写し(`script_copy_with_allowed_rows_of`)で照らす。E9 は基準の
+# workspace B を、許可表の中身をパイプの容量を超えるまで繰り返した検査の写し(`cases-fixtures.sh` の
+# `rows_repeated_past_pipe_capacity_of`)で、`CARGO_TERM_QUIET=true` を付け(`with_quiet_cargo`)、一時ファイルを書けなくして
+# 呼ぶ(`cases-allowlist.sh` の `run_past_capacity_rows_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
 #
 # 使い方: bash harness/githooks/lib/crate-deps-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -105,6 +109,42 @@ place_long_member() {
     dependencies+=("external$n = \"1\"")
   done
   place_member "$workspace/crates/long" "$long_member_name" "${dependencies[@]}"
+}
+
+# `CARGO_TERM_QUIET=true` を付けて、渡したコマンドを走らせる(cargo の警告を止める理由は冒頭の E8 の段落)。
+#
+# $@ 走らせるコマンドと引数
+with_quiet_cargo() {
+  CARGO_TERM_QUIET=true "$@"
+}
+
+# 検査(`script`)の許可表(`done <<'allowed_dependencies'` で始まる行の次の行から、`allowed_dependencies` だけの行の前まで)の中身を出す。
+allowed_rows_of() {
+  awk '
+    $0 == "allowed_dependencies" { inside = 0 }
+    inside
+    index($0, "done <<\047allowed_dependencies\047") == 1 { inside = 1 }
+  ' "$script"
+}
+
+# 検査(`script`)の写しを隣の `*.sh` ごと置き(`cases-allowlist.sh` の `script_copy_of`)、写しの許可表の中身を置き換えて、
+# 写しのパスを出す。置けなければ 1 を返す。
+#
+# $1 写しを置くディレクトリ(既に写しがあれば置き換える)
+# $2 置き換えた後の許可表の中身(1 行 1 件。空なら中身を空にする)
+script_copy_with_allowed_rows_of() {
+  local copy
+  copy="$(script_copy_of "$1")" || return 1
+  ALLOWED_ROWS="$2" awk '
+    $0 == "allowed_dependencies" { inside = 0 }
+    !inside
+    index($0, "done <<\047allowed_dependencies\047") == 1 {
+      if (ENVIRON["ALLOWED_ROWS"] != "") print ENVIRON["ALLOWED_ROWS"]
+      inside = 1
+    }
+  ' "$script" >"$copy.next" || return 1
+  mv "$copy.next" "$copy" || return 1
+  echo "$copy"
 }
 
 # 本物の cargo の出力の `"kind":"build"` を `"kind":"future"` に置き換える偽の cargo を置き、PATH の先頭に足す値を出す。
@@ -272,6 +312,16 @@ printf '[workspace]\nmembers = ["crates/domain"]\nresolver = "3"\n' >"$workspace
 place_member "$workspace/crates/domain" domain || exit 1
 run_case pass '' 'D22 どのメンバーも依存を 1 本も持たない workspace は、検査できないとせずに通す' run_with_root "$workspace"
 
+place_workspace_b || exit 1
+empty_table_script="$(script_copy_with_allowed_rows_of "$work/empty-table-script" '')" || exit 1
+run_case deny 'domain: 許可表に行が無い crate
+application: 許可表に行が無い crate
+infrastructure: 許可表に行が無い crate
+presentation: 許可表に行が無い crate
+tightrope: 許可表に行が無い crate' \
+  'D23 許可表を空にした写しでは、検査できないとせず、どのメンバーも許可表に行が無い crate として出す' \
+  bash "$empty_table_script" "$workspace"
+
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace" || exit 1
 run_case unavailable '' 'E1 根に Cargo.toml が無ければ検査できない' run_with_root "$workspace"
@@ -316,5 +366,14 @@ else
   run_unavailable_case "^$(literal_ere_of "crate-deps: $workspace/Cargo.toml の cargo metadata から作った行を 1 つも読めません")\$" \
     "$long_member_label" run_with_unwritable_temp_files env CARGO_TERM_QUIET=true bash "$script" "$workspace"
 fi
+
+place_workspace_b || exit 1
+allowed_rows="$(allowed_rows_of)" || exit 1
+[ -n "$allowed_rows" ] || exit 1
+repeated_allowed_rows="$(rows_repeated_past_pipe_capacity_of "$allowed_rows")" || exit 1
+repeated_table_script="$(script_copy_with_allowed_rows_of "$work/repeated-table-script" "$repeated_allowed_rows")" || exit 1
+run_past_capacity_rows_case "$allowed_rows" "$repeated_allowed_rows" allowed_dependencies '許可表 allowed_dependencies を読めません' \
+  'E9 許可表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、許可表に行が無い crate を出さず、許可表を読めないことを出して検査できない' \
+  "$repeated_table_script" "$workspace" with_quiet_cargo || exit 1
 
 exit "$cases_failed"

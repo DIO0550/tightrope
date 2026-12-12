@@ -19,6 +19,7 @@
 #   `[package]` か `[lib]` の name が 3 重引用符の文字列(`"""…"""` / `'''…'''`)で読めない /
 #   crate の Cargo.toml が `[lib]` / `[[bin]]` / `[[test]]` / `[[example]]` / `[[bench]]` に `path =` を、
 #   `[package]` に `build =` を書いている / crate の Cargo.toml が `lib` を見出し(`[lib]`)の外に書いている /
+#   表 `allowed_dependencies`・`non_io_modules`・`io_module_exceptions` を読めない / 許可表の行の相手を読めない /
 #   `non_io_modules` が識別子でない行を持つ / `io_module_exceptions` に 3 段でない行か、モジュールが `non_io_modules` にある
 #   行がある / 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にある /
 #   `allowed_dependencies` か、空でない `non_io_modules`・`io_module_exceptions` から行を 1 つも読めない(空の
@@ -129,7 +130,7 @@ tightrope/src/composition|*
 tightrope/src/sink|*
 tightrope/src/exit_code|*
 allowed_dependencies
-)"
+)" || exit_unavailable '許可表 allowed_dependencies を読めません'
 
 # I/O のモジュールと数えない `std` の直下のモジュール(許可リスト)。1 行 1 つ、`std::` の下の段の名前(識別子)だけを
 # 書く。`std::` の直下の段がこの一覧に無いパスを I/O と数える(除く項目は `io_module_exceptions`)ので、std に後から
@@ -200,7 +201,7 @@ u128
 usize
 vec
 non_io_modules
-)"
+)" || exit_unavailable 'I/O と数えないモジュールの表 non_io_modules を読めません'
 
 # I/O のモジュールの下で I/O と数えない項目(許可リスト)。1 行 1 つ `std::<モジュール>::<項目>` の 3 段で書き、
 # その項目とその下のパスを照らさない。一覧に無い項目(std に後から足されるものを含む)は I/O と数えるので、漏れは
@@ -239,7 +240,7 @@ std::net::SocketAddr
 std::net::SocketAddrV4
 std::net::SocketAddrV6
 io_module_exceptions
-)"
+)" || exit_unavailable 'I/O と数えない項目の表 io_module_exceptions を読めません'
 
 heading='フォルダの依存が許可表にありません(許可表は harness/githooks/lib/folder-deps.sh の allowed_dependencies)'
 
@@ -670,7 +671,7 @@ exit_if_table_allows_non_io_module() {
   local row partners i read_row=no
   while IFS= read -r row; do
     read_row=yes
-    read -r -a partners <<<"${row#*|}"
+    read -r -a partners <<<"${row#*|}" || exit_unavailable "allowed_dependencies の行($row)の相手を読めません"
     for ((i = 0; i < ${#partners[@]}; i++)); do
       [[ "${partners[i]}" =~ $std_partner_pattern ]] || continue
       exit_if_non_io_module "${BASH_REMATCH[1]}" "allowed_dependencies の相手(${partners[i]})"

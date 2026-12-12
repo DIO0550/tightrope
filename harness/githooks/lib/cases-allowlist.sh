@@ -2,12 +2,16 @@
 #
 # このファイルを source する `harness/githooks/lib/*-cases.sh`(検査の判定表)が共有する、1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
 # 隣のファイルを 1 つ除いた写しを走らせるケース(`run_without_neighbor_case`)も、写しの置き方(`script_copy_of`)を使う。
+# 表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせるケース(`run_past_capacity_rows_case`
+# と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。
 #
-# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときは、
-# `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
+# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときと、
+# `run_past_capacity_rows_case`・`run_past_capacity_table_case` は、`cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
 #   script   検査のスクリプトのパス
 #   work     標準出力・標準エラーを書く置き場のディレクトリ
-#   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)
+#   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)。判定を出す `decision_of` と、それを(直接か間接に)呼ぶ
+#            `run_case`・`run_unavailable_case`・`run_without_neighbor_case`・`run_past_capacity_rows_case`・
+#            `run_past_capacity_table_case`、違反の行を出す `violations_of`・`show_violation_lines` を使う表だけが要る
 
 # 検査を走らせた後の標準出力・標準エラー・終了コードから、ケースの判定を出す。
 #   unavailable  exit 2 で、標準出力が空
@@ -197,4 +201,58 @@ run_without_neighbor_case() {
   rm -f -- "$copy_dir/$neighbor" || return 1
   reason="$(basename -- "$script" .sh): $copy_dir/$neighbor を読み込めません"
   run_unavailable_case "^$(literal_ere_of "$reason")\$" "$label" bash "$copy" "$@"
+}
+
+# 表の中身をパイプの容量を超えるまで繰り返した検査の写しを、根を引数に渡し、一時ファイルを書けなくして
+# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせ、検査できなかったことと、理由の行が
+# `<検査の名前>: <理由>` という 1 行として標準エラーに出たことを照らす(`run_unavailable_case`)。検査の名前は `script` の
+# ファイル名から `.sh` を除いたもの。一時ファイルを書けない bash で、元の中身の here-string が通り、繰り返した後の here-string が
+# 落ちる、が成り立たなければ、走らせずに飛ばしたことを `skip` の行で出す。表がヒアドキュメントでも、一時ファイルを書けない
+# bash でヒアドキュメントと here-string が落ちる大きさの境目は同じなので、here-string で確かめる。写しと根は呼ぶ側が置く。
+# 走らせるコマンドは `<前に置くコマンド> run_with_unwritable_temp_files bash <写し> <根>` で、前に置けるのは `"$@"` を呼ぶ
+# シェル関数だけ(`<名前>=<値>` と `env` は置けない。環境変数を渡すなら、それを付けて `"$@"` を呼ぶ関数を置く)。
+# `cases-fixtures.sh` を source した後に呼ぶ。ケースが食い違っても、飛ばしても 0 を返す。
+#
+# $1 表の元の中身
+# $2 表の中身を繰り返した後の中身(写しの表の中身)
+# $3 表の名前(`skip` の行に出す)
+# $4 標準エラーに出るはずの、`<検査の名前>: ` の後ろの理由
+# $5 ケース名
+# $6 検査の写しのパス
+# $7 写しに渡す根
+# $8 以降 前に置くコマンド(省くと何も置かない)
+run_past_capacity_rows_case() {
+  local rows="$1" repeated="$2" table="$3" reason="$4" label="$5" copy="$6" root="$7" premise=no
+  shift 7
+  here_string_readable_without_temp_files "$rows" && ! here_string_readable_without_temp_files "$repeated" && premise=yes
+  if [ "$premise" = no ]; then
+    printf 'skip %s(一時ファイルを書けない bash で、元の %s の here-string が通り、繰り返した後の here-string が落ちる、が成り立たないので飛ばした)\n' \
+      "$label" "$table"
+    return 0
+  fi
+  run_unavailable_case "^$(literal_ere_of "$(basename -- "$script" .sh): $reason")\$" "$label" \
+    "$@" run_with_unwritable_temp_files bash "$copy" "$root"
+}
+
+# 検査のスクリプト(`script`)の `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を
+# (`cases-fixtures.sh` の `heredoc_of`)、`cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返した写しを
+# 置き(`script_copy_of`)、`run_past_capacity_rows_case` で走らせて照らす。走らせ方・照らし方・飛ばし方・前に置ける
+# コマンドは `run_past_capacity_rows_case` の doc。根は呼ぶ側が置く。`cases-fixtures.sh` を source した後に呼ぶ。
+# ケースが食い違っても、飛ばしても 0 を返す。表の中身を読めない(空のときも)・写しを置けないときは、ケースを報告せずに
+# 1 を返す。
+#
+# $1 表の名前(ヒアドキュメントの名前)
+# $2 標準エラーに出るはずの、`<検査の名前>: ` の後ろの理由
+# $3 ケース名
+# $4 写しを置くディレクトリ(既に写しがあれば置き換える)
+# $5 写しに渡す根
+# $6 以降 前に置くコマンド(省くと何も置かない)
+run_past_capacity_table_case() {
+  local table="$1" reason="$2" label="$3" copy_dir="$4" root="$5" rows repeated copy
+  shift 5
+  rows="$(heredoc_of "$script" "$table")" || return 1
+  [ -n "$rows" ] || return 1
+  repeated="$(rows_repeated_past_pipe_capacity_of "$rows")" || return 1
+  copy="$(script_copy_of "$copy_dir" "$table" "$repeated")" || return 1
+  run_past_capacity_rows_case "$rows" "$repeated" "$table" "$reason" "$label" "$copy" "$root" "$@"
 }

@@ -14,8 +14,8 @@
 # 終了コード:
 #   0 = 通過(Red で落ちて先端で通った・Red の印のコミットが無い)
 #   1 = 失敗(Red が 2 つ以上ある・先端で落ちた・Red で落ちなかった)
-#   2 = 確かめられない(引数が 2 つでない・Red を拾えない・pre-push の結果を読めない・結果の分け方に無い値が出た・
-#       一時ディレクトリを作れない)
+#   2 = 確かめられない(引数が 2 つでない・Red を拾えない・Red を数えられない・pre-push の結果を読めない・
+#       結果の分け方に無い値が出た・一時ディレクトリを作れない)
 #   127 = 読み込む `lib/usage.sh` を読み込めない
 #
 # Why(リポジトリの外に作業ツリーを作る): その場で Red を checkout すると、Red の木にはこのスクリプトが
@@ -100,7 +100,7 @@ reds="$(bash "$scripts_dir/red-commits.sh" "$1" "$2")" ||
   exit_with_result 2 "確かめられない(Red の印のコミットを拾えない)"
 [ -n "$reds" ] || exit_with_result 0 "通過(Red の印のコミットが無い)"
 
-red_count="$(grep -c '' <<<"$reds")"
+red_count="$(grep -c '' <<<"$reds")" || exit_with_result 2 "確かめられない(Red のコミットを数えられない)"
 [ "$red_count" -eq 1 ] || exit_with_result 1 "失敗(Red が 2 つ以上ある: ${red_count} 件)"
 echo "Red のコミット: ${reds}"
 

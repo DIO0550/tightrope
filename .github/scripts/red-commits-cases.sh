@@ -7,6 +7,10 @@
 # 使い方: bash .github/scripts/red-commits-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
+# C17・C18 は、確かめ方の要約(`check_summary_of`)を出すときだけ、空白で区切った引数の並びに `-c` を含むなら落ち、それ以外は
+# 本物の grep に渡す偽の grep を置いたディレクトリを PATH の先頭に足す。C17 は標準出力へ何も出さずに落ちる偽物
+# (`cases-fixtures.sh` の `failing_program_path_prefix`)、C18 は `0` を出して落ちる偽物(`zero_count_failing_program_path_prefix`)。
+#
 # 偽の pre-push は `FAKE_PREPUSH_LOG` へ `<目印> <受け取った PRE_PUSH_REQUIRE_ALL>` を 1 行足し、本物の
 # `harness/githooks/lib/check-tally.sh` の `run_check` と `finish_checks` で結果行を出す。
 # Why: 結果行を写さずに本物で作る。写しだと、`finish_checks` の行の形を変えた差分でもこの表が通り、
@@ -380,5 +384,18 @@ usage_on_stderr=no
 grep -q '^使い方:' "$work/check-usage.err" && usage_on_stderr=yes
 report "exit=2 usage_on_stderr=yes log=" "exit=$check_status usage_on_stderr=$usage_on_stderr log=$(logged_markers)" \
   "C16 引数が 3 つなら、標準エラーに使い方を出して、pre-push を走らせずに止まる"
+
+failing_count_grep_prefix="$(failing_program_path_prefix "$work" grep -c)" || exit 1
+zero_count_failing_grep_prefix="$(zero_count_failing_program_path_prefix "$work" grep -c)" || exit 1
+
+start_repo_on_main_with_red_pr c17 fail pass
+report "exit=2 heading=確かめられない(Red のコミットを数えられない) log=" \
+  "$(PATH="$failing_count_grep_prefix$PATH" check_summary_of main pr)" \
+  "C17 Red が 1 つでも、その件数を数えられなければ、Red が 2 つ以上あるとせず、pre-push を走らせずに確かめられないで止まる"
+
+start_repo_on_main_with_red_pr c18 fail pass
+report "exit=2 heading=確かめられない(Red のコミットを数えられない) log=" \
+  "$(PATH="$zero_count_failing_grep_prefix$PATH" check_summary_of main pr)" \
+  "C18 Red の件数を数えるのに失敗して 0 が出ても、0 件と読まずに、pre-push を走らせずに確かめられないで止まる"
 
 exit "$cases_failed"
