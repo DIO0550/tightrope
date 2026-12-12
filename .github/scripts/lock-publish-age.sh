@@ -31,7 +31,9 @@
 #   1 = 期間を経ていない版がある
 #   2 = 引数が 2 つでない・引数をコミットへ解決できない・浅いクローン・git から範囲やコミットを読めない・
 #       ルート以外の Cargo.lock を変えた・Cargo.lock の [[package]] を読めない・crates.io 以外の registry の版を足した・
-#       crate の名前が crates.io の文字種でない・設定 / index / 版のどれかが読めない。
+#       crate の名前が crates.io の文字種でない・設定 / index / 版のどれかが読めない・
+#       コミットで足した [[package]] の一覧 / 確かめる版の一覧 / 確かめる crates.io の版の一覧を 1 行も読めない
+#       (空の一覧も空の 1 行として読む)。
 #       どれも理由を標準エラーに出す(経ていたかを決められないので、通さない側に倒す)
 #   127 = 読み込む lib を読み込めない
 #
@@ -169,10 +171,13 @@ for commit in $commits; do
   committed_at="$(git show -s --format=%ct "$commit")" || undecidable "$commit の committer の時刻を読めない"
   added_packages="$(packages_only_in_latter_of "$parent_packages" "$packages")" ||
     undecidable "$commit で足した [[package]] を比べられない"
+  read_added_package=no
   while IFS= read -r package; do
+    read_added_package=yes
     [ -n "$package" ] || continue
     additions+="$package$sep$committed_at$sep$commit"$'\n'
   done <<<"$added_packages"
+  [ "$read_added_package" = yes ] || undecidable "$commit で足した [[package]] の一覧を 1 行も読めない"
 done
 
 to_check=""
@@ -190,7 +195,9 @@ fi
 
 # crates.io の版だけを残す。git と path の版は公開の時刻を持たないので飛ばす。
 crates_io_additions=""
+read_package_to_check=no
 while IFS="$sep" read -r name version source added_at commit; do
+  read_package_to_check=yes
   [ -n "$name" ] || continue
   case "$source" in
     "$crates_io_source") crates_io_additions+="$name$sep$version$sep$added_at$sep$commit"$'\n' ;;
@@ -198,12 +205,15 @@ while IFS="$sep" read -r name version source added_at commit; do
     *) undecidable "$name $version の source '$source' は crates.io 以外の registry で、公開の時刻を読む先が無い" ;;
   esac
 done <<<"$to_check"
+[ "$read_package_to_check" = yes ] || undecidable "確かめる版の一覧を 1 行も読めない"
 
 checked=0
 denied=0
 index_crate=""
 index_lines=""
+read_crates_io_addition=no
 while IFS="$sep" read -r name version added_at commit; do
+  read_crates_io_addition=yes
   [ -n "$name" ] || continue
   if [ "$name" != "$index_crate" ]; then
     index_lines="$(index_lines_of "$prefix" "$index_url" "$name")" || exit 2
@@ -215,6 +225,7 @@ while IFS="$sep" read -r name version added_at commit; do
   echo "$prefix: $name $version は $pubtime の公開で、足したコミット $commit（$(utc_time_of "$added_at")）の時点で $min_days 日経っていない"
   denied=$((denied + 1))
 done <<<"$crates_io_additions"
+[ "$read_crates_io_addition" = yes ] || undecidable "確かめる crates.io の版の一覧を 1 行も読めない"
 
 echo "$prefix: ${base:0:12}..${head:0:12} の $commit_count コミットを見て、足した版 $checked 件を確かめた"
 [ "$denied" -eq 0 ] || exit 1
