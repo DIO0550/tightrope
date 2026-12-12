@@ -21,8 +21,9 @@
 #     一覧の見出しが無い lib は、規則 A の報告をこの 1 行にまとめる
 # 検査できないときは、理由を `lib-users: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `root-directory.sh` を読み込めない / 表 `checked_libs` を読めない / 根を 2 つ以上受け取った / 表 `checked_libs` が空 /
-# 表 `checked_libs` から lib を 1 つも読めない / 表の行が照らすディレクトリを持たない / 表の照らすディレクトリが `<根>` の下の
-# ディレクトリでない / 表の lib が無い / 表の lib から行頭で定義する名前を 1 つも読めない / 走査(awk・sort)に失敗した、のどれか。
+# 表 `checked_libs` から lib を 1 つも読めない / 表の行の照らすディレクトリを読めない / 表の行が照らすディレクトリを持たない /
+# 表の照らすディレクトリが `<根>` の下のディレクトリでない / 表の lib が無い / 表の lib から行頭で定義する名前を 1 つも読めない /
+# 走査(awk・sort)に失敗した、のどれか。
 # 照らすディレクトリをすべて確かめてから lib を確かめる。
 #
 # 照らすもの
@@ -151,7 +152,7 @@ remember_scan_dir() {
 read_lib=no
 while IFS='|' read -r lib dirs_text; do
   read_lib=yes
-  read -r -a dirs <<<"$dirs_text"
+  read -r -a dirs <<<"$dirs_text" || exit_unavailable "照らす lib の表 checked_libs の $lib の行の照らすディレクトリを読めません"
   [ "${#dirs[@]}" -gt 0 ] || exit_unavailable "照らす lib の表 checked_libs の $lib の行に、照らすディレクトリがありません"
   lib_paths+=("$lib")
   for dir in "${dirs[@]}"; do

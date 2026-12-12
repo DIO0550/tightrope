@@ -7,9 +7,10 @@
 # 違反があれば、見出しの下に違反の行をすべて出して exit 1。違反の行は次の 2 つの形。
 #   <crate>: [<節>] の <依存>(workspace の crate)   または   (外部 crate)
 #   <crate>: 許可表に行が無い crate
+# 許可表が空なら、どのメンバーも許可表に行が無い crate として出す。
 # 検査できなかったとき(cargo metadata からメンバーを読めない(理由は隣の cargo-metadata.sh の冒頭と関数の doc) /
 # jq の出力に知らない行の種類か分類がある / cargo metadata から作った行を 1 つも読めない / 隣の cargo-metadata.sh を
-# 読み込めない)は、理由を標準エラーへ出して exit 2。
+# 読み込めない / 許可表 `allowed_dependencies` かその列を読めない)は、理由を標準エラーへ出して exit 2。
 #
 # 読むのは `<workspace の根>/Cargo.toml` を渡した `cargo metadata --no-deps` の出力。
 # - メンバーごとに、依存の種類(dependencies / dev-dependencies / build-dependencies、target 付きのもの)を
@@ -46,7 +47,7 @@ while IFS='|' read -r crate workspace_column external_column; do
   table_crates+=("$crate")
   allowed_workspace_columns+=("$workspace_column")
   allowed_external_columns+=("$external_column")
-done <<'allowed_dependencies'
+done <<'allowed_dependencies' || { echo 'crate-deps: 許可表 allowed_dependencies を読めません' >&2; exit 2; }
 domain||
 application|domain|serde
 infrastructure|application|toml tree-sitter tree-sitter-* lsp-types serde_json
@@ -76,7 +77,7 @@ row_of() {
 # $2 許可表の列
 matches_column() {
   local name="$1" pattern patterns=()
-  read -r -a patterns <<<"$2"
+  read -r -a patterns <<<"$2" || { printf 'crate-deps: 許可表の列(%s)を読めません\n' "$2" >&2; exit 2; }
   for pattern in ${patterns[@]+"${patterns[@]}"}; do
     case "$name" in
       $pattern) return 0 ;;

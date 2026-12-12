@@ -6,7 +6,8 @@
 # 使い方: bash harness/githooks/lib/isolated-clippy.sh <cargo clippy に渡す引数…>
 # カレントディレクトリで `<cargo-clippy の実行ファイル> clippy <引数…>` を走らせる。終了コードは cargo-clippy のもの。
 # cargo-clippy の実行ファイルは、cargo が外部サブコマンドを探すのと同じ順で決める(`cargo_search_directories`)。
-# どこにも無ければ、探した場所を標準エラーへ出して exit 127。
+# どこにも無ければ、探した場所を標準エラーへ出して exit 127。PATH を読めない(here-string の一時ファイルを書けない)ときも、
+# そのことを標準エラーへ出して exit 127。
 # `CLIPPY_CONF_DIR` は触らない。どの clippy.toml で照らすかは呼ぶ側が決める。
 #
 # 塞ぐ入口と、塞ぎ方
@@ -71,7 +72,12 @@ case "$cargo_home" in
   *) cargo_home="$(pwd -P)/$cargo_home" ;;
 esac
 cargo_search_directories=()
-[ -n "${PATH+set}" ] && IFS=: read -ra cargo_search_directories <<<"$PATH:"
+if [ -n "${PATH+set}" ]; then
+  IFS=: read -ra cargo_search_directories <<<"$PATH:" || {
+    echo 'isolated-clippy: PATH を読めないので、cargo-clippy の実行ファイルを探せません' >&2
+    exit 127
+  }
+fi
 if [ -n "$cargo_home" ]; then
   cargo_home_bin="$cargo_home/bin"
   cargo_home_bin_components="$(path_components_of "$cargo_home_bin")"
