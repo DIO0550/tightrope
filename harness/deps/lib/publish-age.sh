@@ -92,12 +92,15 @@ index_lines_of() {
 # $4 版の一覧（`index_lines_of` の出力）
 # 終了コード: 一覧を JSON として読めない・一覧にその版が無い・その版の pubtime が無い・日時として読めないなら、
 #   理由を出して 1
+# Why: here-string は大きさがパイプの容量を超えると（5.1 より前の bash と `BASH_COMPAT=50` では大きさによらず）一時ファイルを
+# 通り、書けなければ jq を走らせずに落ちて、読める一覧を読めない・pubtime が無いと取り違えるので、一覧とその版の行はパイプで
+# 渡す。jq は `select` で入力を読み切り、先に終わるのは JSON として読めないときだけなので、書き手がパイプを切られても答えは変わらない。
 pubtime_of() {
   local entry pubtime
-  entry="$(jq -c --arg v "$3" 'select(.vers == $v)' <<<"$4")" ||
+  entry="$(printf '%s\n' "$4" | jq -c --arg v "$3" 'select(.vers == $v)')" ||
     undecidable_reason "$1" "$2 の版の一覧を JSON として読めない" || return
   [ -n "$entry" ] || undecidable_reason "$1" "$2 $3 が index に無い" || return
-  pubtime="$(jq -r '.pubtime // empty' <<<"$entry")"
+  pubtime="$(printf '%s\n' "$entry" | jq -r '.pubtime // empty')"
   jq -n --arg at "$pubtime" '$at | fromdateiso8601' >/dev/null 2>&1 ||
     undecidable_reason "$1" "$2 $3 の pubtime が無い・読めない" || return
   echo "$pubtime"
