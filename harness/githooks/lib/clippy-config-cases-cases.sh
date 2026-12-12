@@ -12,6 +12,7 @@
 #   項目を並べる sort だけが落ちる・domain の禁止の一覧を読む awk が落ちる)とき、T10 が `一致`・`食い違う` と読まないか
 #   (余分を出した後に欠けを出す comm が落ちたときも含む)。照らし合わせられるときは、禁止の一覧が probe の表の項目を
 #   1 つ欠いた domain・probe の表に無い項目を 1 つ持つ domain を `食い違う` と読むか
+#   食い違うと読んだ domain の T10 の詳細の行に、禁止の一覧が欠いた項目を `欠け`、probe の表に無い項目を `余分` の印で出すか
 #   見出しの一覧を作れないとき、ケースを報告せずに 1 で終わるか
 # あわせて、落ちる grep を置く補助(`cases-fixtures.sh`)が置いたものが、`-c` を受けたときに出すものと終了コード、
 # `-c` を含まない引数を本物の grep に渡すかを確かめる。
@@ -115,6 +116,11 @@
 # その後の 3 件は、`grep -c が件数 0 で落ちる` の組で置いた grep と、`failing_program_path_prefix` で `-c` を受けたら
 # 落ちるように置いた grep を、PATH から引かずに置いたパスで直に走らせ、`<標準出力の行数> 行 <標準出力> 終了コード <終了コード>`
 # を見る(`placed_program_result_of`)。入力は `probe` の 1 行だけのファイル。
+#
+# 最後の 4 件のうち L12・L13 は表の外で、表の `domain の禁止の一覧が 1 項目欠けた`・`domain の禁止の一覧に余分がある` の
+# 組の写しの出力から、domain の T10 の行のすぐ後ろに続く詳細の行を `details_of_case` で読み、印と項目を照らす。
+# D2・D3 は、写しを走らせずに組んだ出力を `details_of_case` に直に渡す。D2 は対象のケースの報告の行に続く詳細だけを
+# 読むか、D3 は対象のケースの報告の行が 2 行ある出力で詳細を読まずに `case_line_of` の出力を出すかを見る。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -269,6 +275,30 @@ answer_of_case() {
     return 0
   fi
   answer_of_line "$line" "$2"
+}
+
+# `cases-fixtures.sh` の `case_line_of`(当てる関数は `is_report_line_of_case`)で対象のケースの報告の行を選び、その行に
+# 続く詳細の行(行頭が 7 字の空白の行。次の行頭が 7 字の空白でない行の手前まで)を、行頭の 7 字を除いて `; ` でつないだ
+# 1 行で出す。詳細の行が無ければ空の 1 行を出す。選べなければ `case_line_of` の出力をそのまま出す。
+#
+# $1 写しの `clippy-config-cases.sh` の出力
+# $2 対象のケース名
+details_of_case() {
+  local detail_indent='       ' line selected inside=no details=""
+  if ! selected="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
+    echo "$selected"
+    return 0
+  fi
+  while IFS= read -r line; do
+    if [[ "$line" != "$detail_indent"* ]]; then
+      inside=no
+      is_report_line_of_case "$line" "$2" && inside=yes
+      continue
+    fi
+    [ "$inside" = yes ] || continue
+    details="${details:+$details; }${line#"$detail_indent"}"
+  done <<<"$1"
+  printf '%s\n' "$details"
 }
 
 # 置き場に置いた偽のプログラムを、PATH から引かずに置いたパスで直に走らせ、
@@ -426,5 +456,17 @@ report "1 行 1:probe 終了コード 0" "$(placed_program_result_of "$zero_coun
   "Z2 zero_count_failing_program_path_prefix で置いた grep は、-c を含まない引数(-n)なら本物の grep に渡す"
 report "0 行 '' 終了コード 2" "$(placed_program_result_of "$failing_grep_prefix" grep -c probe "$work/grep-input")" \
   "F1 failing_program_path_prefix で -c を受けたら落ちるように置いた grep は、-c を受けたら何も出さずに 2 で終わる"
+
+report "欠け std::fs::read" "$(details_of_case "$missing_listing_item_output" 'T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ')" \
+  "L12 禁止の一覧が probe の表の項目を 1 つ欠いた domain の T10 は、その項目を 欠け の印で詳細に出す"
+report "余分 std::fs::read_extra_probe" "$(details_of_case "$extra_listing_item_output" 'T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ')" \
+  "L13 禁止の一覧に probe の表に無い項目が 1 つある domain の T10 は、その項目を 余分 の印で詳細に出す"
+decoy_details_output="$(printf '%s\n' '       余分 y' 'ok   一致 前D2対象' '       余分 z' 'NG   expected=一致 got=食い違う  D2対象' '       欠け a' '       余分 a2' \
+  'ok   一致 後D2対象' '       余分 b' 'NG   expected=一致 got=食い違う  別のケース' '       余分 c')"
+report "欠け a; 余分 a2" "$(details_of_case "$decoy_details_output" D2対象)" \
+  "D2 details_of_case は、対象のケースの報告の行に続く詳細の行だけを読んで ; でつなぎ、どの報告の行にも続かない詳細・前のケースの詳細・名前に対象のケース名を含むケースの詳細・後ろのケースの詳細を読まない"
+duplicated_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  D3対象' '       欠け a' 'ok   一致 D3対象')"
+report "該当 2 行" "$(details_of_case "$duplicated_details_output" D3対象)" \
+  "D3 details_of_case は、対象のケースの報告の行が 2 行あれば詳細を読まず、該当 2 行 を出す"
 
 exit "$cases_failed"
