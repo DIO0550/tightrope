@@ -1142,6 +1142,60 @@ run_case deny "$r1:2: 型引数 T"$'\n'"$r1:3: Fn"$'\n'"$r1:3: 型引数 U"$'\n'
   'D114 型引数の境界の括弧の中の , が行をまたぐ(pub fn f<<改行>T,<改行>U: Fn(<改行>u8,<改行>u16,<改行>),<改行>>() {})ときは、括弧の中の , を型引数の区切りと読まず、型引数 T・U と Fn・u8・u16 だけを出し、読めない形(名前の無い型引数)を出さない' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'mod m { pub fn f() -> impl }' || exit 1
+run_case deny "$r1:1: impl "$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'D115 impl が inline の mod の閉じ括弧の直前にある(mod m { pub fn f() -> impl })ときは、閉じ括弧を綴りに入れずに 綴りの空の impl と、読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\n    pub fn f() -> dyn\n}\n' | place_case || exit 1
+run_case deny "$r1:2: dyn "$'\n'"$r1:2: 読めない形(終わらない項目)" \
+  'D116 dyn の次の行が inline の mod の閉じ括弧(mod m {<改行>pub fn f() -> dyn<改行>})のときは、閉じ括弧を綴りに入れずに dyn の行に 綴りの空の dyn と、読めない形(終わらない項目)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f() -> impl;' || exit 1
+run_case deny "$r1:1: impl " \
+  'D117 impl の後ろが fn のシグネチャの終わりの ;(pub fn f() -> impl;)のときは、; を綴りに入れずに 綴りの空の impl だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S { pub a: dyn }' || exit 1
+run_case deny "$r1:1: dyn " \
+  'D118 dyn の後ろがフィールドの並びの閉じ括弧(pub struct S { pub a: dyn })のときは、閉じ括弧を綴りに入れずに 綴りの空の dyn だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S dyn where T: X {}' || exit 1
+run_case deny "$r1:1: dyn "$'\n'"$r1:1: X" \
+  'D119 dyn の後ろが struct の見出しの終わりの where(pub struct S dyn where T: X {})のときは、where を綴りに入れずに 綴りの空の dyn と、where の後ろの X を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl X for dyn {}' || exit 1
+run_case deny "$r1:1: dyn " \
+  'D120 dyn の後ろが impl の終わりの {(impl X for dyn {})のときは、{ を綴りに入れずに 綴りの空の dyn だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub const C: dyn = 1;' || exit 1
+run_case deny "$r1:1: dyn " \
+  'D121 dyn の後ろが const の型の終わりの =(pub const C: dyn = 1;)のときは、= を綴りに入れずに 綴りの空の dyn だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S(pub dyn);' || exit 1
+run_case deny "$r1:1: dyn " \
+  'D122 dyn の後ろがタプルのフィールドの並びの閉じ括弧(pub struct S(pub dyn);)のときは、閉じ括弧を綴りに入れずに 綴りの空の dyn だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub struct S { pub a: dyn, }' || exit 1
+run_case deny "$r1:1: dyn " \
+  'D123 dyn の後ろがフィールドの型の終わりの ,(pub struct S { pub a: dyn, })のときは、, を綴りに入れずに 綴りの空の dyn だけを出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
