@@ -2,6 +2,7 @@
 #
 # 根をカレントにしてコマンドを走らせる関数の判定表(`root-directory-cases.sh`)の判定表。存在しない根を渡すケース(R1)が、
 # 改行だけ・NUL だけを標準出力へ出して 0 以外を返す `with_root_as_cwd` を通さないかを確かめる。
+# 何も出さずに 0 を返す `with_root_as_cwd` を通さないか(R1 が見る返す値の側)も確かめる。
 #
 # 使い方: bash harness/githooks/lib/root-directory-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -10,12 +11,15 @@
 # `place_script_copies`)を元と同じ相対パスで写す。写しの `root-directory.sh` の末尾に、`with_root_as_cwd` を定義し直す 1 行
 # (1 つ目の引数が `missing` なら表 `redefined_functions` の 3 列目の文を走らせ、どの引数でも 1 を返す)を足し、写しの
 # `root-directory-cases.sh` を 1 回だけ走らせる(標準エラーは捨てる)。
+# 3 列目の文 `return 0` は末尾の `return 1` より先に抜けるので、B3 の関数だけは 0 を返す。
 #
 # 表 `redefined_functions`(`ケース名|期待|missing を受けたときに走らせる文|ケースの文`)の判定は、写しの出力から
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ R1 の判定。B1・B2 は、標準出力へ改行だけ・NUL だけを出す関数で、R1 が
 # `ok` にならない(`NG`)こと。対照の K1 は、何も出さない関数で、R1 が `ok` になること(写しが走り、定義し直した関数を R1 が
 # 呼ぶことの対照)。写しのほかのケース(定義し直した関数はコマンドを走らせないので、R2 から後ろは NG になる)と写しの終了
 # コードは見ない。
+# B3 は、何も出さずに 0 を返す関数で、R1 が `ok` にならない(`NG`)こと。K1 は B3 の対照にもなる(出力はどちらも空で、
+# 返す値だけが違う)。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -52,6 +56,7 @@ while IFS='|' read -r label expected statement sentence; do
 done <<'redefined_functions'
 B1|NG|printf '\n'|存在しない根で標準出力へ改行だけを出して 1 を返す with_root_as_cwd を、R1 は通さない
 B2|NG|printf '\0'|存在しない根で標準出力へ NUL だけを出して 1 を返す with_root_as_cwd を、R1 は通さない
+B3|NG|return 0|存在しない根で何も出さずに 0 を返す with_root_as_cwd を、R1 は通さない
 K1|ok|:|対照: 存在しない根で何も出さずに 1 を返す with_root_as_cwd は、R1 を通る
 redefined_functions
 report_cases_ran redefined_functions "$cases_before"
