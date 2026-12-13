@@ -2,7 +2,10 @@
 #
 # `red-commits.sh`(PR の範囲から Red の印のコミットを拾う)と `check-red-commits.sh`(Red のコミットで
 # pre-push が落ち、PR の先端で通るかを確かめる)の判定表。使い捨てのリポジトリにコミットを積んで走らせ、
-# 拾ったコミットの件名・終了コード・最後の行の見出し・偽の pre-push が残したログを照らす。
+# 拾ったコミットの件名・終了コード・拾い方の標準エラーの理由の行・最後の行の見出し・偽の pre-push が残したログを照らす。
+#
+# L9・L10・L11・L15・L17・L18 は、ケースごとの理由の行(L9・L15 は使い方の節の 2 行目)の全体に当たる行が拾い方の標準エラーに
+# あるかを照らす(`cases-allowlist.sh` の `reason_line_presence_of`)。
 #
 # 使い方: bash .github/scripts/red-commits-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -25,6 +28,7 @@ tally_script="$repo_root/harness/githooks/lib/check-tally.sh"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$repo_root/harness/githooks/lib/cases-allowlist.sh" || exit 1
 
 # 外から受け継いだものを消す。PRE_PUSH_REQUIRE_ALL は CI が渡し、残すと C6 は何を壊しても通る。
 isolate_git_env
@@ -235,12 +239,15 @@ report "exit=0 picked=pr-red" "$(pick_summary_of main pr)" \
 start_repo l9
 commit_with_message "$(message_of red 'TDD: red')"
 pick_summary="$(pick_summary_of main)"
-report "exit=2" "${pick_summary%% *}" "L9 引数が 2 つでなければ使い方を出す"
+usage_on_stderr="$(reason_line_presence_of "$pick_stderr" '  bash .github/scripts/red-commits.sh <base> <head>')"
+report "exit=2 usage_on_stderr=yes" "${pick_summary%% *} usage_on_stderr=$usage_on_stderr" "L9 引数が 2 つでなければ使い方を出す"
 
 start_repo l10
 commit_with_message "$(message_of red 'TDD: red')"
 pick_summary="$(pick_summary_of main no-such-revision)"
-report "exit=2" "${pick_summary%% *}" "L10 範囲を解決できない(存在しない revision)なら止まる"
+reason_on_stderr="$(reason_line_presence_of "$pick_stderr" "red-commits: <head> の 'no-such-revision' をコミットへ解決できない")"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L10 範囲を解決できない(存在しない revision)なら止まる"
 
 start_repo l11-source
 commit_with_message base2
@@ -249,8 +256,8 @@ commit_with_message head
 git clone -q --depth 2 "file://$work/l11-source" "$work/l11" || exit 1
 enter_repo "$work/l11"
 pick_summary="$(pick_summary_of HEAD~1 HEAD)"
-reason_on_stderr=no
-[ -s "$pick_stderr" ] && reason_on_stderr=yes
+reason_on_stderr="$(reason_line_presence_of "$pick_stderr" \
+  'red-commits: 浅いクローンでは範囲を辿り切れず Red を取りこぼしうるので止める(全履歴を取ってから走らせる)')"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L11 浅いクローン(git clone --depth 2 file://…)なら、標準エラーに理由を出して止まる"
 
@@ -270,8 +277,7 @@ report "exit=0 picked=order" "$(pick_summary_of main pr)" "L14 TDD のトレー�
 start_repo l15
 commit_with_message "$(message_of red 'TDD: red')"
 pick_summary="$(pick_summary_of main pr extra)"
-usage_on_stderr=no
-grep -q '^使い方:' "$pick_stderr" && usage_on_stderr=yes
+usage_on_stderr="$(reason_line_presence_of "$pick_stderr" '  bash .github/scripts/red-commits.sh <base> <head>')"
 report "exit=2 usage_on_stderr=yes" "${pick_summary%% *} usage_on_stderr=$usage_on_stderr" \
   "L15 引数が 3 つなら、標準エラーに使い方を出して止まる"
 
@@ -283,8 +289,7 @@ report "exit=0 picked=control" "$(pick_summary_of main pr)" "L16 値が green<TA
 start_repo l17
 commit_with_message "$(message_of red 'TDD: red')"
 pick_summary="$(pick_summary_of main '')"
-reason_on_stderr=no
-[ -s "$pick_stderr" ] && reason_on_stderr=yes
+reason_on_stderr="$(reason_line_presence_of "$pick_stderr" "red-commits: <head> の '' をコミットへ解決できない")"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L17 head が空なら、HEAD と読まずに標準エラーに理由を出して止まる"
 
@@ -292,8 +297,7 @@ start_repo l18
 commit_with_message "$(message_of red 'TDD: red')"
 : >'main..unknown' || exit 1
 pick_summary="$(pick_summary_of main unknown)"
-reason_on_stderr=no
-[ -s "$pick_stderr" ] && reason_on_stderr=yes
+reason_on_stderr="$(reason_line_presence_of "$pick_stderr" "red-commits: <head> の 'unknown' をコミットへ解決できない")"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L18 存在しない revision は、作業ツリーに同じ名前のパスがあっても、標準エラーに理由を出して止まる"
 
