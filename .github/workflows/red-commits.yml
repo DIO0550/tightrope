@@ -30,8 +30,8 @@ jobs:
   red-commits:
     name: Red のコミットが落ちるかのチェック
     runs-on: ubuntu-latest
-    # 新しい作業ツリーで pre-push を 2 回走らせる分とツールチェーン・checkout に、遅いランナーの分を見込む。
-    timeout-minutes: 15
+    # 新しい作業ツリーで pre-push を 2 回走らせる分(CI で 1 回約 7.5 分)とツールチェーン・checkout に、遅いランナーの分を見込む。
+    timeout-minutes: 30
     steps:
       # pull_request ではマージコミットを取り出す。HEAD^1 が main の先端、HEAD^2 が PR の先端。
       # Why(全履歴): red-commits.sh は浅いクローンで止まる(理由はそちら)。

@@ -41,7 +41,7 @@
 #     など)は縛らず重ねて出すので、どの終わらない項目を出すかは読む順に依存する(同じファイルの 2 つ目の並びの終わらない
 #     項目は、1 つ目を出していれば出さない)
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   隣の `root-directory.sh` / `test-file-path.sh` / `io-places.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない /
+#   隣の `root-directory.sh` / `test-file-path.sh` / `io-places.sh` / `listed-place.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない /
 #   根を 2 つ以上受け取った / 根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外は
 #   ファイルとして探す) / `io_places` から照らす場所を 1 つも読めない(空のとき) /
 #   `exposable_spellings` の行が `<綴り> <結ぶもの>` の形でない / `exposable_spellings` の同じ最初の段に違う結ぶものが 2 つある /
@@ -184,7 +184,8 @@
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
-# `is_test_file_path` は `test-file-path.sh`)。
+# `is_test_file_path` は `test-file-path.sh`)。`listed_place_awk` を `io_places` と別のファイルに置く理由は、`listed-place.sh` の
+# 冒頭の Why。
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
@@ -202,6 +203,7 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
+. "$here/listed-place.sh" || exit_unavailable "$here/listed-place.sh を読み込めません"
 . "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 . "$here/rust-tokens.sh" || exit_unavailable "$here/rust-tokens.sh を読み込めません"
 

@@ -3,12 +3,15 @@
 # このファイルを source する判定表(`*-cases.sh`)が共有する、1 ケースの判定の綴りと、ケースの走らせ方と、検査のスクリプトの写しの置き方。
 # 隣のファイルを 1 つ除いた写しを走らせるケース(`run_without_neighbor_case`)も、写しの置き方(`script_copy_of`)を使う。
 # 表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせるケース(`run_past_capacity_rows_case`
-# と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。
+# と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。検査が読み込む隣のファイルの
+# ヒアドキュメントの表の中身を、パイプの容量を超えるまで繰り返した写しも置ける(`script_copy_with_neighbor_table_past_capacity_of`)。
 #
 # 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときと、
-# `run_past_capacity_rows_case`・`run_past_capacity_table_case` は、`cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
+# `run_past_capacity_rows_case`・`run_past_capacity_table_case`・`script_copy_with_neighbor_table_past_capacity_of` は、
+# `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
 #   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`script_copy_of`・
-#            `run_without_neighbor_case`・`run_past_capacity_rows_case`・`run_past_capacity_table_case` を使う表だけが要る
+#            `run_without_neighbor_case`・`run_past_capacity_rows_case`・`run_past_capacity_table_case`・
+#            `script_copy_with_neighbor_table_past_capacity_of` を使う表だけが要る
 #   work     標準出力・標準エラーを書く置き場のディレクトリ
 #   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)。判定を出す `decision_of` と、それを(直接か間接に)呼ぶ
 #            `run_case`・`run_unavailable_case`・`run_without_neighbor_case`・`run_past_capacity_rows_case`・
@@ -256,4 +259,25 @@ run_past_capacity_table_case() {
   repeated="$(rows_repeated_past_pipe_capacity_of "$rows")" || return 1
   copy="$(script_copy_of "$copy_dir" "$table" "$repeated")" || return 1
   run_past_capacity_rows_case "$rows" "$repeated" "$table" "$reason" "$label" "$copy" "$root" "$@"
+}
+
+# 検査のスクリプト(`script`)の写しを、同じディレクトリの `*.sh` ごと置き(`script_copy_of`)、写しの隣のファイルの
+# `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を、元の隣のファイルの表の中身(`cases-fixtures.sh` の
+# `heredoc_of`)を `cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返したものに置き換えて
+# (`place_script_with_heredoc_body`)、写しのパスを出す。繰り返した後の表の中身は、写しの隣のファイルから `heredoc_of` で
+# 読める。`cases-fixtures.sh` を source した後に呼ぶ。元の表の中身を読めない(空のときも)・写しを置けないときは、何も出さずに
+# 1 を返す。
+#
+# $1 写しを置くディレクトリ(既に写しがあれば置き換える)
+# $2 表を持つ隣のファイルの名前(`io-places.sh` など)
+# $3 表の名前(ヒアドキュメントの名前)
+script_copy_with_neighbor_table_past_capacity_of() {
+  local copy_dir="$1" neighbor="$2" table="$3" original rows repeated copy
+  original="$(dirname -- "$script")/$neighbor"
+  rows="$(heredoc_of "$original" "$table")" || return 1
+  [ -n "$rows" ] || return 1
+  repeated="$(rows_repeated_past_pipe_capacity_of "$rows")" || return 1
+  copy="$(script_copy_of "$copy_dir")" || return 1
+  place_script_with_heredoc_body "$original" "$table" "$repeated" "$copy_dir/$neighbor" || return 1
+  echo "$copy"
 }

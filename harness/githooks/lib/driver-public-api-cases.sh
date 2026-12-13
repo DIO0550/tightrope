@@ -12,15 +12,15 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14 は
+# 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14・U21 は
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`・
-# `root-directory.sh`)。
+# `root-directory.sh`・`listed-place.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
-# (`cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
+# (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
 # (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。U18 は、一時ファイルを書けなくした bash で、繰り返した後の `io_places` の中身の
 # here-string が落ちることを先に確かめ(`io_places` はヒアドキュメントだが、一時ファイルを書けない bash でヒアドキュメントと
 # here-string が落ちる大きさの境目は同じ)、成り立たなければ飛ばしたことを `skip` の行で出す。
@@ -243,12 +243,9 @@ run_with_root_within_cpu_seconds() (
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
 
-io_place_rows="$(heredoc_of "$here/io-places.sh" io_places)"
-[ -n "$io_place_rows" ] || exit 1
-past_capacity_places="$(rows_repeated_past_pipe_capacity_of "$io_place_rows")"
-past_capacity_places_script="$(script_copy_of "$work/past-capacity-places")" || exit 1
-place_script_with_heredoc_body "$here/io-places.sh" io_places "$past_capacity_places" \
-  "$work/past-capacity-places/io-places.sh" || exit 1
+past_capacity_places_script="$(script_copy_with_neighbor_table_past_capacity_of "$work/past-capacity-places" io-places.sh io_places)" ||
+  exit 1
+past_capacity_places="$(heredoc_of "$work/past-capacity-places/io-places.sh" io_places)"
 
 # 出さない
 
@@ -2518,6 +2515,10 @@ else
   run_unavailable_case '^driver-public-api: exposable_spellings の最初の段\(fmt\)に結ぶものが 2 つあるかを確かめられません$' \
     "$past_capacity_label" run_with_unwritable_temp_files bash "$past_capacity_script" "$tree"
 fi
+
+place_tree || exit 1
+run_without_neighbor_case listed-place.sh \
+  'U21 隣の listed-place.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 走らせ方
 

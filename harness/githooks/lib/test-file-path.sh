@@ -7,7 +7,7 @@
 # `crate_fixtures_pattern` と、それで照らす awk の関数 `is_crate_fixtures_path(path)` で決める。
 #
 # `awk_rs_files_under` で走らせる使う側は `awk_rs_files_under <根> <-v の引数> "$test_file_path_awk"'<プログラム>'` の形で、
-# ファイルごとに何を見るかだけを書く(`io-places.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する。
+# ファイルごとに何を見るかだけを書く(`listed-place.sh`・`rust-lexical.sh` の awk を使う側は、それを <プログラム> の前に連結する。
 # `rust-tokens.sh` の awk の連結の順は `rust-tokens.sh` の冒頭の約束)。`relative_path_of` は `rust-tokens.sh` の
 # `rust_token_check_awk` も呼ぶ(それを連結する使う側は `rust-tokens.sh` の冒頭)。
 #
