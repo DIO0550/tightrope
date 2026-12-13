@@ -87,6 +87,8 @@ run_case 0 "$one_issue" null null            'C1 閉じる Issue があれば、
 # 期待は終了コードではなく結果の種別で書く(`pass` = 通った / `missing` = 閉じ忘れとして
 # 赤 / `fetch-failed` = 閉じ忘れの案内を出さずに赤)。どちらの赤も exit 1 なので、
 # 終了コードだけでは問い合わせの失敗が空の結果として判定へ流れても区別できない。
+# C2 は R18 の、C3 は R19 の対照(変更したファイルの件数が 1 でなければ、1 件目が無くても閉じ忘れの赤)で、閉じ忘れの赤と
+# 読めない赤を区別するためにこの節の照らし方を使う。
 #
 # `PR_ACTION` は各行で必ず与える。ここで既定値を埋めると、イベント種別が空の経路を
 # 表から踏めなくなる。
@@ -179,6 +181,12 @@ PR_ACTION=edited STUB_REPLIES='empty' run_fetch_case missing 1 \
 PR_ACTION=opened STUB_REPLIES='empty' STUB_FILES_TOTAL=1 \
   STUB_FILES="$record" run_fetch_case pass 1 \
   '記録 PR は PR を作った直後でも問い合わせ直さずに通す'
+PR_ACTION=synchronize STUB_REPLIES='empty' STUB_FILES_TOTAL=2 \
+  STUB_FILES='[null]' run_fetch_case missing 1 \
+  'C2 変更したファイルが 2 件なら、1 件目が null でも読めないとせず、閉じ忘れとして赤にする'
+PR_ACTION=synchronize STUB_REPLIES='empty' STUB_FILES_TOTAL=0 \
+  STUB_FILES='[]' run_fetch_case missing 1 \
+  'C3 変更したファイルが 0 件なら、1 件目が無くても読めないとせず、閉じ忘れとして赤にする'
 
 # --- 問い合わせ結果を読めないとき ---
 #
@@ -194,11 +202,13 @@ PR_ACTION=opened STUB_REPLIES='empty' STUB_FILES_TOTAL=1 \
 # R3・R4・R6・R7 は、配列の位置に文字列を置いた問い合わせ結果で実物の jq を落とす(変更したファイルの `nodes`・閉じる Issue の
 # `nodes`)。R5 だけは、記録 PR と判定できた結果から同じ式で記録のパスを読むので実物の jq では落とせず、その呼び出しの綴りで
 # だけ落ちる偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)を PATH の先頭に足して走らせる。
-# R8〜R17 は、読み手が期待する形でない問い合わせ結果を実物の jq に渡す。本文が空(R8。0 バイトのファイル)・本文が空白だけ(R9)・
+# R8〜R22 は、読み手が期待する形でない問い合わせ結果を実物の jq に渡す。本文が空(R8。0 バイトのファイル)・本文が空白だけ(R9)・
 # JSON の値が 2 つ(R17)・`pullRequest` が null(R16)・閉じる Issue の `nodes` がオブジェクト(R15)・その要素の `number` が null(R14)
-# なら閉じる Issue を、閉じる Issue が空で、変更したファイルが null(R10・R11)・その `nodes` が null(R12)・`totalCount` が null(R13)
-# なら変更したファイルを読めないとする。R9・R11 は PR を作った直後にスタブが返す結果で、スタブの語 `blank`・`files-null` が返す
-# ファイルはそれぞれの置き場に置く。
+# なら閉じる Issue を、閉じる Issue が空で、変更したファイルが null(R10・R11)・その `nodes` が null(R12)・`totalCount` が null(R13)、
+# または件数が 1 なのに 1 件目が null(R18・R20)・1 件目が無い(R19)・1 件目の `changeType` が数(R21)・`path` が数(R22)
+# なら変更したファイルを読めないとする。R9・R11・R20 は PR を作った直後にスタブが返す結果。R9・R11 はスタブの語 `blank`・`files-null` が
+# 返すファイルをそれぞれの置き場に置き、R20 は `place_gh_stub` の `empty` の結果の変更したファイルを `STUB_FILES` で差し替える。R20 はスタブが毎回同じ結果を返し、問い合わせ直しの経路と最後の判定が共有する読み手
+# (`is_record_pull_request`)で 1 件目を確かめることを守る(最後の判定の前にだけ確かめると、R20 だけが問い合わせ直しを尽くしてから落ちる)。
 unreadable_work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$unreadable_work"' EXIT
 
@@ -340,5 +350,33 @@ cat "$unreadable_work/linked.json" "$unreadable_work/linked.json" >"$unreadable_
 run_unreadable_case '' "$closing_unreadable" \
   'R17 問い合わせ結果に JSON の値が 2 つ並んでいたら、通さずに、閉じる Issue を読めないことを出して落とす' \
   bash "$script" "$unreadable_work/two-results.json"
+
+result_json "$no_issue" 1 '[null]' >"$unreadable_work/first-file-null.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R18 閉じる Issue が空で変更したファイルが 1 件なのに 1 件目が null なら、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/first-file-null.json"
+
+result_json "$no_issue" 1 '[]' >"$unreadable_work/first-file-missing.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R19 閉じる Issue が空で変更したファイルが 1 件なのに 1 件目が返らなければ、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/first-file-missing.json"
+
+STUB_FILES_TOTAL=1 STUB_FILES='[null]' place_gh_stub "$unreadable_work/R20" || exit 1
+PR_ACTION=opened STUB_REPLIES='empty empty empty empty empty empty' \
+  run_unreadable_case "$unreadable_work/R20/count" "$files_unreadable" \
+  'R20 PR を作った直後に変更したファイルが 1 件なのに 1 件目が null なら、問い合わせ直さずに、変更したファイルを読めないことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R20" bash "$script"
+
+result_json "$no_issue" 1 '[{"path":"harness/records/pr-1.md","changeType":1}]' \
+  >"$unreadable_work/first-file-change-type-number.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R21 閉じる Issue が空で変更したファイルが 1 件、1 件目が記録のパスで変更の種類が数なら、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/first-file-change-type-number.json"
+
+result_json "$no_issue" 1 '[{"path":1,"changeType":"MODIFIED"}]' \
+  >"$unreadable_work/first-file-path-number.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R22 閉じる Issue が空で変更したファイルが 1 件、1 件目のパスが数なら、変更の種類が ADDED でなくても閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/first-file-path-number.json"
 
 exit "$failed"

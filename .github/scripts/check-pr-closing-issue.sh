@@ -87,18 +87,20 @@ closing_issues_of() {
 }
 
 # 記録 PR かどうか。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形。
-# 変更したファイルを読めるのは、結果が JSON の値ちょうど 1 つで、`files` の `totalCount` が数、`nodes` が配列のときだけ。
+# 変更したファイルを読めるのは、結果が JSON の値ちょうど 1 つで、`files` の `totalCount` が数、`nodes` が配列で、
+# `totalCount` が 1 なら `nodes` の 1 件目が文字列の `changeType` と `path` を持つときだけ(件数が 1 でなければ 1 件目は見ない)。
 # 読めなければ 0 / 1 を返さず、exit_unreadable_result で終える
 is_record_pull_request() {
   local verdict
   verdict="$(
     jq -sr 'def is_counted_file_list: (.totalCount | type) == "number" and (.nodes | type) == "array";
+            def is_changed_file: (.changeType | type) == "string" and (.path | type) == "string";
+            def first_file: .nodes[0] | if is_changed_file then . else error("1 件目が変更したファイルの形でない") end;
+            def is_record_file: .changeType == "ADDED" and (.path | test("^harness/records/pr-[0-9]+\\.md$"));
             if length != 1 then error("JSON の値がちょうど 1 つでない") else .[0] end
             | .data.repository.pullRequest.files
             | if is_counted_file_list then . else error("変更したファイルの形でない") end
-            | .totalCount == 1
-              and .nodes[0].changeType == "ADDED"
-              and (.nodes[0].path | test("^harness/records/pr-[0-9]+\\.md$"))' <<<"$1"
+            | if .totalCount == 1 then first_file | is_record_file else false end' <<<"$1"
   )" || exit_unreadable_result '変更したファイル'
   [ "$verdict" = "true" ]
 }
