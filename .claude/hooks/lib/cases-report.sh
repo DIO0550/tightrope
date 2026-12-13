@@ -12,8 +12,9 @@
 # 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
-# PreToolUse フックの判定表は、`decide` の代わりに `decide_by_permission` を呼ぶ（jq が要る。フックを流すところから
-# 任せるなら `hook_verdict_by_permission`、フックを `bash` 以外のコマンドを通して走らせるなら `verdict_by_permission_of`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
+# PreToolUse フックの判定表は、`decide` の代わりに、フックを走らせるなら `hook_verdict_by_permission`（`bash` で
+# 走らせる）/ `verdict_by_permission_of`（`bash` 以外のコマンドを通して走らせる）を呼ぶ（jq が要る。既に文字列で
+# 持っている出力なら `decide_by_permission`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
 # 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
 # 1 ファイルか木か）ので、
@@ -39,7 +40,7 @@
 # SIGPIPE で落ちてパイプラインが失敗し、一致を不一致と読む）。here-string を一時ファイルに書けないとリダイレクトが
 # 失敗し、grep（`selected_line_count_of` に渡すときはその関数）は走らずに不一致と同じ終了コード 1 と空の出力で
 # 終わりうるので、その 1 や空の出力を pass・成功の側へ倒れる読み方にしない。jq へはパイプで渡す（理由は
-# `decide_by_permission` の doc）。
+# `verdict_by_permission_of` の doc）。
 
 # 食い違ったケースがあれば 1 になる。
 cases_failed=0
@@ -92,50 +93,76 @@ decide() {
   esac
 }
 
-# PreToolUse フックの出力と終了コードから、deny / pass / broken を決める。jq が要る。
+# PreToolUse フックの出力と終了コードから、deny / pass / broken を決める（`verdict_by_permission_of`）。jq が要る。
 #
-# PreToolUse フックは deny でも exit 0 で JSON を返すので、`decide`（exit 1 かつ見出しありを deny と読む）
-# ではなく、出力を jq で 1 つの値として読んで決める。exit 0 以外は、deny の JSON を出していても broken。
-# exit 0 なら、出力が空（空白と改行だけを含む）は pass。JSON の値が 2 つ以上続く・オブジェクトでない・
-# トップレベルに `hookSpecificOutput` / `suppressOutput` / `systemMessage` の外のキーがあるなら broken。
-# `hookSpecificOutput.permissionDecision` が `deny` なら、`hookSpecificOutput.hookEventName` が `PreToolUse` のときだけ
-# deny で、それ以外は broken。`deny` でなければ pass。jq が答えを出さない（jq が無い・jq が読めない・
-# `hookSpecificOutput` がオブジェクトでも null でもない）ときも broken。jq は JSON の文法の外の形も読む（jq 1.7 は
-# `nan`・`NaN`・`01`・`1.`・`.5`・先頭の BOM を受け入れる）ので、それを含む出力も deny と読みうる。
+# 既に文字列で持っている出力向けで、取り込んだフックの出力は渡さない（理由は `verdict_by_permission_of` の doc）。
 #
-# 出力は here-string でなくパイプで jq へ渡す。判定は jq の答えの綴りだけで決め、パイプラインの終了コードを
-# 見ないので、jq が読み切らずに終わって書く側が SIGPIPE で落ちても（冒頭の here-string の段落）判定は変わらない。
-# here-string だと、一時ファイルを書けないときにパイプの容量を超える deny の JSON を jq が読めず broken と読む。
-#
-# $1 フックの標準出力
+# $1 フックの標準出力（jq へは後ろに改行を足して渡す）
 # $2 フックの終了コード（deny でも 0）
 decide_by_permission() {
-  local verdict
-  local filter='if length == 0 then "pass"
-    elif length != 1 then "broken"
-    elif (.[0] | type) != "object" then "broken"
-    elif (.[0] | keys - ["hookSpecificOutput", "suppressOutput", "systemMessage"] | length) != 0 then "broken"
-    else .[0].hookSpecificOutput as $h
-      | if $h.permissionDecision != "deny" then "pass"
-        elif $h.hookEventName == "PreToolUse" then "deny"
-        else "broken" end
-    end'
-  if [ "$2" -ne 0 ]; then
-    echo "broken"
-    return 0
-  fi
-  verdict="$(printf '%s\n' "$1" | jq -rs "$filter" 2>/dev/null)"
-  echo "${verdict:-broken}"
+  verdict_by_permission_of replay_hook_result "$1" "$2"
 }
 
-# 標準入力をコマンドへ流し、出力と終了コードから deny / pass / broken を返す（`decide_by_permission`）。
+# 文字列で受け取ったフックの出力を 1 行出し、受け取った終了コードで終わる。
+#
+# $1 フックの標準出力
+# $2 フックの終了コード
+replay_hook_result() {
+  printf '%s\n' "$1"
+  return "$2"
+}
+
+# 標準入力をコマンドへ流し、出力と終了コードから deny / pass / broken を返す。jq が要る。
+#
+# PreToolUse フックは deny でも exit 0 で JSON を返すので、`decide`（exit 1 かつ見出しありを deny と読む）
+# ではなく、出力を jq で読んで決める。exit 0 以外は、deny の JSON を出していても broken。
+# exit 0 なら、出力に生の NUL のバイトが 1 つでもあれば、位置によらず broken。出力が空か、空白・タブ・改行・
+# 復帰だけなら pass。それ以外は 1 つの JSON の値として読み、JSON として読めない・値が 2 つ以上続く・オブジェクトでない・
+# トップレベルに `hookSpecificOutput` / `suppressOutput` / `systemMessage` の外のキーがある・`hookSpecificOutput` が
+# オブジェクトでも null でもないなら broken。
+# `hookSpecificOutput.permissionDecision` が `deny` なら、`hookSpecificOutput.hookEventName` が `PreToolUse` のときだけ
+# deny で、それ以外は broken。`deny` でなければ pass。jq が答えを出さない（jq が無い・起動できない・途中で落ちた）
+# ときも broken。jq は JSON の文法の外の形も読む（jq 1.7 は `nan`・`NaN`・`01`・`1.`・`.5`・出力の先頭の BOM 1 つを
+# 受け入れる）ので、それを含む出力も deny と読みうる。
+#
+# 出力は変数に取り込まず、パイプでそのまま jq へ渡す。bash の変数は NUL のバイトを持てず、コマンド置換は NUL を
+# 捨てて残りを返すので、取り込むと NUL を含む出力を含まない出力と読む。here-string でも渡さない（一時ファイルを
+# 書けないときに、パイプの容量を超える deny の JSON を jq が読めず broken と読む）。出力の後には改行を 1 つ足して
+# 渡す（jq 1.6 の `-R` は、改行の無いまま入力の終わりの直前にある NUL を捨てる）。コマンドはサブシェルで走らせ、
+# 渡された関数が exit で終わっても改行を足す。jq は入力を最後まで読むので、
+# 書く側が SIGPIPE で落ちるのは jq が起動できない・途中で落ちたときだけで、そのときは jq も答えを出さず broken。
 #
 # $@ PreToolUse フックを走らせるコマンドと引数
 verdict_by_permission_of() {
-  local output status
-  output="$("$@")"
+  local verdict status
+  local filter='def json_whitespace: [32, 9, 10, 13];
+    def verdict_of_value:
+      if type != "object" then "broken"
+      elif (keys - ["hookSpecificOutput", "suppressOutput", "systemMessage"] | length) != 0 then "broken"
+      elif .hookSpecificOutput.permissionDecision != "deny" then "pass"
+      elif .hookSpecificOutput.hookEventName == "PreToolUse" then "deny"
+      else "broken"
+      end;
+    explode as $codes
+    | if any($codes[]; . == 0) then "broken"
+      elif ($codes - json_whitespace | length) == 0 then "pass"
+      else try (fromjson | verdict_of_value) catch "broken"
+      end'
+  verdict="$(
+    {
+      ("$@")
+      hook_status=$?
+      printf '\n'
+      exit "$hook_status"
+    } | jq -Rrs "$filter" 2>/dev/null
+    exit "${PIPESTATUS[0]}"
+  )"
   status=$?
-  decide_by_permission "$output" "$status"
+  if [ "$status" -ne 0 ]; then
+    echo "broken"
+    return 0
+  fi
+  echo "${verdict:-broken}"
 }
 
 # 標準入力を PreToolUse フックへ流し、出力と終了コードから deny / pass / broken を返す（`verdict_by_permission_of`）。
