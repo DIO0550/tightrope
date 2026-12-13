@@ -170,10 +170,8 @@ unwritable_premise=no
 here_string_readable_without_temp_files 'git push' &&
   ! here_string_readable_without_temp_files "$long_command" && unwritable_premise=yes
 if [ "$unwritable_premise" = no ]; then
-  for label in "$long_command_label" "$short_push_label" "$push_after_unreadable_label"; do
-    printf 'skip %s（一時ファイルを書けない bash で、短い git push の here-string が通り、パイプの容量を超える 1 行の here-string が落ちる、が成り立たないので飛ばした）\n' \
-      "$label"
-  done
+  report_skipped_cases '一時ファイルを書けない bash で、短い git push の here-string が通り、パイプの容量を超える 1 行の here-string が落ちる、が成り立たない' \
+    "$long_command_label" "$short_push_label" "$push_after_unreadable_label"
 else
   expect_hook_with_unwritable_temp_files "$long_command_label" 1 "$(bash_input "$long_command")" 0 no \
     "cannot create temp file for here-document"

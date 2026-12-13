@@ -260,7 +260,7 @@ compat_labels=(
   'R2 同じ bash で PR を作った直後に問い合わせると、閉じる Issue を読めないことを出し、問い合わせ直しを待たずに落とす'
 )
 if heredoc_readable_in_compat50_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たない' \
     "${compat_labels[@]}"
 else
   run_unreadable_case '' "$closing_unreadable" "${compat_labels[0]}" \

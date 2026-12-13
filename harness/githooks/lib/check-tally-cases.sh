@@ -6,14 +6,20 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 6 つ見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 7 つ見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
 # `harness/githooks/lib/self-location-cd-cases.sh` が本物のルートで自分の置き場を素の `cd` で解決する行を照らす
-# 呼び出しを持つこと、`.github/workflows/rust.yml` の harness ジョブで pre-push を走らせるステップの `env:` に
+# 呼び出しを持つこと、`harness/githooks/lib/skipped-case-lines-cases.sh` が本物のルートで飛ばしたケースの行の綴りを照らす
+# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、`.github/workflows/rust.yml` の harness ジョブで pre-push を
+# 走らせるステップの `env:` に
 # `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
 # `.github/scripts/check-red-commits.sh` に `PRE_PUSH_REQUIRE_ALL_CASES` が無いこと。
+#
+# 飛ばしたケースの行は、作る側(`.claude/hooks/lib/cases-fixtures.sh` の `report_skipped_cases`)に作らせて流し、作る側と
+# 数える側をつなぐ。それ以外で行頭が skip 系になる文字列(スタブの出力)は `@skip@` と書き、`spelled_out` で戻す
+# (書いたままにすると `skipped-case-lines-cases.sh` に掛かる)。
 #
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -26,6 +32,7 @@ work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 # 集計を新しいシェルで走らせ、出力を `$work/out`、終了コードを `$work/status` に残す。
 #
@@ -60,15 +67,17 @@ breakdown() {
 stub_exit_2() { return 2; }
 
 # 判定表が前提の成り立たないケースを飛ばしたときに出す行。
-skipped_case_line='skip T2(前提が成り立たないので飛ばした)'
+skipped_case_line="$(report_skipped_cases '前提が成り立たない' T2)"
 
 stub_skip_then_pass() { printf 'ok   allow T1\n%s\n' "$skipped_case_line"; }
 stub_skip_then_fail() { printf '%s\n' "$skipped_case_line"; return 1; }
 stub_skip_on_stderr() { printf '%s\n' "$skipped_case_line" >&2; }
 stub_skip_without_newline() { printf 'ok   allow T1\n%s' "$skipped_case_line"; }
-stub_bare_skip_and_tab_skip() { printf 'skip\nskip\tT3(前提が成り立たないので飛ばした)\n'; }
+stub_two_skipped_cases() { report_skipped_cases '前提が成り立たない' T2 T3; }
+stub_bare_skip_and_tab_skip() { printf '%b\n' "$(spelled_out '@skip@\n@skip@\tT3(前提が成り立たないので飛ばした)')"; }
 stub_skip_inside_other_words() {
-  printf 'ok   deny T6 --skip=shown\nskip_following_checks\tx\nskipped 1\n %s\nSKIP T4\nskip: T5\n' "$skipped_case_line"
+  printf '%b\n %s\n%b\n' "$(spelled_out 'ok   deny T6 --skip=shown\nskip_following_checks\tx\n@skip@ped 1')" "$skipped_case_line" \
+    "$(spelled_out '@SKIP@ T4\n@skip@: T5')"
 }
 
 # 行頭の空白・バックスラッシュ・`-n` を含む、検査が出す行。流した後もこのまま残るかを見る。報告の行に skip の行が
@@ -150,6 +159,10 @@ tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_bare_skip_and_ta
 report yes "$(grep -qxF 'pre-push: 判定表 は飛ばしたケースが 2 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます' "$work/out" && echo yes || echo no)" \
   "R8 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、skip だけの行と、skip の後ろがタブの行も数える"
 
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_two_skipped_cases'
+report yes "$(grep -qxF 'pre-push: 判定表 は飛ばしたケースが 2 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "P1 PRE_PUSH_REQUIRE_ALL_CASES=1 なら、report_skipped_cases に 2 つのケース名を渡して出した行を 2 件と数える"
+
 tally 'run_check "判定表" stub_skip_then_pass'
 report "0|pre-push: 結果 すべて通過(失敗 0 / 通過 1 / 飛ばした 0)" "$(status)|$(last_line)" \
   "C1 PRE_PUSH_REQUIRE_ALL_CASES が無ければ、skip の行を出した検査も通過に数える"
@@ -207,6 +220,13 @@ report yes "$(grep -qxF 'report_tables_fail_when_cases_lib_unreadable "$repo_roo
 self_location_cd_cases="$here/self-location-cd-cases.sh"
 report yes "$(grep -qE '^report_bare_cd_self_location "\$repo_root"([[:space:]]|$)' "$self_location_cd_cases" && echo yes || echo no)" \
   "self-location-cd-cases.sh が、本物のリポジトリのルートで自分の置き場を素の cd で解決する行を照らしている"
+
+# skipped-case-lines-cases.sh が、本物のルートで飛ばしたケースの行の綴りを照らす関数を呼び、pre-push がそれを run_check で
+# 走らせているか。
+skipped_case_lines_cases="$here/skipped-case-lines-cases.sh"
+report "yes|yes" \
+  "$(grep -qE '^report_stray_skip_lines "\$repo_root"([[:space:]]|$)' "$skipped_case_lines_cases" && echo yes || echo no)|$(grep -qE '^run_check "[^"]+" bash harness/githooks/lib/skipped-case-lines-cases\.sh$' "$here/../pre-push" && echo yes || echo no)" \
+  "W1 skipped-case-lines-cases.sh が本物のリポジトリのルートで飛ばしたケースの行の綴りを照らし、pre-push がそれを run_check で走らせている"
 
 # rust.yml のジョブ `harness` で `bash harness/githooks/pre-push` を走らせるステップのうち、`env:` に
 # `PRE_PUSH_REQUIRE_ALL: "1"` と `PRE_PUSH_REQUIRE_ALL_CASES: "1"` を並べて持つものの数を出す。

@@ -558,8 +558,8 @@ here_string_readable_without_temp_files "$(git show pr:Cargo.lock)" &&
   ! here_string_readable_without_temp_files "$(repeated_lines_of "$((path_package_count + 1))" "$path_package_record")" &&
   to_check_overflow_premise=yes
 if [ "$to_check_overflow_premise" = no ]; then
-  printf 'skip %s(一時ファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を %s 行並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
-    "$to_check_overflow_label" "$((path_package_count + 1))"
+  report_skipped_cases "一時ファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を $((path_package_count + 1)) 行並べた here-string が落ちる、が成り立たない" \
+    "$to_check_overflow_label"
 else
   to_check_overflow_summary="$(summary_of_command run_with_unwritable_temp_files run_detector "$index" "$fourteen_days" main pr)"
   reason_line=no

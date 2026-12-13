@@ -188,7 +188,7 @@ write_firings_log s24 implementation-flow harness-record
 unwritable_deny_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、implementation-flow の中の親の Edit は拒否される'
 unwritable_pass_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、implementation-flow の後に harness-record を起動したら、親の Edit は通る'
 if heredoc_readable_in_compat50_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たない' \
     "$unwritable_deny_label" "$unwritable_pass_label"
 else
   report deny "$(unwritable_edit_verdict s23 "$parent_edit" "$edit_in_repo")" "$unwritable_deny_label"

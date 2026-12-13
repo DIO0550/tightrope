@@ -369,7 +369,7 @@ own_tables_readable_without_temp_files &&
   ! here_string_readable_without_temp_files "$(heredoc_of "$work/U12-script/io-places.sh" io_places)" &&
   past_capacity_places_premise=yes
 if [ "$past_capacity_places_premise" = no ]; then
-  printf 'skip %s(一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通り、繰り返した後の io_places の here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通り、繰り返した後の io_places の here-string が落ちる、が成り立たない' \
     "$past_capacity_places_label"
 else
   place_case_tree U12 && rm "$work/U12/crates/domain/clippy.toml" || exit 1
@@ -379,7 +379,7 @@ fi
 
 original_places_label='U13 隣の io-places.sh を元のまま写した写しを、一時ファイルを書けなくして走らせると、domain に clippy.toml も .clippy.toml も無いことだけを出して検査できない'
 if ! own_tables_readable_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通る、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通る、が成り立たない' \
     "$original_places_label"
 else
   original_places_script="$(script_copy_of "$work/U13-script")" || exit 1

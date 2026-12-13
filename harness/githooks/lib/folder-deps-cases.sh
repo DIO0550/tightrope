@@ -1423,7 +1423,7 @@ run_without_neighbor_case root-directory.sh \
 
 compat_label='E48 対照の違反を置いた木を、一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、許可表に行が無い場所を出さず、許可表 allowed_dependencies を読めないことを出して検査できない'
 if run_with_unwritable_temp_files env BASH_COMPAT=50 bash -c ': <<<x' >/dev/null 2>&1; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、小さな here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、小さな here-string が落ちる、が成り立たない' \
     "$compat_label"
 else
   place_tree_b || exit 1

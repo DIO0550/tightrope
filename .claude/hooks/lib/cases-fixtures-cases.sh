@@ -2,7 +2,8 @@
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
-# ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
+# ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
+# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
 # パスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。
 # `verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
@@ -23,6 +24,12 @@
 # - K6: `verdict_of_case` は、空白でない字の直後に名前が続く行と、行末が空白と名前の行を並べた出力から、後者の判定を読む
 # - B1・B2: `rows_repeated_past_pipe_capacity_of` が出したもののバイト数はパイプの容量を超え、1 回分を減らせば容量以下になる
 #   (`repeated_bytes_answer_of`)。B1 は 1 行、B2 は改行を含む並びを渡す
+# - H1: `shell_scripts_of` は、`pipefail` を下ろしたシェルから呼んでも、一覧を出してから落ちる `find` で 0 以外を返す
+#   (`listing_status_with_failing_find_of`)
+# - P2・Z1・Z2: `report_skipped_cases` は、ケース名ごとに飛ばしたことの行を出して 0 で終わり、理由が空・ケース名が無ければ
+#   何も出さずに標準エラーへ出して 2 を返す(`skipped_cases_result_of`)。期待の行は `@skip@` と書いて `spelled_out` で戻す
+#   (書いたままにすると `harness/githooks/lib/skipped-case-lines-cases.sh` に掛かる)
+# - P3: `report_skipped_cases` は `cases_reported`・`cases_failed` を変えない
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -218,5 +225,65 @@ report '容量を超える・1 回減らすと容量以下' "$(repeated_bytes_an
   "B1 1 行の並びは、繰り返すとパイプの容量を超え、1 回分を減らせば容量以下になる"
 report '容量を超える・1 回減らすと容量以下' "$(repeated_bytes_answer_of $'ab\ncd')" \
   "B2 改行を含む並びも、繰り返すとパイプの容量を超え、1 回分を減らせば容量以下になる"
+
+
+# 根の下の `*.sh` を並べる
+
+# `a.sh` を置いた根で、`pipefail` を下ろしたシェルから、一覧を出してから落ちる偽の `find`
+# (`listed_then_failing_find_path_prefix_of`)を PATH の先頭に置いて `shell_scripts_of` を呼び、`0 で終わった` か
+# `0 以外で終わった` を出す。根か偽の `find` を置けなければ `偽の find を置けなかった` を出す。
+#
+# $1 置くルート
+listing_status_with_failing_find_of() {
+  local root="$1" prefix
+  { printf ':\n' | place_program "$root/a.sh"; } || {
+    echo "偽の find を置けなかった"
+    return 0
+  }
+  prefix="$(listed_then_failing_find_path_prefix_of "$root.bin")" || {
+    echo "偽の find を置けなかった"
+    return 0
+  }
+  (
+    set +o pipefail
+    PATH="$prefix$PATH"
+    if shell_scripts_of "$root" >/dev/null; then
+      echo "0 で終わった"
+    else
+      echo "0 以外で終わった"
+    fi
+  )
+}
+
+report "0 以外で終わった" "$(listing_status_with_failing_find_of "$work/listing")" \
+  "H1 shell_scripts_of は、pipefail を下ろしたシェルから呼んでも、find が一覧を出してから落ちれば 0 以外を返す"
+
+
+# 飛ばしたケースの行を出す
+
+# `report_skipped_cases` を渡した引数で呼び、出した行を `|` でつないだもの・終了コード・標準エラーに何か出たかを
+# `<行>・終了コード <n>・標準エラー<あり|無し>` の形で出す(行をつなぐのは、この表の報告の行頭に飛ばしたことの行を出さないため)。
+#
+# $@ `report_skipped_cases` に渡す引数
+skipped_cases_result_of() {
+  local output status stderr_answer=無し
+  output="$(report_skipped_cases "$@" 2>"$work/skipped-cases-stderr")"
+  status=$?
+  [ -s "$work/skipped-cases-stderr" ] && stderr_answer=あり
+  printf '%s・終了コード %s・標準エラー%s\n' "$(printf '%s' "$output" | paste -sd '|' -)" "$status" "$stderr_answer"
+}
+
+report "$(spelled_out '@skip@ P2一(前提が成り立たないので飛ばした)|@skip@ P2二(前提が成り立たないので飛ばした)・終了コード 0・標準エラー無し')" \
+  "$(skipped_cases_result_of '前提が成り立たない' P2一 P2二)" \
+  "P2 report_skipped_cases は、渡したケース名ごとに、ケース名と理由を入れた飛ばしたことの行を出して 0 で終わる"
+report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of '' Z1対象)" \
+  "Z1 report_skipped_cases は、理由が空なら行を出さず、標準エラーへ出して 2 を返す"
+report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of '前提が成り立たない')" \
+  "Z2 report_skipped_cases は、ケース名が 1 つも無ければ行を出さず、標準エラーへ出して 2 を返す"
+
+counts_before_skip="$cases_reported:$cases_failed"
+report_skipped_cases '前提が成り立たない' P3対象 >/dev/null
+report "$counts_before_skip" "$cases_reported:$cases_failed" \
+  "P3 report_skipped_cases は、cases_reported と cases_failed を変えない"
 
 exit "$cases_failed"

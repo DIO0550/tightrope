@@ -1466,7 +1466,7 @@ run_without_neighbor_case root-directory.sh \
 
 compat_label='U15 一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、checked_libs を読めないことを出して検査できない'
 if heredoc_readable_in_compat50_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たない' \
     "$compat_label"
 else
   place_tree || exit 1

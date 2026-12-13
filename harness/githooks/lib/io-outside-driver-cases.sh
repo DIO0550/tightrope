@@ -442,7 +442,7 @@ with_case_target U11 run_without_neighbor_case root-directory.sh \
 
 compat_label='U12 一時ファイルを書けなくして BASH_COMPAT=50 で走らせると、隣の io-places.sh の io_places を読めないので、io-places.sh を読み込めないことを出して検査できない'
 if heredoc_readable_in_compat50_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たない' \
     "$compat_label"
 else
   place_case_tree U12 || exit 1
