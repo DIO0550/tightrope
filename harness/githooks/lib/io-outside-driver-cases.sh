@@ -9,7 +9,7 @@
 # I/O でないメソッドの呼び出しを 1 つ持つ。Cargo.lock は `place_lockfile` で置き、Cargo.toml を書き換えたケースは
 # 置き直す。多くのケースは translation.rs の 5 行目に I/O の呼び出しを 1 つ足し(`place_control`)、その 1 行だけが
 # 報告される(`control_line`)かで照らす。I/O を呼ぶ関数とテストは `append_io_function` / `append_io_test` で足す。
-# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U12 は、検査できなかった理由が
+# 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U13 は、検査できなかった理由が
 # 標準エラーに出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1〜M4 は見ない形で、M1〜M3 は
 # 何も報告されない(`miss`)こと、M4 は対照の 1 行だけが報告されることを照らす。E11〜E20 は rustc のラッパ・cargo の別名・
 # `CARGO` を渡しても対照の 1 行が報告されるかを照らし、別名は何も出さずに exit 0 で終わる bin のクレート(`noop_crate`)を
@@ -20,7 +20,8 @@
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして根を
 # 渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
-# U9〜U11 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
+# U9〜U11・U13 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`・
+# `listed-place.sh`)。
 # U12 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で
 # 呼ぶ。U12 は、同じ bash で 1 行のヒアドキュメントが落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、
 # 成り立たなければ飛ばしたことを `skip` の行で出す。
@@ -448,6 +449,10 @@ else
   run_unavailable_case "^$(literal_ere_of "io-outside-driver: $here/io-places.sh を読み込めません")\$" \
     "$compat_label" with_case_target U12 run_compat50_bash_with_unwritable_temp_files "$script" "$work/U12"
 fi
+
+place_case_tree U13 || exit 1
+with_case_target U13 run_without_neighbor_case listed-place.sh \
+  'U13 隣の listed-place.sh を読み込めなければ、そのことを出して検査できない' "$work/U13" || exit 1
 
 place_case_tree M1 || exit 1
 printf '\n#[macro_export]\nmacro_rules! read_env {\n    ($name:expr) => {\n        std::env::var($name).is_ok()\n    };\n}\n' \

@@ -11,18 +11,29 @@
 # Cargo.toml を書き換えた・crate を足したケースは置き直す。多くのケースは driver/other.rs の 3 行目に `std::thread::spawn` の
 # 呼び出しを 1 つ足し(`place_control`)、その 1 行だけ(`control_line`)か、それに足した行を加えたものが報告されるかで照らす。
 # 1 ケースの判定の綴りと照らし方は `cases-allowlist.sh` の `decision_of`。U1〜U11 は、検査できなかった理由が標準エラーに
-# 出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。M1・M2 は見ない形で、何も報告されない(`miss`)ことを照らす。
+# 出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。U12・U13 は、標準出力が空のファイルで、標準エラーがちょうど
+# 理由の 1 行だけかまで照らす(`run_sole_reason_case`)。M1・M2 は見ない形で、何も報告されない(`miss`)ことを照らす。
 # 走らせ方の例外は次のとおり。E6 は別のディレクトリから相対の根を渡し、E10 は `./` を付けずに根の親を `CDPATH` に入れて
 # 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして
 # 根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの `spawn_places`・
 # `non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。U5b は
 # U5 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
-# U6・U7・U9 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
+# U6・U7・U9 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `listed-place.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 # U10・U11 は、検査の写しの `spawn_places`・`non_spawning_thread_items` の中身をパイプの容量を超えるまで繰り返し(`cases-fixtures.sh` の
 # `rows_repeated_past_pipe_capacity_of`)、その写しを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)
 # 呼ぶ(`cases-allowlist.sh` の `run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行は、それが呼ぶ
 # `run_past_capacity_rows_case` の doc に書く)。
+# U12・U13 は domain の `clippy.toml` を消した根で、検査の写しを一時ファイルを書けなくして(`cases-fixtures.sh` の
+# `run_with_unwritable_temp_files`)呼ぶ。U12 の写しは、隣の `io-places.sh` の `io_places` の中身をパイプの容量を超えるまで繰り返した
+# もの(`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)、U13 の写しは隣の `*.sh` を元のまま写したもの
+# (`script_copy_of`)。U12 は、一時ファイルを書けない bash で、検査の `spawn_places`・`non_spawning_thread_items` の中身の
+# here-string が通り、繰り返した後の `io_places` の中身の here-string が落ちることを先に確かめ、U13 は、同じ bash で
+# `spawn_places`・`non_spawning_thread_items` の中身の here-string が通ることを先に確かめ(どの表もヒアドキュメントだが、
+# 一時ファイルを書けない bash でヒアドキュメントと here-string が落ちる大きさの境目は同じ)、成り立たなければ飛ばしたことを
+# `skip` の行で出す。
+# U14 は、隣の `*.sh` ごと置いた検査の写し(`script_copy_of`)から `io-places.sh` だけを消し、D1 と同じ木(違反を 1 つ持つ)の
+# 根を渡して呼ぶ。
 #
 # 使い方: bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -120,6 +131,43 @@ run_with_case_root() {
   local case_name="$1"
   shift
   with_case_target "$case_name" env "$@" bash "$script" "$work/$case_name"
+}
+
+# 検査を走らせて、検査できなかったこと(判定 unavailable)と、標準出力が空のファイルで、標準エラーがちょうど渡した 1 行
+# (改行で終わる)だけのファイルであることを照らす。標準出力が空でなければ判定の後ろに `(標準出力が空でない)` を、標準エラーが
+# 違えば `(標準エラーが理由の 1 行だけでない)` を付けて食い違いにし、標準出力と標準エラーを出す。
+#
+# $1 標準エラーに出るはずの 1 行
+# $2 ケース名
+# $3 以降 検査を走らせるコマンド
+run_sole_reason_case() {
+  local reason="$1" label="$2" status=0 decision
+  shift 2
+  "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
+  decision="$(decision_of "$work/stdout" "$work/stderr" "$status" '')"
+  [ ! -s "$work/stdout" ] || decision="$decision(標準出力が空でない)"
+  printf '%s\n' "$reason" >"$work/expected-stderr"
+  cmp -s "$work/expected-stderr" "$work/stderr" || decision="$decision(標準エラーが理由の 1 行だけでない)"
+  report unavailable "$decision" "$label"
+  [ "$decision" = unavailable ] && return 0
+  printf '       終了コード: %s\n' "$status"
+  sed 's/^/       標準出力: /' "$work/stdout"
+  sed 's/^/       標準エラー: /' "$work/stderr"
+  return 0
+}
+
+# 一時ファイルを書けない bash で、検査の `spawn_places` と `non_spawning_thread_items` の中身の here-string を読めるか
+# (`cases-fixtures.sh` の `here_string_readable_without_temp_files`)。
+own_tables_readable_without_temp_files() {
+  here_string_readable_without_temp_files "$(heredoc_of "$script" spawn_places)" &&
+    here_string_readable_without_temp_files "$(heredoc_of "$script" non_spawning_thread_items)"
+}
+
+# ケースの workspace の domain に clippy の設定が無いことを、検査が標準エラーに出す 1 行。
+#
+# $1 ケース名
+missing_domain_config_line_of() {
+  printf 'spawn-outside-thread-driver: %s/%s/crates/domain に clippy.toml も .clippy.toml もありません' "$work" "$1"
 }
 
 place_case_tree P1 || exit 1
@@ -288,8 +336,8 @@ report "spawn-outside-thread-driver: 根 $work/U5 に移れません" "$(bash "$
   'U5b 存在しない根を渡すと、標準エラーには根に移れないことの 1 行だけを出す'
 
 place_case_tree U6 || exit 1
-with_case_target U6 run_without_neighbor_case io-places.sh \
-  'U6 隣の io-places.sh を読み込めなければ、そのことを出して検査できない' "$work/U6" || exit 1
+with_case_target U6 run_without_neighbor_case listed-place.sh \
+  'U6 隣の listed-place.sh を読み込めなければ、そのことを出して検査できない' "$work/U6" || exit 1
 
 place_case_tree U7 || exit 1
 with_case_target U7 run_without_neighbor_case disallowed-clippy.sh \
@@ -313,5 +361,37 @@ place_case_tree U11 || exit 1
 run_past_capacity_table_case non_spawning_thread_items 'スレッドを起こさない項目の表 non_spawning_thread_items を読めません' \
   'U11 non_spawning_thread_items の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、non_spawning_thread_items を読めないことを出して検査できない' \
   "$work/U11-script" "$work/U11" with_case_target U11 || exit 1
+
+past_capacity_places_label='U12 隣の io-places.sh の io_places をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせても、io_places を読めないことでは止まらず、domain に clippy.toml も .clippy.toml も無いことだけを出して検査できない'
+past_capacity_places_script="$(script_copy_with_neighbor_table_past_capacity_of "$work/U12-script" io-places.sh io_places)" || exit 1
+past_capacity_places_premise=no
+own_tables_readable_without_temp_files &&
+  ! here_string_readable_without_temp_files "$(heredoc_of "$work/U12-script/io-places.sh" io_places)" &&
+  past_capacity_places_premise=yes
+if [ "$past_capacity_places_premise" = no ]; then
+  printf 'skip %s(一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通り、繰り返した後の io_places の here-string が落ちる、が成り立たないので飛ばした)\n' \
+    "$past_capacity_places_label"
+else
+  place_case_tree U12 && rm "$work/U12/crates/domain/clippy.toml" || exit 1
+  run_sole_reason_case "$(missing_domain_config_line_of U12)" "$past_capacity_places_label" \
+    with_case_target U12 run_with_unwritable_temp_files bash "$past_capacity_places_script" "$work/U12"
+fi
+
+original_places_label='U13 隣の io-places.sh を元のまま写した写しを、一時ファイルを書けなくして走らせると、domain に clippy.toml も .clippy.toml も無いことだけを出して検査できない'
+if ! own_tables_readable_without_temp_files; then
+  printf 'skip %s(一時ファイルを書けない bash で、spawn_places と non_spawning_thread_items の here-string が通る、が成り立たないので飛ばした)\n' \
+    "$original_places_label"
+else
+  original_places_script="$(script_copy_of "$work/U13-script")" || exit 1
+  place_case_tree U13 && rm "$work/U13/crates/domain/clippy.toml" || exit 1
+  run_sole_reason_case "$(missing_domain_config_line_of U13)" "$original_places_label" \
+    with_case_target U13 run_with_unwritable_temp_files bash "$original_places_script" "$work/U13"
+fi
+
+place_case_tree U14 && place_control U14 || exit 1
+without_places_script="$(script_copy_of "$work/U14-script")" && rm -- "$work/U14-script/io-places.sh" || exit 1
+run_case deny "$control_line" \
+  'U14 隣の io-places.sh が無くても、driver の他のファイルの thread::spawn を報告する' \
+  with_case_target U14 bash "$without_places_script" "$work/U14"
 
 exit "$cases_failed"
