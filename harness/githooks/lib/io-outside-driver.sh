@@ -13,7 +13,7 @@
 #   <ファイル>:<行>: use of a disallowed <method|macro|type> `<項目>`
 # 検査できないときは、理由を `io-outside-driver: <理由>` で標準エラーへ出して exit 2。理由は次のものと、
 # `disallowed-clippy.sh` の冒頭の理由。
-#   隣の `root-directory.sh`・`io-places.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
+#   隣の `root-directory.sh`・`io-places.sh`・`listed-place.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
 #   根に移れない / `<根>/crates/infrastructure/Cargo.toml` が無い
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
@@ -49,6 +49,7 @@ exit_unavailable() {
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
+. "$here/listed-place.sh" || exit_unavailable "$here/listed-place.sh を読み込めません"
 . "$here/disallowed-clippy.sh" || exit_unavailable "$here/disallowed-clippy.sh を読み込めません"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
@@ -62,7 +63,7 @@ heading='infrastructure の driver の外で I/O を使っています(I/O の�
 config_dir="$(disallowed_config_dir_of io-outside-driver "$root")" || exit 2
 
 # 一覧で禁止した項目の報告のうち、場所の外を指すものを違反とする(`disallowed-clippy.sh` の `disallowed_violations_awk` が呼ぶ)。
-# 場所は環境変数 `LISTED_PLACES` で受け取り、`io-places.sh` の `listed_place_awk` で照らす。
+# 場所は環境変数 `LISTED_PLACES` で受け取り、`listed-place.sh` の `listed_place_awk` で照らす。
 is_violation_awk='
 function is_violation(path, item) { return !is_listed_place(path) }
 '

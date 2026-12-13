@@ -117,6 +117,7 @@ harness/githooks/lib/crate-src-root.sh|harness/githooks/lib
 harness/githooks/lib/disallowed-clippy.sh|harness/githooks/lib
 harness/githooks/lib/files-by-name.sh|harness/githooks/lib
 harness/githooks/lib/io-places.sh|harness/githooks/lib
+harness/githooks/lib/listed-place.sh|harness/githooks/lib
 harness/githooks/lib/pair-brackets-check.sh|harness/githooks/lib
 harness/githooks/lib/rust-lexical.sh|harness/githooks/lib
 harness/githooks/lib/root-directory.sh|harness/githooks/lib

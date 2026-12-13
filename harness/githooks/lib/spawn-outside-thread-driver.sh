@@ -14,14 +14,14 @@
 #   <ファイル>:<行>: use of a disallowed method `<項目>`
 # 検査できないときは、理由を `spawn-outside-thread-driver: <理由>` で標準エラーへ出して exit 2。理由は次のものと、
 # `disallowed-clippy.sh` の冒頭の理由。
-#   隣の `root-directory.sh`・`io-places.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
+#   隣の `root-directory.sh`・`listed-place.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
 #   根に移れない / std のスレッドを起こしてよい場所の表 `spawn_places` か、スレッドを起こさない項目の表
 #   `non_spawning_thread_items` を読めない
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
 # 走らせ方は、その冒頭)。照らす crate は `--workspace` で選び、workspace のすべての crate(後から足す crate も)を照らす。
 # `--no-deps` は、すべての crate を選ぶここでは照らす範囲を変えない。単体テストと結合テスト(crate の `tests/`)も照らす。
-# 場所は `io-places.sh` の `listed_place_awk` で照らす(`io_places` は読まない)。
+# 場所は `listed-place.sh` の `listed_place_awk` で照らす。
 #
 # 見ない形
 # - `crates/domain` の一覧に無い std のスレッドを起こす項目(stable でないものと、std に後から足される(安定化される)もの)
@@ -44,7 +44,7 @@ exit_unavailable() {
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
-. "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"
+. "$here/listed-place.sh" || exit_unavailable "$here/listed-place.sh を読み込めません"
 . "$here/disallowed-clippy.sh" || exit_unavailable "$here/disallowed-clippy.sh を読み込めません"
 
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
@@ -52,7 +52,7 @@ root_argument="${1-.}"
 [ -n "$root_argument" ] || exit_unavailable "根が空です"
 root="$(with_root_as_cwd "$root_argument" pwd -P 2>/dev/null)" || exit_unavailable "根 $root_argument に移れません"
 
-# std のスレッドを起こしてよい場所。綴りは `io-places.sh` の `listed_place_awk` の doc(`io_places` と同じ綴り)。行を足すと、
+# std のスレッドを起こしてよい場所。綴りは `listed-place.sh` の冒頭の、場所の一覧の綴り。行を足すと、
 # その場所での起動を許す(緩む)。ラッパーが移って行を直し忘れたら、ラッパーの起動が報告されて落ちる。
 spawn_places="$(cat <<'spawn_places'
 crates/infrastructure/src/driver/thread.rs
