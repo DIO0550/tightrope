@@ -183,7 +183,8 @@ has_line_ending_with() {
 
 # `exposable_spellings` の行を 1 つずつ外した検査の写しをこのリポジトリの根で走らせ、外した行の綴り(行から最後の語を除いたもの)
 # で終わる違反の行(`: <綴り>`)が 1 行も出なかった綴りを `,` でつないで出す。どの綴りも出れば `なし`。
-# `exposable_spellings` を読めなければ `読めない`、行を外す前の写しが何か出すか、終了コードが 0 でなければ `外す前から出る`、
+# `exposable_spellings` を読めなければ `読めない`、行を外す前の写しが標準出力か標準エラーへ 1 バイトでも(改行・NUL だけでも)
+# 出すか、終了コードが 0 でなければ `外す前から出る`(1 バイトかで見る理由は `cases-allowlist.sh` の `decision_of`)、
 # 行を外した写しの終了コードが 0 でも 1 でもなければ `外した写しが検査できない`、`exposable_spellings` の行をループへ渡せなければ
 # (行を回す here-string を一時ファイルに書けないときなど)`行をループへ渡せない`。
 unused_exposable_spellings_of() {
@@ -194,8 +195,8 @@ unused_exposable_spellings_of() {
     return 0
   fi
   copy="$(script_copy_of "$work/c1-whole")" || return 1
-  output="$(bash "$copy" "$repo_root" 2>&1)" || status=$?
-  { [ "$status" -ne 0 ] || [ -n "$output" ]; } && reported_before_removal=yes
+  bash "$copy" "$repo_root" >"$work/c1-whole-output" 2>&1 || status=$?
+  { [ "$status" -ne 0 ] || [ -s "$work/c1-whole-output" ]; } && reported_before_removal=yes
   if [ "$reported_before_removal" = yes ]; then
     echo 外す前から出る
     return 0
