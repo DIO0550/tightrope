@@ -157,6 +157,7 @@ run_check "セッション URL の通知のテスト" bash .claude/hooks/session
 
 # CI の Red のコミットの検査(.github/workflows/red-commits.yml)の判定表。git と bash だけで走るので飛ばさない。
 run_check "Red のコミットの検査の判定表" bash .github/scripts/red-commits-cases.sh
+run_check "Red のコミットの検査の判定表の判定表" bash .github/scripts/red-commits-cases-cases.sh
 
 # jq を使うフックと CI のスクリプトのテスト。jq が無い環境では判定が変わっていなくても落ちるので飛ばす。
 command -v jq >/dev/null 2>&1 || skip_following_checks "jq が無い"
