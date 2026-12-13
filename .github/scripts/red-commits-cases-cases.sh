@@ -34,15 +34,16 @@
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
 # 読んだ判定を 6 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、E は決められないとき 1 で終わる
 # 写し、Q は決められないとき 127 で終わる写しで、どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーを
-# そのまま流す写しで `ok` になること。I は P の前提の対照で、包むだけでは理由の行の綴りが変わらないこと(P が落ちるのは前後の
-# 文字のためであること)を確かめる。I は E・Q の対照でもあり、E・Q の包みは返す終了コードのほかは I と同じなので、E・Q が
-# 落ちるのは終了コードのためであることを確かめる。
+# そのまま流す写しで `ok` になること。P の前提の対照は I と表の外の V の組で、I は包むだけでは理由の行の綴りが変わらないことを、
+# V は P の包みが理由の行の前後に文字を付けていることを確かめる(2 つで、P が落ちるのは前後の文字のためであることになる)。
+# I は E・Q の対照でもあり、E・Q の包みは返す終了コードのほかは I と同じなので、E・Q が落ちるのは終了コードのためであることを
+# 確かめる。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(R)でも、理由の行の前後に文字を
 # 付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること(写しが走り、包みが決められる側を壊していないことの
 # 対照)。写しのほかのケースと写しの終了コードは見ない。
 #
-# 表の外の 3 件(K1〜K3)は、壊さない写しの出力の行の数を、UNDECIDABLE の行のうち対象のケース名が `L<番号> ` で始まるもの
-# (拾い方の行)・`C<番号> ` で始まるもの(確かめ方の行)の数と照らす。表の行を数えるときも、出力の行がどちらのケースを
+# 表の外のうち K1〜K3 の 3 件は、壊さない写しの出力の行の数を、UNDECIDABLE の行のうち対象のケース名が `L<番号> ` で始まる
+# もの(拾い方の行)・`C<番号> ` で始まるもの(確かめ方の行)の数と照らす。表の行を数えるときも、出力の行がどちらのケースを
 # 報告したかを見るときも、ケース名の頭の綴りは同じ変数(`pick_case_name` / `check_case_name`)から組む。
 # - K1: `ok exit=2` で始まり拾い方のケースを報告した行の数が、拾い方の行の数とちょうど同じ。決められない側の拾い方のケースを
 #   UNDECIDABLE に載せずに足すと落ちる
@@ -54,6 +55,11 @@
 #   載せずに足すと落ちる。見出しを照らす確かめ方のケースは、標準エラーの行も照らすものを含めて数えない(見出しと標準エラーの
 #   行をどちらも照らすものは K2 が数える)。`exit=2` で始まる行の数と ` heading=` が続く行の数のどちらかを数えられなければ、
 #   引かずに `数えられない` と照らす
+#
+# 表の外の V1・V2 は、理由の行の前後に文字を付ける写しの包みと、同じ写しの移した先の検出器(`wrapped/` の下の同じ名前)を
+# `cases-fixtures.sh` の `framed_stderr_summary_of` で照らし、`exit=2 framed=yes` になること(V1 は `red-commits.sh`、V2 は
+# `check-red-commits.sh`)。V が走らせるのは包みと検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、引数を渡す経路の
+# 包みは照らさない。包みを写しの判定表を通さずに照らす理由は、その関数の doc が持つ。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -216,5 +222,12 @@ unheaded_check_exit2_lines=数えられない
 [ "$both_counted" = "yes" ] && unheaded_check_exit2_lines=$((check_exit2_lines - headed_check_exit2_lines))
 report "$check_rows" "$unheaded_check_exit2_lines" \
   "K3 壊さない写しの出力では、ok exit=2 で始まり heading= が続かない確かめ方のケースの行がちょうど $check_rows 行(UNDECIDABLE の確かめ方の行の数)"
+
+report 'exit=2 framed=yes' \
+  "$(framed_stderr_summary_of "$work/framed-reason/.github/scripts/red-commits.sh" "$work/framed-reason/.github/scripts/wrapped/red-commits.sh")" \
+  "V1 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、移した先の拾い方の標準エラーの各行を、前に ! を付けた行と後ろに ! を付けた行の順に出して 2 で終わる"
+report 'exit=2 framed=yes' \
+  "$(framed_stderr_summary_of "$work/framed-reason/.github/scripts/check-red-commits.sh" "$work/framed-reason/.github/scripts/wrapped/check-red-commits.sh")" \
+  "V2 理由の行の前後に文字を付ける写しの check-red-commits.sh の包みは、移した先の確かめ方の標準エラーの各行を、前に ! を付けた行と後ろに ! を付けた行の順に出して 2 で終わる"
 
 exit "$cases_failed"

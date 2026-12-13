@@ -16,7 +16,8 @@
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
-# 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むもの、字句で照らす判定表がフィクスチャに書いた `@<英字>@` を
+# 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むもの、行の並びの各行に前後の文字を付けた行を出すものと、
+# 前後に文字を付ける包みの標準エラーを包む先の検出器のそれと照らすもの、字句で照らす判定表がフィクスチャに書いた `@<英字>@` を
 # 戻すもの、根の下の `*.sh` を並べるものと、前提が成り立たずに飛ばしたケースの行を出すもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
@@ -505,6 +506,42 @@ verdict_of_case() {
     return 0
   fi
   echo "${line%% *}"
+}
+
+# 渡した行の並びの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にして、この順に出す。最後の行が改行で
+# 終わっていてもいなくても同じに出し、空の並びには何も出さない。
+#
+# $1 行の並び
+framed_lines_of() {
+  local line
+  [ -n "$1" ] || return 0
+  while IFS= read -r line; do
+    printf '! %s\n%s !\n' "$line" "$line"
+  done <<<"${1%$'\n'}"
+}
+
+# 前後に文字を付ける包みと、その包む先の検出器を、それぞれ `bash <パス>` で引数を渡さず標準入力を /dev/null にして走らせ、
+# `exit=<包みの終了コード> framed=<答え>` を出す。答えは、検出器の標準エラーが空なら `対照が空`、包みの標準エラーが
+# 検出器の標準エラーを `framed_lines_of` で包んだものと同じなら `yes`、ほかは `no`。標準エラーは末尾の空行も含めて比べる。
+#
+# Why(包みを直に照らす): 判定表の判定表が置く、理由の行の前後に文字を付ける写しは、包みの書き換えが何も出さずに失敗しても、
+# 前にだけ・後ろにだけ付けても、2 以外で終わっても、写しの判定表では正しく付けたときと同じく決められない側のケースが
+# ok にならない(理由の行がどれにも無い)ので、写しの判定表の判定からは包みが壊れたことを見分けられない。
+#
+# $1 前後に文字を付ける包み
+# $2 包む先の検出器
+framed_stderr_summary_of() {
+  local wrapper_stderr wrapper_status detector_stderr expected framed=no
+  wrapper_stderr="$(bash "$1" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
+  wrapper_status=$?
+  wrapper_stderr="${wrapper_stderr%x}"
+  detector_stderr="$(bash "$2" </dev/null 2>&1 >/dev/null; printf x)"
+  detector_stderr="${detector_stderr%x}"
+  expected="$(framed_lines_of "$detector_stderr"; printf x)"
+  expected="${expected%x}"
+  [ "$wrapper_stderr" = "$expected" ] && framed=yes
+  [ -n "$detector_stderr" ] || framed=対照が空
+  printf 'exit=%s framed=%s\n' "$wrapper_status" "$framed"
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで

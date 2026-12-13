@@ -3,10 +3,11 @@
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
-# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先の
-# パスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
-# (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。
-# `verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
+# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、前後に文字を付ける包みの
+# 標準エラーを包む先の検出器のそれと照らす `framed_stderr_summary_of`(期待する行は `framed_lines_of` が検出器の標準エラーから
+# 組む)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先のパスに何があるかを照らす。写し先の
+# パスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか(`entry_of`)。`case_line_of` は組んだ出力を
+# 直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
@@ -30,6 +31,14 @@
 #   何も出さずに標準エラーへ出して 2 を返す(`skipped_cases_result_of`)。期待の行は `@skip@` と書いて `spelled_out` で戻す
 #   (書いたままにすると `harness/githooks/lib/skipped-case-lines-cases.sh` に掛かる)
 # - P3: `report_skipped_cases` は `cases_reported`・`cases_failed` を変えない
+# - W1〜W7・W9: `framed_stderr_summary_of` に、標準エラーへ決まった中身を出して決まった終了コードで終わる偽の包みと検出器
+#   (`place_stderr_program`・`place_stderr_text_program`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
+#   各行の前に `! ` を付けた行と後ろに ` !` を付けた行をこの順に出す包みは `framed=yes`(W1。末尾の空行を落とす・行頭の
+#   字下げを落とすと no になる)、何も出さない・前にだけ付ける・後ろにだけ付ける包みは `framed=no`(W2〜W4)、検出器の
+#   標準エラーが空なら `framed=対照が空`(W5)、`exit=` は包みの終了コード(W6)。包みも検出器も標準エラーに何も出さなければ、
+#   2 つが同じでも `framed=対照が空`(W7)。検出器の標準エラーの最後の行が改行で終わらなくても、その行まで正しく付けた包みは
+#   `framed=yes`(W9)
+# - W8: `framed_lines_of` は空の並びに何も出さない
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -285,5 +294,64 @@ counts_before_skip="$cases_reported:$cases_failed"
 report_skipped_cases '前提が成り立たない' P3対象 >/dev/null
 report "$counts_before_skip" "$cases_reported:$cases_failed" \
   "P3 report_skipped_cases は、cases_reported と cases_failed を変えない"
+
+
+# 前後に文字を付ける包みの標準エラーを照らす
+
+# `$work/framing/<名前>.sh` に、渡した行を 1 行ずつ標準エラーへ出し、渡した終了コードで終わるプログラムを置く。行を渡さなければ
+# 標準エラーへ何も出さない。置けなければ 1 を返す。
+#
+# $1   名前
+# $2   終了コード
+# $3.. 標準エラーへ出す行
+place_stderr_program() {
+  local name="$1" status="$2" text=""
+  shift 2
+  [ "$#" -eq 0 ] || text="$(printf '%s\n' "$@"; printf x)"
+  place_stderr_text_program "$name" "$status" "${text%x}"
+}
+
+# `$work/framing/<名前>.sh` に、渡した文字列を改行を足さずにそのまま標準エラーへ出し、渡した終了コードで終わるプログラムを置く。
+# 置けなければ 1 を返す。
+#
+# $1 名前
+# $2 終了コード
+# $3 標準エラーへ出す文字列
+place_stderr_text_program() {
+  {
+    printf 'printf %%s %q >&2\n' "$3"
+    printf 'exit %s\n' "$2"
+  } | place_program "$work/framing/$1.sh"
+}
+
+place_stderr_program detector 2 '  字下げした行' '' || exit 1
+place_stderr_program empty-detector 2 || exit 1
+place_stderr_program framed 2 '!   字下げした行' '  字下げした行 !' '! ' ' !' || exit 1
+place_stderr_program silent 2 || exit 1
+place_stderr_program front-only 2 '!   字下げした行' '! ' || exit 1
+place_stderr_program back-only 2 '  字下げした行 !' ' !' || exit 1
+place_stderr_program framed-exit-one 1 '!   字下げした行' '  字下げした行 !' '! ' ' !' || exit 1
+place_stderr_text_program unterminated-detector 2 $'一行目\n  二行目' || exit 1
+place_stderr_program unterminated-framed 2 '! 一行目' '一行目 !' '!   二行目' '  二行目 !' || exit 1
+
+report 'exit=2 framed=yes' "$(framed_stderr_summary_of "$work/framing/framed.sh" "$work/framing/detector.sh")" \
+  "W1 字下げした行で始まり末尾が空行の標準エラーの各行を、前に ! を付けた行と後ろに ! を付けた行の順に出して 2 で終わる包みは framed=yes"
+report 'exit=2 framed=no' "$(framed_stderr_summary_of "$work/framing/silent.sh" "$work/framing/detector.sh")" \
+  "W2 標準エラーに何も出さずに 2 で終わる包みは framed=no"
+report 'exit=2 framed=no' "$(framed_stderr_summary_of "$work/framing/front-only.sh" "$work/framing/detector.sh")" \
+  "W3 各行の前にだけ文字を付ける包みは framed=no"
+report 'exit=2 framed=no' "$(framed_stderr_summary_of "$work/framing/back-only.sh" "$work/framing/detector.sh")" \
+  "W4 各行の後ろにだけ文字を付ける包みは framed=no"
+report 'exit=2 framed=対照が空' "$(framed_stderr_summary_of "$work/framing/framed.sh" "$work/framing/empty-detector.sh")" \
+  "W5 包む先の検出器の標準エラーが空なら framed=対照が空"
+report 'exit=1 framed=yes' "$(framed_stderr_summary_of "$work/framing/framed-exit-one.sh" "$work/framing/detector.sh")" \
+  "W6 正しく付けて 1 で終わる包みは exit=1 framed=yes(exit= は包みの終了コード)"
+report 'exit=2 framed=対照が空' "$(framed_stderr_summary_of "$work/framing/silent.sh" "$work/framing/empty-detector.sh")" \
+  "W7 包みも検出器も標準エラーに何も出さずに 2 で終わるなら、2 つの標準エラーが同じでも framed=対照が空"
+framed_lines_of_empty_bytes="$(framed_lines_of '' | wc -c)"
+report 0 "$((framed_lines_of_empty_bytes))" \
+  "W8 framed_lines_of は空の並びに何も出さない(0 バイト)"
+report 'exit=2 framed=yes' "$(framed_stderr_summary_of "$work/framing/unterminated-framed.sh" "$work/framing/unterminated-detector.sh")" \
+  "W9 検出器の標準エラーの最後の行が改行で終わらなくても、その行まで前に ! を付けた行と後ろに ! を付けた行の順に出す包みは framed=yes"
 
 exit "$cases_failed"
