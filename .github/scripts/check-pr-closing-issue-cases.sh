@@ -74,13 +74,13 @@ run_case 1 "$no_issue"  1 "$record_modified" '記録ファイルの変更だけ�
 run_case 1 "$no_issue"  1 "$sibling_folder"  'harness/records- で始まる別フォルダは記録 PR ではない'
 run_case 1 "$no_issue"  1 "$nested_path"     'パスの途中に harness/records/ を含むだけのものは記録 PR ではない'
 run_case 1 "$no_issue"  1 "$records_readme"  'harness/records/ でも pr-<番号>.md でなければ記録 PR ではない'
+run_case 0 "$one_issue" null null            'C1 閉じる Issue があれば、変更したファイルの件数と中身が null でも通す'
 
 # --- 問い合わせの再試行と問い合わせ直し ---
 #
 # `gh` を差し替えて、GitHub の API が 5xx を返したとき・閉じる Issue がまだ反映されて
-# いないときの振る舞いを固定する。スタブは呼び出しごとに `STUB_REPLIES` の語を 1 つずつ
-# 返す(`fail` = 5xx / `empty` = 閉じる Issue が空 / `linked` = 閉じる Issue あり)。
-# 語が尽きたら `linked`。待ち時間は `PR_CLOSING_ISSUE_LINK_WAIT=0` と `PR_CLOSING_ISSUE_RETRY_WAIT=0` で消す。
+# いないときの振る舞いを固定する。スタブが語ごとに何を返すかは `place_gh_stub` の doc が持つ。
+# 待ち時間は `PR_CLOSING_ISSUE_LINK_WAIT=0` と `PR_CLOSING_ISSUE_RETRY_WAIT=0` で消す。
 # いちばん守りたいのは「3 回とも駄目なら赤」。ここが黙って通るようになると、
 # 問い合わせに失敗しただけの PR・閉じ忘れた PR が緑になる。
 #
@@ -92,7 +92,9 @@ run_case 1 "$no_issue"  1 "$records_readme"  'harness/records/ でも pr-<番号
 # 表から踏めなくなる。
 not_record='[{"path":"AGENTS.md","changeType":"MODIFIED"}]'
 
-# `gh` のスタブを置き場の `bin/` に置き、スタブが返す `empty.json`・`linked.json` を置き場の直下に置く。
+# `gh` のスタブを置き場の `bin/` に置き、スタブが返す `empty.json`(閉じる Issue が空)・`linked.json`(閉じる Issue あり)を
+# 置き場の直下に置く。スタブは呼び出しごとに `STUB_REPLIES` の語を 1 つずつ読み(語が尽きたら `linked`)、`fail` なら 5xx で
+# 落ち、それ以外の語なら置き場の `<語>.json` を返す(`empty`・`linked` の外の語のファイルは呼ぶ側が置く)。
 # 変更したファイルは `STUB_FILES_TOTAL`(既定 9)と `STUB_FILES`(既定は記録でない 1 件)で差し替える。
 # 置けなければ 1 を返す。
 #
@@ -180,7 +182,7 @@ PR_ACTION=opened STUB_REPLIES='empty' STUB_FILES_TOTAL=1 \
 
 # --- 問い合わせ結果を読めないとき ---
 #
-# 問い合わせ結果を読めないとき(一時ファイルを書けない bash で here-string が渡らない、jq が落ちる)に、閉じ忘れの案内を
+# 問い合わせ結果を読めないとき(どんな形を読めないとするかは `check-pr-closing-issue.sh` 冒頭の doc)に、閉じ忘れの案内を
 # 出さず、問い合わせ直しもせずに、何を読めなかったかを理由の行として標準エラーにちょうど 1 件出して exit 1 で終えることを
 # 固定する。終了コードだけでは閉じ忘れの赤と区別できない(問い合わせの節と同じ)ので、照らす形は `run_unreadable_case` が持つ。
 #
@@ -192,6 +194,11 @@ PR_ACTION=opened STUB_REPLIES='empty' STUB_FILES_TOTAL=1 \
 # R3・R4・R6・R7 は、配列の位置に文字列を置いた問い合わせ結果で実物の jq を落とす(変更したファイルの `nodes`・閉じる Issue の
 # `nodes`)。R5 だけは、記録 PR と判定できた結果から同じ式で記録のパスを読むので実物の jq では落とせず、その呼び出しの綴りで
 # だけ落ちる偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)を PATH の先頭に足して走らせる。
+# R8〜R17 は、読み手が期待する形でない問い合わせ結果を実物の jq に渡す。本文が空(R8。0 バイトのファイル)・本文が空白だけ(R9)・
+# JSON の値が 2 つ(R17)・`pullRequest` が null(R16)・閉じる Issue の `nodes` がオブジェクト(R15)・その要素の `number` が null(R14)
+# なら閉じる Issue を、閉じる Issue が空で、変更したファイルが null(R10・R11)・その `nodes` が null(R12)・`totalCount` が null(R13)
+# なら変更したファイルを読めないとする。R9・R11 は PR を作った直後にスタブが返す結果で、スタブの語 `blank`・`files-null` が返す
+# ファイルはそれぞれの置き場に置く。
 unreadable_work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$unreadable_work"' EXIT
 
@@ -280,5 +287,58 @@ result_json '"x"' 9 "$not_record" >"$unreadable_work/R7/garbled.json" || exit 1
 PR_ACTION=synchronize STUB_REPLIES='garbled' run_unreadable_case "$unreadable_work/R7/count" "$closing_unreadable" \
   'R7 PR を作った直後でなくても、閉じる Issue を読めなければ、そのことを出して落とす' \
   with_stubbed_gh "$unreadable_work/R7" bash "$script"
+
+: >"$unreadable_work/no-body.json" || exit 1
+run_unreadable_case '' "$closing_unreadable" \
+  'R8 問い合わせ結果の本文が空なら、閉じ忘れとせず、閉じる Issue を読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/no-body.json"
+
+place_gh_stub "$unreadable_work/R9" || exit 1
+printf '  ' >"$unreadable_work/R9/blank.json" || exit 1
+PR_ACTION=opened STUB_REPLIES='blank' run_unreadable_case "$unreadable_work/R9/count" "$closing_unreadable" \
+  'R9 PR を作った直後に問い合わせ結果の本文が空白だけなら、問い合わせ直しを待たずに、閉じる Issue を読めないことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R9" bash "$script"
+
+result_json "$no_issue" 1 "$record" | jq '.data.repository.pullRequest.files = null' \
+  >"$unreadable_work/files-null.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R10 閉じる Issue が空で変更したファイルが null なら、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/files-null.json"
+
+place_gh_stub "$unreadable_work/R11" || exit 1
+cp "$unreadable_work/files-null.json" "$unreadable_work/R11/files-null.json" || exit 1
+PR_ACTION=opened STUB_REPLIES='files-null' run_unreadable_case "$unreadable_work/R11/count" "$files_unreadable" \
+  'R11 PR を作った直後に閉じる Issue が空で変更したファイルが null なら、問い合わせ直さずに、変更したファイルを読めないことを出して落とす' \
+  with_stubbed_gh "$unreadable_work/R11" bash "$script"
+
+result_json "$no_issue" 1 null >"$unreadable_work/files-nodes-null.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R12 閉じる Issue が空で変更したファイルの中身が null なら、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/files-nodes-null.json"
+
+result_json "$no_issue" null "$record" >"$unreadable_work/files-total-null.json" || exit 1
+run_unreadable_case '' "$files_unreadable" \
+  'R13 閉じる Issue が空で変更したファイルの件数が null なら、閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/files-total-null.json"
+
+result_json '[{"number":null}]' 9 "$not_record" >"$unreadable_work/issue-number-null.json" || exit 1
+run_unreadable_case '' "$closing_unreadable" \
+  'R14 閉じる Issue の番号が null なら、通さずに、閉じる Issue を読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/issue-number-null.json"
+
+result_json '{"first":{"number":517}}' 9 "$not_record" >"$unreadable_work/issue-nodes-object.json" || exit 1
+run_unreadable_case '' "$closing_unreadable" \
+  'R15 閉じる Issue の並びが配列でなくオブジェクトなら、通さずに、閉じる Issue を読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/issue-nodes-object.json"
+
+jq -n '{data: {repository: {pullRequest: null}}}' >"$unreadable_work/pull-request-null.json" || exit 1
+run_unreadable_case '' "$closing_unreadable" \
+  'R16 PR が null なら、閉じる Issue を空と読まずに、読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/pull-request-null.json"
+
+cat "$unreadable_work/linked.json" "$unreadable_work/linked.json" >"$unreadable_work/two-results.json" || exit 1
+run_unreadable_case '' "$closing_unreadable" \
+  'R17 問い合わせ結果に JSON の値が 2 つ並んでいたら、通さずに、閉じる Issue を読めないことを出して落とす' \
+  bash "$script" "$unreadable_work/two-results.json"
 
 exit "$failed"

@@ -2,8 +2,9 @@
 #
 # この PR がマージ時に閉じる Issue を持っているかを検査する。1 件も無ければ exit 1。
 #
-# 問い合わせ結果を読めないとき(一時ファイルを書けない bash で here-string が渡らない、jq が落ちる)は、閉じ忘れの
-# 案内を出さず、何を読めなかったかを標準エラーへ出して exit 1。問い合わせが 3 回とも通らないときと同じ赤。
+# 問い合わせ結果を読めないとき(一時ファイルを書けない bash で here-string が渡らない、jq が落ちる、結果が空・空白だけ・
+# JSON の値がちょうど 1 つでない・期待する形でない)は、閉じ忘れの案内を出さず、何を読めなかったかを標準エラーへ出して
+# exit 1。問い合わせが 3 回とも通らないときと同じ赤。
 #
 # **判定は本文の綴りではなく、GitHub の GraphQL `closingIssuesReferences` に聞く。**
 # 自前の正規表現で本文を見ると、`Closes: #1` のように GitHub が実際にはリンクしない
@@ -38,6 +39,7 @@ set -euo pipefail
 # 検査そのものが信用されなくなる。3 回とも駄目なら赤にする(握りつぶさない)。
 # 失敗の種類では分けない。権限エラーのように再試行で変わらないものも結局赤になるので、
 # 分けても結果が変わらず、`gh` のエラーは毎回ログに出る。
+# `gh` が 0 で終われば、本文が空でも再試行しない(その後の扱いは `refetch_while_awaiting_link` の doc)。
 # `PR_CLOSING_ISSUE_RETRY_WAIT`(既定 5)は判定表が待ちを 0 にするための差し替え口。
 fetch_pull_request() {
   local attempt response
@@ -74,21 +76,29 @@ exit_unreadable_result() {
 }
 
 # 問い合わせ結果が閉じる Issue を「#1 #2」の形で返す。無ければ空。
+# 読めるのは、結果が JSON の値ちょうど 1 つで、閉じる Issue の `nodes` が配列で、その要素がすべて数の `number` を持つときだけ。
 # 読めなければ 0 以外を返し、呼ぶ側が exit_unreadable_result で受ける
 closing_issues_of() {
-  jq -r '.data.repository.pullRequest.closingIssuesReferences.nodes
-         | map("#\(.number)") | join(" ")' <<<"$1"
+  jq -sr 'def is_numbered_issue_list: type == "array" and all(.[]; (.number | type) == "number");
+          if length != 1 then error("JSON の値がちょうど 1 つでない") else .[0] end
+          | .data.repository.pullRequest.closingIssuesReferences.nodes
+          | if is_numbered_issue_list then . else error("閉じる Issue の形でない") end
+          | map("#\(.number)") | join(" ")' <<<"$1"
 }
 
 # 記録 PR かどうか。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形。
-# 変更したファイルを読めなければ 0 / 1 を返さず、exit_unreadable_result で終える
+# 変更したファイルを読めるのは、結果が JSON の値ちょうど 1 つで、`files` の `totalCount` が数、`nodes` が配列のときだけ。
+# 読めなければ 0 / 1 を返さず、exit_unreadable_result で終える
 is_record_pull_request() {
   local verdict
   verdict="$(
-    jq -r '.data.repository.pullRequest.files
-           | .totalCount == 1
-             and .nodes[0].changeType == "ADDED"
-             and (.nodes[0].path | test("^harness/records/pr-[0-9]+\\.md$"))' <<<"$1"
+    jq -sr 'def is_counted_file_list: (.totalCount | type) == "number" and (.nodes | type) == "array";
+            if length != 1 then error("JSON の値がちょうど 1 つでない") else .[0] end
+            | .data.repository.pullRequest.files
+            | if is_counted_file_list then . else error("変更したファイルの形でない") end
+            | .totalCount == 1
+              and .nodes[0].changeType == "ADDED"
+              and (.nodes[0].path | test("^harness/records/pr-[0-9]+\\.md$"))' <<<"$1"
   )" || exit_unreadable_result '変更したファイル'
   [ "$verdict" = "true" ]
 }
