@@ -11,16 +11,22 @@
 # `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
 # 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 6 つ。
 # - 壊さない: 写したまま
-# - 理由を差し替える: 写しの `lock-publish-age.sh` を `wrapped-lock-publish-age.sh` に改名し、`lock-publish-age.sh` の位置に、
-#   同じディレクトリの `wrapped-lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。包みは標準出力と終了コードを
+# - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
+#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、`lock-publish-age.sh` の位置に、
+#   `.github/wrapped/lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。包みは標準出力と終了コードを
 #   変えず、終了コードが 2 のときだけ標準エラーを `lock-publish-age: 決められない` の 1 行に差し替える
-# - 自分の理由の行だけを落とす: 理由を差し替える写しと同じく改名して包みを置く。包みは標準出力と終了コードを変えず、
+# - 自分の理由の行だけを落とす: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーから `lock-publish-age: ` で始まる行を落とす(curl・bash が出した行は残る)
-# - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく改名して包みを置く。包みは標準出力と終了コードを変えず、
+# - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にする(どちらの行も
 #   全体は理由の行と一致しないが、行頭だけ・行末だけで照らせば片方が当たる)
 # - 標準エラーをそのまま流す: 理由を差し替える写しと同じ形で包みを置く。包みは標準出力・標準エラー・終了コードを変えない
 # - 検出器が無い: 写しの `lock-publish-age.sh` を消す(判定表が走らせる bash が 127 で終わる)
+#
+# 移した先のファイル名を `lock-publish-age.sh` のまま保つのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から
+# 作られるため(`lib/commit-range.sh` の冒頭)。移した先を `.github/scripts` と同じ深さの `.github/wrapped` にするのは、
+# 検出器が自分のディレクトリから `../../` で `harness/deps/lib/publish-age.sh` と `.cargo/config.toml` を読むため。
+# `.github/wrapped/lib` に写すのは、移した先の検出器が隣の `lib/` を読み込むため。
 #
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
 # 読んだ判定を 5 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、M は検出器が無い写しで、
@@ -54,7 +60,7 @@ trap 'rm -rf "${work:?}"' EXIT
 # 標準エラーをそのまま出してその終了コードで終わる。
 wrapper_capture_lines=(
   'exec 3>&1'
-  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-lock-publish-age.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
+  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/lock-publish-age.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
   'status=$?'
   'errors="${errors%x}"'
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
@@ -99,13 +105,17 @@ place_copy() {
   esac
 }
 
-# 写しの `lock-publish-age.sh` を同じディレクトリの `wrapped-lock-publish-age.sh` に改名し、`lock-publish-age.sh` の位置に、
-# 標準入力から読んだ中身の包みを置く。改名できない・置けなければ 1 を返す。
+# 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し、`.github/wrapped/lib` に
+# `.github/scripts/lib` の `*.sh` を写し、`lock-publish-age.sh` の位置に、標準入力から読んだ中身の包みを置く。移せない・
+# 写せない・置けなければ 1 を返す。
 #
 # $1 写したツリー
 place_detector_wrapper() {
-  mv -- "$1/.github/scripts/lock-publish-age.sh" "$1/.github/scripts/wrapped-lock-publish-age.sh" || return 1
-  place_program "$1/.github/scripts/lock-publish-age.sh"
+  local scripts="$1/.github/scripts" wrapped="$1/.github/wrapped"
+  mkdir -p "$wrapped" || return 1
+  mv -- "$scripts/lock-publish-age.sh" "$wrapped/lock-publish-age.sh" || return 1
+  place_script_copies "$repo_root/.github/scripts/lib" "$wrapped/lib" || return 1
+  place_program "$scripts/lock-publish-age.sh"
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
