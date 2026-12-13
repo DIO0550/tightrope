@@ -15,15 +15,17 @@
 # (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。R9b は R9 の標準エラーに、偽の
 # cargo が出した文言があるかを照らす。F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
-# 走らせ、検査が見出しの行を出して落ちたか(`pass / deny / broken`)を照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を
-# workspace の lints で deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで
-# clippy を走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H5・M5・M7 は
-# 整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16 は落ちる doctest を持つクレートで、T13・T14・M13・M14 は
-# rustflags で cfg を渡さなければ落ちる単体テストを持ち、その cfg を Cargo.toml の check-cfg に登録したクレートで test を
-# 走らせる。M2 は先に同じ target で rustc のラッパを挟んだ `cargo clippy` を、M6 は先に同じ target で G17 のプログラムを
-# `RUSTDOC` に渡した `cargo doc` を、T5 は先に同じ target で何もせずに通る rustdoc を `RUSTDOC` に渡した `cargo test` を
-# 走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を走らせる側で塞がなくても検査が外れない経路で、落ちる
-# (`deny`)ことを照らす。M1〜M7・M13・M14 は見ない形(検査が外れるのを受け入れた経路。M8〜M12 は
+# 走らせ、検査が見出しの行を出して落ちたか(`pass / deny / broken exit=<終了コード>`、クレートが無ければ `broken`)を照らす。F12
+# は、判定が `broken` で始まれば後ろに ` heading=<標準エラーに型エラーの見出し `error[E0308]: mismatched types` の行が
+# あるか(yes / no)>` を足して照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の lints で deny に
+# したクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
+# 走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H5・M5・M7 は
+# 整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16 は落ちる doctest を
+# 持つクレートで、T13・T14・M13・M14 は rustflags で cfg を渡さなければ落ちる単体テストを持ち、その cfg を Cargo.toml の
+# check-cfg に登録したクレートで test を走らせる。M2 は先に同じ target で rustc のラッパを挟んだ `cargo clippy` を、M6 は先に
+# 同じ target で G17 のプログラムを `RUSTDOC` に渡した `cargo doc` を、T5 は先に同じ target で何もせずに通る rustdoc を
+# `RUSTDOC` に渡した `cargo test` を走らせておく。名前に「(塞がなくてよい)」と付けた行は、検査を走らせる側で塞がなくても検査が
+# 外れない経路で、落ちる(`deny`)ことを照らす。M1〜M7・M13・M14 は見ない形(検査が外れるのを受け入れた経路。M8〜M12 は
 # `rust-checks-toolchain-cases.sh`)で、期待は通る(`pass`)。T14 も期待は通る(`pass`)。
 # M13 は runner を置いたディレクトリを PATH の先頭に足し、runner をその名前で渡す。M14 は runner を `[target.<手元の triple>]` の
 # 形で、配列の形で書く(`$CARGO_HOME/config.toml` に triple の形や cfg の形の runner があっても、M14 の runner が使われる)。
@@ -283,7 +285,8 @@ done
 # 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして検査を走らせ、判定を出す。
 #   pass    検査が exit 0
 #   deny    検査が落ち、標準出力か標準エラーに見出しの行($2)がある
-#   broken  それ以外(型エラーなど別の理由で落ちたとき・クレートのディレクトリが無いときを含む)
+#   broken exit=<検査の終了コード>  検査が見出しの行を出さずに落ちた(型エラーなど別の理由で落ちたときを含む)
+#   broken  クレートのディレクトリが無い
 #
 # $1 検査の名前(`rust-checks.sh` の第 1 引数)
 # $2 見出しの行の正規表現(`grep` に渡す)
@@ -307,7 +310,7 @@ check_decision_of() {
     echo deny
     return 0
   fi
-  echo broken
+  echo "broken exit=$status"
 }
 
 # clippy の検査を走らせ、`unwrap_used` の診断(`unwrap_diagnostic_pattern`)で判定を出す(`check_decision_of`)。
@@ -378,7 +381,11 @@ mistyped_source='pub fn lint_name() -> i32 {
 }
 '
 f12="$(crate_with_denied_unwrap_of f12 "$mistyped_source")" || exit 1
-report broken "$(unwrap_decision_of "$f12")" \
+f12_decision="$(unwrap_decision_of "$f12")"
+mismatched_types_heading=no
+grep -qxF 'error[E0308]: mismatched types' "$f12/../stderr" && mismatched_types_heading=yes
+[[ "$f12_decision" == broken* ]] && f12_decision+=" heading=$mismatched_types_heading"
+report "broken exit=101 heading=yes" "$f12_decision" \
   "F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない"
 
 # 受け取った引数のまま次のプログラムを起動し、末尾に `-A clippy::unwrap_used` を足す rustc のラッパ。

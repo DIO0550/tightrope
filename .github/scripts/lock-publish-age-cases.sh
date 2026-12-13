@@ -11,7 +11,10 @@
 #   0 / 1  `pass` / `deny` に続けて `commits=<N> checked=<M> denied=<name@version,...>`。N と M は最後の行
 #          `lock-publish-age: <base>..<head> の <N> コミットを見て、足した版 <M> 件を確かめた` から読み
 #          (その形でなければ `?`)、denied は「日経っていない」で終わる行の版を名前の順に並べる
-#   2      `broken reason=<標準エラーに何か出たか>`
+#   2      `broken`。標準出力は照らさない。決められない側のケースは、要約が `broken` なら後ろに ` reason=<照らした結果>` を
+#          足す(`undecidable_summary_of`)。照らすのは、ケースごとに決めた理由の行の全体(`cases-allowlist.sh` の
+#          `literal_ere_of` に通して `^…$` で囲む)に当たる行が標準エラーにあるか(`cases-allowlist.sh` の `missing_reasons_of`)で、
+#          あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
 #   それ以外 `exit<N>`
 #
 # 偽の index と設定は、環境変数 `LOCK_PUBLISH_AGE_INDEX_URL`(sparse index の根)と
@@ -20,10 +23,9 @@
 #
 # G17 は、`base@1.0.0`・`fresh@1.0.0` と path の版 `p00000@0.1.0@path`〜`p01199@0.1.0@path`(`path_package_count` 件)を
 # 並べた Cargo.lock を 1 つのコミットで足す。G18 は G17 と同じリポジトリで、検出器を一時ファイルを書けなくして
-# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせ、要約が `broken` なら後ろに
-# ` reason_line=<標準エラーに `lock-publish-age: 確かめる版の一覧を 1 行も読めない` の行があるか>` を足して照らす。G18 は、
-# 一時ファイルを書けなくした bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の
-# 記録を `path_package_count` + 1 行並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせる。G18 は、一時ファイルを書けなくした bash で、その Cargo.lock の
+# here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を `path_package_count` + 1 行並べた here-string が
+# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -32,6 +34,7 @@ detector="$scripts_dir/lock-publish-age.sh"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$repo_root/harness/githooks/lib/cases-allowlist.sh" || exit 1
 
 isolate_git_env
 unset LOCK_PUBLISH_AGE_INDEX_URL LOCK_PUBLISH_AGE_CONFIG
@@ -186,15 +189,12 @@ run_detector() {
 #
 # $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
 summary_of_command() {
-  local output status=0 reason=no
+  local output status=0
   output="$("$@" 2>"$run_stderr")" || status=$?
   case "$status" in
     0) printf 'pass %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
     1) printf 'deny %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
-    2)
-      [ -s "$run_stderr" ] && reason=yes
-      printf 'broken reason=%s' "$reason"
-      ;;
+    2) printf 'broken' ;;
     *) printf 'exit%s' "$status" ;;
   esac
 }
@@ -204,6 +204,37 @@ summary_of_command() {
 # $@ `run_detector` へ渡す引数
 summary_of() {
   summary_of_command run_detector "$@"
+}
+
+# 渡したコマンドを走らせ、終了コードごとの要約を出す(`summary_of_command`)。要約が `broken` なら、理由の行を照らした結果
+# ` reason=<yes|no|unverifiable>` を後ろに足す(照らし方はこのファイルの冒頭)。標準エラーは `$run_stderr` に残す。
+#
+# $1   標準エラーに出るはずの理由の行の全体
+# $2.. 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
+undecidable_summary_of_command() {
+  local reason_line="$1" summary missing reason=unverifiable
+  shift
+  summary="$(summary_of_command "$@")"
+  if [ "$summary" != broken ]; then
+    printf '%s' "$summary"
+    return 0
+  fi
+  if missing="$(missing_reasons_of "$run_stderr" "^$(literal_ere_of "$reason_line")\$")"; then
+    reason=yes
+    [ -z "$missing" ] || reason=no
+  fi
+  printf 'broken reason=%s' "$reason"
+}
+
+# 検出器を走らせ(`run_detector`)、要約に理由の行を照らした結果を足して出す(`undecidable_summary_of_command`)。標準エラーは
+# `$run_stderr` に残す。
+#
+# $1   標準エラーに出るはずの理由の行の全体
+# $2.. `run_detector` へ渡す引数
+undecidable_summary_of() {
+  local reason_line="$1"
+  shift
+  undecidable_summary_of_command "$reason_line" run_detector "$@"
 }
 
 # --- 足した時刻で見る ---
@@ -293,7 +324,8 @@ start_repo r11
 note_at "$added_at" "first note"
 write_lock base@1.0.0 old@1.0.0
 commit_at "$later" "adds old"
-report "broken reason=yes" "$(summary_of "$missing_index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: old の版の一覧を file://$missing_index から読めない" \
+  "$missing_index" "$fourteen_days" main pr)" \
   "R11 R10 と同じ読めない index で lock を変えれば exit 2(R10 の対照)"
 
 # --- source ---
@@ -313,7 +345,8 @@ report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fo
 start_repo r14
 write_lock base@1.0.0 old@1.0.0 other@1.0.0@other
 commit_at "$added_at" "adds old and other"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: other 1.0.0 の source 'registry+https://example.invalid/index' は crates.io 以外の registry で、公開の時刻を読む先が無い" \
+  "$index" "$fourteen_days" main pr)" \
   "R14 crates.io 以外の registry は exit 2"
 
 # --- 期間 ---
@@ -329,7 +362,8 @@ report "deny commits=1 checked=3 denied=four@1.0.0,two@1.0.0" "$(summary_of "$in
 start_repo r17
 write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
-report "broken reason=yes" "$(summary_of "$index" "$no_age" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $no_age の [registry] の global-min-publish-age を \"N days\" として 1 つ読めない" \
+  "$index" "$no_age" main pr)" \
   "R17 設定に期間が無ければ exit 2"
 
 # --- index ---
@@ -337,19 +371,20 @@ report "broken reason=yes" "$(summary_of "$index" "$no_age" main pr)" \
 start_repo r18
 write_lock base@1.0.0 old@9.9.9
 commit_at "$added_at" "adds old 9.9.9"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: old 9.9.9 が index に無い" "$index" "$fourteen_days" main pr)" \
   "R18 index に無い版は exit 2"
 
 start_repo r19
 write_lock base@1.0.0 old@2.0.0
 commit_at "$added_at" "adds old 2.0.0"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: old 2.0.0 の pubtime が無い・読めない" "$index" "$fourteen_days" main pr)" \
   "R19 pubtime の無い版は exit 2"
 
 start_repo r20
 write_lock base@1.0.0 missing@1.0.0
 commit_at "$added_at" "adds missing"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: missing の版の一覧を file://$index から読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "R20 index に crate のファイルが無ければ exit 2"
 
 # --- 引数と範囲 ---
@@ -357,17 +392,15 @@ report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
 start_repo r21
 write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
-r21_summary="$(summary_of "$index" "$fourteen_days" main)"
-usage_on_stderr=no
-grep -q '^使い方:' "$run_stderr" && usage_on_stderr=yes
-[[ "$r21_summary" == broken* ]] && r21_summary+=" usage=$usage_on_stderr"
-report "broken reason=yes usage=yes" "$r21_summary" \
+report "broken reason=yes" \
+  "$(undecidable_summary_of '  bash .github/scripts/lock-publish-age.sh <base> <head>' "$index" "$fourteen_days" main)" \
   "R21 引数が 2 つでなければ使い方を出して exit 2"
 
 start_repo r22
 write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main no-such-revision)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: <head> の 'no-such-revision' をコミットへ解決できない" \
+  "$index" "$fourteen_days" main no-such-revision)" \
   "R22 解決できない rev は exit 2"
 
 start_repo r23-source
@@ -376,7 +409,8 @@ write_lock base@1.0.0 old@1.0.0
 commit_at "$later" "adds old"
 git clone -q --depth 2 --branch pr "file://$work/r23-source" "$work/r23" || exit 1
 enter_repo "$work/r23"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" HEAD~1 HEAD)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: 浅いクローンでは範囲を辿り切れず 足した版 を取りこぼしうるので止める(全履歴を取ってから走らせる)" \
+  "$index" "$fourteen_days" HEAD~1 HEAD)" \
   "R23 浅いクローンは exit 2"
 
 # --- Cargo.lock の読み方 ---
@@ -384,14 +418,16 @@ report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" HEAD~1 HEAD)"
 start_repo r24
 write_lock base@1.0.0 noversion@ old@1.0.0
 commit_at "$added_at" "adds noversion and old"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "R24 version の無い [[package]] は exit 2"
 
 start_repo r25
 mkdir -p nested || exit 1
 (cd nested && write_lock old@1.0.0) || exit 1
 commit_at "$added_at" "adds nested lock"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) がルート以外の Cargo.lock を変えている(ルートの Cargo.lock だけを確かめるので止める)" \
+  "$index" "$fourteen_days" main pr)" \
   "R25 ルート以外の Cargo.lock を変えたら exit 2"
 
 
@@ -441,7 +477,8 @@ start_repo g6
 mkdir -p ネスト || exit 1
 (cd ネスト && write_lock old@1.0.0) || exit 1
 commit_at "$added_at" "adds a lock under a non-ASCII directory"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) がルート以外の Cargo.lock を変えている(ルートの Cargo.lock だけを確かめるので止める)" \
+  "$index" "$fourteen_days" main pr)" \
   "G6 非 ASCII のディレクトリの Cargo.lock を変えたら exit 2"
 
 publish ab/cd/abcde abcde 1.0.0 "$long_ago"
@@ -449,7 +486,8 @@ publish ab/cd/abcde abcde 1.0.0 "$long_ago"
 start_repo g7
 write_lock 'abcd{e}@1.0.0' base@1.0.0
 commit_at "$added_at" "adds a crate whose name is a curl glob"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: crate の名前 'abcd{e}' が crates.io の文字種(英数字・_・-)でない" \
+  "$index" "$fourteen_days" main pr)" \
   "G7 crates.io の文字種でない crate 名は index を引かずに exit 2(glob が指す abcde は期間を経ている)"
 
 # --- 実装の検証の後に足した、止める枝ごとのケース ---
@@ -461,7 +499,8 @@ git checkout -q pr || exit 1
 mkdir -p nested || exit 1
 (cd nested && write_lock old@1.0.0) || exit 1
 merge_at "$later" topic base@1.0.0
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) がルート以外の Cargo.lock を変えている(ルートの Cargo.lock だけを確かめるので止める)" \
+  "$index" "$fourteen_days" main pr)" \
   "G8 マージコミットだけがルート以外の Cargo.lock を足しても exit 2"
 
 start_repo g9
@@ -471,27 +510,31 @@ commit_at "$added_at" "adds noversion on topic"
 git checkout -q pr || exit 1
 note_at "$next_day" "note on pr"
 merge_at "$later" topic base@1.0.0 old@1.0.0
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse topic) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G9 範囲の途中のコミットの Cargo.lock を読めなければ、先端で直っていても exit 2(先端で足した old は期間を経ている)"
 
 start_repo g10
 write_lock base@1.0.0 fresh@1.0.0 localdep@@path
 commit_at "$added_at" "adds fresh and a path package without version"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G10 version の無い path の [[package]] は、確かめない source でも exit 2"
 
 start_repo g11
 printf '\n[[package]] \nname = "old"\nversion = "1.0.0"\nsource = "%s"\nchecksum = "%s"\n' \
   "$crates_io_source" "$checksum" >>Cargo.lock
 commit_at "$added_at" "adds old under a heading with a trailing space"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G11 [[package]] と読めない package の見出しは exit 2(old は期間を経ている)"
 
 start_repo g12
 printf '\n[[package]]\nversion = "1.0.0"\nsource = "%s"\nchecksum = "%s"\n' "$crates_io_source" "$checksum" \
   >>Cargo.lock
 commit_at "$added_at" "adds a crates.io package without name"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G12 name の無い crates.io の [[package]] は exit 2"
 
 # --- PR の bot レビューの後に足したケース ---
@@ -500,14 +543,16 @@ start_repo g13
 printf '\n[[package]]\nname = "fresh"\nversion = "1.0.0"\n"source" = "%s"\nchecksum = "%s"\n' \
   "$crates_io_source" "$checksum" >>Cargo.lock
 commit_at "$added_at" "adds fresh with a double-quoted source key"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G13 [[package]] の中の \"source\" のような引用符付きのキーは、source の無い path と読まずに exit 2"
 
 start_repo g14
 printf "\n[[package]]\nname = \"fresh\"\nversion = \"1.0.0\"\n'source' = \"%s\"\nchecksum = \"%s\"\n" \
   "$crates_io_source" "$checksum" >>Cargo.lock
 commit_at "$added_at" "adds fresh with a single-quoted source key"
-report "broken reason=yes" "$(summary_of "$index" "$fourteen_days" main pr)" \
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
   "G14 [[package]] の中の 'source' のような引用符付きのキーも exit 2"
 
 start_repo g15
@@ -561,11 +606,9 @@ if [ "$to_check_overflow_premise" = no ]; then
   report_skipped_cases "一時ファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を $((path_package_count + 1)) 行並べた here-string が落ちる、が成り立たない" \
     "$to_check_overflow_label"
 else
-  to_check_overflow_summary="$(summary_of_command run_with_unwritable_temp_files run_detector "$index" "$fourteen_days" main pr)"
-  reason_line=no
-  grep -qxF 'lock-publish-age: 確かめる版の一覧を 1 行も読めない' "$run_stderr" && reason_line=yes
-  [[ "$to_check_overflow_summary" == broken* ]] && to_check_overflow_summary+=" reason_line=$reason_line"
-  report "broken reason=yes reason_line=yes" "$to_check_overflow_summary" "$to_check_overflow_label"
+  to_check_overflow_summary="$(undecidable_summary_of_command 'lock-publish-age: 確かめる版の一覧を 1 行も読めない' \
+    run_with_unwritable_temp_files run_detector "$index" "$fourteen_days" main pr)"
+  report "broken reason=yes" "$to_check_overflow_summary" "$to_check_overflow_label"
 fi
 
 start_repo g19 young@1.0.0

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(終了コードは cargo のもの・cargo の
+# 標準エラーをそのまま流す)を崩した写しで、型エラーで落ちるケース(F12)が ok にならないかを確かめる。
+#
+# 使い方: bash harness/githooks/lib/rust-checks-cases-cases.sh
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+#
+# `cases-fixtures.sh` の `make_crate_workdir` で作った置き場(このリポジトリの `target/` の下)に、`harness/githooks/lib` と
+# `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの
+# `rust-checks-cases.sh` を走らせる。写しの判定表が組むクレートも写しの下(`make_crate_workdir` の Why のとおり、上の階層を
+# このリポジトリにする)に置かれ、cargo が上へ探す `.cargo/config.toml` と toolchain はこのリポジトリのものになる。
+# 写しの組み方は 3 つ。
+# - clippy の起動が無い: 写しの `isolated-clippy.sh` を消す(clippy の検査が 127 で終わり、型エラーの見出しを出さない)
+# - 標準エラーの行の前に文字を付ける: 写しの `rust-checks.sh` を `wrapped-rust-checks.sh` に改名し、`rust-checks.sh` の位置に、
+#   同じディレクトリの `wrapped-rust-checks.sh` を受け取った引数のまま走らせ、標準出力は変えずに標準エラーの各行の前に `! ` を
+#   付け、終了コードはそのまま返す包みを置く(型エラーの見出しは出るが、行の全体が見出しと一致しなくなる)
+# - 終了コードを 1 にまとめる: 標準エラーの行の前に文字を付ける写しと同じく改名し、`rust-checks.sh` の位置に、標準出力と
+#   標準エラーは変えずに、0 以外の終了コードを 1 にして返す包みを置く
+#
+# 表 BROKEN_COPIES(`F12 を照らすケースの番号|対照のケースの番号|写しの組み方|写しの説明`)は、組み方ごとに、写しの出力から
+# `cases-fixtures.sh` の `verdict_of_case` で読んだ判定を 2 つ照らす。F12 を照らすケース(I1・E1・W1)は、F12 が `ok` にならない
+# (`NG`)こと。対照のケース(C1〜C3)は、検査の判定を F12 と同じ `check_decision_of` で出す H1 と、要約で照らす R6 が、どちらも
+# `ok` になること(写しが走り、包みが F12 の外を壊していないことの対照)。写しのほかのケースと写しの終了コードは見ない。
+set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+repo_root="$(cd -- "$here/../../.." && pwd)" || exit 1
+
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+
+work="$(make_crate_workdir)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+mistyped_label='F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない'
+formatting_label='H1 環境変数も設定ファイルも無ければ、整形されていない src/lib.rs で fmt が落ちる'
+locked_test_label='R6 lock が依存と合っていれば、test は lock を書き換えず通る'
+
+# `<ツリー>` に、判定表と検査と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形に壊す。写せない・壊せなければ
+# 1 を返す。
+#
+# $1 写す先のツリー
+# $2 写しの組み方(`clippy の起動が無い` / `標準エラーの行の前に文字を付ける` / `終了コードを 1 にまとめる`。それ以外なら
+#    1 を返す)
+place_copy() {
+  local tree="$1" kind="$2" dir
+  for dir in harness/githooks/lib .claude/hooks/lib; do
+    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
+  done
+  case "$kind" in
+    'clippy の起動が無い') rm -- "$tree/harness/githooks/lib/isolated-clippy.sh" ;;
+    標準エラーの行の前に文字を付ける)
+      printf '%s\n' 'exec 3>&1' \
+        'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" 2>&1 >&3 3>&- | sed '"'"'s/^/! /'"'"' >&2 3>&-' \
+        'exit "${PIPESTATUS[0]}"' |
+        place_checks_wrapper "$tree"
+      ;;
+    '終了コードを 1 にまとめる')
+      printf '%s\n' 'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" && exit 0' 'exit 1' |
+        place_checks_wrapper "$tree"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# 写しの `rust-checks.sh` を同じディレクトリの `wrapped-rust-checks.sh` に改名し、`rust-checks.sh` の位置に、標準入力から
+# 読んだ中身の包みを置く。改名できない・置けなければ 1 を返す。
+#
+# $1 写したツリー
+place_checks_wrapper() {
+  mv -- "$1/harness/githooks/lib/rust-checks.sh" "$1/harness/githooks/lib/wrapped-rust-checks.sh" || return 1
+  place_program "$1/harness/githooks/lib/rust-checks.sh"
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r mistyped_case control_case kind description; do
+  [ -n "$description" ] || continue
+  copy_output=""
+  place_copy "$work/$mistyped_case" "$kind" &&
+    copy_output="$(bash "$work/$mistyped_case/harness/githooks/lib/rust-checks-cases.sh" </dev/null 2>/dev/null)"
+  report NG "$(verdict_of_case "$copy_output" "$mistyped_label")" \
+    "$mistyped_case $description写しでは、「$mistyped_label」は ok にならない"
+  report "ok ok" "$(verdict_of_case "$copy_output" "$formatting_label") $(verdict_of_case "$copy_output" "$locked_test_label")" \
+    "$control_case $description写しでも、「$formatting_label」と「$locked_test_label」は ok"
+done <<'BROKEN_COPIES'
+I1|C1|clippy の起動が無い|clippy の起動が無く、clippy の検査が型エラーの見出しを出さずに 127 で終わる
+E1|C2|標準エラーの行の前に文字を付ける|標準エラーの各行の前に文字を付け、終了コードは 101 のまま型エラーの見出しの行を崩す
+W1|C3|終了コードを 1 にまとめる|型エラーの見出しは出し、0 以外の終了コードを 1 にまとめる
+BROKEN_COPIES
+report_cases_ran BROKEN_COPIES "$cases_before"
+
+exit "$cases_failed"
