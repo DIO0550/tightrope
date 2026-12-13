@@ -3,9 +3,10 @@
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
-# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、前後に文字を付ける包みの
-# 標準エラーを包む先の検出器のそれと照らす `framed_stderr_summary_of`(期待する行は `framed_lines_of` が検出器の標準エラーから
-# 組む)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先のパスに何があるかを照らす。写し先の
+# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、標準エラーの行を書き換える
+# 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
+# 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
+# `framed_pair_of`)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先のパスに何があるかを照らす。写し先の
 # パスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか(`entry_of`)。`case_line_of` は組んだ出力を
 # 直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
 #
@@ -38,7 +39,16 @@
 #   標準エラーが空なら `framed=対照が空`(W5)、`exit=` は包みの終了コード(W6)。包みも検出器も標準エラーに何も出さなければ、
 #   2 つが同じでも `framed=対照が空`(W7)。検出器の標準エラーの最後の行が改行で終わらなくても、その行まで正しく付けた包みは
 #   `framed=yes`(W9)
-# - W8: `framed_lines_of` は空の並びに何も出さない
+# - W8: `rewritten_lines_of` は空の並びに何も出さない
+# - W10〜W14・W17: `rewritten_stderr_summary_of` に、答えの名前 `dropped` と、書き換えるコマンド `line_unless_starting_with` と
+#   頭を渡す。W10〜W12・W17 は頭を `lock-publish-age: ` にし、検出器の標準エラーは頭で始まる行・`curl: ` の行・頭の途中まで同じ行
+#   (`lock-publish-age:x`)・字下げの後に頭が続く行・空行で、頭で始まる行だけを落として 2 で終わる包みは `dropped=yes`(W10。
+#   頭の途中まで同じ行と字下げの後の頭は落とさない)、何も出さない・落とさずにそのまま流す包みは `dropped=no`(W11・W12。W12 は
+#   検出器そのものを包みとして渡す)。検出器の標準エラーが頭で始まる行だけなら、何も出さない包みでも
+#   `dropped=対照が空`(W13)。頭の `*` は字として当てる(W14。頭を `a*: ` にして、`ab: ` の行は落とさない)。W10 の包みから
+#   末尾の空行だけを落とした包みは `dropped=no`(W17。標準エラーは末尾の空行も含めて比べる)
+# - W15・W16: 答えの名前と書き換えるコマンドは呼ぶ側が渡したものに従う。書き換えるコマンドを `printf '! %s\n'` にすると、
+#   各行の前に `! ` を付けて 2 で終わる包みは `prefixed=yes`(W15)、前後に付けて 2 行ずつ出す包みは `prefixed=no`(W16)
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -348,10 +358,47 @@ report 'exit=1 framed=yes' "$(framed_stderr_summary_of "$work/framing/framed-exi
   "W6 正しく付けて 1 で終わる包みは exit=1 framed=yes(exit= は包みの終了コード)"
 report 'exit=2 framed=対照が空' "$(framed_stderr_summary_of "$work/framing/silent.sh" "$work/framing/empty-detector.sh")" \
   "W7 包みも検出器も標準エラーに何も出さずに 2 で終わるなら、2 つの標準エラーが同じでも framed=対照が空"
-framed_lines_of_empty_bytes="$(framed_lines_of '' | wc -c)"
-report 0 "$((framed_lines_of_empty_bytes))" \
-  "W8 framed_lines_of は空の並びに何も出さない(0 バイト)"
+rewritten_lines_of_empty_bytes="$(rewritten_lines_of '' framed_pair_of | wc -c)"
+report 0 "$((rewritten_lines_of_empty_bytes))" \
+  "W8 rewritten_lines_of は空の並びに何も出さない(0 バイト)"
 report 'exit=2 framed=yes' "$(framed_stderr_summary_of "$work/framing/unterminated-framed.sh" "$work/framing/unterminated-detector.sh")" \
   "W9 検出器の標準エラーの最後の行が改行で終わらなくても、その行まで前に ! を付けた行と後ろに ! を付けた行の順に出す包みは framed=yes"
+
+
+# 標準エラーの行を書き換える包みの標準エラーを照らす
+
+place_stderr_program drop-detector 2 'lock-publish-age: 理由' 'curl: (37) 読めない' 'lock-publish-age:x' \
+  '  lock-publish-age: 字下げ' '' || exit 1
+place_stderr_program dropped 2 'curl: (37) 読めない' 'lock-publish-age:x' '  lock-publish-age: 字下げ' '' || exit 1
+place_stderr_program dropped-without-trailing-blank 2 'curl: (37) 読めない' 'lock-publish-age:x' '  lock-publish-age: 字下げ' ||
+  exit 1
+place_stderr_program reason-only-detector 2 'lock-publish-age: 理由' 'lock-publish-age: 二つ目の理由' || exit 1
+place_stderr_program star-detector 2 'a*: 星' 'ab: 字' || exit 1
+place_stderr_program star-dropped 2 'ab: 字' || exit 1
+
+report 'exit=2 dropped=yes' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/dropped.sh" "$work/framing/drop-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "W10 頭で始まる行だけを落とし、curl の行・頭の途中まで同じ行・字下げの後に頭が続く行・空行を残して 2 で終わる包みは dropped=yes"
+report 'exit=2 dropped=no' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/silent.sh" "$work/framing/drop-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "W11 頭で始まらない行があるのに、標準エラーに何も出さずに 2 で終わる包みは dropped=no"
+report 'exit=2 dropped=no' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/drop-detector.sh" "$work/framing/drop-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "W12 頭で始まる行を落とさずにそのまま流す包みは dropped=no"
+report 'exit=2 dropped=対照が空' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/silent.sh" "$work/framing/reason-only-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "W13 検出器の標準エラーが頭で始まる行だけなら、期待が空なので、何も出さない包みでも dropped=対照が空"
+report 'exit=2 dropped=yes' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/star-dropped.sh" "$work/framing/star-detector.sh" line_unless_starting_with 'a*: ')" \
+  "W14 頭の * は字として当て、a*: で始まる行だけを落として ab: の行を残す包みは dropped=yes"
+report 'exit=2 prefixed=yes' \
+  "$(rewritten_stderr_summary_of prefixed "$work/framing/front-only.sh" "$work/framing/detector.sh" printf '! %s\n')" \
+  "W15 書き換えるコマンドを printf '! %s\n' にすると、各行の前に ! を付けて 2 で終わる包みは prefixed=yes"
+report 'exit=2 prefixed=no' \
+  "$(rewritten_stderr_summary_of prefixed "$work/framing/framed.sh" "$work/framing/detector.sh" printf '! %s\n')" \
+  "W16 書き換えるコマンドを printf '! %s\n' にすると、前に ! を付けた行と後ろに ! を付けた行を出す包みは prefixed=no"
+report 'exit=2 dropped=no' \
+  "$(rewritten_stderr_summary_of dropped "$work/framing/dropped-without-trailing-blank.sh" "$work/framing/drop-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "W17 頭で始まる行だけを正しく落としても、末尾の空行まで落として 2 で終わる包みは dropped=no"
 
 exit "$cases_failed"
