@@ -9,28 +9,36 @@
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
 # `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
-# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 5 つ。
+# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 6 つ。
 # - 壊さない: 写したまま
-# - 理由を差し替える: 写しの `lock-publish-age.sh` を `wrapped-lock-publish-age.sh` に改名し、`lock-publish-age.sh` の位置に、
-#   同じディレクトリの `wrapped-lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。包みは標準出力と終了コードを
+# - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
+#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、`lock-publish-age.sh` の位置に、
+#   `.github/wrapped/lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。包みは標準出力と終了コードを
 #   変えず、終了コードが 2 のときだけ標準エラーを `lock-publish-age: 決められない` の 1 行に差し替える
-# - 自分の理由の行だけを落とす: 理由を差し替える写しと同じく改名して包みを置く。包みは標準出力と終了コードを変えず、
+# - 自分の理由の行だけを落とす: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーから `lock-publish-age: ` で始まる行を落とす(curl・bash が出した行は残る)
-# - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく改名して包みを置く。包みは標準出力と終了コードを変えず、
+# - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にする(どちらの行も
 #   全体は理由の行と一致しないが、行頭だけ・行末だけで照らせば片方が当たる)
+# - 標準エラーをそのまま流す: 理由を差し替える写しと同じ形で包みを置く。包みは標準出力・標準エラー・終了コードを変えない
 # - 検出器が無い: 写しの `lock-publish-age.sh` を消す(判定表が走らせる bash が 127 で終わる)
 #
+# 移した先のファイル名を `lock-publish-age.sh` のまま保つのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から
+# 作られるため(`lib/commit-range.sh` の冒頭)。移した先を `.github/scripts` と同じ深さの `.github/wrapped` にするのは、
+# 検出器が自分のディレクトリから `../../` で `harness/deps/lib/publish-age.sh` と `.cargo/config.toml` を読むため。
+# `.github/wrapped/lib` に写すのは、移した先の検出器が隣の `lib/` を読み込むため。
+#
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
-# 読んだ判定を 4 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、M は検出器が無い写しで、
-# どれも `ok` にならない(`NG`)こと。U は壊さない写しで `ok` になること。
+# 読んだ判定を 5 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、M は検出器が無い写しで、
+# どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーをそのまま流す写しで `ok` になること。I は P の前提の
+# 対照で、包むだけでは理由の行の綴りが変わらないこと(P が落ちるのは前後の文字のためであること)を確かめる。
 # 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかに curl・bash の行も出るケースが、自分の理由の行だけを
 # 落とす写しで `ok` にならないこと(N)。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(C)でも、自分の理由の行だけを
-# 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも `ok` になること(写しが走り、包みが決められる側を壊して
-# いないことの対照)。写しのほかのケースと写しの終了コードは見ない。
+# 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること
+# (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの終了コードは見ない。
 #
-# 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・N の行を走らせず、飛ばしたことを
+# 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・I・N の行を走らせず、飛ばしたことを
 # `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 表の外の 1 件(K1)は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18 を飛ばしたときは
@@ -46,12 +54,13 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
-# 写しの組み方が `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` の包みに共通の前半。
+# 写しの組み方が `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
+# `標準エラーをそのまま流す` の包みに共通の前半。
 # 包んだ検出器の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け、終了コードが 2 でなければ
 # 標準エラーをそのまま出してその終了コードで終わる。
 wrapper_capture_lines=(
   'exec 3>&1'
-  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-lock-publish-age.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
+  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/lock-publish-age.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
   'status=$?'
   'errors="${errors%x}"'
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
@@ -62,7 +71,7 @@ wrapper_capture_lines=(
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
-#    `検出器が無い`。それ以外なら 1 を返す)
+#    `標準エラーをそのまま流す` / `検出器が無い`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
@@ -88,17 +97,25 @@ place_copy() {
         'printf '"'"'%s'"'"' "$errors" | awk '"'"'{ print "! " $0; print $0 " !" }'"'"' >&2' 'exit 2' |
         place_detector_wrapper "$tree"
       ;;
+    標準エラーをそのまま流す)
+      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
+        place_detector_wrapper "$tree"
+      ;;
     *) return 1 ;;
   esac
 }
 
-# 写しの `lock-publish-age.sh` を同じディレクトリの `wrapped-lock-publish-age.sh` に改名し、`lock-publish-age.sh` の位置に、
-# 標準入力から読んだ中身の包みを置く。改名できない・置けなければ 1 を返す。
+# 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し、`.github/wrapped/lib` に
+# `.github/scripts/lib` の `*.sh` を写し、`lock-publish-age.sh` の位置に、標準入力から読んだ中身の包みを置く。移せない・
+# 写せない・置けなければ 1 を返す。
 #
 # $1 写したツリー
 place_detector_wrapper() {
-  mv -- "$1/.github/scripts/lock-publish-age.sh" "$1/.github/scripts/wrapped-lock-publish-age.sh" || return 1
-  place_program "$1/.github/scripts/lock-publish-age.sh"
+  local scripts="$1/.github/scripts" wrapped="$1/.github/wrapped"
+  mkdir -p "$wrapped" || return 1
+  mv -- "$scripts/lock-publish-age.sh" "$wrapped/lock-publish-age.sh" || return 1
+  place_script_copies "$repo_root/.github/scripts/lib" "$wrapped/lib" || return 1
+  place_program "$scripts/lock-publish-age.sh"
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
@@ -115,6 +132,7 @@ intact_output="$(output_of_copy "$work/intact" 壊さない)"
 replaced_reason_output="$(output_of_copy "$work/replaced-reason" 理由を差し替える)"
 dropped_reason_output="$(output_of_copy "$work/dropped-reason" 自分の理由の行だけを落とす)"
 framed_reason_output="$(output_of_copy "$work/framed-reason" 理由の行の前後に文字を付ける)"
+passed_through_output="$(output_of_copy "$work/passed-through" 標準エラーをそのまま流す)"
 no_detector_output="$(output_of_copy "$work/no-detector" 検出器が無い)"
 
 overflow_label='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
@@ -140,7 +158,8 @@ while IFS='|' read -r number target; do
       "X$number 理由を差し替える写しでは、「$target」は ok にならない" \
       "P$number 理由の行の前後に文字を付ける写しでは、「$target」は ok にならない" \
       "M$number 検出器が無く 127 で終わる写しでは、「$target」は ok にならない" \
-      "U$number 壊さない写しでは、「$target」は ok"
+      "U$number 壊さない写しでは、「$target」は ok" \
+      "I$number 標準エラーをそのまま流す写しでも、「$target」は ok"
     continue
   fi
   undecidable_rows=$((undecidable_rows + 1))
@@ -152,6 +171,8 @@ while IFS='|' read -r number target; do
     "M$number 検出器が無く 127 で終わる写しでは、「$target」は ok にならない"
   report ok "$(verdict_of_case "$intact_output" "$target")" \
     "U$number 壊さない写しでは、「$target」は ok"
+  report ok "$(verdict_of_case "$passed_through_output" "$target")" \
+    "I$number 標準エラーをそのまま流す写しでも、「$target」は ok"
 done <<'UNDECIDABLE'
 1|R11 R10 と同じ読めない index で lock を変えれば exit 2(R10 の対照)
 2|R14 crates.io 以外の registry は exit 2
@@ -202,6 +223,8 @@ while IFS='|' read -r number target; do
     "D$number 自分の理由の行だけを落とす写しでも、「$target」は ok"
   report ok "$(verdict_of_case "$framed_reason_output" "$target")" \
     "F$number 理由の行の前後に文字を付ける写しでも、「$target」は ok"
+  report ok "$(verdict_of_case "$passed_through_output" "$target")" \
+    "T$number 標準エラーをそのまま流す写しでも、「$target」は ok"
 done <<'DECIDABLE'
 1|R1 期間を経てから足した版は通す。最後の行に件数
 2|R2 足した時点で経ていなければ今でも落とす。同時に足した古い版は報告しない
