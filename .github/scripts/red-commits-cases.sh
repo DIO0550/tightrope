@@ -2,10 +2,10 @@
 #
 # `red-commits.sh`(PR の範囲から Red の印のコミットを拾う)と `check-red-commits.sh`(Red のコミットで
 # pre-push が落ち、PR の先端で通るかを確かめる)の判定表。使い捨てのリポジトリにコミットを積んで走らせ、
-# 拾ったコミットの件名・終了コード・拾い方の標準エラーの理由の行・最後の行の見出し・偽の pre-push が残したログを照らす。
+# 拾ったコミットの件名・終了コード・拾い方と確かめ方の標準エラーの理由の行・最後の行の見出し・偽の pre-push が残したログを照らす。
 #
-# L9・L10・L11・L15・L17・L18 は、ケースごとの理由の行(L9・L15 は使い方の節の 2 行目)の全体に当たる行が拾い方の標準エラーに
-# あるかを照らす(`cases-allowlist.sh` の `reason_line_presence_of`)。
+# L9・L10・L11・L15・L17・L18 は拾い方の標準エラーに、C10・C16 は確かめ方の標準エラーに、ケースごとの理由の行(L9・L15・C10・C16
+# は使い方の節の 2 行目)の全体に当たる行があるかを照らす(`cases-allowlist.sh` の `reason_line_presence_of`)。
 #
 # 使い方: bash .github/scripts/red-commits-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -38,6 +38,7 @@ work="$(mktemp -d)" || exit 1
 trap 'cd / && rm -rf "$work"' EXIT
 export FAKE_PREPUSH_LOG="$work/prepush.log"
 pick_stderr="$work/pick.err"
+check_stderr="$work/check.err"
 
 co_author='Co-Authored-By: cases <cases@example.invalid>'
 heading_prefix='Red のコミットの検査: 結果 '
@@ -180,12 +181,13 @@ logged_require_all() {
 }
 
 # 確かめ方を走らせ、`exit=<終了コード> heading=<見出し> log=<目印>` を出す。
+# 確かめ方の標準エラーは `$check_stderr` に残す。
 #
 # $@ `check-red-commits.sh` へ渡す引数
 check_summary_of() {
   local output status=0
   : >"$FAKE_PREPUSH_LOG"
-  output="$(bash "$check_script" "$@" 2>/dev/null)" || status=$?
+  output="$(bash "$check_script" "$@" 2>"$check_stderr")" || status=$?
   printf 'exit=%s heading=%s log=%s' "$status" "$(heading_of "$output")" "$(logged_markers)"
 }
 
@@ -354,7 +356,9 @@ report "exit=2 heading=確かめられない(Red の印のコミットを拾え�
 
 start_repo_on_main_with_red_pr c10 fail pass
 check_summary="$(check_summary_of main)"
-report "exit=2 log=" "${check_summary%% *} log=$(logged_markers)" "C10 引数が 2 つでなければ使い方を出す"
+usage_on_stderr="$(reason_line_presence_of "$check_stderr" '  bash .github/scripts/check-red-commits.sh <base> <head>')"
+report "exit=2 usage_on_stderr=yes log=" "${check_summary%% *} usage_on_stderr=$usage_on_stderr log=$(logged_markers)" \
+  "C10 引数が 2 つでなければ使い方を出す"
 
 start_repo_on_main_with_red_pr c11 none pass
 report "exit=2 heading=確かめられない(Red のコミットの pre-push の結果を読めない) log=head" "$(check_summary_of main pr)" \
@@ -381,12 +385,9 @@ report "exit=2 heading=確かめられない(PR の先端の pre-push の結果�
   "C15 先端の pre-push が結果行を出さずに exit 0 なら、通ったと数えない"
 
 start_repo_on_main_with_red_pr c16 fail pass
-: >"$FAKE_PREPUSH_LOG"
-check_status=0
-bash "$check_script" main pr extra >/dev/null 2>"$work/check-usage.err" || check_status=$?
-usage_on_stderr=no
-grep -q '^使い方:' "$work/check-usage.err" && usage_on_stderr=yes
-report "exit=2 usage_on_stderr=yes log=" "exit=$check_status usage_on_stderr=$usage_on_stderr log=$(logged_markers)" \
+check_summary="$(check_summary_of main pr extra)"
+usage_on_stderr="$(reason_line_presence_of "$check_stderr" '  bash .github/scripts/check-red-commits.sh <base> <head>')"
+report "exit=2 usage_on_stderr=yes log=" "${check_summary%% *} usage_on_stderr=$usage_on_stderr log=$(logged_markers)" \
   "C16 引数が 3 つなら、標準エラーに使い方を出して、pre-push を走らせずに止まる"
 
 failing_count_grep_prefix="$(failing_program_path_prefix "$work" grep -c)" || exit 1
