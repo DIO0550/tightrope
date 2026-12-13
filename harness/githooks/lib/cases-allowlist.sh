@@ -115,6 +115,21 @@ missing_reasons_of() {
   done <<<"$2"
 }
 
+# 理由の行の全体(`literal_ere_of` に通して `^…$` で囲む)に当たる行が標準エラーにあるかを、あれば `yes`、無ければ `no`、
+# 照らせなければ(`missing_reasons_of` が 1 を返したら)`unverifiable` で出す。
+#
+# $1 標準エラーを書いたファイル
+# $2 理由の行の全体(改行を含まない)
+reason_line_presence_of() {
+  local missing
+  if ! missing="$(missing_reasons_of "$1" "^$(literal_ere_of "$2")\$")"; then
+    echo unverifiable
+    return 0
+  fi
+  [ -z "$missing" ] && { echo yes; return 0; }
+  echo no
+}
+
 # 検査を走らせて、検査できなかったこと(判定 unavailable)と、その理由が標準エラーに出たことを照らす。
 # 当たる行が無い綴りがあれば、判定の後ろに `(理由が無い)` を付けて食い違いにし、その綴りと標準エラーを出す。
 # 綴りを照らせなかった(`missing_reasons_of` が 1 を返した)ときは、判定の後ろに `(理由を確かめられない)` を付けて
