@@ -77,6 +77,7 @@ run_check "フォルダの依存の許可表の判定表" bash harness/githooks/
 # driver の公開 API に出す型(rules/architecture.md「依存方向のルール（必須要件）」)と、その判定表。
 run_check "driver の公開 API" bash harness/githooks/lib/driver-public-api.sh
 run_check "driver の公開 API の判定表" bash harness/githooks/lib/driver-public-api-cases.sh
+run_check "driver の公開 API の判定表の判定表" bash harness/githooks/lib/driver-public-api-cases-cases.sh
 
 # lint の水準の属性(rules/coding.md「禁止事項」)と、その判定表。
 run_check "lint の水準の属性" bash harness/githooks/lib/lint-level-attributes.sh
@@ -112,6 +113,11 @@ run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots
 # 検査が根をカレントディレクトリにしてコマンドを走らせる関数(harness/githooks/lib/root-directory.sh)の判定表。bash だけで
 # 走るので飛ばさない(根の綴りの判定表は cargo と jq が要るので、それらが無ければ飛ばす区間にある)。
 run_check "根をカレントにしてコマンドを走らせる関数の判定表" bash harness/githooks/lib/root-directory-cases.sh
+run_check "根をカレントにしてコマンドを走らせる関数の判定表の判定表" bash harness/githooks/lib/root-directory-cases-cases.sh
+
+# 根の綴りの判定表(harness/githooks/lib/root-spellings-cases.sh)の判定表。表を偽の検査だけに差し替えた写しを走らせ、cargo も
+# jq も要らないので飛ばさない。
+run_check "根の綴りの判定表の判定表" bash harness/githooks/lib/root-spellings-cases-cases.sh
 
 # 根の下の *.rs を awk へ渡す走査(harness/githooks/lib/test-file-path.sh の `awk_rs_files_under`)の判定表。cargo も jq も
 # 要らないので飛ばさない。

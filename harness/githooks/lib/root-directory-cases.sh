@@ -8,7 +8,7 @@
 # 関数をこのファイルから直に呼ぶ。どのケースも、使い捨ての木(`$work`)の `here/` をカレントにしたコマンド置換か
 # サブシェルの中で呼び、標準出力・終了コード・呼んだ後のカレントディレクトリを照らす。木には、`here/` の下の根 `r` と、
 # CDPATH に置くディレクトリ `cdpath/` の下の同じ名前の `r` を置く。カレントディレクトリと移った先は、リンクを解いたパス
-# (`pwd -P`)で照らす。
+# (`pwd -P`)で照らす。R1 の標準出力は、0 バイトかで見る(理由は `cases-allowlist.sh` の `decision_of`)。
 #
 # コマンドを探す基準のケース(P)には、同じ名前の実行ファイル `probe-command` を、呼んだ側のカレントディレクトリ(`here/` と
 # `here/bin/`)・根(`here/r/` と `here/r/bin/`)・絶対の要素に置くディレクトリ `absolute/` に置く。どれも置いた場所の名前を
@@ -26,12 +26,13 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/here/r" "$work/cdpath/r" || exit 1
 physical_work="$(cd -P -- "$work" && pwd -P)" || exit 1
 
-output="$(cd "$work/here" && with_root_as_cwd missing echo ran 2>/dev/null)"
+: >"$work/r1-stdout" || exit 1
+(cd "$work/here" && with_root_as_cwd missing echo ran 2>/dev/null) >"$work/r1-stdout"
 status=$?
 status_part='終了コード 0'
 [ "$status" -ne 0 ] && status_part='終了コード 0 以外'
 stdout_part='標準出力が空'
-[ -n "$output" ] && stdout_part="標準出力 $output"
+[ -s "$work/r1-stdout" ] && stdout_part="標準出力 $(cat "$work/r1-stdout")"
 report '終了コード 0 以外・標準出力が空' "$status_part・$stdout_part" \
   'R1 存在しない根を渡すと、0 以外を返してコマンドを走らせない'
 

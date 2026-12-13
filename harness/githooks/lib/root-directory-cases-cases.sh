@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+#
+# 根をカレントにしてコマンドを走らせる関数の判定表(`root-directory-cases.sh`)の判定表。存在しない根を渡すケース(R1)が、
+# 改行だけ・NUL だけを標準出力へ出して 0 以外を返す `with_root_as_cwd` を通さないかを確かめる。
+#
+# 使い方: bash harness/githooks/lib/root-directory-cases-cases.sh
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+#
+# ケースごとに一時ディレクトリの下に根を 1 つ置き、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の
+# `place_script_copies`)を元と同じ相対パスで写す。写しの `root-directory.sh` の末尾に、`with_root_as_cwd` を定義し直す 1 行
+# (1 つ目の引数が `missing` なら表 `redefined_functions` の 3 列目の文を走らせ、どの引数でも 1 を返す)を足し、写しの
+# `root-directory-cases.sh` を 1 回だけ走らせる(標準エラーは捨てる)。
+#
+# 表 `redefined_functions`(`ケース名|期待|missing を受けたときに走らせる文|ケースの文`)の判定は、写しの出力から
+# `cases-fixtures.sh` の `verdict_of_case` で読んだ R1 の判定。B1・B2 は、標準出力へ改行だけ・NUL だけを出す関数で、R1 が
+# `ok` にならない(`NG`)こと。対照の K1 は、何も出さない関数で、R1 が `ok` になること(写しが走り、定義し直した関数を R1 が
+# 呼ぶことの対照)。写しのほかのケース(定義し直した関数はコマンドを走らせないので、R2 から後ろは NG になる)と写しの終了
+# コードは見ない。
+set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+repo_root="$(CDPATH= cd -- "$here/../../.." && pwd)" || exit 1
+
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+missing_root_label='R1 存在しない根を渡すと、0 以外を返してコマンドを走らせない'
+
+# `<根>` に写しを置く(冒頭)。写せなければ 1 を返す。
+#
+# $1 写しの根
+# $2 定義し直す `with_root_as_cwd` が、1 つ目の引数に `missing` を受けたときに走らせる文
+place_copy() {
+  local root="$1" statement="$2" dir
+  for dir in harness/githooks/lib .claude/hooks/lib; do
+    place_script_copies "$repo_root/$dir" "$root/$dir" || return 1
+  done
+  printf 'with_root_as_cwd() { [ "$1" = missing ] && %s; return 1; }\n' "$statement" \
+    >>"$root/harness/githooks/lib/root-directory.sh"
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r label expected statement sentence; do
+  [ -n "$sentence" ] || continue
+  copy_output=""
+  place_copy "$work/$label" "$statement" &&
+    copy_output="$(bash "$work/$label/harness/githooks/lib/root-directory-cases.sh" </dev/null 2>/dev/null)"
+  report "$expected" "$(verdict_of_case "$copy_output" "$missing_root_label")" "$label $sentence"
+done <<'redefined_functions'
+B1|NG|printf '\n'|存在しない根で標準出力へ改行だけを出して 1 を返す with_root_as_cwd を、R1 は通さない
+B2|NG|printf '\0'|存在しない根で標準出力へ NUL だけを出して 1 を返す with_root_as_cwd を、R1 は通さない
+K1|ok|:|対照: 存在しない根で何も出さずに 1 を返す with_root_as_cwd は、R1 を通る
+redefined_functions
+report_cases_ran redefined_functions "$cases_before"
+
+exit "$cases_failed"
