@@ -10,7 +10,7 @@
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
 # (`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる。写しの
 # `red-commits-cases.sh` は、見出し `# --- 確かめ方(check-red-commits.sh) ---` の行から `exit "$cases_failed"` の行の手前までを
-# 除いたもの(拾い方のケースだけを走らせる)にする。写しの組み方は 4 つ。
+# 除いたもの(拾い方のケースだけを走らせる)にする。写しの組み方は 6 つ。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` を同じ名前のまま `wrapped/red-commits.sh` へ移し(`wrapped/lib` にも
 #   `.github/scripts/lib` の `*.sh` を写す)、`red-commits.sh` の位置に、`wrapped/red-commits.sh` を受け取った引数のまま走らせる
@@ -20,15 +20,21 @@
 #   終了コードが 2 のときだけ標準エラーの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にする(どちらの行も
 #   全体は理由の行と一致しないが、行頭だけ・行末だけで照らせば片方が当たる)
 # - 標準エラーをそのまま流す: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力・標準エラー・終了コードを変えない
+# - 決められないとき 1 で終わる: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と標準エラーを変えず、終了コードが
+#   2 のときだけ 1 で終わる(標準エラーをそのまま流す写しとは、最後に返す終了コードだけが違う)
+# - 決められないとき 127 で終わる: 決められないとき 1 で終わる写しと同じで、終了コードが 2 のときだけ 127 で終わる(拾い方の
+#   約束の終了コードのうち、2 のほかの失敗の 127)
 #
 # 移した先のファイル名を `red-commits.sh` のまま保つのは、拾い方の理由の行の頭が、走っているスクリプトのファイル名から `.sh` を
 # 除いたもの(`lib/commit-range.sh` が `$0` から作る)だから。ファイル名を変えると、包むだけで写しの理由の行の綴りが変わる。
 # `wrapped/lib` に写すのは、移した先の拾い方が隣の `lib/` を読み込むため。
 #
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
-# 読んだ判定を 4 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写しで、どちらも `ok` にならない(`NG`)
-# こと。U は壊さない写しで、I は標準エラーをそのまま流す写しで `ok` になること。I は P の前提の対照で、包むだけでは理由の行の
-# 綴りが変わらないこと(P が落ちるのは前後の文字のためであること)を確かめる。
+# 読んだ判定を 6 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、E は決められないとき 1 で終わる
+# 写し、Q は決められないとき 127 で終わる写しで、どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーを
+# そのまま流す写しで `ok` になること。I は P の前提の対照で、包むだけでは理由の行の綴りが変わらないこと(P が落ちるのは前後の
+# 文字のためであること)を確かめる。I は E・Q の対照でもあり、E・Q の包みは返す終了コードのほかは I と同じなので、E・Q が
+# 落ちるのは終了コードのためであることを確かめる。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(C)でも、理由の行の前後に文字を
 # 付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること(写しが走り、包みが決められる側を壊していないことの
 # 対照)。写しのほかのケースと写しの終了コードは見ない。
@@ -47,7 +53,8 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
-# 写しの組み方が `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` の包みに共通の前半。
+# 写しの組み方が `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` /
+# `決められないとき 1 で終わる` / `決められないとき 127 で終わる` の包みに共通の前半。
 # 包んだ拾い方の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け、終了コードが 2 でなければ
 # 標準エラーをそのまま出してその終了コードで終わる。
 wrapper_capture_lines=(
@@ -62,8 +69,8 @@ wrapper_capture_lines=(
 # 決める形に壊す。写せない・壊せなければ 1 を返す。
 #
 # $1 写す先のツリー
-# $2 写しの組み方(`壊さない` / `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す`。
-#    それ以外なら 1 を返す)
+# $2 写しの組み方(`壊さない` / `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` /
+#    `決められないとき 1 で終わる` / `決められないとき 127 で終わる`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib .claude/hooks/lib harness/githooks/lib; do
@@ -87,6 +94,14 @@ place_copy() {
       ;;
     標準エラーをそのまま流す)
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
+        place_detector_wrapper "$tree"
+      ;;
+    '決められないとき 1 で終わる')
+      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 1' |
+        place_detector_wrapper "$tree"
+      ;;
+    '決められないとき 127 で終わる')
+      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 127' |
         place_detector_wrapper "$tree"
       ;;
     *) return 1 ;;
@@ -119,6 +134,8 @@ intact_output="$(output_of_copy "$work/intact" 壊さない)"
 replaced_reason_output="$(output_of_copy "$work/replaced-reason" 理由を差し替える)"
 framed_reason_output="$(output_of_copy "$work/framed-reason" 理由の行の前後に文字を付ける)"
 passed_through_output="$(output_of_copy "$work/passed-through" 標準エラーをそのまま流す)"
+exit_one_output="$(output_of_copy "$work/exit-one" '決められないとき 1 で終わる')"
+exit_127_output="$(output_of_copy "$work/exit-127" '決められないとき 127 で終わる')"
 
 undecidable_rows=0
 cases_before=$cases_reported
@@ -129,6 +146,10 @@ while IFS='|' read -r number target; do
     "X$number 理由を差し替える写しでは、「$target」は ok にならない"
   report NG "$(verdict_of_case "$framed_reason_output" "$target")" \
     "P$number 理由の行の前後に文字を付ける写しでは、「$target」は ok にならない"
+  report NG "$(verdict_of_case "$exit_one_output" "$target")" \
+    "E$number 決められないとき 1 で終わる写しでは、「$target」は ok にならない"
+  report NG "$(verdict_of_case "$exit_127_output" "$target")" \
+    "Q$number 決められないとき 127 で終わる写しでは、「$target」は ok にならない"
   report ok "$(verdict_of_case "$intact_output" "$target")" \
     "U$number 壊さない写しでは、「$target」は ok"
   report ok "$(verdict_of_case "$passed_through_output" "$target")" \
