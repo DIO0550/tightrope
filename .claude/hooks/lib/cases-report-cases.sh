@@ -9,7 +9,9 @@
 # `cases_failed` を立てるか ok だけを出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
-# スタブを一時ディレクトリに置いて流す。`verdict_by_permission_of` は、それが委ねる先として同じ表で見る）。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
+# スタブを一時ディレクトリに置いて流す）。`verdict_by_permission_of` は、`decide_by_permission` の表と
+# `hook_verdict_by_permission` の表では両者が委ねる先として見て、`bash` 以外のコマンドを通して NUL を出すケースでは
+# 単独の `report` で直に呼ぶ。最後の文の照合の表は一時ディレクトリに判定表の木を置いて
 # `report_tables_exit_with_cases_failed` を呼び、最後に本物のリポジトリのルートでも呼んで、
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
 # 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる(判定表の
@@ -60,13 +62,17 @@
 # `期待|ケース名|終了コード|出力`、
 # `normalize_miss` と組み合わせた表は `期待|ケース名|表に書く期待|終了コード|出力` の 1 行 1 ケース。出力は
 # 検出器（`decide_by_permission` の表では PreToolUse フック）の標準出力の 1 行で、`-` なら何も出さない。
+# `hook_verdict_by_permission` の表だけは、出力をスタブが `printf` の書式として出す（後ろに改行を足さず、`\0` は
+# NUL のバイト、`\\` は 1 つの `\`、`%` は書式の指定になるので `%%` が 1 つの `%`）。`\0` の直後に 0〜7 の数字を
+# 置かない（続く数字が 8 進数の桁として読まれる）。`-` で始まる出力は `printf` のオプションと読まれる。
 # `decide` の見出しの正規表現は `decide_row` の中で固定する。期待は返ってほしい判定の綴り
 # そのもの（`pass` / `deny` / `broken` / `miss`）で、`report` へ直に渡す。
 #
 # 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
-# PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す）と、
+# PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す・pipefail を外して呼ぶ・NUL を含む出力を `bash` 以外の
+# コマンドで出す）と、
 # 表を持たない `all_in_category` と `selected_line_count_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
@@ -335,17 +341,18 @@ report broken "$(PATH="$no_jq_path" decide_by_permission '{"hookSpecificOutput":
 report pass "$(decide_by_permission $' \t\n\t ' 0)" "空白とタブだけの出力は、何も出さないのと同じく exit 0 なら pass"
 denied_past_pipe_capacity="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$(repeated_lines_of "$pipe_capacity_bytes" x | tr -d '\n')\"}}"
 report deny "$(with_unwritable_here_string decide_by_permission "$denied_past_pipe_capacity" 0)" "here-string の一時ファイルを書けなくても、パイプの容量を超える deny の JSON は deny"
+report broken "$(set +o pipefail; decide_by_permission '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}' 1)" "pipefail を外して呼んでも、フックが deny の JSON を返して exit 0 以外で終われば broken"
 
 # 標準入力が `hook-input` のときだけ、表に書いた出力と終了コードを返す PreToolUse フックのスタブを置く。
 # 標準入力が違えば exit 3 で落ちるので、フックへ標準入力を渡さない実装は broken になる。
 #
 # $1 表に書いた終了コード
-# $2 表に書いた出力
+# $2 表に書いた出力（スタブが `printf` の書式として出す。後ろに改行は足さない）
 # $3 スタブを書くパス
 place_permission_hook() {
   {
     printf '%s\n' '[ "$(cat)" = "hook-input" ] || exit 3'
-    [ "$2" = "-" ] || printf 'printf "%%s\\n" %q\n' "$2"
+    [ "$2" = "-" ] || printf 'printf %q\n' "$2"
     printf 'exit %s\n' "$1"
   } >"$3"
 }
@@ -359,8 +366,22 @@ done <<'HOOK_CASES'
 deny|フックへ標準入力を渡し、exit 0 で deny の JSON が返れば deny|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
 pass|フックへ標準入力を渡し、exit 0 で何も返らなければ pass|0|-
 broken|フックが deny の JSON を返しても exit 0 以外なら broken|1|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
+broken|フックが exit 0 で deny の JSON の後に NUL を出せば、deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}\0
+broken|フックが exit 0 で deny の JSON の permissionDecisionReason の文字列の中に NUL を出せば、deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"a\0b"}}
+broken|フックが exit 0 で deny の JSON のフィールドの間に NUL を出せば、deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse",\0"permissionDecision":"deny"}}
+broken|フックが exit 0 で deny の JSON の前に NUL を出せば、deny と読まず broken|0|\0{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}
+broken|フックが exit 0 で deny の JSON の数値の直後に NUL を出せば、deny と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","n":1\0}}
+broken|フックが exit 0 で allow の JSON の数値の直後に NUL を出せば、pass と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","n":1\0}}
+broken|フックが exit 0 で allow の JSON の後に NUL を出せば、pass と読まず broken|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}\0
+broken|フックが exit 0 で NUL だけを出せば、何も出さないのと同じとは読まず broken|0|\0
+deny|フックが exit 0 で deny の JSON の permissionDecisionReason に NUL をエスケープで書けば、生の NUL ではないので deny|0|{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"a\\u0000b"}}
+pass|フックが exit 0 で復帰と改行だけを出せば、空白と改行だけなので pass|0|\r\n
+broken|フックが exit 0 で改ページだけを出せば、JSON の空白ではないので pass と読まず broken|0|\f
+broken|フックが exit 0 で垂直タブだけを出せば、JSON の空白ではないので pass と読まず broken|0|\v
+broken|フックが exit 0 で BOM だけを出せば、JSON の空白ではないので pass と読まず broken|0|\xef\xbb\xbf
 HOOK_CASES
 report_cases_ran HOOK_CASES "$cases_before"
+report broken "$(verdict_by_permission_of printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}\0')" "bash 以外のコマンドを通して走らせたフックが、exit 0 で deny の JSON の後に NUL を出せば、deny と読まず broken"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label table_expected status output; do
