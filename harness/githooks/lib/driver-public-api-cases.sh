@@ -2485,7 +2485,7 @@ run_unavailable_case '^driver-public-api: exposable_spellings から出してよ
 
 past_capacity_places_label='U18 P37 の写しを一時ファイルを書けなくして走らせると、対照の違反を通さず、隣の io-places.sh を読み込めないことを出して検査できない'
 if here_string_readable_without_temp_files "$past_capacity_places"; then
-  printf 'skip %s(一時ファイルを書けない bash で、繰り返した後の io_places の here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、繰り返した後の io_places の here-string が落ちる、が成り立たない' \
     "$past_capacity_places_label"
 else
   place_tree && place_control || exit 1
@@ -2508,7 +2508,7 @@ past_capacity_premise=no
 here_string_readable_without_temp_files "$past_capacity_rows" &&
   ! here_string_readable_without_temp_files "$past_capacity_rows$past_capacity_rows" && past_capacity_premise=yes
 if [ "$past_capacity_premise" = no ]; then
-  printf 'skip %s(一時ファイルを書けない bash で、足した後の exposable_spellings の here-string が通り、それを 2 つ並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、足した後の exposable_spellings の here-string が通り、それを 2 つ並べた here-string が落ちる、が成り立たない' \
     "$past_capacity_label"
 else
   place_tree || exit 1

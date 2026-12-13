@@ -360,7 +360,7 @@ here_string_readable_without_temp_files "$long_member_metadata" &&
   ! here_string_readable_without_temp_files "$(repeated_lines_of "$long_member_dependency_count" "$long_member_name")" &&
   long_member_premise=yes
 if [ "$long_member_premise" = no ]; then
-  printf 'skip %s(一時ファイルを書けない bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を 40 行並べた here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、その workspace の cargo metadata の出力の here-string が通り、足したメンバーの名前を 40 行並べた here-string が落ちる、が成り立たない' \
     "$long_member_label"
 else
   run_unavailable_case "^$(literal_ere_of "crate-deps: $workspace/Cargo.toml の cargo metadata から作った行を 1 つも読めません")\$" \

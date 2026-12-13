@@ -230,8 +230,8 @@ run_past_capacity_rows_case() {
   shift 7
   here_string_readable_without_temp_files "$rows" && ! here_string_readable_without_temp_files "$repeated" && premise=yes
   if [ "$premise" = no ]; then
-    printf 'skip %s(一時ファイルを書けない bash で、元の %s の here-string が通り、繰り返した後の here-string が落ちる、が成り立たないので飛ばした)\n' \
-      "$label" "$table"
+    report_skipped_cases "一時ファイルを書けない bash で、元の $table の here-string が通り、繰り返した後の here-string が落ちる、が成り立たない" \
+      "$label"
     return 0
   fi
   run_unavailable_case "^$(literal_ere_of "$(basename -- "$script" .sh): $reason")\$" "$label" \

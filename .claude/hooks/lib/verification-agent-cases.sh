@@ -219,7 +219,7 @@ report escaped "$marker_location_in_reason" "TMPDIR に \" と \\ が入って�
 unwritable_deny_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、run_in_background: true を明示した implementer は起動が拒否される'
 unwritable_pass_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、前面で起動した implementer は拒否されない'
 if heredoc_readable_in_compat50_without_temp_files; then
-  printf 'skip %s(一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けなくして BASH_COMPAT=50 を付けた bash で、1 行のヒアドキュメントが落ちる、が成り立たない' \
     "$unwritable_deny_label" "$unwritable_pass_label"
 else
   report deny "$(unwritable_agent_verdict s29 PreToolUse "$background_implementer")" "$unwritable_deny_label"

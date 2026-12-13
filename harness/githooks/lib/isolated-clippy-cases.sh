@@ -69,7 +69,7 @@ r1_label='R1 パイプの容量を超える PATH を、一時ファイルを書�
 r1_premise=no
 here_string_readable_without_temp_files x && ! here_string_readable_without_temp_files "$case_path:" && r1_premise=yes
 if [ "$r1_premise" = no ]; then
-  printf 'skip %s(一時ファイルを書けない bash で、小さな here-string が通り、その PATH の here-string が落ちる、が成り立たないので飛ばした)\n' \
+  report_skipped_cases '一時ファイルを書けない bash で、小さな here-string が通り、その PATH の here-string が落ちる、が成り立たない' \
     "$r1_label"
 else
   report '127/空/PATH を読めない' "$(outcome_summary_of run_with_unwritable_temp_files)" "$r1_label"

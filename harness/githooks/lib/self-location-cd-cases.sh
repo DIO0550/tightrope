@@ -10,7 +10,9 @@
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
 # このファイルで `$0`・`${0…}`・`BASH_SOURCE` と同じ行に素の `cd` / `pushd` を書くとき(フィクスチャ・ケース名)は
-# `@cd@` / `@pushd@` と書き、置くときと出すときに戻す(`spelled_out`)。
+# `@cd@` / `@pushd@` と書き、置くときと出すときに戻す(`cases-fixtures.sh` の `spelled_out`)。`*.sh` の一覧は
+# `cases-fixtures.sh` の `shell_scripts_of` で作り、E3 の偽の `find` は `cases-fixtures.sh` の
+# `listed_then_failing_find_path_prefix_of` で置く。
 #
 # ケース
 # - R1: 本物の根で `report_bare_cd_self_location` を呼ぶ
@@ -41,23 +43,6 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
-
-# 渡した文の `@cd@` / `@pushd@` を `cd` / `pushd` に戻して出す。
-#
-# $1 戻す文
-spelled_out() {
-  local text="${1//@cd@/cd}"
-  printf '%s\n' "${text//@pushd@/pushd}"
-}
-
-# `<root>` の下の `*.sh` を、1 行 1 本で並べて出す。`.git`・`target`・`node_modules` の下は見ない。
-#
-# $1 探すルート
-#
-# 一覧を出せなければ 0 以外を返す。
-shell_scripts_of() {
-  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*.sh' -print | LC_ALL=C sort
-}
 
 # ファイルのうち、自分の置き場を素の `cd` で解決する行(ファイルの冒頭を参照)を `<行番号>: <行>` で出す。
 #
@@ -319,17 +304,6 @@ if place_self_location_scripts "a.sh=guarded b.sh=subst" "$unreadable_root"; the
 fi
 report NG "$unreadable_decision" "E2 照合の grep が 1 本のファイルを読めずに 2 で終わると、NG にする"
 
-# 渡した引数のまま本物の `find` を走らせて一覧を出してから 2 で終わる偽の `find` を、`<置き場>/listed-then-failing-find-bin/`
-# に置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
-#
-# $1 置き場のディレクトリ
-listed_then_failing_find_path_prefix_of() {
-  local directory="$1/listed-then-failing-find-bin" real_find
-  real_find="$(command -v find)" || return 1
-  printf '%q "$@"\nexit 2\n' "$real_find" | place_program "$directory/find" || return 1
-  printf '%s:' "$directory"
-}
-
 listed_root="$work/listed-then-failing"
 listed_decision="表に知らない綴りがある"
 if place_self_location_scripts "a.sh=guarded" "$listed_root"; then
@@ -399,7 +373,7 @@ in_locale() {
 locale_label="L1 LC_ALL を C.UTF-8 にして呼んでも、UTF-8 でないバイトを含む行を拾う"
 utf8_locale="$(utf8_c_locale_of)"
 if [ -z "$utf8_locale" ]; then
-  printf 'skip %s(locale -a に C.UTF-8 も C.utf8 も無いので飛ばした)\n' "$locale_label"
+  report_skipped_cases 'locale -a に C.UTF-8 も C.utf8 も無い' "$locale_label"
 else
   locale_root="$work/non-utf8"
   locale_decision="表に知らない綴りがある"

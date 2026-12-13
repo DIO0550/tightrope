@@ -126,6 +126,9 @@ run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clip
 # 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)。bash だけで走るので飛ばさない。
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
 
+# 判定表がケースを飛ばしたことを出す行の綴りの判定表(harness/githooks/lib/skipped-case-lines-cases.sh)。bash だけで走るので飛ばさない。
+run_check "飛ばしたケースの行の綴りの判定表" bash harness/githooks/lib/skipped-case-lines-cases.sh
+
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
 # ここと CI でしか気づけない。次の 3 本は、PreToolUse フックの出力を jq で読む拒否の判定(cases-report.sh の
 # `verdict_by_permission_of`)の行を持ち、jq が無い環境では判定が変わっていなくても落ちるので飛ばす。前の 2 本はフックの

@@ -197,7 +197,7 @@ report_with_unwritable_temp_files() {
   local expected="$1" label="$2"
   shift 2
   if [ "$past_capacity_premise" != yes ]; then
-    printf 'skip %s(一時ファイルを書けない bash で、パイプの容量を超える here-string が落ちる、が成り立たないので飛ばした)\n' \
+    report_skipped_cases '一時ファイルを書けない bash で、パイプの容量を超える here-string が落ちる、が成り立たない' \
       "$label"
     return 0
   fi
