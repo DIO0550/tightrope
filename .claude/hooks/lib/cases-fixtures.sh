@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
-# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
@@ -16,7 +16,8 @@
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
-# 行かを見るものと、写しの判定表の出力から 1 つのケースの判定を読むもの。
+# 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むもの、字句で照らす判定表がフィクスチャに書いた `@<英字>@` を
+# 戻すもの、根の下の `*.sh` を並べるものと、前提が成り立たずに飛ばしたケースの行を出すもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -117,6 +118,17 @@ case " \$* " in
 esac
 exec $(printf '%q' "$real_program") "\$@"
 SH
+  printf '%s:' "$directory"
+}
+
+# 渡した引数のまま本物の `find` を走らせて一覧を出してから 2 で終わる偽の `find` を、`<置き場>/listed-then-failing-find-bin/`
+# に置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+listed_then_failing_find_path_prefix_of() {
+  local directory="$1/listed-then-failing-find-bin" real_find
+  real_find="$(command -v find)" || return 1
+  printf '%q "$@"\nexit 2\n' "$real_find" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
 
@@ -544,4 +556,49 @@ run_compat50_bash_with_unwritable_temp_files() {
 # 立てていれば、その bash の終了コードで答える。
 heredoc_readable_in_compat50_without_temp_files() {
   run_compat50_bash_with_unwritable_temp_files -c $': <<\'E\'\nx\nE' >/dev/null 2>&1
+}
+
+# 渡した文の `@<英字>@`(`@cd@`・`@skip@` など)を、前後の `@` を外した綴りに戻して出す。字句で照らす判定表は、照らす綴りを
+# フィクスチャ・ケース名にこの形で書き、自分の行が照らす側に掛からないようにする。
+#
+# $1 戻す文
+spelled_out() {
+  local text="$1" spelled="" marked
+  while [[ "$text" =~ @([A-Za-z]+)@ ]]; do
+    marked="${BASH_REMATCH[0]}"
+    spelled+="${text%%"$marked"*}${BASH_REMATCH[1]}"
+    text="${text#*"$marked"}"
+  done
+  printf '%s\n' "$spelled$text"
+}
+
+# 根の下の `*.sh` を、1 行 1 本で並べて出す。`.git`・`target`・`node_modules` の下は見ない。find か sort が落ちれば、
+# 途中まで出していても 0 以外を返す。
+#
+# $1 探す根
+shell_scripts_of() (
+  set -o pipefail
+  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*.sh' -print | LC_ALL=C sort
+)
+
+# 前提が成り立たずにケースを走らせないとき、渡したケース名ごとに `skip <ケース名>(<理由>ので飛ばした)` の行を出す。
+# 行頭の `skip ` は CI が数えて判定表を失敗にする(`harness/githooks/lib/check-tally.sh` の `relay_rejecting_skipped_cases`)ので、
+# 飛ばしの行はこの関数だけが作る(ほかの場所で行頭が skip 系になる文字列を書くと
+# `harness/githooks/lib/skipped-case-lines-cases.sh` が落とす)。`cases_reported`・`cases_failed` は変えない。
+# 理由が空か、ケース名が 1 つも無ければ、そのことを標準エラーへ出し、何も出さずに 2 を返す。
+#
+# $1   理由(後ろに「ので飛ばした」が付く)
+# $2.. ケース名
+report_skipped_cases() {
+  local reason="${1:-}" label arguments_missing=no
+  [ -z "$reason" ] && arguments_missing=yes
+  [ "$#" -lt 2 ] && arguments_missing=yes
+  if [ "$arguments_missing" = yes ]; then
+    echo "report_skipped_cases: 空でない理由と、1 つ以上のケース名を渡してください" >&2
+    return 2
+  fi
+  shift
+  for label in "$@"; do
+    printf 'skip %s(%sので飛ばした)\n' "$label" "$reason"
+  done
 }

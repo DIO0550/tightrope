@@ -20,8 +20,8 @@
 # 1 ファイルか木か）ので、
 # そこは各判定表が持つ。判定表の最後の文が `exit "$cases_failed"` かを照合するなら
 # `report_exits_with_cases_failed <判定表> <報告に出す名前>` を呼ぶ（コメント行と空行を除いた最後の行だけを
-# 読むなら `last_statement <ファイル>`）。前提が成り立たずにケースを走らせないときは、行頭を `skip ` にした行を出す
-# （CI はその行を数えて判定表を失敗にする。数え方は `harness/githooks/lib/check-tally.sh` の `run_check`）。
+# 読むなら `last_statement <ファイル>`）。前提が成り立たずにケースを走らせないときは、`cases-fixtures.sh` の
+# `report_skipped_cases <理由> <ケース名>…` で飛ばしたことを出す（出す行と CI での扱いはその関数の doc）。
 #
 # 使う側は、このファイルを source する判定表（集めるのは `cases-report-cases.sh` の
 # `tables_sourcing_cases_report`）と、判定表がこのファイルの後に source し、自分では source せずにこのファイルの
