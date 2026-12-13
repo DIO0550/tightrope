@@ -18,10 +18,13 @@
 #            `run_past_capacity_table_case`、違反の行を出す `violations_of`・`show_violation_lines` を使う表だけが要る
 
 # 検査を走らせた後の標準出力・標準エラー・終了コードから、ケースの判定を出す。
-#   unavailable  exit 2 で、標準出力が空
-#   pass         exit 0 で、標準出力・標準エラーとも空。どちらかに何か出ていれば `pass(出力あり)`
+#   unavailable  exit 2 で、標準出力が 0 バイト
+#   pass         exit 0 で、標準出力・標準エラーとも 0 バイト。どちらかに 1 バイトでも(改行・空白・NUL だけでも)出ていれば
+#                `pass(出力あり)`
 #   deny         exit 1 で見出しを出し、見出しを除いた違反の行の集合が期待と完全一致する。違えば `deny(違反の行が違う)`
 #   broken       それ以外(`decide` が broken を返したもの)
+#
+# コマンド置換は末尾の改行と、位置によらず NUL を落とすので、空かどうかは取り込んだ文字列でなくファイルの大きさで見る。
 #
 # $1 標準出力を書いたファイル
 # $2 標準エラーを書いたファイル
@@ -31,7 +34,7 @@ decision_of() {
   local stdout_file="$1" stderr_file="$2" status="$3" expected_lines="$4" output decision
   local reported_unavailable=no printed_nothing=no
   output="$(cat "$stdout_file")"
-  [ "$status" -eq 2 ] && [ -z "$output" ] && reported_unavailable=yes
+  [ "$status" -eq 2 ] && [ ! -s "$stdout_file" ] && reported_unavailable=yes
   if [ "$reported_unavailable" = yes ]; then
     echo unavailable
     return 0
@@ -39,7 +42,7 @@ decision_of() {
   decision="$(decide "$output" "$status" "$heading")"
   case "$decision" in
     pass)
-      [ -z "$output" ] && [ ! -s "$stderr_file" ] && printed_nothing=yes
+      [ ! -s "$stdout_file" ] && [ ! -s "$stderr_file" ] && printed_nothing=yes
       [ "$printed_nothing" = yes ] && { echo pass; return 0; }
       echo 'pass(出力あり)'
       ;;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
-# ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)の判定表。
+# ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)と、判定(`cases-allowlist.sh` の `decision_of`)が標準出力の空を
+# 0 バイトで読むかの判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -28,6 +29,15 @@
 # 検査の名前を `not-fake-check` にする)。`FAKE_ARGS_FILE` を渡すと、受け取った引数の数と引数を
 # `:` でつないだ 1 行をそのファイルに書く。N1 は出力の最初の行をケース名ごと照らし、N2 は出力の最初の行が `ok` で始まるかと
 # 書かれた引数の行を、N3・N4・N6・N7 は出力の最初の行から読んだ判定を、N5 は戻り値と出力を照らす。
+#
+# D1〜D4・C1・C2・R1・R2 は、標準出力が 0 バイトでないものを空と読まないかを照らす。D1 は、標準出力へ改行だけを出してから
+# 理由を標準エラーへ出して 2 を返すコマンド(`unavailable_with_reasons_after_newline`)を `run_unavailable_case` に渡し、U3・U4 と
+# 同じく出力の最初の行から読んだ判定を照らす。D2〜D4・C1・C2・R1・R2 は、標準出力・標準エラーを書いたファイルと終了コードを
+# `decision_of` に直接渡し、出た判定を照らす。標準出力は D2 が改行だけ、D3・D4 が NUL だけ、C1・C2 が 0 バイト、R1 が空白と
+# 改行、R2 が改行の無い空白。D1・D3・R1 は 2 を返す側、D2・D4・R2 は 0 を返す側を照らす。C1 は D2・D4・R2 の対照(同じ終了
+# コード 0 で、標準出力・標準エラーとも 0 バイトなら pass)、C2 は D3・R1 の対照(同じ理由を書いた標準エラーと終了コード 2 で、
+# 標準出力が 0 バイトなら unavailable)。D1 の対照は U1(同じ理由を出し、標準出力へ何も出さなければ unavailable)。R1・R2 は
+# 空白だけも空と読まないことを照らす。D3・D4 は、NUL を取り込むときの bash の警告を捨てる。
 
 set -uo pipefail
 
@@ -40,13 +50,19 @@ source "$here/cases-allowlist.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
-# 検査が違反を報告するときの見出し(`decision_of` が読む。このファイルのコマンドは標準出力へ何も出さない)。
+# 検査が違反を報告するときの見出し(`decision_of` が読む。このファイルのコマンドとケースの標準出力は見出しを含まない)。
 heading='^違反があります'
 
 # 検査できなかった理由を 2 つ標準エラーへ出し、標準出力へは何も出さずに 2 を返す。
 unavailable_with_reasons() {
   printf '%s\n' '検査できない: 理由 A' '検査できない: 理由 B' >&2
   return 2
+}
+
+# 標準出力へ改行だけを出し、`unavailable_with_reasons` と同じ理由を 2 つ標準エラーへ出して 2 を返す。
+unavailable_with_reasons_after_newline() {
+  echo
+  unavailable_with_reasons
 }
 
 # 標準出力・標準エラーのどちらへも何も出さずに 2 を返す。
@@ -127,6 +143,39 @@ report 'unavailable(理由を確かめられない)' "$(reported_decision_of "$o
 
 outcome="$(run_unavailable_case "$reasons_with_one_missing" 'U4' unavailable_with_reasons)"
 report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
+
+outcome="$(run_unavailable_case "$reasons_in_stderr" 'D1' unavailable_with_reasons_after_newline)"
+report broken "$(reported_decision_of "$outcome")" \
+  'D1 理由を標準エラーへ出して 2 を返しても、標準出力へ改行だけを出していれば、判定を unavailable にせず broken にする'
+
+printf '%s\n' '検査できない: 理由 A' '検査できない: 理由 B' >"$work/reason-stderr" || exit 1
+: >"$work/empty-stderr" || exit 1
+: >"$work/empty-stdout" || exit 1
+printf '\n' >"$work/newline-stdout" || exit 1
+printf '\0' >"$work/nul-stdout" || exit 1
+printf ' \n' >"$work/blank-stdout" || exit 1
+printf ' ' >"$work/space-stdout" || exit 1
+
+report 'pass(出力あり)' "$(decision_of "$work/newline-stdout" "$work/empty-stderr" 0 '')" \
+  'D2 0 を返しても、標準出力へ改行だけを出していれば、判定を pass(出力あり) にする'
+
+report broken "$(decision_of "$work/nul-stdout" "$work/reason-stderr" 2 '' 2>/dev/null)" \
+  'D3 2 を返しても、標準出力へ NUL だけを出していれば、判定を unavailable にせず broken にする'
+
+report pass "$(decision_of "$work/empty-stdout" "$work/empty-stderr" 0 '')" \
+  'C1 0 を返し、標準出力・標準エラーとも 0 バイトなら、判定を pass にする'
+
+report broken "$(decision_of "$work/blank-stdout" "$work/reason-stderr" 2 '')" \
+  'R1 2 を返し、標準出力へ空白と改行だけを出していれば、判定を unavailable にせず broken にする'
+
+report 'pass(出力あり)' "$(decision_of "$work/nul-stdout" "$work/empty-stderr" 0 '' 2>/dev/null)" \
+  'D4 0 を返しても、標準出力へ NUL だけを出していれば、判定を pass(出力あり) にする'
+
+report 'pass(出力あり)' "$(decision_of "$work/space-stdout" "$work/empty-stderr" 0 '')" \
+  'R2 0 を返し、標準出力へ改行の無い空白だけを出していれば、判定を pass(出力あり) にする'
+
+report unavailable "$(decision_of "$work/empty-stdout" "$work/reason-stderr" 2 '')" \
+  'C2 2 を返し、理由を標準エラーへ出して標準出力が 0 バイトなら、判定を unavailable にする'
 
 fake_lib="$work/fake-lib"
 place_program "$fake_lib/fake-check.sh" <<'FAKE' || exit 1
