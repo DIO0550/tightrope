@@ -23,11 +23,15 @@
 # (`NG`)こと。対照のケース(C1〜C3)は、検査の判定を F12 と同じ `check_decision_of` で出す H1 と、要約で照らす R6 が、どちらも
 # `ok` になること(写しが走り、包みが F12 の外を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
 #
-# 表の外の V1 は、標準エラーの行の前に文字を付ける写し(E1)の包み(`rust-checks.sh`)と、同じ写しの改名した検査
-# (`wrapped-rust-checks.sh`)を `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `printf '! %s\n'`)で
-# 照らし、`exit=2 prefixed=yes` になること。V1 が走らせるのは包みと検査を引数無しで呼ぶ経路だけで、その経路の標準エラーは
-# 1 行で検査は 2 で終わるので、各行に付けること・終了コードをそのまま返すことは見分けられない。包みを写しの判定表を通さずに
-# 照らす理由は `rewritten_stderr_summary_of` の doc が持つ。
+# 表の外の V1・V2 は、標準エラーの行の前に文字を付ける写し(E1)の包み(`rust-checks.sh`)を、写しの判定表を通さずに直に走らせ、
+# `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `printf '! %s\n'`)で照らす。そう照らす理由は
+# `rewritten_stderr_summary_of` の doc が持つ。
+# - V1 は、包みと、同じ写しの改名した検査(`wrapped-rust-checks.sh`)を照らし、`exit=2 prefixed=yes` になること。V1 が走らせるのは
+#   包みと検査を引数無しで呼ぶ経路だけで、その経路の標準エラーは 1 行で検査は 2 で終わるので、各行に付けること・終了コードを
+#   そのまま返すことは見分けられない
+# - V2 は、包みを別のツリーへ写し、写す先のツリーの `wrapped-rust-checks.sh` の位置に、型エラーの抜粋と末尾の空行
+#   (`mistyped_stderr_lines`)を標準エラーへ出して 101 で終わる偽の検査を置いて(`place_wrapper_over_fake_checks`)照らし、
+#   `exit=101 prefixed=yes` になること。空行を含む各行に付けること・終了コードをそのまま返すことを見分ける
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -42,6 +46,15 @@ trap 'rm -rf "${work:?}"' EXIT
 mistyped_label='F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない'
 formatting_label='H1 環境変数も設定ファイルも無ければ、整形されていない src/lib.rs で fmt が落ちる'
 locked_test_label='R6 lock が依存と合っていれば、test は lock を書き換えず通る'
+
+# 偽の検査(V2)が標準エラーへ出す、型エラーの抜粋と末尾の空行。
+mistyped_stderr_lines=(
+  'error[E0308]: mismatched types'
+  ' --> src/lib.rs:1:21'
+  '  |'
+  '1 | pub fn f() -> u32 { "x" }'
+  ''
+)
 
 # `<ツリー>` に、判定表と検査と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形に壊す。写せない・壊せなければ
 # 1 を返す。
@@ -79,6 +92,22 @@ place_checks_wrapper() {
   place_program "$1/harness/githooks/lib/rust-checks.sh"
 }
 
+# 包みを置いたツリーの `harness/githooks/lib/rust-checks.sh`(包み)を、写す先のツリーの同じパスへ写し、写す先のツリーの
+# `harness/githooks/lib/wrapped-rust-checks.sh`(包みが走らせる位置)に、渡した行を標準エラーへ出して渡した終了コードで終わる
+# 偽の検査を `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。写せない・置けなければ 1 を返す。
+#
+# $1   包みを置いたツリー
+# $2   写す先のツリー
+# $3   偽の検査の終了コード
+# $4.. 偽の検査が標準エラーへ出す行
+place_wrapper_over_fake_checks() {
+  local from="$1" to="$2" status="$3" lib=harness/githooks/lib
+  shift 3
+  mkdir -p "$to/$lib" || return 1
+  cp -- "$from/$lib/rust-checks.sh" "$to/$lib/rust-checks.sh" || return 1
+  place_program_with_stderr_lines "$to/$lib/wrapped-rust-checks.sh" "$status" "$@"
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r mistyped_case control_case kind description; do
   [ -n "$description" ] || continue
@@ -99,5 +128,10 @@ report_cases_ran BROKEN_COPIES "$cases_before"
 report 'exit=2 prefixed=yes' \
   "$(rewritten_stderr_summary_of prefixed "$work/E1/harness/githooks/lib/rust-checks.sh" "$work/E1/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
   "V1 標準エラーの行の前に文字を付ける写しの包みは、改名した検査の使い方の経路の標準エラーの行の前に ! を付けて出し、2 で終わる"
+
+place_wrapper_over_fake_checks "$work/E1" "$work/fake-checks-exit-101" 101 "${mistyped_stderr_lines[@]}" || exit 1
+report 'exit=101 prefixed=yes' \
+  "$(rewritten_stderr_summary_of prefixed "$work/fake-checks-exit-101/harness/githooks/lib/rust-checks.sh" "$work/fake-checks-exit-101/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
+  "V2 標準エラーの行の前に文字を付ける写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を出して 101 で終わるとき、空行を含む各行の前に ! を付けて出し、101 で終わる"
 
 exit "$cases_failed"

@@ -6,9 +6,12 @@
 # 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
-# `framed_pair_of`)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、写し先のパスに何があるかを照らす。写し先の
-# パスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか(`entry_of`)。`case_line_of` は組んだ出力を
-# 直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case` は組んだ出力を直に渡し、出したものを照らす。
+# `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
+# `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
+# `place_stderr_text_program` がそのまま委ねる)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
+# 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
+# (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case` は
+# 組んだ出力を直に渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
@@ -33,7 +36,8 @@
 #   (書いたままにすると `harness/githooks/lib/skipped-case-lines-cases.sh` に掛かる)
 # - P3: `report_skipped_cases` は `cases_reported`・`cases_failed` を変えない
 # - W1〜W7・W9: `framed_stderr_summary_of` に、標準エラーへ決まった中身を出して決まった終了コードで終わる偽の包みと検出器
-#   (`place_stderr_program`・`place_stderr_text_program`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
+#   (`place_stderr_program`・`place_stderr_text_program`。置くのは `place_program_with_stderr_lines`・
+#   `place_program_with_stderr_text`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
 #   各行の前に `! ` を付けた行と後ろに ` !` を付けた行をこの順に出す包みは `framed=yes`(W1。末尾の空行を落とす・行頭の
 #   字下げを落とすと no になる)、何も出さない・前にだけ付ける・後ろにだけ付ける包みは `framed=no`(W2〜W4)、検出器の
 #   標準エラーが空なら `framed=対照が空`(W5)、`exit=` は包みの終了コード(W6)。包みも検出器も標準エラーに何も出さなければ、
@@ -49,6 +53,9 @@
 #   末尾の空行だけを落とした包みは `dropped=no`(W17。標準エラーは末尾の空行も含めて比べる)
 # - W15・W16: 答えの名前と書き換えるコマンドは呼ぶ側が渡したものに従う。書き換えるコマンドを `printf '! %s\n'` にすると、
 #   各行の前に `! ` を付けて 2 で終わる包みは `prefixed=yes`(W15)、前後に付けて 2 行ずつ出す包みは `prefixed=no`(W16)
+# - W18: `place_program_with_stderr_text`(`place_stderr_text_program` が委ねる)で置いたプログラムは、`$HOME`・`"`・`` ` ``・`\`・
+#   `'` を含む文字列を、展開も引用符の解釈もせずにバイト単位で同じまま標準エラーへ出し、渡した終了コード 3 で終わる
+#   (`stderr_text_result_of`)
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -308,30 +315,24 @@ report "$counts_before_skip" "$cases_reported:$cases_failed" \
 
 # 前後に文字を付ける包みの標準エラーを照らす
 
-# `$work/framing/<名前>.sh` に、渡した行を 1 行ずつ標準エラーへ出し、渡した終了コードで終わるプログラムを置く。行を渡さなければ
-# 標準エラーへ何も出さない。置けなければ 1 を返す。
+# `$work/framing/<名前>.sh` に、渡した行を 1 行ずつ標準エラーへ出し、渡した終了コードで終わるプログラムを
+# `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。行を渡さなければ標準エラーへ何も出さない。置けなければ 1 を返す。
 #
 # $1   名前
 # $2   終了コード
 # $3.. 標準エラーへ出す行
 place_stderr_program() {
-  local name="$1" status="$2" text=""
-  shift 2
-  [ "$#" -eq 0 ] || text="$(printf '%s\n' "$@"; printf x)"
-  place_stderr_text_program "$name" "$status" "${text%x}"
+  place_program_with_stderr_lines "$work/framing/$1.sh" "${@:2}"
 }
 
-# `$work/framing/<名前>.sh` に、渡した文字列を改行を足さずにそのまま標準エラーへ出し、渡した終了コードで終わるプログラムを置く。
-# 置けなければ 1 を返す。
+# `$work/framing/<名前>.sh` に、渡した文字列を改行を足さずにそのまま標準エラーへ出し、渡した終了コードで終わるプログラムを
+# `cases-fixtures.sh` の `place_program_with_stderr_text` で置く。置けなければ 1 を返す。
 #
 # $1 名前
 # $2 終了コード
 # $3 標準エラーへ出す文字列
 place_stderr_text_program() {
-  {
-    printf 'printf %%s %q >&2\n' "$3"
-    printf 'exit %s\n' "$2"
-  } | place_program "$work/framing/$1.sh"
+  place_program_with_stderr_text "$work/framing/$1.sh" "$2" "$3"
 }
 
 place_stderr_program detector 2 '  字下げした行' '' || exit 1
@@ -400,5 +401,26 @@ report 'exit=2 prefixed=no' \
 report 'exit=2 dropped=no' \
   "$(rewritten_stderr_summary_of dropped "$work/framing/dropped-without-trailing-blank.sh" "$work/framing/drop-detector.sh" line_unless_starting_with 'lock-publish-age: ')" \
   "W17 頭で始まる行だけを正しく落としても、末尾の空行まで落として 2 で終わる包みは dropped=no"
+
+
+# 渡した文字列を標準エラーへ出すプログラムの標準エラーを照らす
+
+# プログラムを `bash <パス>` で引数を渡さず標準入力を /dev/null にして走らせ、`exit=<終了コード> same=<答え>` を出す。答えは、
+# 標準エラーが渡した文字列とバイト単位で同じなら `yes`、ほかは `no`。
+#
+# $1 走らせるプログラム
+# $2 標準エラーと比べる文字列
+stderr_text_result_of() {
+  local stderr status answer=no
+  stderr="$(bash "$1" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
+  status=$?
+  [ "${stderr%x}" = "$2" ] && answer=yes
+  printf 'exit=%s same=%s\n' "$status" "$answer"
+}
+
+quoted_stderr_text='$HOME "二重" `逆` \ '"'"'単'"'"' 終わり'
+place_stderr_text_program quoted-text 3 "$quoted_stderr_text" || exit 1
+report 'exit=3 same=yes' "$(stderr_text_result_of "$work/framing/quoted-text.sh" "$quoted_stderr_text")" \
+  "W18 place_program_with_stderr_text で置いたプログラムは、\$HOME・二重引用符・逆引用符・バックスラッシュ・単引用符を含む文字列を、そのまま標準エラーへ出して渡した 3 で終わる"
 
 exit "$cases_failed"
