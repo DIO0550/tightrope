@@ -16,9 +16,10 @@
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
-# 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むもの、行の並びの各行に前後の文字を付けた行を出すものと、
-# 前後に文字を付ける包みの標準エラーを包む先の検出器のそれと照らすもの、字句で照らす判定表がフィクスチャに書いた `@<英字>@` を
-# 戻すもの、根の下の `*.sh` を並べるものと、前提が成り立たずに飛ばしたケースの行を出すもの。
+# 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むもの、行の並びの各行を渡したコマンドで書き換えた行を出すもの、
+# 1 行から前後に文字を付けた行の対を出すもの、行が渡した頭で始まらなければその行を出すもの、標準エラーの行を書き換える包みの
+# 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、字句で照らす判定表がフィクスチャに
+# 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるものと、前提が成り立たずに飛ばしたケースの行を出すもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -508,40 +509,75 @@ verdict_of_case() {
   echo "${line%% *}"
 }
 
-# 渡した行の並びの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にして、この順に出す。最後の行が改行で
-# 終わっていてもいなくても同じに出し、空の並びには何も出さない。
+# 渡した行の並びの各行を、書き換えるコマンドの最後の引数に 1 行ずつ渡して走らせる(出すものはコマンドが出すもののまま)。
+# 最後の行が改行で終わっていてもいなくても同じに走らせ、空の並びではコマンドを走らせない。
 #
-# $1 行の並び
-framed_lines_of() {
-  local line
-  [ -n "$1" ] || return 0
+# $1   行の並び
+# $2   書き換えるコマンド(1 行を最後の引数に受け、書き換えた行を出す)
+# $3.. 行の前にコマンドへ渡す引数
+rewritten_lines_of() {
+  local lines="$1" line
+  shift
+  [ -n "$lines" ] || return 0
   while IFS= read -r line; do
-    printf '! %s\n%s !\n' "$line" "$line"
-  done <<<"${1%$'\n'}"
+    "$@" "$line" </dev/null
+  done <<<"${lines%$'\n'}"
 }
 
-# 前後に文字を付ける包みと、その包む先の検出器を、それぞれ `bash <パス>` で引数を渡さず標準入力を /dev/null にして走らせ、
-# `exit=<包みの終了コード> framed=<答え>` を出す。答えは、検出器の標準エラーが空なら `対照が空`、包みの標準エラーが
-# 検出器の標準エラーを `framed_lines_of` で包んだものと同じなら `yes`、ほかは `no`。標準エラーは末尾の空行も含めて比べる。
+# 渡した行の前に `! ` を付けた行と、後ろに ` !` を付けた行の 2 行を、この順に出す。
 #
-# Why(包みを直に照らす): 判定表の判定表が置く、理由の行の前後に文字を付ける写しは、包みの書き換えが何も出さずに失敗しても、
-# 前にだけ・後ろにだけ付けても、2 以外で終わっても、写しの判定表では正しく付けたときと同じく決められない側のケースが
-# ok にならない(理由の行がどれにも無い)ので、写しの判定表の判定からは包みが壊れたことを見分けられない。
+# $1 行
+framed_pair_of() {
+  printf '! %s\n%s !\n' "$1" "$1"
+}
+
+# 行が渡した頭で始まらなければ、その行を出す。始まれば何も出さない。頭は字として当てる(`*` などをパターンとして読まない)。
+#
+# $1 頭
+# $2 行
+line_unless_starting_with() {
+  [[ "$2" == "$1"* ]] || printf '%s\n' "$2"
+}
+
+# 標準エラーの行を書き換える包みと、その包む先の検出器を、それぞれ `bash <パス>` で引数を渡さず標準入力を /dev/null にして走らせ、
+# `exit=<包みの終了コード> <答えの名前>=<答え>` を出す。期待は、検出器の標準エラーの各行を書き換えるコマンドに渡して
+# `rewritten_lines_of` で組む。答えは、期待が空なら `対照が空`、包みの標準エラーが期待と同じなら `yes`、ほかは `no`。
+# 標準エラーは末尾の空行も含めて比べる。対照が空かを検出器の標準エラーでなく期待で決めるのは、行を落とす書き換えでは
+# 検出器の標準エラーが空でなくても期待が空になり、そのとき何も出さない包みが期待と同じになるため。
+#
+# Why(包みを直に照らす): 判定表の判定表が置く、標準エラーの行を書き換える写しで照らすのは、写しの判定表のケースがその写しで
+# `ok` にならないこと。包みの書き換えが何も出さずに失敗しても、包みの約束と違う終了コードで終わっても、書き換えを誤っても
+# (誤り方によっては)、そのケースは正しく書き換えたときと同じく `ok` にならないので、写しの判定表の判定からは包みが壊れたことを
+# 見分けられないことがある。
+#
+# $1   答えの名前(`<名前>=<答え>` の名前)
+# $2   標準エラーの行を書き換える包み
+# $3   包む先の検出器
+# $4   書き換えるコマンド(`rewritten_lines_of` の $2)
+# $5.. 行の前にコマンドへ渡す引数
+rewritten_stderr_summary_of() {
+  local name="$1" wrapper="$2" detector="$3" wrapper_stderr wrapper_status detector_stderr expected answer=no
+  shift 3
+  wrapper_stderr="$(bash "$wrapper" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
+  wrapper_status=$?
+  wrapper_stderr="${wrapper_stderr%x}"
+  detector_stderr="$(bash "$detector" </dev/null 2>&1 >/dev/null; printf x)"
+  detector_stderr="${detector_stderr%x}"
+  expected="$(rewritten_lines_of "$detector_stderr" "$@"; printf x)"
+  expected="${expected%x}"
+  [ "$wrapper_stderr" = "$expected" ] && answer=yes
+  [ -n "$expected" ] || answer=対照が空
+  printf 'exit=%s %s=%s\n' "$wrapper_status" "$name" "$answer"
+}
+
+# 前後に文字を付ける包みと、その包む先の検出器を、`rewritten_stderr_summary_of` に答えの名前 `framed` と書き換えるコマンド
+# `framed_pair_of` を渡して照らし、`exit=<包みの終了コード> framed=<答え>` を出す。照らし方と包みを直に照らす理由は
+# `rewritten_stderr_summary_of` の doc が持つ。
 #
 # $1 前後に文字を付ける包み
 # $2 包む先の検出器
 framed_stderr_summary_of() {
-  local wrapper_stderr wrapper_status detector_stderr expected framed=no
-  wrapper_stderr="$(bash "$1" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
-  wrapper_status=$?
-  wrapper_stderr="${wrapper_stderr%x}"
-  detector_stderr="$(bash "$2" </dev/null 2>&1 >/dev/null; printf x)"
-  detector_stderr="${detector_stderr%x}"
-  expected="$(framed_lines_of "$detector_stderr"; printf x)"
-  expected="${expected%x}"
-  [ "$wrapper_stderr" = "$expected" ] && framed=yes
-  [ -n "$detector_stderr" ] || framed=対照が空
-  printf 'exit=%s framed=%s\n' "$wrapper_status" "$framed"
+  rewritten_stderr_summary_of framed "$1" "$2" framed_pair_of
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで

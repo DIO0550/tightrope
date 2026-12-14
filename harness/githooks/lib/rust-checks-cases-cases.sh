@@ -21,7 +21,13 @@
 # 表 BROKEN_COPIES(`F12 を照らすケースの番号|対照のケースの番号|写しの組み方|写しの説明`)は、組み方ごとに、写しの出力から
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ判定を 2 つ照らす。F12 を照らすケース(I1・E1・W1)は、F12 が `ok` にならない
 # (`NG`)こと。対照のケース(C1〜C3)は、検査の判定を F12 と同じ `check_decision_of` で出す H1 と、要約で照らす R6 が、どちらも
-# `ok` になること(写しが走り、包みが F12 の外を壊していないことの対照)。写しのほかのケースと写しの終了コードは見ない。
+# `ok` になること(写しが走り、包みが F12 の外を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
+#
+# 表の外の V1 は、標準エラーの行の前に文字を付ける写し(E1)の包み(`rust-checks.sh`)と、同じ写しの改名した検査
+# (`wrapped-rust-checks.sh`)を `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `printf '! %s\n'`)で
+# 照らし、`exit=2 prefixed=yes` になること。V1 が走らせるのは包みと検査を引数無しで呼ぶ経路だけで、その経路の標準エラーは
+# 1 行で検査は 2 で終わるので、各行に付けること・終了コードをそのまま返すことは見分けられない。包みを写しの判定表を通さずに
+# 照らす理由は `rewritten_stderr_summary_of` の doc が持つ。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -89,5 +95,9 @@ E1|C2|標準エラーの行の前に文字を付ける|標準エラーの各行�
 W1|C3|終了コードを 1 にまとめる|型エラーの見出しは出し、0 以外の終了コードを 1 にまとめる
 BROKEN_COPIES
 report_cases_ran BROKEN_COPIES "$cases_before"
+
+report 'exit=2 prefixed=yes' \
+  "$(rewritten_stderr_summary_of prefixed "$work/E1/harness/githooks/lib/rust-checks.sh" "$work/E1/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
+  "V1 標準エラーの行の前に文字を付ける写しの包みは、改名した検査の使い方の経路の標準エラーの行の前に ! を付けて出し、2 で終わる"
 
 exit "$cases_failed"

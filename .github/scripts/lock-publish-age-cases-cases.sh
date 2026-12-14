@@ -31,13 +31,13 @@
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
 # 読んだ判定を 5 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、M は検出器が無い写しで、
 # どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーをそのまま流す写しで `ok` になること。P の前提の
-# 対照は I と表の外の V の組で、I は包むだけでは理由の行の綴りが変わらないことを、V は P の包みが理由の行の前後に文字を
+# 対照は I と表の外の V1 の組で、I は包むだけでは理由の行の綴りが変わらないことを、V1 は P の包みが理由の行の前後に文字を
 # 付けていることを確かめる(2 つで、P が落ちるのは前後の文字のためであることになる)。
 # 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかに curl・bash の行も出るケースが、自分の理由の行だけを
-# 落とす写しで `ok` にならないこと(N)。
+# 落とす写しで `ok` にならないこと(N)。N の包みが使い方の経路の行をそのまま流し 2 で終わることは、表の外の V2 が見る。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(C)でも、自分の理由の行だけを
 # 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること
-# (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの終了コードは見ない。
+# (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
 #
 # 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・I・N の行を走らせず、飛ばしたことを
 # `cases-fixtures.sh` の `report_skipped_cases` で出す。
@@ -45,10 +45,16 @@
 # 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
 #
-# 表の外の V1 は、理由の行の前後に文字を付ける写しの包み(`.github/scripts/lock-publish-age.sh`)と、同じ写しの移した先の
-# 検出器(`.github/wrapped/lock-publish-age.sh`)を `cases-fixtures.sh` の `framed_stderr_summary_of` で照らし、
-# `exit=2 framed=yes` になること。V が走らせるのは包みと検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、引数を渡す
-# 経路の包みは照らさない。包みを写しの判定表を通さずに照らす理由は、その関数の doc が持つ。
+# 表の外の V1・V2 は、写しの包み(`.github/scripts/lock-publish-age.sh`)と、同じ写しの移した先の検出器
+# (`.github/wrapped/lock-publish-age.sh`)を照らす。V1 は理由の行の前後に文字を付ける写しを `cases-fixtures.sh` の
+# `framed_stderr_summary_of` で照らして `exit=2 framed=yes` になること、V2 は自分の理由の行だけを落とす写しを
+# `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `line_unless_starting_with` で、頭は
+# `lock-publish-age: `)で照らして `exit=2 dropped=yes` になること。V が走らせるのは包みと検出器を引数無しで呼ぶ経路(使い方を
+# 出す経路)だけで、引数を渡す経路の包みは照らさない。その経路の標準エラー(3 行)には自分の理由の行も curl・bash の行も無いので、
+# V2 は、自分の理由の行を落とし損ねること・curl・bash の行まで落とすことを見分けられない。自分の理由の行を落とさずにそのまま流す
+# ことは N 自身が見る(包みを標準エラーをそのまま流すものにすると、N は `ok` になって落ちる)が、自分の理由の行の頭だけを外して
+# 行を残す包みは、N も V2 も見分けない。包みを写しの判定表を通さずに照らす理由は
+# `rewritten_stderr_summary_of` の doc が持つ。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -245,5 +251,8 @@ report "$undecidable_rows" "$ok_broken_lines" \
 report 'exit=2 framed=yes' \
   "$(framed_stderr_summary_of "$work/framed-reason/.github/scripts/lock-publish-age.sh" "$work/framed-reason/.github/wrapped/lock-publish-age.sh")" \
   "V1 理由の行の前後に文字を付ける写しの包みは、移した先の検出器の標準エラーの各行を、前に ! を付けた行と後ろに ! を付けた行の順に出して 2 で終わる"
+report 'exit=2 dropped=yes' \
+  "$(rewritten_stderr_summary_of dropped "$work/dropped-reason/.github/scripts/lock-publish-age.sh" "$work/dropped-reason/.github/wrapped/lock-publish-age.sh" line_unless_starting_with 'lock-publish-age: ')" \
+  "V2 自分の理由の行だけを落とす写しの包みは、移した先の検出器の使い方の経路の標準エラーを書き換えずに出し、2 で終わる"
 
 exit "$cases_failed"
