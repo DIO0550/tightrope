@@ -54,7 +54,7 @@ source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 検査が違反を報告するときの見出し(`decision_of` が読む。このファイルのコマンドとケースの標準出力は見出しを含まない)。
 heading='^違反があります'

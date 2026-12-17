@@ -41,7 +41,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 mistyped_label='F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない'
 formatting_label='H1 環境変数も設定ファイルも無ければ、整形されていない src/lib.rs で fmt が落ちる'

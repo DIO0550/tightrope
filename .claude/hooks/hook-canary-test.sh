@@ -11,8 +11,9 @@ set -euo pipefail
 
 hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/hook-canary.sh"
 bash_path="$(command -v bash)"
+source "${hook%/*}/lib/cases-fixtures.sh"
 workspace="$(mktemp -d)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
 

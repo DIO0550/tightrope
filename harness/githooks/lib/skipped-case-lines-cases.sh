@@ -56,7 +56,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 行頭にあたる位置(引用符の直後・`\n` の直後・引用符の無い echo / printf の引数)。
 skip_like_line_start='['"'"'"]|\\n|(^|[^A-Za-z0-9_])(echo|printf)[[:space:]]+(-[A-Za-z]+[[:space:]]+|--[[:space:]]+)*'

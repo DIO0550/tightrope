@@ -32,7 +32,7 @@ source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # `<ツリー>` に `table-sourcing-cases.sh` と `cases-report.sh` と `cases-fixtures.sh` を元と同じ相対パスで写し、組み方が
 # 決めるものを置く。組み方が `一覧を出す find が相手を出してから 2 で終わる` なら、写しを走らせるときに PATH の先頭に足す値を

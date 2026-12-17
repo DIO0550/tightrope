@@ -37,7 +37,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml` を元と同じ相対パスで写し、組み方が決める
 # 形に壊す。写せない・壊せなければ 1 を返す。

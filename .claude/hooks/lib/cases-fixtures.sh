@@ -23,7 +23,10 @@
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、字句で照らす判定表がフィクスチャに
 # 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばしたケースの行を出すものと、
-# ツリーと組み方の組ごとにコマンドを同時に走らせるもの。
+# ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
+# 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
+# EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
+# SIGINT を無視したまま起こされたかを見るもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -796,3 +799,76 @@ run_in_parallel_per_tree() (
     cat -- "$tree.err" >&2
   done
 )
+
+# 見張るディレクトリの直下のパスを引数に受けたときだけ、そのパスを記録のファイルへ 1 行足し、`kill -INT "$PPID" "$$"` で
+# 自分を起こしたプロセスと自分へ SIGINT を送ってから、置いた時点の PATH で見つかる本物の `rm` へ受け取った引数のまま渡す偽の
+# `rm` を、`<置き場>/interrupting-rm-bin/` に置き、PATH の先頭に足す値を出す。ほかの引数では何も送らずに本物へ渡す。
+# 直下かは、引数の最後の `/` より前が見張るディレクトリの綴りと同じかで見る(見張るディレクトリの綴りに `/` だけを足した引数は
+# 直下と読み、直下のパスの末尾に `/` を足した引数は直下と読まない)。
+# SIGINT を無視していなければ偽の `rm` は本物を走らせる前に止まり、無視していれば(無視は子に継がれる)本物が消す。
+# 置いた時点の PATH に `rm` が無い・置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+# $2 見張るディレクトリ
+# $3 記録のファイル(直下のパスを受けるたびに、そのパスを 1 行足す)
+interrupting_rm_path_prefix_of() {
+  local directory="$1/interrupting-rm-bin" real_rm
+  real_rm="$(command -v rm)" || return 1
+  place_program "$directory/rm" <<SH || return 1
+for argument in "\$@"; do
+  [ "\${argument%/*}" = $(printf '%q' "$2") ] || continue
+  printf '%s\n' "\$argument" >>$(printf '%q' "$3")
+  kill -INT "\$PPID" "\$\$"
+  break
+done
+exec $(printf '%q' "$real_rm") "\$@"
+SH
+  printf '%s:' "$directory"
+}
+
+# 置き場の下の空の `tmp/` を TMPDIR にし、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)を PATH の
+# 先頭に足して、スクリプトに残りの引数を渡して `bash` で走らせ(標準入力は /dev/null、出力は捨てる)、`終了コード=<n> 残り=<tmp/ に
+# 残ったもの(`.` で始まる名前も)の数> 片付けの rm=<偽の rm が tmp/ の直下を消そうとした回数>` を出す。置き場・偽の `rm` を
+# 置けなければ、そのことを出す。
+#
+# $1      スクリプト
+# $2      置き場(無いディレクトリ)
+# $3 $4.. スクリプトに渡す引数(無くてもよい)
+interrupted_cleanup_answer_of() {
+  local script="$1" place="$2" prefix status hits remaining
+  shift 2
+  mkdir -p "$place/tmp" || {
+    echo "置き場を作れなかった"
+    return 0
+  }
+  : >"$place/interrupted-rm.log" || {
+    echo "置き場を作れなかった"
+    return 0
+  }
+  prefix="$(interrupting_rm_path_prefix_of "$place" "$place/tmp" "$place/interrupted-rm.log")" || {
+    echo "偽の rm を置けなかった"
+    return 0
+  }
+  PATH="$prefix$PATH" TMPDIR="$place/tmp" bash "$script" "$@" </dev/null >/dev/null 2>&1
+  status=$?
+  hits="$(wc -l <"$place/interrupted-rm.log")" || hits="数えられない"
+  remaining="$(shopt -s nullglob dotglob && set -- "$place/tmp"/* && echo "$#")"
+  echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/}"
+}
+
+# EXIT の trap から呼び(`trap 'remove_ignoring_interrupts "$work"' EXIT`)、SIGINT を無視にしてから、渡したパスを `rm -rf --` で消す。
+# 無視は戻さず、消す `rm` にも継がれるので、片付けの途中に SIGINT が届いても消すのを止めない。SIGINT で中断されて走ったときは
+# 130、普通に終わって走ったときはそのスクリプトの終了コードのまま終わる。呼ぶ trap は、この関数を読む行より後に置く
+# (前に置くと、それまでに終わったとき関数が無く何も消さない)。
+#
+# $1 消すパス
+remove_ignoring_interrupts() {
+  trap '' INT
+  rm -rf -- "$1"
+}
+
+# この bash が SIGINT を無視したまま起こされていれば(非対話の bash が非同期に起こしたときなど)0 を返し、そうでなければ 1 を返す。
+# 起こす子の bash が `trap -p INT` で `trap -- '' SIGINT` を出すかで見るので、呼ぶ側が自分で SIGINT を無視にした後に呼んでも 0 を返す。
+is_started_ignoring_interrupts() {
+  [ "$(bash -c 'trap -p INT')" = "trap -- '' SIGINT" ]
+}

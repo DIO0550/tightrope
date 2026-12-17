@@ -6,7 +6,7 @@
 # 使い方: bash .claude/hooks/lib/hook-canary-test-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリの `.claude/hooks/` に、`hook-canary-test.sh` をそのまま写し、本物の `hook-canary.sh` を
+# 一時ディレクトリの `.claude/hooks/` に、`hook-canary-test.sh` と、それが読む `lib/cases-fixtures.sh` をそのまま写し、本物の `hook-canary.sh` を
 # `hook-canary-real.sh` として写し、`cases-fixtures.sh` の `lines_past_pipe_capacity` で並べた埋め草を `filler.txt` に置き、
 # 偽の `hook-canary.sh` を置いて、写しの `hook-canary-test.sh` を 1 回走らせる。偽物は受けた標準入力のまま本物を走らせて
 # 終了コードを受け、本物の標準エラーは捨て、標準エラーに本物が出す「フックが発火しています」の 1 行と埋め草を出して、
@@ -42,16 +42,17 @@ source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
-# `<ツリー>/.claude/hooks/` に、写しの `hook-canary-test.sh` と、本物の `hook-canary-real.sh` と、埋め草の `filler.txt` と、
+# `<ツリー>/.claude/hooks/` に、写しの `hook-canary-test.sh` と、それが読む写しの `lib/cases-fixtures.sh` と、本物の `hook-canary-real.sh` と、埋め草の `filler.txt` と、
 # 偽の `hook-canary.sh` を置く。置けなければ 1 を返す。
 #
 # $1 写す先のツリー
 place_copy() {
   local hooks="$1/.claude/hooks"
-  mkdir -p "$hooks" || return 1
+  mkdir -p "$hooks/lib" || return 1
   cp "$hooks_dir/hook-canary-test.sh" "$hooks/hook-canary-test.sh" || return 1
+  cp "$lib_dir/cases-fixtures.sh" "$hooks/lib/cases-fixtures.sh" || return 1
   cp "$hooks_dir/hook-canary.sh" "$hooks/hook-canary-real.sh" || return 1
   lines_past_pipe_capacity '埋め草の行' >"$hooks/filler.txt" || return 1
   place_program "$hooks/hook-canary.sh" <<'FAKE'

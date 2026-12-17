@@ -12,10 +12,12 @@ hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="${hooks_dir}/post-merge-review.sh"
 # shellcheck source=lib/gh-pr-merge-command.sh
 source "${hooks_dir}/lib/gh-pr-merge-command.sh"
+# shellcheck source=lib/cases-fixtures.sh
+source "${hooks_dir}/lib/cases-fixtures.sh"
 
 bash_path="$(command -v bash)"
 workspace="$(mktemp -d)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 # フックが使うコマンドのうち jq だけを置かない PATH。jq が無い環境を作る。
 no_jq_path="${workspace}/no-jq-path"

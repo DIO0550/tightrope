@@ -23,7 +23,7 @@ source "${hooks_dir}/lib/git-push-command.sh"
 source "${hooks_dir}/lib/cases-fixtures.sh"
 
 workspace="$(mktemp -d)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
 

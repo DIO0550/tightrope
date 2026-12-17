@@ -6,7 +6,7 @@
 # 使い方: bash harness/records/count-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリに `harness/records/count-cases.sh`・`.claude/hooks/lib/cases-report.sh`・`harness/records/count.sh` を
+# 一時ディレクトリに `harness/records/count-cases.sh`・`.claude/hooks/lib/cases-report.sh`・`.claude/hooks/lib/cases-fixtures.sh`・`harness/records/count.sh` を
 # 元と同じ相対パスで写し、写しの `count-cases.sh` を走らせる。写しの組み方は表の 3 列目で選ぶ。`本物` なら
 # このリポジトリの `count.sh` を写す。`落ちる` なら何も出さずに終了コード 3 で終わる偽の `count.sh` を写す。
 # `grep -c が件数 0 で落ちる` ならこのリポジトリの `count.sh` を写し、空白で区切った引数の並びに `-c` を含むなら `0` を出して
@@ -25,9 +25,9 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
-# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `count.sh` を元と同じ相対パスで写す。組み方が
+# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `cases-fixtures.sh` と `count.sh` を元と同じ相対パスで写す。組み方が
 # `grep -c が件数 0 で落ちる` なら偽の grep を `<ツリー>` の下に置き、写しを走らせるときに PATH の先頭に足す値を出す
 # (それ以外の組み方では何も出さない)。写せなければ 1 を返す。
 #
@@ -38,6 +38,7 @@ place_copy() {
   mkdir -p "$tree/harness/records" "$tree/.claude/hooks/lib" || return 1
   cp "$repo_root/harness/records/count-cases.sh" "$tree/harness/records/count-cases.sh" || return 1
   cp "$repo_root/.claude/hooks/lib/cases-report.sh" "$tree/.claude/hooks/lib/cases-report.sh" || return 1
+  cp "$repo_root/.claude/hooks/lib/cases-fixtures.sh" "$tree/.claude/hooks/lib/cases-fixtures.sh" || return 1
   case "$kind" in
     本物) cp "$repo_root/harness/records/count.sh" "$tree/harness/records/count.sh" ;;
     落ちる) printf '#!/usr/bin/env bash\nexit 3\n' >"$tree/harness/records/count.sh" ;;

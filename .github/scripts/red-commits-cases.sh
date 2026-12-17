@@ -35,7 +35,7 @@ isolate_git_env
 unset PRE_PUSH_REQUIRE_ALL
 
 work="$(mktemp -d)" || exit 1
-trap 'cd / && rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 export FAKE_PREPUSH_LOG="$work/prepush.log"
 pick_stderr="$work/pick.err"
 check_stderr="$work/check.err"

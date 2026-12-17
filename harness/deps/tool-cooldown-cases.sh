@@ -17,12 +17,12 @@ set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 detector="$here/tool-cooldown.sh"
-work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
 
 source "$here/../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/../githooks/lib/cases-allowlist.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 heading='^tool-cooldown: .* 日経っていない$'
 index="$work/index"

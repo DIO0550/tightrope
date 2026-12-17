@@ -15,12 +15,12 @@ set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/test-file-length.sh"
-work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 上限の値は入れない(値を検査と判定表の 2 箇所に持たない)。
 heading='^テストのファイルが [0-9]+ 行を超えています'

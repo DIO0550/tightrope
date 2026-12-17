@@ -130,7 +130,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # crate の clippy の設定ファイルの名前。`clippy-config-cases.sh` の config_names と同じ順に並べる。
 crate_config_names=(.clippy.toml clippy.toml)

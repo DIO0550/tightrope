@@ -25,7 +25,7 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 何もせずに exit 0 で終わり、カレントディレクトリに `noop-ran` を置く cargo と cargo-clippy だけを `bin/` に置いた、toolchain のディレクトリ。
 noop_toolchain_dir="$work/noop-toolchain"

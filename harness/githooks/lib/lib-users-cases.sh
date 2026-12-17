@@ -61,7 +61,7 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 tree="$work/tree"
 

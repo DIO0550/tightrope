@@ -57,7 +57,7 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 照らす検査。1 行 `<検査>|<根の木>|<基準の終了コード>|<根を揃えるか>|<期待>|<wf=x の終了コード>|<wf=x の標準出力>|
 # <wf=x の標準エラー>|<理由>`。<検査> は `harness/githooks/lib/<検査>.sh`。<根の木> は workspace / src / workflows。

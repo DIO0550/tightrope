@@ -28,11 +28,11 @@ set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 lib="$here/check-tally.sh"
-work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 集計を新しいシェルで走らせ、出力を `$work/out`、終了コードを `$work/status` に残す。
 #
