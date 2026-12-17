@@ -38,7 +38,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # `<root>` の下の判定表(`*-cases.sh`)を、1 行 1 本で並べて出す。`node_modules/` と `.git/` の下は見ない。
 #

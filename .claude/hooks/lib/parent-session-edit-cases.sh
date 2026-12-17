@@ -28,7 +28,7 @@ repo_root="$(cd "$lib_dir/../../.." && pwd)"
 
 TMPDIR="$(mktemp -d)"
 export TMPDIR
-trap 'rm -rf "$TMPDIR"' EXIT
+trap 'remove_ignoring_interrupts "$TMPDIR"' EXIT
 
 # セッションの見出しを発火ログに書かせ、続けて起動したものを順に書かせる。
 #

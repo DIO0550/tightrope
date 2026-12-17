@@ -42,7 +42,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # ファイルのうち、自分の置き場を素の `cd` で解決する行(ファイルの冒頭を参照)を `<行番号>: <行>` で出す。
 #

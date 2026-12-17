@@ -13,12 +13,12 @@ set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/test-placement.sh"
-work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 heading='^テストが実装と同じファイルにあります'
 inline_tests=$'pub fn f() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {}\n}\n'

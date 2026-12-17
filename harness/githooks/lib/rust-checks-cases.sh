@@ -46,7 +46,7 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # lock を作ってから、lock に無い path 依存を Cargo.toml に足したクレートを置き、そのディレクトリを出す。
 #

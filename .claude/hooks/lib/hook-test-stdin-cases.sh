@@ -40,7 +40,7 @@ source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 呼び元のファイルが `*-test.sh` で、引数のどれかが `{` で始まるなら、`PAYLOAD_FILLER_BYTES` のバイト数の空白を
 # 標準出力へ 1 回で書き、その終了コードを返す。それ以外は何も書かずに 0 を返す。

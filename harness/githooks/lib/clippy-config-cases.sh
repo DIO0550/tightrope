@@ -34,7 +34,7 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # CI は CARGO_TERM_COLOR=always を渡す。色が付くと見出しの行が `error` / `warning` で始まらず、照合が外れる。
 export CARGO_TERM_COLOR=never

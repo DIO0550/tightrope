@@ -36,7 +36,7 @@ fi
 crate_names="$(printf '%s\n' "$real_crate_names" a b c | LC_ALL=C sort -u)"
 
 work="$(mktemp -d)" || exit 1
-trap 'cd / && rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 repo="$work/repo"
 
 mkdir -p "$repo/harness/githooks/lib" || exit 1

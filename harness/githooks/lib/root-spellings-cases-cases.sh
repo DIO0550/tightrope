@@ -28,7 +28,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 fake_checks="$(cat <<'fake_checks'
 S1|NG|newline-stdout|printf '\n'|空|空|wf=x を受けると標準出力へ改行だけを出して 0 で終わる検査の結果を、表の標準出力の列の 空 と一致すると読まない

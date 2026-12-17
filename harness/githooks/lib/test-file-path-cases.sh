@@ -29,9 +29,10 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/test-file-path.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # awk のプログラムに連結する、`{}` を含む断片(空の本体の関数と、空の動作)。
 empty_braces_fragment='

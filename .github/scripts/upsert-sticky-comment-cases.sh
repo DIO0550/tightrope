@@ -19,11 +19,11 @@ set -uo pipefail
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 repo_root="$(cd "$scripts_dir/../.." && pwd)"
 script="$scripts_dir/upsert-sticky-comment.sh"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 marker='<!-- sticky-comment: cases -->'
 

@@ -77,11 +77,11 @@
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label report_expected report_decision; do

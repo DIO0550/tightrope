@@ -26,7 +26,7 @@ source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # PATH を読めないときに、検査が標準エラーへ出す行。
 unreadable_path_reason='isolated-clippy: PATH を読めないので、cargo-clippy の実行ファイルを探せません'

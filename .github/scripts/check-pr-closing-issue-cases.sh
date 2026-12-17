@@ -210,7 +210,7 @@ PR_ACTION=synchronize STUB_REPLIES='empty' STUB_FILES_TOTAL=0 \
 # 返すファイルをそれぞれの置き場に置き、R20 は `place_gh_stub` の `empty` の結果の変更したファイルを `STUB_FILES` で差し替える。R20 はスタブが毎回同じ結果を返し、問い合わせ直しの経路と最後の判定が共有する読み手
 # (`is_record_pull_request`)で 1 件目を確かめることを守る(最後の判定の前にだけ確かめると、R20 だけが問い合わせ直しを尽くしてから落ちる)。
 unreadable_work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$unreadable_work"' EXIT
+trap 'remove_ignoring_interrupts "$unreadable_work"' EXIT
 
 closing_unreadable='問い合わせ結果から「閉じる Issue」を読めないので確かめられない'
 files_unreadable='問い合わせ結果から「変更したファイル」を読めないので確かめられない'

@@ -9,7 +9,8 @@
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
-# `place_stderr_text_program` がそのまま委ねる)と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` の
+# `place_stderr_text_program` がそのまま委ねる)と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
+# EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
@@ -84,13 +85,20 @@
 #   何も走らせずに 2 を返す(`refusal_of`)
 # - J10〜J12: 呼ぶ側が先に起こした子を待たない(J10)。すべての組が終わってから返る(J11)。呼ぶ側の標準入力を組に渡さない(J12)
 # - J13〜J16: 別の bash の中で呼ぶ。組は SIGINT を受ければ止まる(J13)。J14〜J16 は、この判定表が SIGINT を無視したまま
-#   起こされた(`bash -c 'trap -p INT'` が `trap -- '' SIGINT` を出す)なら、補助の INT の trap が立たないので飛ばす。SIGINT を
+#   起こされた(`is_started_ignoring_interrupts`)なら、補助の INT の trap が立たないので飛ばす。SIGINT を
 #   無視して 1 秒・0.5 秒待つ 2 組を渡した bash を別のプロセスグループに起こし、両方の組が始まってからそのグループへ SIGINT を
 #   送ると、すべての組が終わるまで待ってから SIGINT で止まり、補助の次の文へ進まない(J14。`interrupted_run_answer_of`。上限の
 #   10 秒までに両方の組が始まらなければ SIGINT を送らず `started=no` を出す)。呼ぶ側の INT の trap を変えない(J15)。補助にだけ
 #   SIGINT を送ると、組が終わってから補助だけが止まり、同じプロセスグループで SIGINT を既定にして待つプロセスは止まらない(J16。
 #   `helper_only_interrupt_answer_of`)
 # - J17: 中身が既にある `<ツリー>.out`・`<ツリー>.err` は、後ろに足さずに書き直す
+# - H2・H3: `cases-fixtures.sh` を読んでから `mktemp -d` で一時ディレクトリを作り、EXIT の trap で `remove_ignoring_interrupts` に
+#   それを渡すスクリプトを、空の TMPDIR で、TMPDIR の直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)の
+#   下で、`cases-fixtures.sh` のパスを渡して走らせる(`interrupted_cleanup_answer_of`)。自分に SIGINT を送って中断した
+#   スクリプト(H2)は 130 で、3 で終わるスクリプト(H3)は 3 で終わり、どちらも TMPDIR に何も残さず、偽の `rm` が TMPDIR の
+#   直下を消そうとしたのは 1 回。台本とケース名の trap は `@trap@` と書いて `spelled_out` で戻す。この判定表が SIGINT を
+#   無視したまま起こされた(`is_started_ignoring_interrupts`)なら、偽の `rm` の SIGINT が届かないので飛ばす。偽の `rm` が
+#   SIGINT を届けていることは `exit-trap-cases.sh` の C1 が見る
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -103,7 +111,7 @@ source "$here/cases-report.sh" || exit 1
 source "$here/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # パスに何があるかを出す。リンクなら `リンク`、通常のファイルなら `通常のファイル:<中身>`、ディレクトリなら `ディレクトリ`、
 # 何も無ければ `無い`。
@@ -834,11 +842,12 @@ pair
 }
 
 j14_label="J14 run_in_parallel_per_tree は、中断されたら、すべての組が終わるまで待ってから SIGINT で止まる"
-j15_label="J15 run_in_parallel_per_tree は、呼ぶ側の INT の trap を変えない"
+j15_label="$(spelled_out 'J15 run_in_parallel_per_tree は、呼ぶ側の INT の @trap@ を変えない')"
 j16_label="J16 run_in_parallel_per_tree は、自分にだけ送られた SIGINT では、組が終わってから自分だけが止まり、同じプロセスグループのほかのプロセスへ SIGINT を送らない"
 
-if [ "$(bash -c 'trap -p INT')" = "trap -- '' SIGINT" ]; then
-  report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、補助の INT の trap が立たない' "$j14_label" "$j15_label" "$j16_label"
+if is_started_ignoring_interrupts; then
+  report_skipped_cases "$(spelled_out 'この判定表が SIGINT を無視したまま起こされ、補助の INT の @trap@ が立たない')" \
+    "$j14_label" "$j15_label" "$j16_label"
 else
   report 'status=130 done=2 after=no' "$(interrupted_run_answer_of "$parallel/j14")" "$j14_label"
 
@@ -858,5 +867,38 @@ printf '前の中身\n' >"$parallel/j17.err"
 run_in_parallel_per_tree print_tree_and_kind "$parallel/j17" 組み方 2>/dev/null
 report 'j17:組み方/組み方' "$(lines_joined_of "$parallel/j17.out")/$(lines_joined_of "$parallel/j17.err")" \
   "J17 run_in_parallel_per_tree は、中身が既にある <ツリー>.out・<ツリー>.err を、後ろに足さずに書き直す(/ 区切り)"
+
+
+# EXIT の trap から片付ける
+
+h2_label="$(spelled_out 'H2 補助で片付ける @trap@ は、Ctrl-C で中断され、片付けの途中にもう 1 度 SIGINT が届いても、一時ディレクトリを消して 130 で終わる')"
+h3_label="$(spelled_out 'H3 補助で片付ける @trap@ は、3 で普通に終わる途中に SIGINT が届いても、3 で終わり一時ディレクトリを消す')"
+
+if is_started_ignoring_interrupts; then
+  report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、偽の rm の SIGINT が届かない' "$h2_label" "$h3_label"
+else
+  spelled_out "$(
+    cat <<'SCRIPT'
+source "$1" || exit 1
+work="$(mktemp -d)" || exit 1
+@trap@ 'remove_ignoring_interrupts "$work"' EXIT
+kill -INT "$$"
+exit 0
+SCRIPT
+  )" | place_program "$work/exit-trap/interrupted.sh"
+  report "終了コード=130 残り=0 片付けの rm=1" \
+    "$(interrupted_cleanup_answer_of "$work/exit-trap/interrupted.sh" "$work/exit-trap/h2" "$here/cases-fixtures.sh")" "$h2_label"
+
+  spelled_out "$(
+    cat <<'SCRIPT'
+source "$1" || exit 1
+work="$(mktemp -d)" || exit 1
+@trap@ 'remove_ignoring_interrupts "$work"' EXIT
+exit 3
+SCRIPT
+  )" | place_program "$work/exit-trap/exits-3.sh"
+  report "終了コード=3 残り=0 片付けの rm=1" \
+    "$(interrupted_cleanup_answer_of "$work/exit-trap/exits-3.sh" "$work/exit-trap/h3" "$here/cases-fixtures.sh")" "$h3_label"
+fi
 
 exit "$cases_failed"

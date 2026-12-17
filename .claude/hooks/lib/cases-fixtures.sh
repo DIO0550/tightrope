@@ -25,6 +25,7 @@
 # 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばしたケースの行を出すものと、
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
 # 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
+# EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
 # SIGINT を無視したまま起こされたかを見るもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
@@ -853,6 +854,17 @@ interrupted_cleanup_answer_of() {
   hits="$(wc -l <"$place/interrupted-rm.log")" || hits="数えられない"
   remaining="$(shopt -s nullglob dotglob && set -- "$place/tmp"/* && echo "$#")"
   echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/}"
+}
+
+# EXIT の trap から呼び(`trap 'remove_ignoring_interrupts "$work"' EXIT`)、SIGINT を無視にしてから、渡したパスを `rm -rf --` で消す。
+# 無視は戻さず、消す `rm` にも継がれるので、片付けの途中に SIGINT が届いても消すのを止めない。SIGINT で中断されて走ったときは
+# 130、普通に終わって走ったときはそのスクリプトの終了コードのまま終わる。呼ぶ trap は、この関数を読む行より後に置く
+# (前に置くと、それまでに終わったとき関数が無く何も消さない)。
+#
+# $1 消すパス
+remove_ignoring_interrupts() {
+  trap '' INT
+  rm -rf -- "$1"
 }
 
 # この bash が SIGINT を無視したまま起こされていれば(非対話の bash が非同期に起こしたときなど)0 を返し、そうでなければ 1 を返す。

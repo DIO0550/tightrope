@@ -12,8 +12,9 @@ set -euo pipefail
 hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/session-url-notice.sh"
 bash_path="$(command -v bash)"
 git_path="$(command -v git)"
+source "${hook%/*}/lib/cases-fixtures.sh"
 workspace="$(mktemp -d)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
 

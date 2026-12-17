@@ -42,7 +42,7 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 検査が違反を報告するときの見出し。
 heading='^infrastructure の driver の外で I/O を使っています'

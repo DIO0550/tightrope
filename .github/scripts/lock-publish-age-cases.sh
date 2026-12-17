@@ -39,7 +39,7 @@ isolate_git_env
 unset LOCK_PUBLISH_AGE_INDEX_URL LOCK_PUBLISH_AGE_CONFIG
 
 work="$(mktemp -d)" || exit 1
-trap 'cd / && rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 index="$work/index"
 missing_index="$work/missing-index"
 run_stderr="$work/run.err"

@@ -29,7 +29,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 c1_label='C1 exposable_spellings のどの行も、外すとこのリポジトリの driver で、その綴りで終わる行が 1 行以上報告される'
 

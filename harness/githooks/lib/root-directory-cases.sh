@@ -20,9 +20,10 @@ here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/root-directory.sh" || exit 1
+source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'remove_ignoring_interrupts "$work"' EXIT
 mkdir -p "$work/here/r" "$work/cdpath/r" || exit 1
 physical_work="$(cd -P -- "$work" && pwd -P)" || exit 1
 

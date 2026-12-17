@@ -12,7 +12,7 @@ here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="$here/post-edit-rust.sh"
 source "$here/lib/cases-fixtures.sh"
 workspace="$(make_crate_workdir)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
 

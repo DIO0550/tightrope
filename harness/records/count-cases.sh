@@ -18,10 +18,11 @@
 set -uo pipefail
 
 records_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
-work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
 
 source "$records_dir/../../.claude/hooks/lib/cases-report.sh" || exit 1
+source "$records_dir/../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 一時ツリーを作り直す。常時ロードとスキルの行数は count.sh が持つ予算ちょうどに合わせ、
 # ずれを作るケースだけが引数で増減させる。
