@@ -2,7 +2,8 @@
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
-# ケースの判定を読む `verdict_of_case` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
+# ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、スクリプトのループに読ませる
+# ヒアドキュメントの中身を読む `loop_heredoc_of` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
 # 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
@@ -10,8 +11,9 @@
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
 # `place_stderr_text_program` がそのまま委ねる)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
-# (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case` は
-# 組んだ出力を直に渡し、出したものを照らす。
+# (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
+# `reported_decision_of_case` は組んだ出力を直に渡し、出したものを照らす。`loop_heredoc_of` は一時ディレクトリに置いたスクリプトを
+# 渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
@@ -27,6 +29,22 @@
 #   出して 1 を返す。行末の当て方(`is_report_line_of_case`)は、名前を行の途中に含む行・空白でない字の直後に名前が続く行を
 #   選ばず、名前の `*` を字として当てる。当てる関数を渡し替えれば、選ぶ行も変わる
 # - K6: `verdict_of_case` は、空白でない字の直後に名前が続く行と、行末が空白と名前の行を並べた出力から、後者の判定を読む
+# - G1〜G9: `reported_decision_of_case` に、`cases-report.sh` の `report` をコマンド置換の中で呼んで組んだ行(呼んだ側の件数は
+#   変わらない)と、`report` の形でない行を渡す。ok の行からは期待を、空白を含むもの(G1)も 4 字に満たないもの(G2。`report` が
+#   後ろに詰めた空白は除く)も読み、NG の行からは期待でなく got= の値を、空白を含むもの(G3)も空のもの(G4)も読む。ケース名の
+#   `*`・`(` は字として当て、got= の値が `*` の位置に別の字が入ったケース名を含んでもそのまま読む(G5)。当たる行が 0 行・2 行なら
+#   `該当 <行数> 行` を出し(G6・G7)、`NG` で始まっても expected= と got= を持たない行(G8)・`ok` の後ろに空白 3 つが続かない行
+#   (G9)からは先頭の語を読む
+# - G10〜G13: `reported_decision_of_case` は、NG の行の got= の値が ` got=` を含んでも最初の ` got=` の後ろをそのまま読み(G10)、
+#   空白を含むケース名を名前の全体で当てて got= の値を読み(G11)、`ok` の後ろの空白が 1 つの行(G12)・`NG` の後ろに
+#   expected= が続かずに got= を持つ行(G13)という `report` が出さない形の行からは先頭の語を読む
+# - G14・G15: `reported_decision_of_case` は、ok の行の期待(G14)・NG の行の got= の値(G15)が `-n`・`-E` のような echo の
+#   オプションの綴りでも、そのまま読む
+# - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
+#   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
+#   出さない(D2)
+# - D3〜D5: `loop_heredoc_of` は、字下げした `done <<'ROWS'` の行の表(D3)・`done <<'ROWS'` の後ろに文字が続く行の表(D4)を読まずに、
+#   同じスクリプトの `done <<'ROWS'` の行の表を読み、`done <<'ROWS'` の行の表が 2 つあれば 2 つの中身をこの順に並べて読む(D5)
 # - B1・B2: `rows_repeated_past_pipe_capacity_of` が出したもののバイト数はパイプの容量を超え、1 回分を減らせば容量以下になる
 #   (`repeated_bytes_answer_of`)。B1 は 1 行、B2 は改行を含む並びを渡す
 # - H1: `shell_scripts_of` は、`pipefail` を下ろしたシェルから呼んでも、一覧を出してから落ちる `find` で 0 以外を返す
@@ -232,6 +250,94 @@ report 'K5対象: 先頭・終了コード 0' "$(case_line_result_of "$starting_
 decoy_verdict_output="$(printf '%s\n' 'ok   前K6対象' 'NG   K6対象')"
 report NG "$(verdict_of_case "$decoy_verdict_output" K6対象)" \
   "K6 verdict_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の判定を読む"
+
+
+# 写しの判定表の出力から 1 つのケースの行が照らした判定を読む
+
+spaced_ok_output="$(report 'exit=2 usage_on_stderr=yes' 'exit=2 usage_on_stderr=yes' G1対象)"
+report 'exit=2 usage_on_stderr=yes' "$(reported_decision_of_case "$spaced_ok_output" G1対象)" \
+  "G1 reported_decision_of_case は、ok の行から、空白を含む期待をそのまま読む"
+
+short_ok_output="$(report ab ab G2対象)"
+report ab "$(reported_decision_of_case "$short_ok_output" G2対象)" \
+  "G2 reported_decision_of_case は、ok の行から、4 字に満たない期待を report が後ろに詰めた空白を除いて読む"
+
+spaced_ng_output="$(report 'exit=2 usage_on_stderr=no' 'exit=1 usage_on_stderr=yes' G3対象)"
+report 'exit=1 usage_on_stderr=yes' "$(reported_decision_of_case "$spaced_ng_output" G3対象)" \
+  "G3 reported_decision_of_case は、NG の行から、期待ではなく空白を含む got= の値を読む"
+
+empty_got_output="$(report exit127 '' G4対象)"
+report '' "$(reported_decision_of_case "$empty_got_output" G4対象)" \
+  "G4 reported_decision_of_case は、NG の行の got= の値が空なら、空を読む"
+
+starred_output="$(report a 'b G5x対象(注)' 'G5*対象(注)'; report c c 'G5x対象(注)')"
+report 'b G5x対象(注)' "$(reported_decision_of_case "$starred_output" 'G5*対象(注)')" \
+  "G5 reported_decision_of_case は、ケース名の * と ( を字として当て、got= の値が * の位置に別の字が入ったケース名を含んでもそのまま読む"
+
+report '該当 0 行' "$(reported_decision_of_case "$(report a a 別のケース)" G6対象)" \
+  "G6 reported_decision_of_case は、当たる行が無ければ 該当 0 行 を出す"
+
+doubled_output="$(report a a G7対象; report b c G7対象)"
+report '該当 2 行' "$(reported_decision_of_case "$doubled_output" G7対象)" \
+  "G7 reported_decision_of_case は、当たる行が 2 行なら 該当 2 行 を出す"
+
+report NG "$(reported_decision_of_case 'NG   数えられない G8対象' G8対象)" \
+  "G8 reported_decision_of_case は、NG で始まっても expected= と got= を持たない行からは、先頭の語を読む"
+
+report okay "$(reported_decision_of_case 'okay 何か G9対象' G9対象)" \
+  "G9 reported_decision_of_case は、ok の後ろに空白 3 つが続かない行からは、先頭の語を読む"
+
+repeated_got_output="$(report a 'x got=y' G10対象)"
+report 'x got=y' "$(reported_decision_of_case "$repeated_got_output" G10対象)" \
+  "G10 reported_decision_of_case は、NG の行の got= の値が got= を含んでも、最初の got= の後ろをそのまま読む"
+
+spaced_name_output="$(report a b 'G11 空白を含む 対象')"
+report b "$(reported_decision_of_case "$spaced_name_output" 'G11 空白を含む 対象')" \
+  "G11 reported_decision_of_case は、空白を含むケース名を名前の全体で当て、NG の行の got= の値だけを読む"
+
+report ok "$(reported_decision_of_case 'ok x  G12対象' G12対象)" \
+  "G12 reported_decision_of_case は、ok の後ろの空白が 1 つの行からは、先頭の語を読む"
+
+report NG "$(reported_decision_of_case 'NG x got=y  G13対象' G13対象)" \
+  "G13 reported_decision_of_case は、NG の後ろに expected= が続かず got= を持つ行からは、先頭の語を読む"
+
+option_like_ok_output="$(report -n -n G14対象)"
+report -n "$(reported_decision_of_case "$option_like_ok_output" G14対象)" \
+  "G14 reported_decision_of_case は、ok の行の期待が echo のオプションの綴り(-n)でも、そのまま読む"
+
+option_like_got_output="$(report a -E G15対象)"
+report -E "$(reported_decision_of_case "$option_like_got_output" G15対象)" \
+  "G15 reported_decision_of_case は、NG の行の got= の値が echo のオプションの綴り(-E)でも、そのまま読む"
+
+
+# ループに読ませるヒアドキュメントの中身を読む
+
+printf '%s\n' 'ROWS="$(cat <<'"'"'ROWS'"'"'' '変数の表の行' ROWS ')"' 'while read -r row; do' '  :' \
+  "done <<'OTHER'" '別の表の行' OTHER 'while read -r row; do' '  :' "done <<'ROWS'" '1|一つ目' '2|二つ目' ROWS '後ろの行' \
+  >"$work/loop-heredoc.sh" || exit 1
+loop_rows="$(loop_heredoc_of "$work/loop-heredoc.sh" ROWS)"
+report '1|一つ目,2|二つ目' "${loop_rows//$'\n'/,}" \
+  "D1 loop_heredoc_of は、done <<'ROWS' の行の次から区切り ROWS の行の前までを読み、同じ区切りの変数のヒアドキュメント・別の区切りの表・区切りの後ろの行は読まない(, 区切り)"
+report '' "$(loop_heredoc_of "$work/loop-heredoc.sh" ROW)" \
+  "D2 loop_heredoc_of は、渡した区切りの表が無ければ、前の部分が同じ区切り ROWS の表も読まずに何も出さない"
+
+printf '%s\n' 'while read -r row; do' '  :' "  done <<'ROWS'" '字下げした行の表' ROWS 'while read -r row; do' '  :' \
+  "done <<'ROWS'" '1|読む表' ROWS >"$work/indented-loop-heredoc.sh" || exit 1
+indented_rows="$(loop_heredoc_of "$work/indented-loop-heredoc.sh" ROWS)"
+report '1|読む表' "${indented_rows//$'\n'/,}" \
+  "D3 loop_heredoc_of は、字下げした done <<'ROWS' の行の表を読まず、字下げの無い done <<'ROWS' の行の表を読む(, 区切り)"
+
+printf '%s\n' 'while read -r row; do' '  :' "done <<'ROWS' x" '後ろに文字が続く行の表' ROWS 'while read -r row; do' '  :' \
+  "done <<'ROWS'" '1|読む表' ROWS >"$work/trailing-loop-heredoc.sh" || exit 1
+trailing_rows="$(loop_heredoc_of "$work/trailing-loop-heredoc.sh" ROWS)"
+report '1|読む表' "${trailing_rows//$'\n'/,}" \
+  "D4 loop_heredoc_of は、done <<'ROWS' の後ろに文字が続く行の表を読まず、done <<'ROWS' だけの行の表を読む(, 区切り)"
+
+printf '%s\n' 'while read -r row; do' '  :' "done <<'ROWS'" '1|一つ目の表' ROWS 'while read -r row; do' '  :' \
+  "done <<'ROWS'" '2|二つ目の表' ROWS '後ろの行' >"$work/twice-loop-heredoc.sh" || exit 1
+twice_rows="$(loop_heredoc_of "$work/twice-loop-heredoc.sh" ROWS)"
+report '1|一つ目の表,2|二つ目の表' "${twice_rows//$'\n'/,}" \
+  "D5 loop_heredoc_of は、done <<'ROWS' の行の表が 2 つあれば、2 つの中身をこの順に並べて読む(, 区切り)"
 
 
 # 行の並びをパイプの容量を超えるまで繰り返す
