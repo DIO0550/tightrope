@@ -8,7 +8,7 @@
 #
 # 一時ディレクトリに `harness/deps`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
 # (`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml` を元と同じ相対パスで写し、写しの
-# `tool-cooldown-cases.sh` を走らせる。写しの組み方は 5 つ。
+# `tool-cooldown-cases.sh` を走らせる。写しの組み方は 5 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 検出器が無い: 写しの `tool-cooldown.sh` を消す(判定表が走らせる bash が 127 で終わる)
 # - publish-age.sh が無い: 写しの `harness/deps/lib/publish-age.sh` を消す(検出器が別の理由を出して exit 2 で終わる)
@@ -88,11 +88,22 @@ output_of_copy() {
   bash "$1/harness/deps/tool-cooldown-cases.sh" 2>/dev/null
 }
 
-intact_output="$(output_of_copy "$work/intact" 壊さない)"
-no_detector_output="$(output_of_copy "$work/no-detector" 検出器が無い)"
-no_publish_age_output="$(output_of_copy "$work/no-publish-age" 'publish-age.sh が無い')"
-no_heading_output="$(output_of_copy "$work/no-heading" '見出しを出さずに 1 で終わる')"
-stdout_reason_output="$(output_of_copy "$work/stdout-reason" 決められないとき理由を標準出力にも出す)"
+intact_tree="$work/intact"
+no_detector_tree="$work/no-detector"
+no_publish_age_tree="$work/no-publish-age"
+no_heading_tree="$work/no-heading"
+stdout_reason_tree="$work/stdout-reason"
+run_in_parallel_per_tree output_of_copy \
+  "$intact_tree" 壊さない \
+  "$no_detector_tree" 検出器が無い \
+  "$no_publish_age_tree" 'publish-age.sh が無い' \
+  "$no_heading_tree" '見出しを出さずに 1 で終わる' \
+  "$stdout_reason_tree" 決められないとき理由を標準出力にも出す || exit 1
+intact_output="$(<"$intact_tree.out")"
+no_detector_output="$(<"$no_detector_tree.out")"
+no_publish_age_output="$(<"$no_publish_age_tree.out")"
+no_heading_output="$(<"$no_heading_tree.out")"
+stdout_reason_output="$(<"$stdout_reason_tree.out")"
 
 undecidable_rows=0
 cases_before=$cases_reported
