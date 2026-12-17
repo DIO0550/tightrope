@@ -2,7 +2,7 @@
 #
 # Red のコミットの検査の判定表(`red-commits-cases.sh`)の判定表。拾い方(`red-commits.sh`)と確かめ方(`check-red-commits.sh`)が
 # 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが
-# ok にならないかを確かめる。
+# ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
 #
 # 使い方: bash .github/scripts/red-commits-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -37,8 +37,16 @@
 # そのまま流す写しで `ok` になること。P の前提の対照は I と表の外の V1〜V4 の組で、I は包むだけでは理由の行の綴りが変わらない
 # ことを、V1〜V4 は P の包みが理由の行の前後に文字を付けていることを確かめる(I と V1〜V4 で、P が落ちるのは前後の文字のためで
 # あることになる)。
-# I は E・Q の対照でもあり、E・Q の包みは返す終了コードのほかは I と同じなので、E・Q が落ちるのは終了コードのためであることを
-# 確かめる。
+# X・P・E・Q が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE の行を
+# `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す XS・PS・ES・QS で、対象のケースごとに、写しの出力から
+# `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)を、I の写しの出力から同じく
+# 読んだ判定(`ok` の行の期待)を組み替えたものと照らす。XS(理由を差し替える写し)・PS(理由の行の前後に文字を付ける写し)では、
+# I の判定の `_on_stderr=yes` をすべて `_on_stderr=no` にしたもの(2 で終わり、標準エラーに理由の行・使い方が無い)、
+# ES(決められないとき 1 で終わる写し)・QS(決められないとき 127 で終わる写し)では、I の判定の頭の `exit=2 ` を `exit=1 `・
+# `exit=127 ` にしたもの(標準エラーは I と同じ)になること。E・Q の包みは返す終了コードのほかは I と同じなので、ES・QS で、
+# E・Q が落ちるのは終了コードのためであることを確かめる。
+# XS・PS・ES・QS の対照は I で、期待を I の判定から組むので、I の写しが壊れると期待も一緒にずれる(たとえば I の包みが標準エラーを
+# 捨てると、XS・PS は通ったまま、壊していない E・Q の写しの ES・QS が落ちる)。そのときは I1〜I8 も落ちるので、先にそちらを見る。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(R)でも、理由の行の前後に文字を
 # 付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること(写しが走り、包みが決められる側を壊していないことの
 # 対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
@@ -61,7 +69,10 @@
 # `cases-fixtures.sh` の `rewritten_stderr_summary_of` の doc が持つ。
 # - V1・V2 は、包みと、同じ写しの移した先の検出器(`wrapped/` の下の同じ名前)を `cases-fixtures.sh` の `framed_stderr_summary_of` で
 #   照らし、`exit=2 framed=yes` になること(V1 は `red-commits.sh`、V2 は `check-red-commits.sh`)。V1・V2 が走らせるのは包みと
-#   検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、その経路の標準エラーには理由の行も git の行も無い
+#   検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、その経路の標準エラーには理由の行も git の行も無い。V3〜V6 も包みを
+#   引数無しで呼ぶので、引数のある経路だけ終了コードを変えた P の包みは V1〜V6 では見分けられず、写しの判定表を通す PS が終了コードの
+#   違いとして見分ける。PS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P の包みは、理由の行の前後に
+#   文字を付けたときと同じ判定(`_on_stderr=no`)に照らされるので、PS でも見分けられない
 # - V3〜V6 は、包みを別のツリーへ写し、写す先のツリーの `wrapped/` の下の同じ名前に偽の検出器を置いて
 #   (`place_wrapper_over_fake_detector`)照らす。偽の検出器は、`check-red-commits: ` で始まる理由の行と、ほかの行
 #   (`red-commits: ` で始まる理由の行・git の `fatal: ` の行)を交互に並べた `fake_detector_lines` を標準エラーへ出し、決まった
@@ -238,6 +249,23 @@ done <<'DECIDABLE'
 2|C1 Red で落ち、先端で通れば通す
 DECIDABLE
 report_cases_ran DECIDABLE "$cases_before"
+
+undecidable_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" UNDECIDABLE)"
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  passed_through_decision="$(reported_decision_of_case "$passed_through_output" "$target")"
+  unreasoned_decision="${passed_through_decision//_on_stderr=yes/_on_stderr=no}"
+  report "$unreasoned_decision" "$(reported_decision_of_case "$replaced_reason_output" "$target")" \
+    "XS$number 理由を差し替える写しでは、「$target」は、標準エラーをそのまま流す写しでの判定の _on_stderr=yes を _on_stderr=no にしたものと照らされる"
+  report "$unreasoned_decision" "$(reported_decision_of_case "$framed_reason_output" "$target")" \
+    "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は、標準エラーをそのまま流す写しでの判定の _on_stderr=yes を _on_stderr=no にしたものと照らされる"
+  report "exit=1 ${passed_through_decision#exit=2 }" "$(reported_decision_of_case "$exit_one_output" "$target")" \
+    "ES$number 決められないとき 1 で終わる写しでは、「$target」は、標準エラーをそのまま流す写しでの判定の exit=2 を exit=1 にしたものと照らされる"
+  report "exit=127 ${passed_through_decision#exit=2 }" "$(reported_decision_of_case "$exit_127_output" "$target")" \
+    "QS$number 決められないとき 127 で終わる写しでは、「$target」は、標準エラーをそのまま流す写しでの判定の exit=2 を exit=127 にしたものと照らされる"
+done <<<"$undecidable_table"
+report_cases_ran undecidable_table "$cases_before"
 
 ok_exit2_lines="$(selected_line_count_of -E "^ok +exit=2( .*)? $pick_case_name" <<<"$intact_output")" ||
   ok_exit2_lines=数えられない

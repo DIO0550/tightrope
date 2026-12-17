@@ -2,7 +2,7 @@
 #
 # lock の公開からの期間の判定表(`lock-publish-age-cases.sh`)の判定表。検出器(`lock-publish-age.sh`)が経っていたかを
 # 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出す)を崩した写しで、判定表の決められない側の
-# ケースが ok にならないかを確かめる。
+# ケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
 #
 # 使い方: bash .github/scripts/lock-publish-age-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -36,12 +36,19 @@
 # 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかに curl・bash の行も出るケースが、自分の理由の行だけを
 # 落とす写しで `ok` にならないこと(N)。N の包みが自分の理由の行だけを落として curl・bash の行を残し 2 で終わることは、表の外の
 # V3 が見る。
+# X・P・M・N が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE・NOISY の
+# 行を `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す XS・PS・MS と NS で、対象のケースごとに、写しの出力から
+# `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)が、XS(理由を差し替える写し)・
+# PS(理由の行の前後に文字を付ける写し)・NS(自分の理由の行だけを落とす写し)では `broken reason=no`(2 で終わり、理由の行が無い)、
+# MS(検出器が無い写し)では `exit127` になること。期待を定数で書くのは、UNDECIDABLE・NOISY の対象のケースの期待がどれも
+# `broken reason=yes` だから(K1 も、その期待が `broken` で始まることを前提に数える)。XS・PS・MS・NS の対照は U・I で、
+# 壊さない写しと標準エラーをそのまま流す写しで対象のケースが `ok` になる(`broken reason=yes` と照らされる)ことを見る。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(C)でも、自分の理由の行だけを
 # 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること
 # (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
 #
-# 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・I・N の行を走らせず、飛ばしたことを
-# `cases-fixtures.sh` の `report_skipped_cases` で出す。
+# 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・I・N・XS・PS・MS・NS の行を走らせず、
+# 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
@@ -52,7 +59,10 @@
 #   文字を付ける写しを `cases-fixtures.sh` の `framed_stderr_summary_of` で照らして `exit=2 framed=yes` になること、V2 は自分の理由の
 #   行だけを落とす写しを `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `line_unless_starting_with` で、
 #   頭は `lock-publish-age: `)で照らして `exit=2 dropped=yes` になること。V1・V2 が走らせるのは包みと検出器を引数無しで呼ぶ経路
-#   (使い方を出す経路)だけで、その経路の標準エラー(3 行)には自分の理由の行も curl・bash の行も無い
+#   (使い方を出す経路)だけで、その経路の標準エラー(3 行)には自分の理由の行も curl・bash の行も無い。V3〜V6 も包みを引数無しで
+#   呼ぶので、引数のある経路だけ終了コードを変えた P・N の包みは V1〜V6 では見分けられず、写しの判定表を通す PS・NS が終了コードの
+#   違いとして見分ける。PS・NS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P・N の包みは、理由の行の
+#   前後に文字を付けたとき・自分の理由の行だけを落としたときと同じ `broken reason=no` に照らされるので、PS・NS でも見分けられない
 # - V3〜V6 は、写しの包みを別のツリーへ写し、移した先の位置に偽の検出器を置いて(`place_wrapper_over_fake_detector`)照らす。
 #   偽の検出器は、自分の理由の行(`lock-publish-age: ` で始まる行)と残す行(curl の行・bash の行)を交互に並べ、その後ろに
 #   頭と惜しく外れる残す行(頭の `:` の後に空白が無い行・頭を行の途中に含む curl の行・字下げの後に頭が続く行)を並べた
@@ -285,6 +295,42 @@ done <<'DECIDABLE'
 3|R10 lock を変えるコミットが無ければ index を読めなくても通す
 DECIDABLE
 report_cases_ran DECIDABLE "$cases_before"
+
+self="$here/$(basename -- "${BASH_SOURCE[0]}")"
+
+undecidable_table="$(loop_heredoc_of "$self" UNDECIDABLE)"
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  if is_skipped_overflow_case "$target"; then
+    report_skipped_cases "$overflow_skip_reason" \
+      "XS$number 理由を差し替える写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
+      "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
+      "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる"
+    continue
+  fi
+  report 'broken reason=no' "$(reported_decision_of_case "$replaced_reason_output" "$target")" \
+    "XS$number 理由を差し替える写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
+  report 'broken reason=no' "$(reported_decision_of_case "$framed_reason_output" "$target")" \
+    "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
+  report exit127 "$(reported_decision_of_case "$no_detector_output" "$target")" \
+    "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる"
+done <<<"$undecidable_table"
+report_cases_ran undecidable_table "$cases_before"
+
+noisy_table="$(loop_heredoc_of "$self" NOISY)"
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  if is_skipped_overflow_case "$target"; then
+    report_skipped_cases "$overflow_skip_reason" \
+      "NS$number 自分の理由の行だけを落とす写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
+    continue
+  fi
+  report 'broken reason=no' "$(reported_decision_of_case "$dropped_reason_output" "$target")" \
+    "NS$number 自分の理由の行だけを落とす写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
+done <<<"$noisy_table"
+report_cases_ran noisy_table "$cases_before"
 
 ok_broken_lines="$(selected_line_count_of -E '^ok +broken' <<<"$intact_output")" || ok_broken_lines=数えられない
 report "$undecidable_rows" "$ok_broken_lines" \
