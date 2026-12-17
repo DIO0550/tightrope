@@ -9,7 +9,7 @@
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
 # (`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる(拾い方と
-# 確かめ方のケースをどちらも走らせる)。写しの組み方は 6 つ。
+# 確かめ方のケースをどちらも走らせる)。写しの組み方は 6 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `wrapped/` へ移し(`wrapped/lib` にも
 #   `.github/scripts/lib` の `*.sh` を写す)、移す前のどちらの位置にも同じ包みを置く。包みは、`wrapped/` の下の自分と同じ
@@ -195,12 +195,25 @@ output_of_copy() {
   bash "$1/.github/scripts/red-commits-cases.sh" 2>/dev/null
 }
 
-intact_output="$(output_of_copy "$work/intact" 壊さない)"
-replaced_reason_output="$(output_of_copy "$work/replaced-reason" 理由を差し替える)"
-framed_reason_output="$(output_of_copy "$work/framed-reason" 理由の行の前後に文字を付ける)"
-passed_through_output="$(output_of_copy "$work/passed-through" 標準エラーをそのまま流す)"
-exit_one_output="$(output_of_copy "$work/exit-one" '決められないとき 1 で終わる')"
-exit_127_output="$(output_of_copy "$work/exit-127" '決められないとき 127 で終わる')"
+intact_tree="$work/intact"
+replaced_reason_tree="$work/replaced-reason"
+framed_reason_tree="$work/framed-reason"
+passed_through_tree="$work/passed-through"
+exit_one_tree="$work/exit-one"
+exit_127_tree="$work/exit-127"
+run_in_parallel_per_tree output_of_copy \
+  "$intact_tree" 壊さない \
+  "$replaced_reason_tree" 理由を差し替える \
+  "$framed_reason_tree" 理由の行の前後に文字を付ける \
+  "$passed_through_tree" 標準エラーをそのまま流す \
+  "$exit_one_tree" '決められないとき 1 で終わる' \
+  "$exit_127_tree" '決められないとき 127 で終わる' || exit 1
+intact_output="$(<"$intact_tree.out")"
+replaced_reason_output="$(<"$replaced_reason_tree.out")"
+framed_reason_output="$(<"$framed_reason_tree.out")"
+passed_through_output="$(<"$passed_through_tree.out")"
+exit_one_output="$(<"$exit_one_tree.out")"
+exit_127_output="$(<"$exit_127_tree.out")"
 
 pick_case_name='L[0-9]+ '
 check_case_name='C[0-9]+ '

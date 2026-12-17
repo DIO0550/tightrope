@@ -9,7 +9,8 @@
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
 # `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
-# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 6 つ。
+# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 6 つで、組み方ごとの写しは
+# `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
 #   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、`lock-publish-age.sh` の位置に、
@@ -192,12 +193,25 @@ output_of_copy() {
   bash "$1/.github/scripts/lock-publish-age-cases.sh" 2>/dev/null
 }
 
-intact_output="$(output_of_copy "$work/intact" 壊さない)"
-replaced_reason_output="$(output_of_copy "$work/replaced-reason" 理由を差し替える)"
-dropped_reason_output="$(output_of_copy "$work/dropped-reason" 自分の理由の行だけを落とす)"
-framed_reason_output="$(output_of_copy "$work/framed-reason" 理由の行の前後に文字を付ける)"
-passed_through_output="$(output_of_copy "$work/passed-through" 標準エラーをそのまま流す)"
-no_detector_output="$(output_of_copy "$work/no-detector" 検出器が無い)"
+intact_tree="$work/intact"
+replaced_reason_tree="$work/replaced-reason"
+dropped_reason_tree="$work/dropped-reason"
+framed_reason_tree="$work/framed-reason"
+passed_through_tree="$work/passed-through"
+no_detector_tree="$work/no-detector"
+run_in_parallel_per_tree output_of_copy \
+  "$intact_tree" 壊さない \
+  "$replaced_reason_tree" 理由を差し替える \
+  "$dropped_reason_tree" 自分の理由の行だけを落とす \
+  "$framed_reason_tree" 理由の行の前後に文字を付ける \
+  "$passed_through_tree" 標準エラーをそのまま流す \
+  "$no_detector_tree" 検出器が無い || exit 1
+intact_output="$(<"$intact_tree.out")"
+replaced_reason_output="$(<"$replaced_reason_tree.out")"
+dropped_reason_output="$(<"$dropped_reason_tree.out")"
+framed_reason_output="$(<"$framed_reason_tree.out")"
+passed_through_output="$(<"$passed_through_tree.out")"
+no_detector_output="$(<"$no_detector_tree.out")"
 
 overflow_label='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
 overflow_skip_line_start="$(spelled_out "@skip@ $overflow_label(")"

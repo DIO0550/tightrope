@@ -22,7 +22,8 @@
 # 1 行から前後に文字を付けた行の対を出すもの、行が渡した頭で始まらなければその行を出すもの、標準エラーの行を書き換える包みの
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、字句で照らす判定表がフィクスチャに
-# 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるものと、前提が成り立たずに飛ばしたケースの行を出すもの。
+# 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばしたケースの行を出すものと、
+# ツリーと組み方の組ごとにコマンドを同時に走らせるもの。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -749,3 +750,49 @@ report_skipped_cases() {
     printf 'skip %s(%sので飛ばした)\n' "$label" "$reason"
   done
 }
+
+# 渡したコマンドを、ツリーと組み方の組ごとに `<コマンド> <ツリー> <組み方>` で同時に走らせ、すべての組が終わってから返る。
+# 組ごとに標準出力を `<ツリー>.out`、標準エラーを `<ツリー>.err` に書き、すべての組が終わってから、組を渡した順に `.err` の中身を
+# 標準エラーへ出す(`.err` が無い組は出さない)。標準出力へは何も出さない。組の終了コードは見ずに 0 を返す。組の標準入力は、
+# 非対話の bash が非同期のコマンドに渡す /dev/null。`<ツリー>.out` を作れない組(親のディレクトリが無いなど)は走らず、bash が
+# リダイレクトの失敗を標準エラーへ出す。組が無い・組の組み方が欠ける・コマンドが見つからなければ、そのことを標準エラーへ 1 行
+# 出し、何も走らせずに 2 を返す。
+# 中断(SIGINT)されたら、すべての組が終わるまで待ち直してから、自分だけを SIGINT で止める。組は SIGINT を既定に戻して走る(非対話の
+# bash は非同期のコマンドで SIGINT を無視にする)ので、同じ SIGINT を受ければ止まる。サブシェルで走るので、呼ぶ側の INT の trap を
+# 変えず、呼ぶ側が先に起こした子は待たない。SIGINT を無視したまま起こされたとき(非対話の bash が非同期に起こしたときなど)は、
+# 自分の INT の trap が立たないので、この中断の扱いは対象外(待ち直さず、自分も止めない)。
+#
+# $1      走らせるコマンド(関数でもよい。ツリーと組み方を引数に受ける)
+# $2 $3.. ツリーと組み方の組(1 組以上)
+run_in_parallel_per_tree() (
+  local command="${1:-}" pairs_broken=no interrupts=0 interrupts_before=-1 tree trees=()
+  [ "$#" -lt 3 ] && pairs_broken=yes
+  [ $(($# % 2)) -eq 0 ] && pairs_broken=yes
+  if [ "$pairs_broken" = yes ]; then
+    echo "run_in_parallel_per_tree: コマンドに続けて、ツリーと組み方の組を 1 組以上渡してください" >&2
+    exit 2
+  fi
+  if ! type -t -- "$command" >/dev/null; then
+    printf 'run_in_parallel_per_tree: %s を走らせられません\n' "$command" >&2
+    exit 2
+  fi
+  shift
+  trap 'interrupts=$((interrupts + 1))' INT
+  while [ "$#" -ge 2 ]; do
+    { trap - INT; "$command" "$1" "$2"; } >"$1.out" 2>"$1.err" &
+    trees+=("$1")
+    shift 2
+  done
+  while [ "$interrupts" -ne "$interrupts_before" ]; do
+    interrupts_before=$interrupts
+    wait
+  done
+  if [ "$interrupts" -gt 0 ]; then
+    trap - INT
+    kill -INT "$(exec sh -c 'echo "$PPID"')"
+  fi
+  for tree in "${trees[@]}"; do
+    [ -f "$tree.err" ] || continue
+    cat -- "$tree.err" >&2
+  done
+)

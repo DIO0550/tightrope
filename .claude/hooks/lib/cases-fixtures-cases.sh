@@ -9,7 +9,8 @@
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
-# `place_stderr_text_program` がそのまま委ねる)の判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
+# `place_stderr_text_program` がそのまま委ねる)と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` の
+# 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
 # `reported_decision_of_case` は組んだ出力を直に渡し、出したものを照らす。`loop_heredoc_of` は一時ディレクトリに置いたスクリプトを
@@ -74,6 +75,22 @@
 # - W18: `place_program_with_stderr_text`(`place_stderr_text_program` が委ねる)で置いたプログラムは、`$HOME`・`"`・`` ` ``・`\`・
 #   `'` を含む文字列を、展開も引用符の解釈もせずにバイト単位で同じまま標準エラーへ出し、渡した終了コード 3 で終わる
 #   (`stderr_text_result_of`)
+# - J1〜J5: `run_in_parallel_per_tree` に、`$work/parallel` の下のツリーと組み方の組を渡す。組ごとにコマンドへツリーと組み方を
+#   この順に渡し、標準出力だけを `<ツリー>.out`、標準エラーだけを `<ツリー>.err` に書く(J1)。組は同時に走る(J2。互いの印を上限
+#   10 秒で待ち合わせる)。標準エラーは、後から終わった組の分も組を渡した順に出し、標準出力へは何も出さない(J3)。最後に渡した組が
+#   先に 3 で終わっても、ほかの組を待って 0 を返す(J4)。親のディレクトリが無く `<ツリー>.out` を作れない組は、親を作らずに
+#   走らせず、その `<ツリー>.out` についてのリダイレクトの失敗が標準エラーに 1 行出て、対照の組は走らせて 0 を返す(J5)
+# - J6〜J9: 組の組み方が欠ける(J6)・組が無い(J7)・引数が無い(J8)・コマンドが見つからない(J9)なら、そのことを 1 行出して
+#   何も走らせずに 2 を返す(`refusal_of`)
+# - J10〜J12: 呼ぶ側が先に起こした子を待たない(J10)。すべての組が終わってから返る(J11)。呼ぶ側の標準入力を組に渡さない(J12)
+# - J13〜J16: 別の bash の中で呼ぶ。組は SIGINT を受ければ止まる(J13)。J14〜J16 は、この判定表が SIGINT を無視したまま
+#   起こされた(`bash -c 'trap -p INT'` が `trap -- '' SIGINT` を出す)なら、補助の INT の trap が立たないので飛ばす。SIGINT を
+#   無視して 1 秒・0.5 秒待つ 2 組を渡した bash を別のプロセスグループに起こし、両方の組が始まってからそのグループへ SIGINT を
+#   送ると、すべての組が終わるまで待ってから SIGINT で止まり、補助の次の文へ進まない(J14。`interrupted_run_answer_of`。上限の
+#   10 秒までに両方の組が始まらなければ SIGINT を送らず `started=no` を出す)。呼ぶ側の INT の trap を変えない(J15)。補助にだけ
+#   SIGINT を送ると、組が終わってから補助だけが止まり、同じプロセスグループで SIGINT を既定にして待つプロセスは止まらない(J16。
+#   `helper_only_interrupt_answer_of`)
+# - J17: 中身が既にある `<ツリー>.out`・`<ツリー>.err` は、後ろに足さずに書き直す
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -528,5 +545,318 @@ quoted_stderr_text='$HOME "二重" `逆` \ '"'"'単'"'"' 終わり'
 place_stderr_text_program quoted-text 3 "$quoted_stderr_text" || exit 1
 report 'exit=3 same=yes' "$(stderr_text_result_of "$work/framing/quoted-text.sh" "$quoted_stderr_text")" \
   "W18 place_program_with_stderr_text で置いたプログラムは、\$HOME・二重引用符・逆引用符・バックスラッシュ・単引用符を含む文字列を、そのまま標準エラーへ出して渡した 3 で終わる"
+
+
+# ツリーと組み方の組ごとにコマンドを同時に走らせる
+
+parallel="$work/parallel"
+mkdir -p "$parallel" || exit 1
+
+# 組が始まるのを 0.1 秒ごとに見る回数の上限(10 秒)。
+start_wait_tries=100
+
+# ファイルの中身の行を `|` でつないで出す。ファイルが無ければ `無い` を出す。
+#
+# $1 ファイル
+lines_joined_of() {
+  if [ ! -f "$1" ]; then
+    echo 無い
+    return 0
+  fi
+  paste -sd '|' - <"$1"
+}
+
+# 標準出力へ `<ツリーの名前>:<組み方>` を、標準エラーへ `<組み方>` を出す。
+#
+# $1 ツリー
+# $2 組み方
+print_tree_and_kind() {
+  printf '%s:%s\n' "${1##*/}" "$2"
+  printf '%s\n' "$2" >&2
+}
+
+# 自分のツリーの印 `<ツリー>.mark` を置き、組み方に渡した相手のツリーの印を 0.1 秒ごとに `start_wait_tries` 回まで見て、見つかれば `会えた`、
+# 見つからなければ `会えない` を出す。
+#
+# $1 自分のツリー
+# $2 相手のツリー
+meet_other_tree() {
+  local tries
+  : >"$1.mark"
+  for ((tries = 0; tries < start_wait_tries; tries++)); do
+    if [ -e "$2.mark" ]; then
+      echo 会えた
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo 会えない
+}
+
+# 組み方に渡した秒数だけ待ってから、ツリーの名前を標準エラーへ出す。
+#
+# $1 ツリー
+# $2 待つ秒数
+name_to_stderr_after() {
+  sleep "$2"
+  printf '%s\n' "${1##*/}" >&2
+}
+
+# 組み方の `<秒数>:<終了コード>` の秒数だけ待ってから `終わった` を出し、その終了コードを返す。
+#
+# $1 ツリー
+# $2 `<秒数>:<終了コード>`
+finish_after() {
+  sleep "${2%:*}"
+  echo 終わった
+  return "${2#*:}"
+}
+
+# 標準入力をそのまま標準出力へ出す。
+#
+# $1 ツリー
+# $2 組み方
+echo_stdin() {
+  cat
+}
+
+run_in_parallel_per_tree print_tree_and_kind "$parallel/j1a" 一つ目 "$parallel/j1b" 二つ目 2>/dev/null
+j1_answer="$(lines_joined_of "$parallel/j1a.out")/$(lines_joined_of "$parallel/j1a.err")"
+j1_answer+="/$(lines_joined_of "$parallel/j1b.out")/$(lines_joined_of "$parallel/j1b.err")"
+report 'j1a:一つ目/一つ目/j1b:二つ目/二つ目' "$j1_answer" \
+  "J1 run_in_parallel_per_tree は、組ごとにコマンドへツリーと組み方をこの順に渡し、標準出力だけを <ツリー>.out、標準エラーだけを <ツリー>.err に書く(/ 区切り)"
+
+run_in_parallel_per_tree meet_other_tree "$parallel/j2a" "$parallel/j2b" "$parallel/j2b" "$parallel/j2a" 2>/dev/null
+report 会えた/会えた "$(lines_joined_of "$parallel/j2a.out")/$(lines_joined_of "$parallel/j2b.out")" \
+  "J2 run_in_parallel_per_tree は、組を同時に走らせる(互いの印を上限 10 秒で待ち合わせて、どちらも会える。/ 区切り)"
+
+j3_stderr="$(run_in_parallel_per_tree name_to_stderr_after "$parallel/j3a" 0.4 "$parallel/j3b" 0 2>&1 >"$parallel/j3.stdout")"
+report 'stderr=j3a,j3b stdout=' "stderr=${j3_stderr//$'\n'/,} stdout=$(lines_joined_of "$parallel/j3.stdout")" \
+  "J3 run_in_parallel_per_tree は、後から終わった組の標準エラーも渡した組の順に標準エラーへ出し、標準出力へは何も出さない(, 区切り)"
+
+j4_status=0
+run_in_parallel_per_tree finish_after "$parallel/j4a" 0.3:0 "$parallel/j4b" 0:3 2>/dev/null || j4_status=$?
+report 'status=0 j4a=終わった j4b=終わった' \
+  "status=$j4_status j4a=$(lines_joined_of "$parallel/j4a.out") j4b=$(lines_joined_of "$parallel/j4b.out")" \
+  "J4 run_in_parallel_per_tree は、最後に渡した組が先に 3 で終わっても、組の終了コードを見ずにほかの組を待って 0 を返す"
+
+j5_status=0
+run_in_parallel_per_tree print_tree_and_kind "$parallel/j5" 対照 "$parallel/no-parent/j5" 走らない 2>"$parallel/j5.stderr" ||
+  j5_status=$?
+j5_parent=無い
+[ -e "$parallel/no-parent" ] && j5_parent=ある
+j5_failures="$(grep -cF -- "$parallel/no-parent/j5.out" "$parallel/j5.stderr")"
+j5_answer="status=$j5_status 対照=$(lines_joined_of "$parallel/j5.out") 親の無い組=$(lines_joined_of "$parallel/no-parent/j5.out")"
+report 'status=0 対照=j5:対照 親の無い組=無い 親=無い 失敗の行=1' "$j5_answer 親=$j5_parent 失敗の行=$j5_failures" \
+  "J5 run_in_parallel_per_tree は、<ツリー>.out を作れない組を親のディレクトリを作らずに走らせず、そのリダイレクトの失敗を標準エラーに 1 行出し、対照の組は走らせて 0 を返す"
+
+# `run_in_parallel_per_tree` を渡した引数で呼び、`status=<終了コード> 走った=<確かめるツリーの .out があるか>
+# 標準エラー=<標準エラーの行を | でつないだもの>` を出す。
+#
+# $1   確かめるツリー
+# $2.. `run_in_parallel_per_tree` に渡す引数
+refusal_of() {
+  local tree="$1" status=0 ran=no
+  shift
+  run_in_parallel_per_tree "$@" 2>"$parallel/refusal.stderr" || status=$?
+  [ -e "$tree.out" ] && ran=yes
+  printf 'status=%s 走った=%s 標準エラー=%s\n' "$status" "$ran" "$(lines_joined_of "$parallel/refusal.stderr")"
+}
+
+pairs_refusal='run_in_parallel_per_tree: コマンドに続けて、ツリーと組み方の組を 1 組以上渡してください'
+report "status=2 走った=no 標準エラー=$pairs_refusal" \
+  "$(refusal_of "$parallel/j6a" print_tree_and_kind "$parallel/j6a" 一つ目 "$parallel/j6b")" \
+  "J6 run_in_parallel_per_tree は、組の組み方が欠ければ、そのことを 1 行出して何も走らせずに 2 を返す"
+report "status=2 走った=no 標準エラー=$pairs_refusal" "$(refusal_of "$parallel/j7" print_tree_and_kind)" \
+  "J7 run_in_parallel_per_tree は、組が無ければ、そのことを 1 行出して 2 を返す"
+report "status=2 走った=no 標準エラー=$pairs_refusal" "$(refusal_of "$parallel/j8")" \
+  "J8 run_in_parallel_per_tree は、引数が無ければ、組が無いことを 1 行出して 2 を返す"
+report 'status=2 走った=no 標準エラー=run_in_parallel_per_tree: no-such-command-j9 を走らせられません' \
+  "$(refusal_of "$parallel/j9" no-such-command-j9 "$parallel/j9" 組み方)" \
+  "J9 run_in_parallel_per_tree は、コマンドが見つからなければ、そのことを 1 行出して何も走らせずに 2 を返す"
+
+# 呼ぶ側のシェルで 5 秒の sleep を起こしてから `run_in_parallel_per_tree` に 1 組を渡し、返った時点でその sleep が走っていれば
+# `待たない`、終わっていれば `待った` を出す。sleep は出し終えてから止める。
+caller_child_answer_of() {
+  local pid answer=待った
+  sleep 5 >/dev/null 2>&1 &
+  pid=$!
+  run_in_parallel_per_tree print_tree_and_kind "$parallel/j10" 組み方 2>/dev/null
+  kill -0 "$pid" 2>/dev/null && answer=待たない
+  echo "$answer"
+  kill "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+}
+
+report 待たない "$(caller_child_answer_of)" \
+  "J10 run_in_parallel_per_tree は、呼ぶ側が先に起こした子を待たない"
+
+run_in_parallel_per_tree finish_after "$parallel/j11a" 0.2:0 "$parallel/j11b" 0.2:0 2>/dev/null
+report 'j11a=終わった j11b=終わった' "j11a=$(lines_joined_of "$parallel/j11a.out") j11b=$(lines_joined_of "$parallel/j11b.out")" \
+  "J11 run_in_parallel_per_tree は、すべての組が終わってから返る"
+
+printf '呼ぶ側の入力\n' | run_in_parallel_per_tree echo_stdin "$parallel/j12" 組み方 2>/dev/null
+report '標準入力=' "標準入力=$(lines_joined_of "$parallel/j12.out")" \
+  "J12 run_in_parallel_per_tree は、呼ぶ側の標準入力を組に渡さない(組の標準入力は空)"
+
+bash -c '
+  source "$1" || exit 1
+  interrupt_self() {
+    echo 始めた
+    kill -INT "$(exec sh -c "echo \$PPID")"
+    echo 止まらなかった
+  }
+  run_in_parallel_per_tree interrupt_self "$2" 組み方 2>/dev/null
+' _ "$here/cases-fixtures.sh" "$parallel/j13"
+report 始めた "$(lines_joined_of "$parallel/j13.out")" \
+  "J13 run_in_parallel_per_tree の組は、SIGINT を受ければ止まる(| 区切り)"
+
+# ディレクトリに組 a・b がどちらも始まった印を置いたか。
+#
+# $1 ディレクトリ
+both_pairs_started() {
+  [ -e "$1/a.started" ] && [ -e "$1/b.started" ]
+}
+
+# bash を別のプロセスグループに起こし、SIGINT を無視して 1 秒・0.5 秒待ってから終わった印を置き 130 で終わる 2 組を
+# `run_in_parallel_per_tree` に渡させる。両方の組が始まった印を置いたら(0.1 秒ごとに `start_wait_tries` 回まで見る)そのプロセス
+# グループへ SIGINT を送り、`status=<bash の終了コード> done=<終わった印の数> after=<bash が補助の次の文まで進んだか>` を出す。
+# 両方の組が始まらなければ SIGINT を送らずに bash を待ち、`started=no` を出す。
+#
+# $1 印を置くディレクトリ
+interrupted_run_answer_of() {
+  local dir="$1" pid tries status done_count after=no
+  mkdir -p "$dir" || return 1
+  set -m
+  bash -c '
+    source "$1" || exit 1
+    slow_pair() {
+      trap "" INT
+      : >"$1.started"
+      sleep "$2"
+      : >"$1.done"
+      exit 130
+    }
+    run_in_parallel_per_tree slow_pair "$2/a" 1 "$2/b" 0.5
+    : >"$2/after"
+  ' _ "$here/cases-fixtures.sh" "$dir" >/dev/null &
+  pid=$!
+  set +m
+  for ((tries = 0; tries < start_wait_tries; tries++)); do
+    both_pairs_started "$dir" && break
+    sleep 0.1
+  done
+  if ! both_pairs_started "$dir"; then
+    wait "$pid"
+    echo started=no
+    return 0
+  fi
+  kill -INT -- "-$pid"
+  wait "$pid"
+  status=$?
+  done_count="$(find "$dir" -name '*.done' | wc -l)"
+  [ -e "$dir/after" ] && after=yes
+  echo "status=$status done=$((done_count)) after=$after"
+}
+
+# ディレクトリに、補助の pid を書いた `a.helper` と、同じプロセスグループで待つプロセスが置く `bystander.ready` がどちらもあるか。
+#
+# $1 ディレクトリ
+helper_pid_and_bystander_ready() {
+  [ -e "$1/a.helper" ] && [ -e "$1/bystander.ready" ]
+}
+
+# bash を別のプロセスグループに起こし、その中で、SIGINT を既定にして `release` の印を待ち、見えたら `bystander.survived` を置く
+# プロセス(居合わせたもの)を起こしてから、1 組を `run_in_parallel_per_tree` に渡させる。組は自分の親(補助)の pid を `a.helper` に
+# 書き、`interrupted` の印を待ってから終わった印を置く。両方の印が揃ったら(0.1 秒ごとに `start_wait_tries` 回まで見る)補助にだけ
+# SIGINT を送って `interrupted` を置き、bash が終わってから `release` を置いて、`done=<組が終わった印を置いたか>
+# bystander=<居合わせたものが release を見て印を置いたか>` を出す。両方の印が揃わなければ SIGINT を送らず `started=no` を出す。
+#
+# $1 印を置くディレクトリ
+helper_only_interrupt_answer_of() {
+  local dir="$1" pid tries done_mark=no bystander=止まった
+  mkdir -p "$dir" || return 1
+  cat >"$dir/pair.sh" <<'pair' || return 1
+printf '%s\n' "$PPID" >"$1.helper-pid"
+mv -- "$1.helper-pid" "$1.helper"
+for ((tries = 0; tries < $3; tries++)); do
+  [ -e "$2" ] && break
+  sleep 0.1
+done
+: >"$1.done"
+pair
+  set -m
+  bash -c '
+    source "$1" || exit 1
+    tries_limit="$3"
+    pair_reporting_helper() {
+      exec bash "${1%/*}/pair.sh" "$1" "$2" "$tries_limit"
+    }
+    {
+      trap - INT
+      : >"$2/bystander.ready"
+      for ((tries = 0; tries < tries_limit; tries++)); do
+        if [ -e "$2/release" ]; then
+          : >"$2/bystander.survived"
+          exit 0
+        fi
+        sleep 0.1
+      done
+    } &
+    run_in_parallel_per_tree pair_reporting_helper "$2/a" "$2/interrupted"
+  ' _ "$here/cases-fixtures.sh" "$dir" "$start_wait_tries" >/dev/null 2>&1 &
+  pid=$!
+  set +m
+  for ((tries = 0; tries < start_wait_tries; tries++)); do
+    helper_pid_and_bystander_ready "$dir" && break
+    sleep 0.1
+  done
+  if ! helper_pid_and_bystander_ready "$dir"; then
+    : >"$dir/interrupted"
+    wait "$pid"
+    : >"$dir/release"
+    echo started=no
+    return 0
+  fi
+  kill -INT "$(<"$dir/a.helper")"
+  : >"$dir/interrupted"
+  wait "$pid"
+  : >"$dir/release"
+  for ((tries = 0; tries < start_wait_tries; tries++)); do
+    if [ -e "$dir/bystander.survived" ]; then
+      bystander=止まらなかった
+      break
+    fi
+    sleep 0.1
+  done
+  [ -e "$dir/a.done" ] && done_mark=yes
+  echo "done=$done_mark bystander=$bystander"
+}
+
+j14_label="J14 run_in_parallel_per_tree は、中断されたら、すべての組が終わるまで待ってから SIGINT で止まる"
+j15_label="J15 run_in_parallel_per_tree は、呼ぶ側の INT の trap を変えない"
+j16_label="J16 run_in_parallel_per_tree は、自分にだけ送られた SIGINT では、組が終わってから自分だけが止まり、同じプロセスグループのほかのプロセスへ SIGINT を送らない"
+
+if [ "$(bash -c 'trap -p INT')" = "trap -- '' SIGINT" ]; then
+  report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、補助の INT の trap が立たない' "$j14_label" "$j15_label" "$j16_label"
+else
+  report 'status=130 done=2 after=no' "$(interrupted_run_answer_of "$parallel/j14")" "$j14_label"
+
+  j15_trap="$(bash -c '
+    source "$1" || exit 1
+    trap "echo 呼ぶ側の trap" INT
+    run_in_parallel_per_tree : "$2" 組み方 2>/dev/null
+    trap -p INT
+  ' _ "$here/cases-fixtures.sh" "$parallel/j15")"
+  report "trap -- 'echo 呼ぶ側の trap' SIGINT" "$j15_trap" "$j15_label"
+
+  report 'done=yes bystander=止まらなかった' "$(helper_only_interrupt_answer_of "$parallel/j16")" "$j16_label"
+fi
+
+printf '前の中身\n' >"$parallel/j17.out"
+printf '前の中身\n' >"$parallel/j17.err"
+run_in_parallel_per_tree print_tree_and_kind "$parallel/j17" 組み方 2>/dev/null
+report 'j17:組み方/組み方' "$(lines_joined_of "$parallel/j17.out")/$(lines_joined_of "$parallel/j17.err")" \
+  "J17 run_in_parallel_per_tree は、中身が既にある <ツリー>.out・<ツリー>.err を、後ろに足さずに書き直す(/ 区切り)"
 
 exit "$cases_failed"
