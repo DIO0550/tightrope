@@ -14,7 +14,8 @@
 # 使い方: bash harness/githooks/lib/nested-value-if.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 照らすファイルと字句の分け方は `pair-brackets-check.sh` の冒頭、出力・終了コード・検査できない理由はその
 # `show_pair_brackets_check_violations`(検査の名前は `nested-value-if`)。隣の `pair-brackets-check.sh` を読み込めない
-# ときも、そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
+# ときと、既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときも、
+# そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
 #   <ファイル>:<行>: 値として使う if の中の if
 #   <ファイル>:<行>: 値として使う if の else if
 #     行は、内側の if(else if なら、その if)の行
@@ -107,6 +108,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options nested-value-if || exit 2
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'

@@ -6,28 +6,17 @@
 # （AGENTS.md「強制力の序列」）。.claude/hooks/pre-push-check.sh もこのファイルを呼ぶ。
 #
 # 配線: git config core.hooksPath harness/githooks
-# `run_check` の外は bash の組み込みと、走っている bash 自身(`$BASH`)と git だけで書く(harness/githooks/lib/check-roots-cases.sh が
-# git だけを置いた PATH で流す)。
-
-# 受け継いだシェルオプション(`BASHOPTS`)を、走っている bash の既定へ戻す。pre-push 自身も、pre-push が起こす検査の子の bash も、
-# 受け継いだ `BASHOPTS` によらず既定のシェルオプションで走る。既定は、環境を空にして起こした bash 自身(`$BASH`)が答える
-# `shopt -p`。互換の水準(`compat<数字>` の行。`BASH_COMPAT` で決まる)は戻さずに、受け継いだまま残す。その bash が起きない・
-# 失敗した・答えが空なら、理由を標準エラーに出して exit 1。
-default_shell_options="$(
-  exec -c "$BASH" -c 'shopt -p | while read -r builtin_name flag name; do
-    case "$name" in
-      compat[0-9]*) ;;
-      *) printf "%s %s %s\n" "$builtin_name" "$flag" "$name" ;;
-    esac
-  done'
-)" || default_shell_options=''
-if [ -z "$default_shell_options" ]; then
-  echo "pre-push: 環境を空にして起こした bash(${BASH})から既定のシェルオプションを読めなかったため止めます" >&2
-  exit 1
-fi
-eval "$default_shell_options"
+# `run_check` の外(読み込む harness/githooks/lib/default-shell-options.sh を含む)は bash の組み込みと、走っている bash 自身(`$BASH`)と
+# git だけで書く(harness/githooks/lib/check-roots-cases.sh が git だけを置いた PATH で流す)。
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# 受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す(harness/githooks/lib/default-shell-options.sh)。
+# pre-push 自身も、pre-push が起こす検査の子の bash も、受け継いだシェルオプションによらず既定のシェルオプションで走る。lib を
+# 読み込めない・既定のシェルオプションを読めなければ、理由を標準エラーに出して exit 1。
+. harness/githooks/lib/default-shell-options.sh ||
+  { echo "pre-push: harness/githooks/lib/default-shell-options.sh を読み込めなかったため止めます" >&2; exit 1; }
+restore_default_shell_options pre-push || exit 1
 
 # 検査は 1 つずつ独立に走らせ、落ちても止めずに最後まで走らせて、結果は最後の 1 行が言う
 # (harness/githooks/README.md「結果の読み方」)。

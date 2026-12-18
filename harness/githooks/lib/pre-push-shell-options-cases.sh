@@ -4,10 +4,11 @@
 # 走るかの判定表。`BASH_COMPAT` による互換の水準は受け継いだまま保つかと、既定のシェルオプションを読めなければ検査を走らせずに
 # 止まるかも照らす。
 #
-# 本物の `pre-push` を使い捨てのリポジトリへ写し、集計の `check-tally.sh` だけを偽物に差し替えて、git だけを置いた PATH で流す。
+# 本物の `pre-push` と、それが読み込む `default-shell-options.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh` だけを偽物に
+# 差し替えて、git だけを置いた PATH で流す。
 # 偽物は最初の `run_check` で、流したフック自身のシェルの `shopt -p`、子の bash(`"$BASH" -c`)の `shopt -p`、子の bash の
 # `BASH_COMPAT` の値をファイルへ書き出し、検査は走らせない。受け継いだシェルオプションを戻す処理は `check-tally.sh` の外
-# (pre-push の本体)に置く前提。
+# (pre-push の本体と `default-shell-options.sh`)に置く前提。
 #
 # 既定のシェルオプションは、環境を空にして起こした bash(`exec -c "$BASH" -c 'shopt -p'`)の答え。`BASHOPTS` に並べるのは、
 # 既定で立っていないもののうち `compat<数字>`・`extdebug`・`login_shell`・`restricted_shell` を除いたすべて。既定と比べるときは、
@@ -20,9 +21,11 @@
 # - P2: pre-push 自身のシェルは、既定と違うオプションを持たない
 # - P3: `BASH_COMPAT=43` も付けて流しても、pre-push が起こす検査の子の bash の `BASH_COMPAT` は 43 のまま
 # - P4: `BASHOPTS` を付けずに `BASH_COMPAT=43` だけを付けて流しても、pre-push が起こす検査の子の bash の `BASH_COMPAT` は 43 のまま
-# - P5: 既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、無いパスの bash を起こす綴りへ書き換えた pre-push は、標準エラーに
-#   `pre-push:` で始まる行を出し、検査を走らせずに終了コード 1 で終わる。書き換える綴りが写しの pre-push に無ければ NG
-# `BASHOPTS=nocasematch` で起こした bash に nocasematch が立たない(`BASHOPTS` を受け継がない版の bash)なら、P0〜P3 を飛ばす。
+# - P5: P1〜P4 と別の使い捨てのリポジトリに、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を無いパスの bash を起こす綴りへ
+#   書き換えた `default-shell-options.sh` の写しを置いて pre-push を流すと、標準エラーに `pre-push:` で始まる行を出し、検査を
+#   走らせずに終了コード 1 で終わる。書き換える綴りが写しの `default-shell-options.sh` に無ければ NG
+# `BASHOPTS=nocasematch` で起こした bash に nocasematch が立たない(`BASHOPTS` を受け継がない版の bash。`cases-fixtures.sh` の
+# `nocasematch_inherited_from_bashopts` に走っている bash を渡して確かめる)なら、P0〜P3 を飛ばす(`report_skipped_nocasematch_cases`)。
 #
 # 使い方: bash harness/githooks/lib/pre-push-shell-options-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。既定のシェルオプションを読めない・`BASHOPTS` に並べるものが 1 つも
@@ -42,9 +45,18 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 repo="$work/repo"
 
-mkdir -p "$repo/harness/githooks/lib" || exit 1
-git -C "$repo" init -q || exit 1
-cp "$here/../pre-push" "$repo/harness/githooks/pre-push" || exit 1
+# 使い捨てのリポジトリを置き、本物の `pre-push` と、それが読み込む `default-shell-options.sh` を元と同じ根からのパスへ写す。
+# 置けなければ 1 を返す。
+#
+# $1 リポジトリのルート
+place_hook_repo() {
+  mkdir -p "$1/harness/githooks/lib" || return 1
+  git -C "$1" init -q || return 1
+  cp "$here/../pre-push" "$1/harness/githooks/pre-push" || return 1
+  cp "$here/default-shell-options.sh" "$1/harness/githooks/lib/default-shell-options.sh"
+}
+
+place_hook_repo "$repo" || exit 1
 printf '%s\n' '. harness/githooks/lib/check-tally.sh || exit 1' 'run_check 対照 :' >"$repo/harness/githooks/plain-hook" || exit 1
 
 # git だけを置いた PATH(前提は pre-push の冒頭のコメント)。
@@ -94,7 +106,7 @@ differing_answer_of() {
   printf '%s 個(%s)\n' "${count//[[:space:]]/}" "$names"
 }
 
-# 偽の `check-tally.sh` を置く。最初の `run_check` で、自分のシェルの `shopt -p` を `own-shopt`、子の bash の `shopt -p` を
+# カレントディレクトリのリポジトリに偽の `check-tally.sh` を置く。最初の `run_check` で、自分のシェルの `shopt -p` を `own-shopt`、子の bash の `shopt -p` を
 # `child-shopt`、子の bash の `BASH_COMPAT` の値(無ければ `未設定`)を `child-compat` として書き出し場所へ書く。検査は走らせない。
 #
 # $1 書き出し場所(無ければ作る)
@@ -113,10 +125,10 @@ skip_following_checks() { :; }
 resume_checks() { :; }
 finish_checks() { return 0; }
 TALLY
-  } >"$repo/harness/githooks/lib/check-tally.sh"
+  } >harness/githooks/lib/check-tally.sh
 }
 
-# 偽の `check-tally.sh` を置いて、git だけを置いた PATH で写しのリポジトリのフックを流し、終了コードを出す。フックの標準出力は
+# 偽の `check-tally.sh` を置いて、git だけを置いた PATH でカレントディレクトリのリポジトリのフックを流し、終了コードを出す。フックの標準出力は
 # 書き出し場所の `hook-stdout`、標準エラーは `hook-stderr` へ書く。
 #
 # $1 書き出し場所
@@ -177,24 +189,17 @@ child_and_own_answer_of() {
     "$(observed_answer_of "$1" own-shopt "$2" options_answer_of)"
 }
 
-# 写しの pre-push の、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリのルートから見て無い相対パスの bash
-# (`./no-such-dir/bash`)を起こす綴りへ書き換えたものを `harness/githooks/pre-push-unstartable` に置く。
+# リポジトリの写しの `default-shell-options.sh` の、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリの
+# ルートから見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える(`cases-fixtures.sh` の
+# `place_unstartable_shell_options_lib_copy`)。
 #
-# 戻り値: 綴りが写しの pre-push に 1 つも無ければ 1
-place_unstartable_pre_push() {
-  local from='exec -c "$BASH"' to='exec -c "./no-such-dir/bash"'
-  awk -v from="$from" -v to="$to" '
-    {
-      line = $0
-      at = index(line, from)
-      if (at > 0) {
-        line = substr(line, 1, at - 1) to substr(line, at + length(from))
-        replaced = 1
-      }
-      print line
-    }
-    END { exit replaced ? 0 : 1 }
-  ' harness/githooks/pre-push >harness/githooks/pre-push-unstartable
+# $1 リポジトリのルート
+#
+# 戻り値: 綴りが写しの `default-shell-options.sh` に 1 つも無い・書き換えられなければ 1
+break_default_shell_options_copy() {
+  local lib="$1/harness/githooks/lib/default-shell-options.sh"
+  place_unstartable_shell_options_lib_copy "$lib" "$lib.broken" || return 1
+  mv -- "$lib.broken" "$lib"
 }
 
 # 書き換えた pre-push を流した結果を、`終了コード <数 / 不明>・標準エラーに pre-push: の行 <有り / 無し>・検査 <走った / 走らなかった>`
@@ -217,10 +222,10 @@ p1_label="P1 BASHOPTS を受け継いで起こされても、pre-push が起こ�
 p2_label="P2 BASHOPTS を受け継いで起こされても、pre-push 自身は既定のシェルオプションで走る"
 p3_label="P3 BASH_COMPAT=43 を付けて起こされても、pre-push が起こす検査の子の bash の BASH_COMPAT は 43 のまま"
 p4_label="P4 BASHOPTS を付けずに BASH_COMPAT=43 だけで起こされても、pre-push が起こす検査の子の bash の BASH_COMPAT は 43 のまま"
-p5_label="P5 既定を尋ねる bash を起こせない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
+p5_label="P5 既定を尋ねる bash を起こせない default-shell-options.sh を読み込む pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
 
-if ! env BASHOPTS=nocasematch "$BASH" -c 'shopt -q nocasematch' 2>/dev/null; then
-  report_skipped_cases 'この bash は BASHOPTS を受け継がず、前提が成り立たない' "$p0_label" "$p1_label" "$p2_label" "$p3_label"
+if ! nocasematch_inherited_from_bashopts "$BASH"; then
+  report_skipped_nocasematch_cases "$p0_label" "$p1_label" "$p2_label" "$p3_label"
 else
   raised_answer="$(differing_answer_of "$(tr ':' '\n' <<<"$raised_options" | LC_ALL=C sort | paste -sd ',' -)")"
   plain="$work/plain"
@@ -242,12 +247,15 @@ compat_only_status="$(hook_status_of "$compat_only" harness/githooks/pre-push -u
 report 43 "$(observed_answer_of "$compat_only" child-compat "$compat_only_status")" "$p4_label"
 
 unstartable_expected='終了コード 1・標準エラーに pre-push: の行 有り・検査 走らなかった'
-if place_unstartable_pre_push; then
+unstartable_repo="$work/unstartable-repo"
+place_hook_repo "$unstartable_repo" || exit 1
+if break_default_shell_options_copy "$unstartable_repo"; then
+  enter_repo "$unstartable_repo"
   unstartable="$work/unstartable"
-  unstartable_status="$(inheriting_hook_status_of "$unstartable" harness/githooks/pre-push-unstartable)"
+  unstartable_status="$(inheriting_hook_status_of "$unstartable" harness/githooks/pre-push)"
   report "$unstartable_expected" "$(unstartable_answer_of "$unstartable" "$unstartable_status")" "$p5_label"
 else
-  report "$unstartable_expected" '写しの pre-push に書き換える綴り exec -c "$BASH" が無い' "$p5_label"
+  report "$unstartable_expected" '写しの default-shell-options.sh に書き換える綴り exec -c "$BASH" が無い' "$p5_label"
 fi
 
 exit "$cases_failed"

@@ -25,8 +25,12 @@
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、見出しを出さずに 1 で終わる写し(C)でも、決められない
 # とき理由を標準出力にも出す写し(D)でも `ok` になること。写しのほかのケースと写しの終了コードは見ない。
 #
+# 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(UNDECIDABLE の 11。前提を確かめて飛ばしうるもの)を飛ばした(その
+# ケースの飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする H・M・L・S・U の
+# 行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
+#
 # 表の外の 1 件(K1)は、壊さない写しの出力のうち、`ok broken` で始まる行が 0 行で、`ok unavailable` で始まる行が
-# UNDECIDABLE の行の数とちょうど同じであることを照らす。決められない側のケースを、終了コードと標準出力だけで判定を
+# UNDECIDABLE の行の数(11 を飛ばしたときはそれを除いた数)とちょうど同じであることを照らす。決められない側のケースを、終了コードと標準出力だけで判定を
 # 決める `decide` の経路で足すと、`ok broken` の行が出て気づける。
 set -uo pipefail
 
@@ -105,10 +109,25 @@ no_publish_age_output="$(<"$no_publish_age_tree.out")"
 no_heading_output="$(<"$no_heading_tree.out")"
 stdout_reason_output="$(<"$stdout_reason_tree.out")"
 
+# 壊さない写しの判定表が前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
+labels_skippable_in_intact_copy="$(cat <<'labels_skippable_in_intact_copy'
+BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2（4 日前の版を通さない）
+labels_skippable_in_intact_copy
+)"
+
 undecidable_rows=0
 cases_before=$cases_reported
 while IFS='|' read -r number target; do
   [ -n "$target" ] || continue
+  if is_skipped_case_in_output "$intact_output" "$labels_skippable_in_intact_copy" "$target"; then
+    report_skipped_cases '壊さない写しの判定表がこのケースを飛ばした' \
+      "H$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は ok にならない" \
+      "M$number 検出器が無く 127 で終わる写しでは、「$target」は ok にならない" \
+      "L$number publish-age.sh が無く別の理由を出して exit 2 で終わる写しでは、「$target」は ok にならない" \
+      "S$number 決められないとき理由を標準出力にも出す写しでは、「$target」は ok にならない" \
+      "U$number 壊さない写しでは、「$target」は ok"
+    continue
+  fi
   undecidable_rows=$((undecidable_rows + 1))
   report NG "$(verdict_of_case "$no_heading_output" "$target")" \
     "H$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は ok にならない"
@@ -131,6 +150,7 @@ done <<'UNDECIDABLE'
 8|index にその crate のファイルが無ければ exit 2（通さない）
 9|版を渡さなければ exit 2（通さない）
 10|パイプの容量を超える版の一覧の最後の行が JSON でなければ、その前に期間が経った版があっても exit 2（通さない）
+11|BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2（4 日前の版を通さない）
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -150,6 +170,6 @@ report_cases_ran DECIDABLE "$cases_before"
 ok_broken_lines="$(selected_line_count_of -E '^ok +broken ' <<<"$intact_output")" || ok_broken_lines=数えられない
 ok_unavailable_lines="$(selected_line_count_of -E '^ok +unavailable ' <<<"$intact_output")" || ok_unavailable_lines=数えられない
 report "0 $undecidable_rows" "$ok_broken_lines $ok_unavailable_lines" \
-  "K1 壊さない写しの出力では、ok broken で始まる行が 0 行で、ok unavailable で始まる行がちょうど $undecidable_rows 行(UNDECIDABLE の行の数)"
+  "K1 壊さない写しの出力では、ok broken で始まる行が 0 行で、ok unavailable で始まる行がちょうど $undecidable_rows 行(UNDECIDABLE の行のうち飛ばさなかったものの数)"
 
 exit "$cases_failed"

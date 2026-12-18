@@ -13,7 +13,8 @@
 # 使い方: bash harness/githooks/lib/chained-conditions.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 照らすファイルと字句の分け方は `pair-brackets-check.sh` の冒頭、出力・終了コード・検査できない理由はその
 # `show_pair_brackets_check_violations`(検査の名前は `chained-conditions`)。隣の `pair-brackets-check.sh` を読み込めない
-# ときも、そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
+# ときと、既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときも、
+# そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
 #   <ファイル>:<行>: 3 つ以上の条件をつないだ式
 #     行は、その式の 1 つ目の二項の `&&` / `||` の行
 #   <ファイル>:<行>: 読めない形(<形>)
@@ -76,6 +77,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options chained-conditions || exit 2
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='3 つ以上の条件を論理演算子(&& / ||)でつないだ式があります(左から 2 つずつ束ねて名前を付けた変数に分けます。前の条件に守られた条件や let chain のように左から束ねられない式は、関数・メソッドか if の入れ子へ出します。rules/naming.md「条件を組んだ式に名前を付ける」。直し方・数え方・見ない形は harness/githooks/lib/chained-conditions.sh の冒頭)'

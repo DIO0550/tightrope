@@ -87,8 +87,8 @@ curl -s https://index.crates.io/cl/ap/clap | tail -1 | grep -o '"pubtime":"[^"]*
 ## 道具の cooldown
 
 **`cargo install` は `global-min-publish-age` を見ない。** `cargo install` で入れる道具は、
-入れる前に `harness/deps/tool-cooldown.sh` を通す。公開から期間が経っていないとき、crate の名前が crates.io の文字種で
-ないとき、設定・index・版のどれかが読めないときに落ちる。
+入れる前に `harness/deps/tool-cooldown.sh` を通す。公開から期間が経っていないときと、経っているかを決められないときに落ちる
+（落ちる場面の一覧は `tool-cooldown.sh` の冒頭の終了コード）。
 
 ```bash
 bash harness/deps/tool-cooldown.sh cargo-mutants <版> && cargo install cargo-mutants --locked --version <版>

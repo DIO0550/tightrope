@@ -20,8 +20,8 @@
 #
 # 検査できなかったとき(cargo metadata からメンバーを読めない(理由は隣の cargo-metadata.sh の冒頭と関数の doc) /
 # cargo metadata から作ったメンバーの行を 1 つも読めない / メンバーの Cargo.toml を読めない /
-# メンバーの Cargo.toml に 3 重引用符(`"""` / `'''`)がある / 隣の cargo-metadata.sh を読み込めない)は、理由を標準エラーへ出して
-# exit 2。
+# メンバーの Cargo.toml に 3 重引用符(`"""` / `'''`)がある / 隣の cargo-metadata.sh を読み込めない /
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む))は、理由を標準エラーへ出して exit 2。
 # 3 重引用符の文字列は複数の行にまたがり、中の行を見出しやキーと区別して読めないので、受けているとも
 # 受けていないとも言わない。
 # メンバーの Cargo.toml のパスにタブ・改行・`\` があれば、jq の `@tsv` がエスケープした綴り(`\t` / `\n` / `\\`)の
@@ -34,6 +34,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || { echo "lints-inheritance: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
+restore_default_shell_options lints-inheritance || exit 2
 source "$here/cargo-metadata.sh" || {
   echo 'lints-inheritance: 隣の cargo-metadata.sh を読み込めません' >&2
   exit 2
