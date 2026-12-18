@@ -14,6 +14,10 @@
 #
 # 待ち時間は `STICKY_COMMENT_RETRY_WAIT=0` で消す。投げ先の環境変数は毎ケース明示し、
 # 本物の `gh` へ届かないよう PATH の先頭に差し替えを置く。
+#
+# R1・R1M・R1c は、環境に `BASHOPTS=nocasematch` を足して呼ぶ。R1 は無いときの扱いに大文字の `SKIP` を渡し、終了コード・
+# `gh` の呼ばれ方と、標準エラーに冒頭の使い方が出るかまで照らす。R1M は引数の名前に大文字の `--MARKER` を渡し、終了コードと
+# `gh` の呼ばれ方を照らす。R1c は対照で、小文字の綴りだけを渡す。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -79,15 +83,17 @@ new_case() {
 # 置き場 $1 で共通スクリプトを走らせ、`exit=<終了コード> calls=<呼ばれ方>` を返す。
 # $2 以降はスクリプトへの引数。失敗のさせ方は呼び出し側が環境変数で渡す。
 # 投げ先の環境変数を欠いた形は、$UNSET に欠く変数の名前を渡して作る。PR 番号は $CASE_PR_NUMBER で
-# 差し替える(既定 1)。標準エラーは置き場の `stderr` に残す
+# 差し替える(既定 1)。環境の `BASHOPTS` は $CASE_BASHOPTS を渡したときだけ、その値で足す。標準エラーは置き場の `stderr` に残す
 run_upsert() {
   local dir="$1" status unset_flag=()
   shift
   [ -n "${UNSET:-}" ] && unset_flag=(-u "$UNSET")
-  # 空の配列を `"${a[@]}"` で展開すると、bash 4.4 未満では `set -u` が未定義として落ちる
+  # 空の配列を `"${a[@]}"` で展開すると、bash 4.4 未満では `set -u` が未定義として落ちる。
+  # `BASHOPTS` は読み取り専用の変数なので、コマンドの前の代入では渡せず `env` の引数で渡す
   STUB_DIR="$dir" PATH="$work/bin:$PATH" STICKY_COMMENT_RETRY_WAIT=0 \
     GITHUB_REPOSITORY=owner/repo PR_NUMBER="${CASE_PR_NUMBER:-1}" \
-    env ${unset_flag[@]+"${unset_flag[@]}"} bash "$script" "$@" >/dev/null 2>"$dir/stderr"
+    env ${unset_flag[@]+"${unset_flag[@]}"} ${CASE_BASHOPTS:+"BASHOPTS=$CASE_BASHOPTS"} \
+    bash "$script" "$@" >/dev/null 2>"$dir/stderr"
   status=$?
   printf 'exit=%s calls=%s' "$status" "$(tr '\n' ' ' <"$dir/calls" | sed 's/ $//')"
 }
@@ -251,6 +257,30 @@ usage_shown=false
 # 使い方を出したあとに終わらず gh まで進む退行は、標準エラーだけ見ても通ってしまう
 [ "$usage_shown" = true ] && [ "$usage_run" = 'exit=2 calls=' ] && usage_outcome=shown
 report shown "$usage_outcome" '使い方の誤りでは、冒頭の使い方を標準エラーへ出し、gh を呼ばずに終わる'
+
+# --- 受け継いだシェルオプション ---
+
+upper_case_label='R1 BASHOPTS で nocasematch を受け継いで呼んでも、無いときの扱いの大文字の SKIP を skip と読まず、gh を呼ばずに使い方の誤りで終わり、使い方を標準エラーへ出す'
+upper_case_name_label='R1M BASHOPTS で nocasematch を受け継いで呼んでも、引数の名前の大文字の --MARKER を --marker と読まず、gh を呼ばずに使い方の誤りで終わる'
+lower_case_label='R1c BASHOPTS で nocasematch を受け継いで呼んでも、無いときの扱いの小文字の skip は受け付け、コメントが無ければ何も貼らない'
+if nocasematch_inherited_from_bashopts; then
+  dir="$(new_case "$unrelated")"
+  upper_case_run="$(CASE_BASHOPTS=nocasematch run_upsert "$dir" --marker "$marker" --body-file "$work/body.md" \
+    --if-missing SKIP)"
+  upper_case_usage=missing
+  [[ "$(cat "$dir/stderr")" == *"upsert-sticky-comment.sh --marker '<!-- 名前 -->'"* ]] && upper_case_usage=shown
+  report 'exit=2 calls= usage=shown' "$upper_case_run usage=$upper_case_usage" "$upper_case_label"
+
+  dir="$(new_case "$unrelated")"
+  report 'exit=2 calls=' "$(CASE_BASHOPTS=nocasematch run_upsert "$dir" --MARKER "$marker" --body-file "$work/body.md" \
+    --if-missing post)" "$upper_case_name_label"
+
+  dir="$(new_case "$unrelated")"
+  report 'exit=0 calls=GET' "$(CASE_BASHOPTS=nocasematch run_upsert "$dir" "${skip[@]}")" "$lower_case_label"
+else
+  report_skipped_nocasematch_cases "$upper_case_label" "$lower_case_label"
+  report_skipped_nocasematch_cases "$upper_case_name_label"
+fi
 
 # --- 読み込む lib が無い(`gh` を呼ぶ前に exit 127) ---
 
