@@ -40,7 +40,8 @@ resume_checks() {
 }
 
 # 検査の出力を 1 行ずつ変えずに流し、渡した正規表現に合う行を数える。改行で終わらない最後の行も 1 行として流し、改行を
-# 足す。bash の組み込みだけで流す。
+# 足す。bash の組み込みだけで流す。大文字・小文字は、立っている `nocasematch` によらず区別して照らし、呼んだシェルの
+# シェルオプションは変えない。
 #
 # $1 検査の名前(数えた行があるときに出す行に入る)
 # $2 数える行の正規表現(bash の `[[ =~ ]]` の右辺に渡す)
@@ -48,7 +49,8 @@ resume_checks() {
 # $4 出す行の結び(「あるため、」の後ろに入る。失敗に数えることを言う文末)
 # 標準入力: 検査の出力
 # 戻り値: 数えた行が無ければ 0。1 行以上あれば、件数と失敗に数える理由を言う行を出して 1
-relay_rejecting_matching_lines() {
+relay_rejecting_matching_lines() (
+  shopt -u nocasematch
   local name="$1" pattern="$2" lines_label="$3" consequence="$4" line matched=0
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "$line"
@@ -59,7 +61,7 @@ relay_rejecting_matching_lines() {
   [ "$matched" -eq 0 ] && return 0
   echo "pre-push: ${name} は${lines_label}が ${matched} 件あるため、${consequence}"
   return 1
-}
+)
 
 # 検査の出力を `relay_rejecting_matching_lines` で流し、判定表が前提の成り立たないケースを飛ばしたときに出す行(行頭が
 # `skip` で、次が空白か行の終わり)を数える。別の綴り(`SKIP`・`skip:`・行頭に空白のある `skip`)は数えない。飛ばしの行を

@@ -240,6 +240,16 @@ tally_inheriting_nocasematch 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "飛ばし
 report "飛ばしの行を出す|pre-push: 結果 失敗(失敗 1 / 通過 1 / 飛ばした 0)" "$(breakdown 失敗した検査)|$(last_line)" \
   "C12 PRE_PUSH_REQUIRE_ALL_CASES=1 で nocasematch を受け継いでも、大文字の SKIP・Skip だけを出して 0 で終わった検査は通過に数える"
 
+tally_inheriting_nocasematch "shopt -s lastpipe; run_check \"判定表\" stub_failed_case_then_pass; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-failed-case\"; run_check \"型\" true; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-pass\""
+report "yes|yes" \
+  "$([ -f "$work/nocasematch-kept-after-failed-case" ] && echo yes || echo no)|$([ -f "$work/nocasematch-kept-after-pass" ] && echo yes || echo no)" \
+  "S1 bash が nocasematch を受け継ぎ lastpipe を立てていても、run_check は呼んだシェルの nocasematch を外さない(中継が 1 を返しても 0 を返しても)"
+
+tally_inheriting_nocasematch "PRE_PUSH_REQUIRE_ALL_CASES=1; shopt -s lastpipe; run_check \"判定表\" stub_skip_then_pass; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-skipped-case\"; run_check \"型\" true; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-pass-requiring-all-cases\""
+report "yes|yes" \
+  "$([ -f "$work/nocasematch-kept-after-skipped-case" ] && echo yes || echo no)|$([ -f "$work/nocasematch-kept-after-pass-requiring-all-cases" ] && echo yes || echo no)" \
+  "S2 PRE_PUSH_REQUIRE_ALL_CASES=1 で最後の段が飛ばしたケースの中継になっても、run_check は呼んだシェルの nocasematch を外さない(中継が 1 を返しても 0 を返しても)"
+
 tally 'run_check "判定表" stub_failed_case_then_pass'
 report 1 "$(status)" "N1 PRE_PUSH_REQUIRE_ALL_CASES が無くても、0 で終わった検査の出力に行頭が NG の行があれば exit 1"
 report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
