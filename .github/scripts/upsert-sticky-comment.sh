@@ -22,10 +22,11 @@
 #   1 = 一覧か書き込みが 3 回とも失敗した・一覧が数値でない ID を返した。`gh` は 5xx も権限の誤り
 #       (403 等)も区別せず失敗で返す(`gh help exit-codes`)ので、権限の誤りもここに入る。
 #       exit 1 を受け流す呼び出し側では、権限の誤りでも赤にならず `::warning::` が残るだけになる
-#   2 = 使い方の誤り(`gh` を呼ぶ前に返す)
+#   2 = 使い方の誤り・既定のシェルオプションへ戻せない(どちらも `gh` を呼ぶ前に返す)
 #   3 = 一時ファイルを作れない・書けない(`gh` を呼ぶ前に返す)
-#   127 = 読み込む `lib/usage.sh` を読み込めない(`gh` を呼ぶ前に返す)。このスクリプト自体が見つからない
-#         ときは、スクリプトは走らず呼び出し側のシェルが同じ 127 を返す
+#   127 = このスクリプトの置き場のディレクトリへ入れない・読み込む `harness/githooks/lib/default-shell-options.sh` か
+#         `lib/usage.sh` を読み込めない(`gh` を呼ぶ前に返す)。このスクリプト自体が見つからないときは、スクリプトは
+#         走らず呼び出し側のシェルが同じ 127 を返す
 #   受け流してよいのは 1 だけ。2・3・127 は呼び出し側の配線か環境の誤りなので赤にする
 #
 # **「一覧 → 書き込み」を 1 サイクルとして、失敗したらサイクルごとやり直す(最大 3 回)。**
@@ -40,7 +41,10 @@ set -uo pipefail
 max_attempts=3
 retry_wait="${STICKY_COMMENT_RETRY_WAIT:-2}"
 
-. "$(dirname "$0")/lib/usage.sh" || exit 127
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+restore_default_shell_options upsert-sticky-comment || exit 2
+. "$scripts_dir/lib/usage.sh" || exit 127
 
 temp_file_failed() {
   echo "marker を付けた本文を一時ファイルへ書けなかった。コメントは触らない" >&2

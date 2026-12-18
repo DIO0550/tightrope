@@ -17,6 +17,9 @@
 # 相手が先にマージされていた形は design-composer の `harness/records/pr-631.md`(Issue #628 を #627 がマージで
 # 閉じた 37 分後に #631 が開いた)と、#635 を #636 がマージで閉じた後も #639 が open の
 # ままだった実例で再生する。
+#
+# R2・R2c は、環境に `BASHOPTS=nocasematch` を足して呼ぶ。R2 はコメントの指定に大文字の `--COMMENT` を渡し、終了コード・
+# `gh` の呼ばれ方と、標準出力の重複の JSON まで照らす。R2c は対照で、小文字の `--comment` を渡す。
 set -uo pipefail
 
 script="$(dirname "$0")/check-duplicate-issue-pr.sh"
@@ -296,18 +299,21 @@ run_without_comment_flag_case() {
 
 run_without_comment_flag_case 'コメントの指定が無ければ、リポジトリと PR 番号が置かれていても gh を呼ばない'
 
-# 受け流すのは共通スクリプトの 3 回失敗(exit 1)だけ。この検査だけを一時ディレクトリへ写し、
-# 共通スクリプトが隣に無い形で走らせる
+# 受け流すのは共通スクリプトの 3 回失敗(exit 1)だけ。この検査と、受け継いだシェルオプションを既定へ戻す lib
+# (`harness/githooks/lib/default-shell-options.sh`)を、一時ディレクトリの下の元と同じ根からのパスへ置き、共通スクリプトが
+# 隣に無い形で走らせる
 run_without_upsert_case() {
   local label="$1" dir actual=0
 
   dir="$(mktemp -d)"
   install_gh_stub "$dir"
-  cp "$script" "$dir/check-duplicate-issue-pr.sh"
+  place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
+  place_file_under "$dir" harness/githooks/lib/default-shell-options.sh \
+    <"$repo_root/harness/githooks/lib/default-shell-options.sh" || exit 1
   printf '%s' "$with_duplicate" >"$dir/result.json"
   PATH="$dir/bin:$PATH" STUB_CALL_FILE="$dir/calls" STUB_BODY_FILE="$dir/body" \
     STICKY_COMMENT_RETRY_WAIT=0 GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
-    bash "$dir/check-duplicate-issue-pr.sh" --comment "$dir/result.json" >/dev/null 2>&1 || actual=$?
+    bash "$dir/.github/scripts/check-duplicate-issue-pr.sh" --comment "$dir/result.json" >/dev/null 2>&1 || actual=$?
   rm -rf "$dir"
 
   if [ "$actual" = 127 ]; then
@@ -319,6 +325,75 @@ run_without_upsert_case() {
 }
 
 run_without_upsert_case 'コメントの共通スクリプトが見つからなければ赤にする（3 回失敗と同じには握らない）'
+
+# 受け継いだシェルオプションを既定へ戻す lib を置かずに、この検査と、呼ばれたら $STUB_CALL_FILE へ UPSERT と書くだけの共通スクリプトを、
+# 一時ディレクトリの下の元と同じ根からのパスへ置いて走らせる
+run_without_shell_options_lib_case() {
+  local label="$1" dir actual=0 calls
+
+  dir="$(mktemp -d)"
+  install_gh_stub "$dir"
+  place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
+  place_file_under "$dir" .github/scripts/upsert-sticky-comment.sh <<<'echo UPSERT >>"$STUB_CALL_FILE"' || exit 1
+  printf '%s' "$with_duplicate" >"$dir/result.json"
+  : >"$dir/calls"
+  PATH="$dir/bin:$PATH" STUB_CALL_FILE="$dir/calls" STUB_BODY_FILE="$dir/body" \
+    STICKY_COMMENT_RETRY_WAIT=0 GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
+    bash "$dir/.github/scripts/check-duplicate-issue-pr.sh" --comment "$dir/result.json" >/dev/null 2>&1 || actual=$?
+  calls="$(tr '\n' ' ' <"$dir/calls")"
+  rm -rf "$dir"
+
+  local stopped_before_any_call=false
+  [ "$actual" = 127 ] && [ -z "$calls" ] && stopped_before_any_call=true
+  if [ "$stopped_before_any_call" = true ]; then
+    printf 'ok   exit=%s  %s\n' "$actual" "$label"
+    return
+  fi
+  printf 'NG   exit=%s 呼び出し=%s (期待 exit=127 呼び出し無し)  %s\n' "$actual" "${calls% }" "$label"
+  failed=1
+}
+
+run_without_shell_options_lib_case 'G-b 既定のシェルオプションへ戻す lib が見つからなければ、共通スクリプトも gh も呼ばずに赤にする'
+
+# --- 受け継いだシェルオプション ---
+#
+# 環境の `BASHOPTS` に nocasematch を足し、重複のある問い合わせ結果とコメントの指定の綴りを渡して走らせ、終了コード・
+# `gh` の呼ばれ方・標準出力を照らす。
+#
+# $1 コメントの指定に渡す綴り
+# $2 期待(`exit=<終了コード> calls=<gh の呼ばれ方を空白でつないだもの> stdout=<標準出力>`)
+# $3 ケース名
+run_nocasematch_comment_flag_case() {
+  local flag="$1" expected="$2" label="$3" dir actual=0 calls summary
+
+  dir="$(mktemp -d)"
+  install_gh_stub "$dir"
+  printf '%s' "$with_duplicate" >"$dir/result.json"
+  : >"$dir/calls"
+  # `BASHOPTS` を `env` の引数で渡すわけは `upsert-sticky-comment-cases.sh` の `run_upsert`
+  PATH="$dir/bin:$PATH" STUB_CALL_FILE="$dir/calls" STUB_BODY_FILE="$dir/body" \
+    STICKY_COMMENT_RETRY_WAIT=0 GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
+    env BASHOPTS=nocasematch bash "$script" "$flag" "$dir/result.json" >"$dir/stdout" 2>/dev/null || actual=$?
+  calls="$(tr '\n' ' ' <"$dir/calls")"
+  summary="exit=$actual calls=${calls% } stdout=$(cat "$dir/stdout")"
+  rm -rf "$dir"
+
+  if [ "$summary" = "$expected" ]; then
+    printf 'ok   %s  %s\n' "$summary" "$label"
+    return
+  fi
+  printf 'NG   実際=%s (期待 %s)  %s\n' "$summary" "$expected" "$label"
+  failed=1
+}
+
+upper_case_label='R2 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の --COMMENT をコメントの指定と読まず、gh を呼ばずに重複を出して終わる'
+lower_case_label='R2c BASHOPTS で nocasematch を受け継いで呼んでも、小文字の --comment はコメントの指定と読み、重複を貼る'
+if nocasematch_inherited_from_bashopts; then
+  run_nocasematch_comment_flag_case --COMMENT 'exit=0 calls= stdout=[{"pr":602,"issues":[595]}]' "$upper_case_label"
+  run_nocasematch_comment_flag_case --comment 'exit=0 calls=GET POST stdout=[{"pr":602,"issues":[595]}]' "$lower_case_label"
+else
+  report_skipped_nocasematch_cases "$upper_case_label" "$lower_case_label"
+fi
 
 # --- 投稿する本文 ---
 #

@@ -41,6 +41,10 @@
 # `closingIssuesReferences` を読む検査で、5xx の再試行が要ることは実測済み)。
 set -euo pipefail
 
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+restore_default_shell_options check-duplicate-issue-pr || exit 2
+
 fetch() {
   local attempt response
   for attempt in 1 2 3; do
@@ -192,10 +196,11 @@ else
 fi
 
 # **コメント側の失敗では赤にしない。** 受け流すのは共通スクリプトの exit 1 だけで、何を含むかは
-# `upsert-sticky-comment.sh` の「終了コード」。赤はこのジョブでは「問い合わせが 3 回とも通らなかった」か
-# 「コメントの共通スクリプトが 3 回失敗(exit 1)以外で終わった」を意味する(ステップに
-# `continue-on-error` を置くと、その問い合わせの失敗まで緑になるので使わない)。
-bash "$(dirname "$0")/upsert-sticky-comment.sh" --marker "$marker" \
+# `upsert-sticky-comment.sh` の「終了コード」。赤はこのジョブでは「この検査の置き場のディレクトリへ入れない」か
+# 「既定のシェルオプションへ戻せない(戻す lib を読めないを含む)」か「問い合わせが 3 回とも通らなかった」か
+# 「コメントの共通スクリプトが 3 回失敗(exit 1)以外で終わった」を意味する(ステップに `continue-on-error` を
+# 置くと、その問い合わせの失敗まで緑になるので使わない)。
+bash "$scripts_dir/upsert-sticky-comment.sh" --marker "$marker" \
   --body-file <(printf '%s' "$body") --if-missing "$if_missing" || {
   status=$?
   [ "$status" = 1 ] || exit "$status"
