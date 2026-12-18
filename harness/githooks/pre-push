@@ -159,6 +159,10 @@ run_check "自分の置き場を素の cd で解決する行の判定表" bash h
 # 判定表がケースを飛ばしたことを出す行の綴りの判定表(harness/githooks/lib/skipped-case-lines-cases.sh)。bash だけで走るので飛ばさない。
 run_check "飛ばしたケースの行の綴りの判定表" bash harness/githooks/lib/skipped-case-lines-cases.sh
 
+# 検出器が受け継いだシェルオプションを既定へ戻す行の判定表(harness/githooks/lib/check-shell-options-cases.sh)。bash だけで走るので
+# 飛ばさない。
+run_check "検出器のシェルオプションを既定へ戻す行の判定表" bash harness/githooks/lib/check-shell-options-cases.sh
+
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
 # ここと CI でしか気づけない。次の 3 本は、PreToolUse フックの出力を jq で読む拒否の判定(cases-report.sh の
 # `verdict_by_permission_of`)の行を持ち、jq が無い環境では判定が変わっていなくても落ちるので飛ばす。前の 2 本はフックの

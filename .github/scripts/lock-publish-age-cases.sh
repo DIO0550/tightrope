@@ -25,6 +25,10 @@
 # (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせる。G18 は、一時ファイルを書けなくした bash で、その Cargo.lock の
 # here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を `path_package_count` + 1 行並べた here-string が
 # 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+#
+# R26 は、公開から 4 日経って足した `four@1.0.0` を、設定の日数を大文字の `"3 DAYS"` で書いた設定で、`run_detector` と同じ設定と
+# index に環境の `BASHOPTS=nocasematch` を足して検出器を呼んで照らす。そうして起こした bash が nocasematch を立てて走ること
+# (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -60,6 +64,7 @@ four_days_before='2020-02-26T00:00:00Z'
 fourteen_days="$(publish_age_config_of "$work" 14)"
 three_days="$(publish_age_config_of "$work" 3)"
 no_age="$(config_of "$work" no-age.toml $'[registry]\n')"
+upper_days="$(config_of "$work" upper-days.toml $'[registry]\nglobal-min-publish-age = "3 DAYS"\n')"
 
 # 偽の index に、その版を公開した時刻つきで置く。
 #
@@ -360,6 +365,19 @@ commit_at "$added_at" "adds old"
 report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $no_age の [registry] の global-min-publish-age を \"N days\" として 1 つ読めない" \
   "$index" "$no_age" main pr)" \
   "R17 設定に期間が無ければ exit 2"
+
+nocasematch_label='R26 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2'
+if nocasematch_inherited_from_bashopts; then
+  start_repo r26
+  write_lock base@1.0.0 four@1.0.0
+  commit_at "$added_at" "adds four"
+  report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $upper_days の [registry] の global-min-publish-age を \"N days\" として 1 つ読めない" \
+    run_with_config LOCK_PUBLISH_AGE_CONFIG "$upper_days" \
+    env LOCK_PUBLISH_AGE_INDEX_URL="file://$index" BASHOPTS=nocasematch bash "$detector" main pr)" \
+    "$nocasematch_label"
+else
+  report_skipped_nocasematch_cases "$nocasematch_label"
+fi
 
 # --- index ---
 

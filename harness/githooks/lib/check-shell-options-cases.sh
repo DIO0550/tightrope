@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+#
+# 検出器が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を既定へ戻す行の判定表。検出器を 2 通りで拾い、拾った検出器ごとに、
+# 戻す lib(`harness/githooks/lib/default-shell-options.sh`)の冒頭の `# 使う側` の一覧(戻す検出器)か、下の表 `excluded_checks`
+# (理由を付けて外す)のどちらか 1 つにだけ載ることを求め、戻す検出器が戻す行を持つかを字句で照らし、戻せないときに理由を出して
+# exit 2 で終わるかを動かして照らす。
+#
+# 戻す検出器は、lib の `# 使う側` の一覧の項(`cases-fixtures.sh` の `lib_users_of`。lib と同じディレクトリの項は根からのパスへ
+# 補う)。使い方の行で拾うディレクトリは、`lib-users.sh` の表 `checked_libs` の lib の行の照らすディレクトリ(`cases-fixtures.sh` の
+# `checked_lib_scan_dirs_of`)。どちらかを読めなければ(lib が無い・一覧が空・表に lib の行が無い)、そのことを NG の行で出す。
+#
+# 拾い方(どちらかに当たる検出器を、根からのパスで拾う)
+# - pre-push の `run_check` の行が `bash harness/githooks/lib/<名前>.sh` か `"$BASH" harness/githooks/lib/<名前>.sh` で走らせる
+#   検査(`*-cases.sh` を除く。`cases-fixtures.sh` の `checks_run_by_pre_push_of`)
+# - 使い方の行で拾うディレクトリの直下の `*.sh`(`*-cases.sh`・`*-test.sh` を除く)のうち、使い方の行を持つもの(`# 使い方:` に
+#   続けて書く形と、`# 使い方:` の次の行に字下げして書く形。拾う形は `cases-fixtures.sh` の `checks_with_usage_line_of`)
+# `excluded_checks` に書けるのは拾った検出器だけ。
+#
+# 戻す行の形(戻す検出器ごとに照らす。空行と `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行を並びとして読む)
+# - 置き場の行: `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる最初の行
+# - 読む行: 置き場の行の次の行が、字下げに続けて `.` か `source` と空白で始まり `"…/default-shell-options.sh"` を読む行
+# - 戻す行: 読む行の次の行が、字下げに続けて `restore_default_shell_options` と空白・理由の頭(空白・`|`・`;`・`&`・`#` を含まない語)・
+#   空白・`||` が続き、その後ろに空白でも `#` でもない字がある行
+# 欠けは `<パス>(<欠けた形>)` で出す。欠けた形は、ファイルが無い・置き場の行が無い・読む行が直後に無い・戻す行が直後に無い、の
+# 最初に当たったもの。
+#
+# 戻せないときの動き(戻す検出器ごとに動かす): 一時ディレクトリの根に、検出器と、既定を尋ねる bash を起こす綴りを無いパスの bash を
+# 起こす綴りへ書き換えた lib の写し(`cases-fixtures.sh` の `place_unstartable_shell_options_lib_copy`)を元と同じ根からのパスで置き、
+# 根をカレントにして標準入力を空にし、引数を渡さずに `bash <根からのパス>` で走らせる。答えは
+# `終了コード <n>・標準エラー <戻せない理由で終わる / ほか>` で、`戻せない理由で終わる` は、同じ根で写しの lib を読んで検出器の理由の頭
+# (ファイル名から `.sh` を除いたもの)を渡して `restore_default_shell_options` を呼んだときの標準エラーの最後の行(戻せない理由の行)が
+# `<頭>: ` で始まり、検出器の標準エラーがその行で終わること(その前の、起こせなかった bash についての bash の行は、lib を読んだパスの
+# 綴りが違うので比べない)。
+#
+# 戻した後の errtrace・functrace(`set -E`・`set -T`): 本物の lib を、表の `bash` のオプションで起こした bash で読み、
+# `restore_default_shell_options` を呼んだ後の `$-` に E・T があるかを `E=<yes / no> T=<yes / no>` で出す(`trace_options_after_restore_of`)。
+# lib を読めない・戻せなければ `戻せない`。
+#
+# ケース
+# - L1: 戻す lib の `# 使う側` の一覧から戻す検出器を 1 本以上読み、`lib-users.sh` の表からその lib の照らすディレクトリを読む
+# - G0: pre-push の `run_check` の行で 1 本以上、使い方の行で拾うディレクトリごとに 1 本以上を拾う(拾えなかった拾い方と
+#   ディレクトリを出す)
+# - C:<パス>: 拾った検出器は、戻す検出器と `excluded_checks` のどちらか 1 つにだけ行がある(`cases-fixtures.sh` の
+#   `report_listed_once_cases`)
+# - T:<パス>・X:<パス>: `excluded_checks` の検出器は、拾った検出器で(`report_picked_rows_cases`)、理由を持つ(`report_reasoned_rows_cases`)
+# - G1: 戻す検出器は、すべて戻す行の形を持つ(期待は `欠け無し`。そうでなければ欠けを空白区切りで並べて出す。戻す検出器を読めなければ
+#   `戻す検出器を読めない`)
+# - U:<パス>: 戻す検出器は、戻せないとき `終了コード 2・標準エラー 戻せない理由で終わる`
+# - S1〜S4: `bash -E`・`bash -T`・`bash -ET` で起こした bash は、戻した後も E・T を起こしたときのまま持つ(S1・S2 は片方だけ
+#   立てる)。S4 は対照で、どちらも立てずに起こした bash は、戻した後も E・T を持たない
+# - K1〜K10: 対照。一時ディレクトリの根に、偽の pre-push と偽の検出器と、戻せずに理由の行を出して 1 を返す偽の lib を置く。
+#   K1 は 2 通りの拾い方(pre-push の `bash`・`"$BASH"`、使い方の行の 2 つの形)で偽の検出器 8 本を拾い、K2〜K8 は戻す行の形を
+#   照らして、戻す行の形を持つ `restoring.sh` だけが欠け無しで、ほかは欠けた形ごとの欠けを出し、K9・K10 は戻せないときの動きを
+#   動かして、`restoring.sh` は `終了コード 2・標準エラー 戻せない理由で終わる`、戻す行の形を持ちつつ `|| exit 0` で終わる
+#   `exits-zero.sh` は `終了コード 0・…` になる
+#
+# 使い方: bash harness/githooks/lib/check-shell-options-cases.sh
+# 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
+
+set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+repo_root="$(CDPATH= cd -- "$here/../../.." && pwd)" || exit 1
+
+source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
+source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+
+work="$(mktemp -d)" || exit 1
+trap 'remove_ignoring_interrupts "$work"' EXIT
+
+# 戻さない検出器。1 行 `<根からのパス>|<理由>`。
+excluded_checks="$(cat <<'excluded_checks'
+.github/scripts/check-duplicate-issue-pr.sh|引数の --comment を case で照らし、大文字・小文字に意味のある照合を持つが、戻す行をまだ持たない
+.github/scripts/check-pr-closing-issue.sh|bash の照合([[ ]]・case・パターンの置換)を持たない。問い合わせの結果は jq で読む
+.github/scripts/check-red-commits.sh|pre-push の結果の行(pre-push: の頭を含む)と outcome_of の値を [[ ]]・case で照らし、大文字・小文字に意味のある照合を持つが、戻す行をまだ持たない
+.github/scripts/red-commits.sh|自分と読み込む lib(usage.sh・commit-range.sh)は bash の照合([[ ]]・case・パターンの置換)を持たない。git の出力は awk で読む
+.github/scripts/upsert-sticky-comment.sh|引数の名前と --if-missing の値を case で照らし、大文字・小文字に意味のある照合を持つが、戻す行をまだ持たない
+harness/deps/resolve.sh|bash の照合([[ ]]・case・パターンの置換)を持たない。設定ファイルは grep で読み、cargo へ引数をそのまま渡す
+harness/githooks/lib/isolated-clippy.sh|rust-checks.sh と disallowed-clippy.sh が子として起こし、呼ぶ側が戻したシェルオプションを受け継ぐ。自分の照合はパスの / と . だけを見る
+excluded_checks
+)"
+
+# 戻す lib の根からのパス。
+shell_options_lib=harness/githooks/lib/default-shell-options.sh
+
+# 読む行の拡張正規表現。
+shell_options_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/default-shell-options\.sh"'
+
+# 戻す行の拡張正規表現。
+restore_pattern='^[[:space:]]*restore_default_shell_options[[:space:]]+[^[:space:]|;&#]+[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
+
+# 戻せないときの動きの期待。
+unrestorable_expected='終了コード 2・標準エラー 戻せない理由で終わる'
+
+
+# 拾う
+
+# 根の pre-push の `run_check` の行が走らせる `harness/githooks/lib` の検査を、根からのパスで 1 行 1 つ出す。pre-push を読めなければ
+# 1 を返す。
+#
+# $1 根
+checks_run_by_pre_push_under() {
+  local names name
+  names="$(checks_run_by_pre_push_of "$1/harness/githooks/pre-push")" || return 1
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    printf 'harness/githooks/lib/%s.sh\n' "$name"
+  done <<<"$names"
+}
+
+# 根の下の、渡したディレクトリごとの使い方の行を持つ検出器(`checks_with_usage_line_of`)を、根からのパスで 1 行 1 つ出す。
+# 読めなければ 1 を返す。
+#
+# $1   根
+# $2.. 使い方の行で拾うディレクトリ(根からのパス)
+checks_with_usage_line_under() {
+  local root="$1" dir
+  shift
+  for dir in "$@"; do
+    checks_with_usage_line_of "$root" "$dir" || return 1
+  done
+}
+
+# 拾えた本数の並び(1 行 `<拾い方>|<本数>`)を、どれも 1 本以上なら `どれも1本以上`、そうでなければ 0 本の拾い方を
+# `0 本: <拾い方> …` で出す。
+#
+# $1 拾えた本数の並び
+picked_count_decision_of() {
+  local way count missing=""
+  while IFS='|' read -r way count; do
+    [ -n "$way" ] || continue
+    [ "$count" -gt 0 ] || missing="$missing $way"
+  done <<<"$1"
+  if [ -z "$missing" ]; then
+    echo どれも1本以上
+    return 0
+  fi
+  echo "0 本:$missing"
+}
+
+
+# 戻す行の形を照らす
+
+# 検出器の戻す行の形の、最初に当たった欠けた形を出す。欠けが無ければ何も出さない。
+#
+# $1 検出器のパス
+restoration_gap_of() {
+  if [ ! -f "$1" ]; then
+    echo ファイルが無い
+    return 0
+  fi
+  SHELL_OPTIONS_READ_PATTERN="$shell_options_read_pattern" RESTORE_PATTERN="$restore_pattern" awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*$/ { next }
+    stage == 0 {
+      if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*="\$\(CDPATH= cd -- "\$\(dirname /) stage = 1
+      next
+    }
+    stage == 1 {
+      if ($0 !~ ENVIRON["SHELL_OPTIONS_READ_PATTERN"]) exit
+      stage = 2
+      next
+    }
+    stage == 2 {
+      if ($0 ~ ENVIRON["RESTORE_PATTERN"]) stage = 3
+      exit
+    }
+    END {
+      if (stage == 0) print "置き場の行が無い"
+      else if (stage == 1) print "読む行が直後に無い"
+      else if (stage == 2) print "戻す行が直後に無い"
+    }
+  ' "$1"
+}
+
+# 根の下の検出器ごとに戻す行の形を照らし、欠けを `<パス>(<欠けた形>)` で 1 行 1 つ出す。
+#
+# $1 根
+# $2 検出器(根からのパス。1 行 1 つ)
+restoration_gaps_of() {
+  local check gap
+  while IFS= read -r check; do
+    [ -n "$check" ] || continue
+    gap="$(restoration_gap_of "$1/$check")" || gap='照らせない'
+    [ -z "$gap" ] || printf '%s(%s)\n' "$check" "$gap"
+  done <<<"$2"
+}
+
+# 欠けの並びを、空なら `欠け無し`、そうでなければ空白区切りで 1 行にして出す。
+#
+# $1 欠け(1 行 1 つ)
+gap_decision_of() {
+  if [ -z "$1" ]; then
+    echo 欠け無し
+    return 0
+  fi
+  printf '%s\n' "$1" | paste -sd ' ' -
+}
+
+
+# 戻せないときの動き
+
+# 根に置いた検出器を、根をカレントにして標準入力を空にし、引数を渡さずに `bash <根からのパス>` で走らせ、
+# `終了コード <n>・標準エラー <戻せない理由で終わる / ほか>` を出す(冒頭)。
+#
+# $1 根
+# $2 検出器(根からのパス)
+unrestorable_answer_of() {
+  local name="${2##*/}" head reason stderr status stderr_answer=ほか ends_with_reason=no
+  head="${name%.sh}"
+  reason="$(cd "$1" && bash -c '. "$1" || exit 99; restore_default_shell_options "$2"' _ "$shell_options_lib" "$head" 2>&1 >/dev/null)"
+  reason="${reason##*$'\n'}"
+  stderr="$(cd "$1" && bash "$2" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
+  status=$?
+  stderr="${stderr%x}"
+  [[ "$reason" == "$head: "* ]] && [ "$stderr" = "${stderr%"$reason"$'\n'}$reason"$'\n' ] && ends_with_reason=yes
+  [ "$ends_with_reason" = yes ] && stderr_answer=戻せない理由で終わる
+  printf '終了コード %s・標準エラー %s\n' "$status" "$stderr_answer"
+}
+
+
+# 戻した後の set のオプション
+
+# 本物の lib を、渡したオプションで起こした bash で読んで `restore_default_shell_options` を呼び、その後の `$-` の E・T を
+# `E=<yes / no> T=<yes / no>` で出す。lib を読めない・戻せなければ `戻せない`。
+#
+# $@ bash に渡すオプション(無くてよい)
+trace_options_after_restore_of() {
+  bash "$@" -c '
+    . "$1" 2>/dev/null || { echo 戻せない; exit 0; }
+    restore_default_shell_options trace 2>/dev/null || { echo 戻せない; exit 0; }
+    errtrace=no
+    functrace=no
+    [[ "$-" == *E* ]] && errtrace=yes
+    [[ "$-" == *T* ]] && functrace=yes
+    echo "E=$errtrace T=$functrace"
+  ' _ "$repo_root/$shell_options_lib"
+}
+
+
+# 本物の根
+
+restoring_checks=""
+users="$(lib_users_of "$repo_root" "$shell_options_lib" 2>/dev/null)" && restoring_checks="$(sorted_unique_lines_of "$users")"
+usage_line_dirs=()
+while IFS= read -r dir; do
+  [ -n "$dir" ] && usage_line_dirs+=("$dir")
+done <<<"$(checked_lib_scan_dirs_of "$here/lib-users.sh" "$shell_options_lib")"
+lists_answer=読めた
+[ -n "$restoring_checks" ] || lists_answer="$shell_options_lib の # 使う側 の一覧から戻す検出器を読めない"
+[ "${#usage_line_dirs[@]}" -gt 0 ] || lists_answer="${lists_answer#読めた} lib-users.sh の表に $shell_options_lib の照らすディレクトリが無い"
+report 読めた "$lists_answer" \
+  'L1 戻す lib の # 使う側 の一覧から戻す検出器を、lib-users.sh の表からその lib の照らすディレクトリを読む'
+
+run_by_pre_push="$(checks_run_by_pre_push_under "$repo_root")" || {
+  echo 'NG   pre-push の run_check の行から検出器を拾えなかった'
+  cases_failed=1
+}
+picked_counts="pre-push|$(sorted_unique_lines_of "$run_by_pre_push" | grep -c .)"
+with_usage_line=""
+for dir in "${usage_line_dirs[@]}"; do
+  in_dir="$(checks_with_usage_line_of "$repo_root" "$dir")" || {
+    echo "NG   使い方の行から $dir の検出器を拾えなかった"
+    cases_failed=1
+  }
+  picked_counts="$picked_counts"$'\n'"使い方の行の$dir|$(sorted_unique_lines_of "$in_dir" | grep -c .)"
+  with_usage_line="$with_usage_line"$'\n'"$in_dir"
+done
+[ "${#usage_line_dirs[@]}" -gt 0 ] || picked_counts="$picked_counts"$'\n'"使い方の行|0"
+report どれも1本以上 "$(picked_count_decision_of "$picked_counts")" \
+  'G0 pre-push の run_check の行と、使い方の行で拾うディレクトリごとの使い方の行から、それぞれ検出器を 1 本以上拾う'
+
+picked="$(sorted_unique_lines_of "$run_by_pre_push" "$with_usage_line")"
+
+report_listed_once_cases "$picked" "$restoring_checks" "$excluded_checks" \
+  '拾った検出器は、戻す検出器か外す表のどちらか 1 つにだけ載る' 拾った検出器
+report_picked_rows_cases "$picked" "$excluded_checks" '外す表の検出器は、拾った検出器' excluded_checks
+report_reasoned_rows_cases "$excluded_checks"
+
+gap_answer=戻す検出器を読めない
+[ -z "$restoring_checks" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$restoring_checks")")"
+report 欠け無し "$gap_answer" \
+  'G1 戻す検出器は、すべて置き場の行の次の行で default-shell-options.sh を読み、その次の行で restore_default_shell_options <頭> || を呼ぶ'
+
+unrestorable="$work/unrestorable"
+cases_before=$cases_reported
+if [ -n "$restoring_checks" ]; then
+  place_unstartable_shell_options_lib_copy "$repo_root/$shell_options_lib" "$unrestorable/$shell_options_lib" || exit 1
+fi
+while IFS= read -r check; do
+  [ -n "$check" ] || continue
+  answer=写せない
+  place_file_under "$unrestorable" "$check" <"$repo_root/$check" && answer="$(unrestorable_answer_of "$unrestorable" "$check")"
+  report "$unrestorable_expected" "$answer" \
+    "U:$check 戻す検出器は、既定のシェルオプションへ戻せないとき、標準エラーを lib が出す戻せない理由の行で終えて exit 2"
+done <<<"$restoring_checks"
+report_cases_ran 戻せないときの動き "$cases_before"
+
+cases_before=$cases_reported
+while IFS='|' read -r label options expected sentence; do
+  [ -n "$sentence" ] || continue
+  report "$expected" "$(trace_options_after_restore_of ${options:+"$options"})" "$label $sentence"
+done <<'TRACES'
+S1|-E|E=yes T=no|bash -E で起こした bash は、既定のシェルオプションへ戻した後も errtrace を持ち、functrace を持たない
+S2|-T|E=no T=yes|bash -T で起こした bash は、既定のシェルオプションへ戻した後も functrace を持ち、errtrace を持たない
+S3|-ET|E=yes T=yes|bash -ET で起こした bash は、既定のシェルオプションへ戻した後も errtrace と functrace を持つ
+S4||E=no T=no|対照: errtrace も functrace も立てずに起こした bash は、既定のシェルオプションへ戻した後もどちらも持たない
+TRACES
+report_cases_ran TRACES "$cases_before"
+
+
+# 対照
+
+control="$work/control"
+control_lib_name="${shell_options_lib##*/}"
+place_file_under "$control" harness/githooks/pre-push <<'SH' || exit 1
+run_check "戻す偽の検出器" bash harness/githooks/lib/restoring.sh
+run_check "|| の無い偽の検出器" "$BASH" harness/githooks/lib/no-or.sh
+run_check "|| exit 0 の偽の検出器" bash harness/githooks/lib/exits-zero.sh
+run_check "偽の判定表" bash harness/githooks/lib/fake-cases.sh
+SH
+place_file_under "$control" "$shell_options_lib" <<'SH' || exit 1
+restore_default_shell_options() {
+  printf '%s: 偽の lib は戻せない\n' "$1" >&2
+  return 1
+}
+SH
+place_program "$control/harness/githooks/lib/restoring.sh" <<SH || exit 1
+set -uo pipefail
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+
+# 次の行で戻す lib を読む
+. "\$here/$control_lib_name"
+restore_default_shell_options restoring || exit 2
+. "\$here/other.sh" || exit 2
+SH
+place_program "$control/harness/githooks/lib/no-or.sh" <<SH || exit 1
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+. "\$here/$control_lib_name"
+restore_default_shell_options no-or
+SH
+place_program "$control/harness/githooks/lib/exits-zero.sh" <<SH || exit 1
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+. "\$here/$control_lib_name"
+restore_default_shell_options exits-zero || exit 0
+SH
+place_program "$control/harness/githooks/lib/unplaced.sh" <<SH || exit 1
+# 使い方: bash harness/githooks/lib/unplaced.sh
+. "$control_lib_name"
+restore_default_shell_options unplaced || exit 2
+SH
+place_program "$control/harness/githooks/lib/fake-cases.sh" <<'SH' || exit 1
+# 使い方: bash harness/githooks/lib/fake-cases.sh
+SH
+place_program "$control/harness/deps/other-lib-first.sh" <<SH || exit 1
+# 使い方: bash harness/deps/other-lib-first.sh <x>
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+. "\$here/other.sh" || exit 2
+. "\$here/../githooks/lib/$control_lib_name"
+restore_default_shell_options other-lib-first || exit 2
+SH
+place_program "$control/harness/deps/work-before-read.sh" <<SH || exit 1
+# 使い方: harness/deps/work-before-read.sh
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+x=1
+. "\$here/../githooks/lib/$control_lib_name"
+restore_default_shell_options work-before-read || exit 2
+SH
+place_program "$control/.github/scripts/commented-restore.sh" <<SH || exit 1
+# 使い方:
+#   bash .github/scripts/commented-restore.sh <x>
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+. "\$here/../../harness/githooks/lib/$control_lib_name"
+# restore_default_shell_options commented-restore || exit 2
+. "\$here/other.sh" || exit 2
+SH
+place_program "$control/.github/scripts/work-before-restore.sh" <<SH || exit 1
+# 使い方:
+#   work-before-restore.sh
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+. "\$here/../../harness/githooks/lib/$control_lib_name"
+x=1
+restore_default_shell_options work-before-restore || exit 2
+SH
+
+control_picked="$(sorted_unique_lines_of "$(checks_run_by_pre_push_under "$control")" \
+  "$(checks_with_usage_line_under "$control" harness/githooks/lib harness/deps .github/scripts)")"
+report '.github/scripts/commented-restore.sh .github/scripts/work-before-restore.sh harness/deps/other-lib-first.sh harness/deps/work-before-read.sh harness/githooks/lib/exits-zero.sh harness/githooks/lib/no-or.sh harness/githooks/lib/restoring.sh harness/githooks/lib/unplaced.sh' \
+  "$(printf '%s\n' "$control_picked" | paste -sd ' ' -)" \
+  'K1 対照: pre-push の bash・"$BASH" の run_check の行と、使い方の行の 2 つの形(# 使い方: に続けて書く形・次の行に字下げして書く形)で拾い、*-cases.sh は拾わない'
+
+cases_before=$cases_reported
+while IFS='|' read -r label check expected sentence; do
+  [ -n "$sentence" ] || continue
+  gap="$(restoration_gap_of "$control/$check")" || gap='照らせない'
+  report "$expected" "${gap:-欠け無し}" "$label 対照: $sentence"
+done <<'GAPS'
+K2|harness/githooks/lib/restoring.sh|欠け無し|置き場の行・コメント・読む行・戻す行・別の lib を読む行の順に持つ検出器は、欠け無し
+K3|harness/deps/other-lib-first.sh|読む行が直後に無い|置き場の行の次に別の lib を読む検出器は、読む行が直後に無い
+K4|.github/scripts/commented-restore.sh|戻す行が直後に無い|戻す行をコメントにした検出器は、戻す行が直後に無い
+K5|harness/githooks/lib/no-or.sh|戻す行が直後に無い|戻す行に || が無い検出器は、戻す行が直後に無い
+K6|harness/githooks/lib/unplaced.sh|置き場の行が無い|置き場の行を持たない検出器は、置き場の行が無い
+K7|harness/deps/work-before-read.sh|読む行が直後に無い|置き場の行と読む行の間に別の処理がある検出器は、読む行が直後に無い
+K8|.github/scripts/work-before-restore.sh|戻す行が直後に無い|読む行と戻す行の間に別の処理がある検出器は、戻す行が直後に無い
+GAPS
+report_cases_ran GAPS "$cases_before"
+
+report "$unrestorable_expected" "$(unrestorable_answer_of "$control" harness/githooks/lib/restoring.sh)" \
+  'K9 対照: 戻せずに理由の行を出す lib を読む、戻す行の形を持つ検出器は、標準エラーを lib の理由の行で終えて exit 2'
+report '終了コード 0・標準エラー 戻せない理由で終わる' "$(unrestorable_answer_of "$control" harness/githooks/lib/exits-zero.sh)" \
+  'K10 対照: 戻す行の形を持ちつつ || exit 0 で終わる検出器は、戻せないときに exit 0 で終わり、戻せないときの動きの期待と食い違う'
+
+exit "$cases_failed"
