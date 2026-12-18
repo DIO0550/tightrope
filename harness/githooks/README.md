@@ -88,6 +88,8 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
 - **行頭が `NG` の行を出した検査は、終了コードによらず失敗に数える。** 判定表が食い違ったケースの行を出したまま
   （`EXIT` の trap や最後の文で）0 で終わっても通さない。`PRE_PUSH_REQUIRE_ALL`・`PRE_PUSH_REQUIRE_ALL_CASES` によらず、手元の pre-push でも数える
   （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases`）
+- **検査を走らせる前に止まることがある。** 環境を空にして起こした bash から既定のシェルオプションを読めないときは、結果の行を出さずに、
+  `pre-push:` で始まる理由の行を標準エラーへ出して exit 1 で止まる（[`pre-push`](pre-push) の冒頭）
 
 ## 動作確認
 
