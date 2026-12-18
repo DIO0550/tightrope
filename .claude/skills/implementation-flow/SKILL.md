@@ -398,7 +398,7 @@ diff_text | grep -cE 'Command::new|unsafe|include_str!'   # security-reviewer �
   種類と工程と一緒に `implementer` に渡す(判断を伴わない自動修正コマンドだけは親が走らせてよい →「役割の分担」)
 
 **push の前に、まずフックが発火する環境かを確かめ、続けて git hooks と同じ検査を
-`pre-push` ごと走らせ、終了コードで判定する。**
+`pre-push` ごと走らせ、終了コードで判定する(各検査の行頭 `NG` の行も失敗に数えた結果)。**
 
 ```bash
 echo hook-canary          # 必ず deny されるカナリア(.claude/hooks/hook-canary.sh)
@@ -408,7 +408,7 @@ echo hook-canary          # 必ず deny されるカナリア(.claude/hooks/hook
 PRE_PUSH_REQUIRE_ALL=1 bash harness/githooks/pre-push   # git hooks と同じ検査すべて(fmt / clippy / doc / test / 判定表)
 ```
 
-- **判定は終了コードで、読むのは最後の行**(`harness/githooks/README.md`「結果の読み方」)。
+- **判定は終了コードで、読むのは最後の行**(行頭が `NG` の行を出した検査も失敗に数える。`harness/githooks/README.md`「結果の読み方」)。
   途中の出力から通ったと推測しない
 - **`PRE_PUSH_REQUIRE_ALL=1` を外さない。** 外すと道具(`cargo` / `jq`)が無い検査を飛ばしたまま
   exit 0 になる。飛ばして落ちたら道具を揃えて走らせ直す

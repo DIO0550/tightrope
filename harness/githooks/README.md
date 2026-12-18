@@ -79,12 +79,15 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
 - **止めずに最後まで走らせるのは、結果を最後の 1 行で言うため。** 最初の失敗で止まる形だと、
   通ったことを「落ちた証拠が見当たらない」から推測するしかなく、途中の出力を読み落とすと読み違える
 - **`PRE_PUSH_REQUIRE_ALL=1` のときは、飛ばした検査も失敗に数える。** push 前手順
-  （`implementation-flow` フェーズ 7）と CI はこのモードで走らせ、「すべて確かめた」を終了コードだけで判定する。
+  （`implementation-flow` フェーズ 7）と CI はこのモードで走らせ、「すべて確かめた」を、検査の終了コードと下の 2 項が数える行で判定する。
   引数にしないのは、git が `pre-push` へリモート名と URL を位置引数で渡すため
 - **`PRE_PUSH_REQUIRE_ALL_CASES=1` のときは、判定表が前提の成り立たないケースを飛ばした検査も失敗に数える。**
   CI の `harness` ジョブだけがこのモードで走らせ、検査が 0 で終わっても飛ばしたケースの行を出した判定表を失敗に数える
-  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `run_check`）。手元の push 前手順（`PRE_PUSH_REQUIRE_ALL=1`）では
+  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_skipped_cases`）。手元の push 前手順（`PRE_PUSH_REQUIRE_ALL=1`）では
   飛ばしたケースの行を残したまま通す
+- **行頭が `NG` の行を出した検査は、終了コードによらず失敗に数える。** 判定表が食い違ったケースの行を出したまま
+  （`EXIT` の trap や最後の文で）0 で終わっても通さない。`PRE_PUSH_REQUIRE_ALL`・`PRE_PUSH_REQUIRE_ALL_CASES` によらず、手元の pre-push でも数える
+  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases`）
 
 ## 動作確認
 

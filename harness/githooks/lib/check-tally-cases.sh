@@ -21,6 +21,10 @@
 # 数える側をつなぐ。それ以外で行頭が skip 系になる文字列(スタブの出力)は `@skip@` と書き、`spelled_out` で戻す
 # (書いたままにすると `skipped-case-lines-cases.sh` に掛かる)。
 #
+# 食い違ったケースの行(行頭が `NG`)も、作る側(`.claude/hooks/lib/cases-report.sh` の `report`)に作らせて流す。`$(…)` の
+# サブシェルで呼ぶので、この表の `cases_failed`・`cases_reported` は変わらない。この表の標準出力に行頭が `NG` の行が出ると、
+# この表自身の食い違いと見分けられないので、その行を期待に含めて照らすときは行を `|` でつなぐ。
+#
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 
@@ -84,6 +88,24 @@ stub_skip_inside_other_words() {
 # 行頭のまま出ると、この表そのものが PRE_PUSH_REQUIRE_ALL_CASES=1 の pre-push で数えられるので、照らすときは行を `|` でつなぐ。
 literal_lines="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$skipped_case_line")"
 stub_literal_lines() { printf '%s\n' "$literal_lines"; }
+
+# 判定表がケースの期待と実際が食い違ったときに出す行。
+failed_case_line="$(report deny pass T2)"
+
+stub_failed_case_then_pass() { printf 'ok   allow T1\n%s\n' "$failed_case_line"; }
+stub_failed_case_on_stderr() { printf '%s\n' "$failed_case_line" >&2; }
+stub_failed_case_without_newline() { printf 'ok   allow T1\n%s' "$failed_case_line"; }
+stub_bare_ng_and_tab_ng() { printf 'NG\nNG\tT3(期待と実際が食い違った)\n'; }
+stub_ng_inside_other_words() {
+  printf '%s\n' 'ok   deny T6 got=NG' 'ok   NG   I1(NG を期待するケース)' 'NGINX' 'NG: T4' " $failed_case_line" 'ng   T5' \
+    "$failed_case_line"
+}
+stub_failed_case_then_fail() { printf '%s\n' "$failed_case_line"; return 1; }
+stub_skip_and_failed_case() { printf '%s\n%s\n' "$skipped_case_line" "$failed_case_line"; }
+
+# 行頭の空白・バックスラッシュ・`-n` と、食い違ったケースの行を含む、検査が出す行。既定でも流した後にこのまま残るかを見る。
+literal_lines_with_failed_case="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_case_line")"
+stub_literal_lines_with_failed_case() { printf '%s\n' "$literal_lines_with_failed_case"; }
 
 tally 'run_check "型" true; run_check "lint" true'
 report 0 "$(status)" "すべて通れば exit 0"
@@ -198,6 +220,47 @@ tally "PRE_PUSH_REQUIRE_ALL_CASES=1; skip_following_checks \"jq が無い\"; run
 report "no|pre-push: 結果 飛ばした検査があるまま通過(失敗 0 / 通過 1 / 飛ばした 1)" \
   "$([ -f "$work/ran-while-skipping-cases" ] && echo yes || echo no)|$(last_line)" \
   "C10 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、飛ばしている区間の検査は走らせず、飛ばした検査に数える"
+
+tally 'run_check "判定表" stub_failed_case_then_pass'
+report 1 "$(status)" "N1 PRE_PUSH_REQUIRE_ALL_CASES が無くても、0 で終わった検査の出力に行頭が NG の行があれば exit 1"
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "N2 PRE_PUSH_REQUIRE_ALL_CASES が無くても、NG の行を出して 0 で終わった検査は、最後の行で失敗に数える"
+report "判定表" "$(breakdown 失敗した検査)" "N3 NG の行を出して 0 で終わった検査の名前が、失敗の内訳に出る"
+report yes "$(grep -qxF 'pre-push: 判定表 は行頭が NG の行が 1 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "N4 NG の行を出して 0 で終わった検査は、NG の行の件数と失敗に数える理由を言う"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_failed_case_then_pass'
+report 1 "$(status)" "N5 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、0 で終わった検査の出力に行頭が NG の行があれば exit 1"
+
+tally 'run_check "判定表" stub_failed_case_on_stderr'
+report 1 "$(status)" "N6 標準エラーに出た NG の行も数えて exit 1"
+
+tally 'run_check "判定表" stub_failed_case_without_newline'
+report 1 "$(status)" "N7 末尾に改行の無い NG の行も数えて exit 1"
+
+tally 'run_check "判定表" stub_bare_ng_and_tab_ng'
+report yes "$(grep -qxF 'pre-push: 判定表 は行頭が NG の行が 2 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "N8 NG だけの行と、NG の後ろがタブの行も数える"
+
+tally 'run_check "判定表" stub_ng_inside_other_words'
+report yes "$(grep -qxF 'pre-push: 判定表 は行頭が NG の行が 1 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "N9 行の途中の NG・ok の行の中の NG・NG に続く語(NGINX)・NG:・行頭に空白のある NG・小文字の ng は数えない"
+
+tally 'run_check "判定表" stub_failed_case_then_fail'
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "N10 NG の行を出して落ちた検査は、失敗を 1 つだけ数える"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_and_failed_case'
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "N11 PRE_PUSH_REQUIRE_ALL_CASES=1 で skip の行と NG の行を出して 0 で終わった検査は、失敗を 1 つだけ数える"
+
+tally 'run_check "判定表" stub_literal_lines_with_failed_case'
+report "$(printf '%s\n' "$literal_lines_with_failed_case" | tr '\n' '|')" "$(sed -n '2,5p' "$work/out" | tr '\n' '|')" \
+  "N12 PRE_PUSH_REQUIRE_ALL_CASES が無くても、検査の出力の行は行頭の空白・バックスラッシュ・-n・NG の行を含めてそのまま残る"
+
+tally 'PRE_PUSH_REQUIRE_ALL=1; run_check "判定表" stub_failed_case_then_pass'
+report 1 "$(status)" \
+  "N13 PRE_PUSH_REQUIRE_ALL=1 だけでも、0 で終わった検査の出力に行頭が NG の行があれば exit 1(手元の push 前手順)"
 
 # pre-push の終了コードは最後の文の終了コードなので、`finish_checks` の後ろに文があると
 # 集計が失敗を返しても push が通る。上のケースは lib だけを見るので、ここで配線を見る。

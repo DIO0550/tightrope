@@ -29,9 +29,10 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 [`.claude/settings.json`](../settings.json) の `hooks` から参照する。パスは `${CLAUDE_PROJECT_DIR:-.}` 基準。
 
 `lib/` はフック本体から読む共有部品と、フックの判定を固定する判定表(`*-cases.sh`)の置き場。
-`settings.json` からは参照しない。判定表はどれも `harness/githooks/pre-push` が走らせ、CI の
-`harness` ジョブがそれを `PRE_PUSH_REQUIRE_ALL=1 PRE_PUSH_REQUIRE_ALL_CASES=1` で走らせ、飛ばしたケースの行を出した
-判定表も失敗に数える（層 1。数える行は `harness/githooks/lib/check-tally.sh` の `run_check`）。
+`settings.json` からは参照しない。判定表はどれも `harness/githooks/pre-push` が走らせ、行頭が `NG` の行を出した
+判定表は終了コードによらず失敗に数える（層 2）。CI の `harness` ジョブはそれを
+`PRE_PUSH_REQUIRE_ALL=1 PRE_PUSH_REQUIRE_ALL_CASES=1` で走らせ、飛ばしたケースの行を出した判定表も失敗に数える
+（層 1。数える行は `harness/githooks/lib/check-tally.sh` の `relay_rejecting_failed_cases` と `relay_rejecting_skipped_cases`）。
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
@@ -171,8 +172,9 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 
 ## 終了コードまで見る
 
-層 1（CI の `run:`）と層 2（`pre-push` の `run_check`）は**終了コードだけが配線**なので、
-判定表・検査を手で確かめるときは標準出力の文字列だけで済ませず、`; echo "exit=$?"` を付ける。
+層 1（CI の `harness` ジョブの `run:` は `pre-push` そのものを走らせる）も層 2（`pre-push`）も検査を `run_check` に
+通すので、**判定は終了コードと、行頭が `NG` の行**（`PRE_PUSH_REQUIRE_ALL_CASES=1` なら飛ばしたケースの行も）で決まり、
+ほかの出力は読まない。判定表・検査を手で確かめるときは標準出力の文字列だけで済ませず、`; echo "exit=$?"` を付ける。
 
 **PreToolUse の deny だけは例外で、判定は出力に出る。** `permissionDecision` の JSON を返して
 `exit 0` で終わるので、終了コードでは deny と pass が区別できない（判定表は `hook_verdict_by_permission` /
