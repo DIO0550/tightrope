@@ -83,6 +83,10 @@ stub_skip_inside_other_words() {
   printf '%b\n %s\n%b\n' "$(spelled_out 'ok   deny T6 --skip=shown\nskip_following_checks\tx\n@skip@ped 1')" "$skipped_case_line" \
     "$(spelled_out '@SKIP@ T4\n@skip@: T5')"
 }
+stub_skip_in_mixed_case_then_pass() { printf '%b\n' "$(spelled_out 'ok   allow T1\n@SKIP@ T4\n@Skip@ T5')"; }
+stub_skip_in_mixed_case_with_skipped_case() {
+  printf '%b\n%s\n' "$(spelled_out 'ok   allow T1\n@SKIP@ T4\n@Skip@ T5')" "$skipped_case_line"
+}
 
 # 行頭の空白・バックスラッシュ・`-n` を含む、検査が出す行。流した後もこのまま残るかを見る。報告の行に skip の行が
 # 行頭のまま出ると、この表そのものが PRE_PUSH_REQUIRE_ALL_CASES=1 の pre-push で数えられるので、照らすときは行を `|` でつなぐ。
@@ -100,12 +104,18 @@ stub_ng_inside_other_words() {
   printf '%s\n' 'ok   deny T6 got=NG' 'ok   NG   I1(NG を期待するケース)' 'NGINX' 'NG: T4' " $failed_case_line" 'ng   T5' \
     "$failed_case_line"
 }
+stub_ng_in_mixed_case_then_pass() { printf '%s\n' 'ng   T5' 'Ng   T6' 'ok   allow T1'; }
 stub_failed_case_then_fail() { printf '%s\n' "$failed_case_line"; return 1; }
 stub_skip_and_failed_case() { printf '%s\n%s\n' "$skipped_case_line" "$failed_case_line"; }
 
 # 行頭の空白・バックスラッシュ・`-n` と、食い違ったケースの行を含む、検査が出す行。既定でも流した後にこのまま残るかを見る。
 literal_lines_with_failed_case="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_case_line")"
 stub_literal_lines_with_failed_case() { printf '%s\n' "$literal_lines_with_failed_case"; }
+
+# bash が nocasematch を受け継いで起動したときと同じく、lib を読む前に nocasematch を立てて `tally` で走らせる。
+#
+# $1 集計の手順(`tally` の $1 と同じ)
+tally_inheriting_nocasematch() ( shopt -s nocasematch; tally "$1" )
 
 tally 'run_check "型" true; run_check "lint" true'
 report 0 "$(status)" "すべて通れば exit 0"
@@ -221,6 +231,15 @@ report "no|pre-push: 結果 飛ばした検査があるまま通過(失敗 0 / �
   "$([ -f "$work/ran-while-skipping-cases" ] && echo yes || echo no)|$(last_line)" \
   "C10 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、飛ばしている区間の検査は走らせず、飛ばした検査に数える"
 
+tally_inheriting_nocasematch 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "判定表" stub_skip_in_mixed_case_with_skipped_case'
+report 'pre-push: 判定表 は飛ばしたケースが 1 件あるため、PRE_PUSH_REQUIRE_ALL_CASES=1 では失敗に数えます' \
+  "$(sed -n '/^pre-push: 判定表 は/p' "$work/out")" \
+  "C11 PRE_PUSH_REQUIRE_ALL_CASES=1 で nocasematch を受け継いでも、大文字の SKIP・Skip は飛ばしたケースに数えない"
+
+tally_inheriting_nocasematch 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "飛ばしの行を出す" stub_skip_then_pass; run_check "大文字の SKIP・Skip を出す" stub_skip_in_mixed_case_then_pass'
+report "飛ばしの行を出す|pre-push: 結果 失敗(失敗 1 / 通過 1 / 飛ばした 0)" "$(breakdown 失敗した検査)|$(last_line)" \
+  "C12 PRE_PUSH_REQUIRE_ALL_CASES=1 で nocasematch を受け継いでも、大文字の SKIP・Skip だけを出して 0 で終わった検査は通過に数える"
+
 tally 'run_check "判定表" stub_failed_case_then_pass'
 report 1 "$(status)" "N1 PRE_PUSH_REQUIRE_ALL_CASES が無くても、0 で終わった検査の出力に行頭が NG の行があれば exit 1"
 report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
@@ -261,6 +280,15 @@ report "$(printf '%s\n' "$literal_lines_with_failed_case" | tr '\n' '|')" "$(sed
 tally 'PRE_PUSH_REQUIRE_ALL=1; run_check "判定表" stub_failed_case_then_pass'
 report 1 "$(status)" \
   "N13 PRE_PUSH_REQUIRE_ALL=1 だけでも、0 で終わった検査の出力に行頭が NG の行があれば exit 1(手元の push 前手順)"
+
+tally_inheriting_nocasematch 'run_check "判定表" stub_ng_inside_other_words'
+report 'pre-push: 判定表 は行頭が NG の行が 1 件あるため、終了コードによらず失敗に数えます' \
+  "$(sed -n '/^pre-push: 判定表 は/p' "$work/out")" \
+  "N14 nocasematch を受け継いでも、N9 の数えない綴り(小文字の ng など)は数えない"
+
+tally_inheriting_nocasematch 'run_check "NG を出す" stub_failed_case_then_pass; run_check "小文字を含む ng・Ng を出す" stub_ng_in_mixed_case_then_pass'
+report "NG を出す|pre-push: 結果 失敗(失敗 1 / 通過 1 / 飛ばした 0)" "$(breakdown 失敗した検査)|$(last_line)" \
+  "N15 nocasematch を受け継いでも、ng・Ng だけを出して 0 で終わった検査は通過に数える"
 
 # pre-push の終了コードは最後の文の終了コードなので、`finish_checks` の後ろに文があると
 # 集計が失敗を返しても push が通る。上のケースは lib だけを見るので、ここで配線を見る。
