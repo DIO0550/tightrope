@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 7 つ(D23・E9 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# 走らせ方の例外は 8 つ(D23・E9・D24 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
 # PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。D21 は `CARGO_TERM_QUIET=true`
 # を付けて呼び、E8 はそれを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。
 # stable の cargo はこのリポジトリの根の `.cargo/config.toml` のキーに警告を出し、一時ファイルを書けないとその警告を書けずに
@@ -22,6 +22,9 @@
 # workspace B を、許可表の中身をパイプの容量を超えるまで繰り返した検査の写し(`cases-fixtures.sh` の
 # `rows_repeated_past_pipe_capacity_of`)で、`CARGO_TERM_QUIET=true` を付け(`with_quiet_cargo`)、一時ファイルを書けなくして
 # 呼ぶ(`cases-allowlist.sh` の `run_past_capacity_rows_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
+# D24 は基準の workspace B の presentation に、workspace の外(`$work/outside`)に置いた crate `Clap` への path 依存を足し、
+# 環境に `BASHOPTS=nocasematch` を付けて呼ぶ。D24 は、そうして起こした bash が nocasematch を立てて走ること
+# (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 #
 # 使い方: bash harness/githooks/lib/crate-deps-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -321,6 +324,17 @@ presentation: 許可表に行が無い crate
 tightrope: 許可表に行が無い crate' \
   'D23 許可表を空にした写しでは、検査できないとせず、どのメンバーも許可表に行が無い crate として出す' \
   bash "$empty_table_script" "$workspace"
+
+nocasematch_label='D24 BASHOPTS で nocasematch を受け継いで呼んでも、presentation の workspace の外の path 依存 Clap を許可表の clap と読まずに落とす'
+if nocasematch_inherited_from_bashopts; then
+  place_workspace_b || exit 1
+  place_member "$outside" Clap || exit 1
+  append_to_member presentation 'Clap = { path = "../../../outside" }' || exit 1
+  run_case deny 'presentation: [dependencies] の Clap(外部 crate)' "$nocasematch_label" \
+    env BASHOPTS=nocasematch bash "$script" "$workspace"
+else
+  report_skipped_nocasematch_cases "$nocasematch_label"
+fi
 
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace" || exit 1

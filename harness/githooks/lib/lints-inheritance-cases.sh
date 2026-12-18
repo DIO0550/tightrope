@@ -3,14 +3,15 @@
 # workspace の lints の継承の検査(`lints-inheritance.sh`)の判定表。
 #
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
-# P1〜P5・D1〜D17・E1・E2・E5〜E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。
+# P1〜P5・D1〜D18・E1・E2・E5〜E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。
 # 多くは presentation の Cargo.toml を `replace_presentation` で置き直す。メンバーの manifest を直に書くのは P4・D8・D9・D14・
 # D16 だけで、D12 は根の Cargo.toml を書き直して `crates/` の外にメンバーを足す。
 # E3・E4・E8 は根の Cargo.toml だけを置き(E3・E8 は置かない)、E9 は存在しない根を渡す。E9b は E9 と同じ根を渡し、
 # 標準エラーが根に移れないことの 1 行だけかを照らす。1 ケースの判定の綴りと、それを
 # どう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行(package の名前)は、このファイルに直に書く。
-# 走らせ方の例外は 2 つ。D13 は根をカレントにして引数なしで呼ぶ(`run_in_root`)。E5 は presentation のディレクトリ名に
-# タブを入れてから呼ぶ。E1〜E9 は、検査できなかった理由が標準エラーに出るかまで照らす
+# 走らせ方の例外は 3 つ。D13 は根をカレントにして引数なしで呼ぶ(`run_in_root`)。E5 は presentation のディレクトリ名に
+# タブを入れてから呼ぶ。D18 は環境に `BASHOPTS=nocasematch` を付けて呼び、そうして起こした bash が nocasematch を立てて走ること
+# (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。E1〜E9 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。
 #
 # 使い方: bash harness/githooks/lib/lints-inheritance-cases.sh
@@ -165,6 +166,15 @@ run_case deny 'presentation' 'D16 改行が CRLF なら、行末にコメント�
 place_inheriting_workspace || exit 1
 replace_presentation '' '[lints]' $'workspace = true\r' || exit 1
 run_case deny 'presentation' 'D17 workspace = true の行だけ改行が CRLF でも落とす' run_with_root "$workspace"
+
+nocasematch_label='D18 BASHOPTS で nocasematch を受け継いで呼んでも、見出し [LINTS] を [lints] と読まずに落とす'
+if nocasematch_inherited_from_bashopts; then
+  place_inheriting_workspace || exit 1
+  replace_presentation '' '[LINTS]' 'workspace = true' || exit 1
+  run_case deny 'presentation' "$nocasematch_label" env BASHOPTS=nocasematch bash "$script" "$workspace"
+else
+  report_skipped_nocasematch_cases "$nocasematch_label"
+fi
 
 place_inheriting_workspace || exit 1
 replace_presentation '' '[package.metadata.x]' 's = """' '[lints]' 'workspace = true' '"""' || exit 1

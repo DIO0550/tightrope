@@ -10,6 +10,10 @@
 # 一時ファイルを書けなくして（`cases-fixtures.sh` の `run_with_unwritable_temp_files`）も走らせる。そのケースは、一時ファイルを書けない
 # bash で、パイプの容量を超える here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 #
+# 設定の日数を大文字の `"3 DAYS"` で書いたケースは、`run_detector` と同じ設定と index に、環境の `BASHOPTS=nocasematch` を足して
+# 検出器を呼び、期間が経っている側の版(4 日前の `cargo-mutants 1.3.0`)で照らす。そうして起こした bash が nocasematch を立てて走ること
+# (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+#
 # 使い方: bash harness/deps/tool-cooldown-cases.sh
 # 食い違ったケースがあれば exit 1（`ok` だけなら期待どおり）。
 
@@ -73,6 +77,7 @@ other_table_first="$(config_of "$work" other-table-first.toml $'[other]\nglobal-
 trailing_comment="$(config_of "$work" trailing-comment.toml $'[registry]\nglobal-min-publish-age = "3 days" # 検知ラグを覆う\n')"
 no_spaces="$(config_of "$work" no-spaces.toml $'[registry]\nglobal-min-publish-age="3 days"\n')"
 leading_zero="$(config_of "$work" leading-zero.toml $'[registry]\nglobal-min-publish-age = "010 days"\n')"
+upper_days="$(config_of "$work" upper-days.toml $'[registry]\nglobal-min-publish-age = "3 DAYS"\n')"
 
 put_index_line "$index" ca/rg/cargo-mutants "{\"name\":\"cargo-mutants\",\"vers\":\"1.0.0\",\"pubtime\":\"$long_ago\"}"
 put_index_line "$index" ca/rg/cargo-mutants "{\"name\":\"cargo-mutants\",\"vers\":\"1.1.0\",\"pubtime\":\"$(days_ago 0)\"}"
@@ -121,6 +126,14 @@ run_unavailable_case "^tool-cooldown: $(literal_ere_of "$other_table_only")$unre
   run_detector "$other_table_only" cargo-mutants 1.0.0
 run_unavailable_case "^tool-cooldown: $(literal_ere_of "$weeks")$unreadable_age_reason" \
   "日数でない書き方（2 weeks）は exit 2（通さない）" run_detector "$weeks" cargo-mutants 1.0.0
+nocasematch_label="BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2（4 日前の版を通さない）"
+if nocasematch_inherited_from_bashopts; then
+  run_unavailable_case "^tool-cooldown: $(literal_ere_of "$upper_days")$unreadable_age_reason" "$nocasematch_label" \
+    run_with_config TOOL_COOLDOWN_CONFIG "$upper_days" \
+    env TOOL_COOLDOWN_INDEX_URL="file://$index" BASHOPTS=nocasematch bash "$detector" cargo-mutants 1.3.0
+else
+  report_skipped_nocasematch_cases "$nocasematch_label"
+fi
 run_unavailable_case "^tool-cooldown: $(literal_ere_of "$work/missing.toml") を読めない\$" \
   "設定ファイルが無ければ exit 2（通さない）" run_detector "$work/missing.toml" cargo-mutants 1.0.0
 run_unavailable_case "^tool-cooldown: no-such-crate の版の一覧を $(literal_ere_of "file://$index") から読めない\$" \

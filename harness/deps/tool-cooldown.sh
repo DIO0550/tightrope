@@ -11,7 +11,8 @@
 # 終了コード:
 #   0 期間が経っている
 #   1 期間が経っていない
-#   2 crate の名前が crates.io の文字種でない・設定・index・版のどれかが読めない（経っているかを決められないので、
+#   2 crate の名前が crates.io の文字種でない・設定・index・版のどれかが読めない・既定のシェルオプションへ戻せない
+#     (`harness/githooks/lib/default-shell-options.sh` を読み込めないときを含む)（経っているかを決められないので、
 #     通さない側に倒す）
 #
 # 環境変数（判定表が偽の index と設定へ差し替えるためのもの）:
@@ -20,10 +21,6 @@
 
 set -uo pipefail
 
-here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-index_url="${TOOL_COOLDOWN_INDEX_URL:-https://index.crates.io}"
-config="${TOOL_COOLDOWN_CONFIG:-$here/../../.cargo/config.toml}"
-
 # 経っているかを決められない理由を出して、exit 2 で終わる。
 #
 # $1 理由
@@ -31,6 +28,12 @@ undecidable() {
   echo "tool-cooldown: $1" >&2
   exit 2
 }
+
+here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/../githooks/lib/default-shell-options.sh" || undecidable "$here/../githooks/lib/default-shell-options.sh を読み込めない"
+restore_default_shell_options tool-cooldown || exit 2
+index_url="${TOOL_COOLDOWN_INDEX_URL:-https://index.crates.io}"
+config="${TOOL_COOLDOWN_CONFIG:-$here/../../.cargo/config.toml}"
 
 . "$here/lib/publish-age.sh" || undecidable "$here/lib/publish-age.sh を読み込めない"
 

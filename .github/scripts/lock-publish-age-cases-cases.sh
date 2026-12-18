@@ -48,10 +48,11 @@
 # 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること
 # (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
 #
-# 壊さない写しが G18 を飛ばした(G18 の飛ばしの行を出した)ときは、G18 を対象にする X・P・M・U・I・N・XS・PS・MS・NS の行を走らせず、
-# 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
+# 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(G18・R26。前提を確かめて飛ばしうるもの)を飛ばした(そのケースの
+# 飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする
+# X・P・M・U・I・N・XS・PS・MS・NS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
-# 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18 を飛ばしたときは
+# 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18・R26 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
 #
 # 表の外の V1〜V6 は、写しの包み(`.github/scripts/lock-publish-age.sh`)を写しの判定表を通さずに直に走らせて照らす。そう照らす
@@ -213,26 +214,28 @@ framed_reason_output="$(<"$framed_reason_tree.out")"
 passed_through_output="$(<"$passed_through_tree.out")"
 no_detector_output="$(<"$no_detector_tree.out")"
 
-overflow_label='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
-overflow_skip_line_start="$(spelled_out "@skip@ $overflow_label(")"
-overflow_skipped=no
-[[ $'\n'"$intact_output" == *$'\n'"$overflow_skip_line_start"* ]] && overflow_skipped=yes
-overflow_skip_reason='壊さない写しの判定表が G18 を飛ばした'
+# 壊さない写しの判定表が前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
+labels_skippable_in_intact_copy="$(cat <<'labels_skippable_in_intact_copy'
+G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする
+R26 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2
+labels_skippable_in_intact_copy
+)"
+reason_skipped_in_intact_copy='壊さない写しの判定表がこのケースを飛ばした'
 
-# 対象のケースが、壊さない写しの判定表が飛ばした G18 なら 0 を、そうでなければ 1 を返す。
+# 対象のケースが、`labels_skippable_in_intact_copy` にあり、壊さない写しの判定表が飛ばした(飛ばしの行を出した)ケースなら 0 を、そうでなければ
+# 1 を返す(`cases-fixtures.sh` の `is_skipped_case_in_output`)。
 #
 # $1 対象のケース名
-is_skipped_overflow_case() {
-  [ "$overflow_skipped" = yes ] || return 1
-  [ "$1" = "$overflow_label" ]
+is_skipped_case() {
+  is_skipped_case_in_output "$intact_output" "$labels_skippable_in_intact_copy" "$1"
 }
 
 undecidable_rows=0
 cases_before=$cases_reported
 while IFS='|' read -r number target; do
   [ -n "$target" ] || continue
-  if is_skipped_overflow_case "$target"; then
-    report_skipped_cases "$overflow_skip_reason" \
+  if is_skipped_case "$target"; then
+    report_skipped_cases "$reason_skipped_in_intact_copy" \
       "X$number 理由を差し替える写しでは、「$target」は ok にならない" \
       "P$number 理由の行の前後に文字を付ける写しでは、「$target」は ok にならない" \
       "M$number 検出器が無く 127 で終わる写しでは、「$target」は ok にならない" \
@@ -273,14 +276,15 @@ done <<'UNDECIDABLE'
 19|G13 [[package]] の中の "source" のような引用符付きのキーは、source の無い path と読まずに exit 2
 20|G14 [[package]] の中の 'source' のような引用符付きのキーも exit 2
 21|G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする
+22|R26 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
 cases_before=$cases_reported
 while IFS='|' read -r number target; do
   [ -n "$target" ] || continue
-  if is_skipped_overflow_case "$target"; then
-    report_skipped_cases "$overflow_skip_reason" "N$number 自分の理由の行だけを落とす写しでは、「$target」は ok にならない"
+  if is_skipped_case "$target"; then
+    report_skipped_cases "$reason_skipped_in_intact_copy" "N$number 自分の理由の行だけを落とす写しでは、「$target」は ok にならない"
     continue
   fi
   report NG "$(verdict_of_case "$dropped_reason_output" "$target")" \
@@ -316,8 +320,8 @@ undecidable_table="$(loop_heredoc_of "$self" UNDECIDABLE)"
 cases_before=$cases_reported
 while IFS='|' read -r number target; do
   [ -n "$target" ] || continue
-  if is_skipped_overflow_case "$target"; then
-    report_skipped_cases "$overflow_skip_reason" \
+  if is_skipped_case "$target"; then
+    report_skipped_cases "$reason_skipped_in_intact_copy" \
       "XS$number 理由を差し替える写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
       "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
       "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる"
@@ -336,8 +340,8 @@ noisy_table="$(loop_heredoc_of "$self" NOISY)"
 cases_before=$cases_reported
 while IFS='|' read -r number target; do
   [ -n "$target" ] || continue
-  if is_skipped_overflow_case "$target"; then
-    report_skipped_cases "$overflow_skip_reason" \
+  if is_skipped_case "$target"; then
+    report_skipped_cases "$reason_skipped_in_intact_copy" \
       "NS$number 自分の理由の行だけを落とす写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
     continue
   fi

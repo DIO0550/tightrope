@@ -4,7 +4,8 @@
 #
 # 使い方: bash harness/githooks/lib/comment-style.sh <根>...
 # 外れた行を見出しの下に `<ファイル>:<行>: <行の中身>` で並べて exit 1。
-# 無ければ何も出さずに exit 0。<根> を 1 つも渡さない・<根> がディレクトリでない・走査に失敗したときは、理由を
+# 無ければ何も出さずに exit 0。<根> を 1 つも渡さない・<根> がディレクトリでない・走査に失敗した・
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときは、理由を
 # `comment-style: <理由>` で標準エラーへ出して exit 2。
 #
 # 拾うのは 2 つ。行頭(字下げは除く)の通常のコメント `//`(`///` と `//!` は除く)と、
@@ -12,6 +13,10 @@
 # `<根>` の下の `fixtures/` は解析対象のサンプルなので見ない。
 
 set -uo pipefail
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || { printf 'comment-style: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
+restore_default_shell_options comment-style || exit 2
 
 if [ "$#" -eq 0 ]; then
   printf 'comment-style: 根に検査するディレクトリ(crates など)を 1 つ以上渡してください（受け取った根の数: 0）\n' >&2

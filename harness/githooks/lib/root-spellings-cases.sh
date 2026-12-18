@@ -3,9 +3,11 @@
 # 根の綴りの判定表。根(とディレクトリ)を引数に受け取る検査が、`<識別子>=<名前>` の形の相対の根と `-`・`<リンク>/..` を含む
 # 根を、`./` を付けた同じ木の根と同じに読むかを照らす。これらの形の根を読み違える仕組みと避け方は `root-directory.sh` の冒頭。
 #
-# 照らす検査は数えて決める。`harness/githooks/lib/*.sh`(`*-cases.sh` を除く)のうち、次のどちらかに当たるものをすべて数える。
-# - 使い方の行(`# 使い方: bash harness/githooks/lib/<名前>.sh …`)が `<…>` の引数を取る
-# - pre-push の `run_check` の行が `bash harness/githooks/lib/<名前>.sh` で走らせる
+# 照らす検査は数えて決める。`harness/githooks/lib/*.sh`(`*-cases.sh`・`*-test.sh` を除く)のうち、次のどちらかに当たるものをすべて数える。
+# - 使い方の行(`# 使い方: bash harness/githooks/lib/<名前>.sh …`。拾う形は `cases-fixtures.sh` の `checks_with_usage_line_of`)が
+#   `<…>` の引数を取る
+# - pre-push の `run_check` の行が `bash harness/githooks/lib/<名前>.sh` で走らせる(`cases-fixtures.sh` の `checks_run_by_pre_push_of`)
+# C・T・X のケースは `cases-fixtures.sh` の `report_listed_once_cases`・`report_picked_rows_cases`・`report_reasoned_rows_cases` で出す。
 # 数えた検査ごとに、下の表 `root_taking_checks`(照らす)か `excluded_checks`(理由を付けて外す)のどちらか 1 つにだけ行を
 # 求める。どちらにも行が無い検査・両方に行がある検査・表にあるのに数えなかった検査・理由の無い外す行は NG。2 つの数え方の
 # どちらかで数えた検査が 0 件でも NG。
@@ -95,88 +97,28 @@ excluded_checks
 
 # 照らす検査を数える
 
-# `$here` の検査(`*-cases.sh` を除く `*.sh`)のうち、使い方の行が `<…>` の引数を取るものの名前(`.sh` を除いたもの)を
-# 1 行 1 つで出す。検査を読めなければ、そのパスを標準エラーへ出して 1 を返す。
-checks_with_usage_args_of() {
-  local file status
-  for file in "$here"/*.sh; do
-    case "$file" in
-      *-cases.sh) continue ;;
-    esac
-    grep -qE '^# 使い方: bash harness/githooks/lib/[^ ]+\.sh .*<[^>]+>' "$file"
-    status=$?
-    [ "$status" -le 1 ] || { printf '%s を読めません\n' "$file" >&2; return 1; }
-    [ "$status" -eq 0 ] && basename -- "$file" .sh
-  done
-  return 0
-}
-
-# pre-push の `run_check` の行が `bash harness/githooks/lib/<名前>.sh` で走らせる検査(`*-cases.sh` を除く)の名前(`.sh` を
-# 除いたもの)を、1 行 1 つで出す。pre-push を読めなければ、そのパスを標準エラーへ出して 1 を返す。
-checks_run_by_pre_push_of() {
-  local pre_push="$here/../pre-push" names name
-  names="$(sed -nE 's|^[[:space:]]*run_check .* bash harness/githooks/lib/([^ /"]+)\.sh([ "].*)?$|\1|p' "$pre_push")" ||
-    { printf '%s を読めません\n' "$pre_push" >&2; return 1; }
-  while IFS= read -r name; do
-    case "$name" in
-      '' | *-cases) continue ;;
-    esac
-    printf '%s\n' "$name"
-  done <<<"$names"
-}
-
-# 表の行のうち、1 列目が検査の名前と一致する行の数を出す。
-#
-# $1 表
-# $2 検査の名前
-row_count_of() {
-  local name count=0
-  while IFS='|' read -r name _; do
-    [ "$name" = "$2" ] && count=$((count + 1))
-  done <<<"$1"
-  echo "$count"
-}
-
 counted=""
-if ! with_usage_args="$(checks_with_usage_args_of)"; then
+if ! with_usage_args="$(checks_with_usage_line_of "$here/../../.." harness/githooks/lib ' .*<[^>]+>.*')"; then
   echo 'NG   使い方の行で <…> の引数を取る検査を数えられなかった'
   cases_failed=1
 elif [ -z "$with_usage_args" ]; then
   echo 'NG   使い方の行で <…> の引数を取る検査を 1 つも数えなかった'
   cases_failed=1
 fi
-if ! run_by_pre_push="$(checks_run_by_pre_push_of)"; then
+if ! run_by_pre_push="$(checks_run_by_pre_push_of "$here/../pre-push")"; then
   echo 'NG   pre-push が走らせる検査を数えられなかった'
   cases_failed=1
 elif [ -z "$run_by_pre_push" ]; then
   echo 'NG   pre-push が走らせる検査を 1 つも数えなかった'
   cases_failed=1
 fi
-counted="$(printf '%s\n%s\n' "$with_usage_args" "$run_by_pre_push" | grep -v '^$' | LC_ALL=C sort -u)"
+counted="$(sorted_unique_lines_of "$(rewritten_lines_of "$with_usage_args" basename -s .sh --)" "$run_by_pre_push")"
 
-cases_before=$cases_reported
-while IFS= read -r check; do
-  [ -n "$check" ] || continue
-  rows="$(($(row_count_of "$root_taking_checks" "$check") + $(row_count_of "$excluded_checks" "$check")))"
-  report 1 "$rows" "C:$check 数えた検査は、照らす表か外す表のどちらか 1 つにだけ行がある"
-done <<<"$counted"
-report_cases_ran counted "$cases_before"
-
-cases_before=$cases_reported
-while IFS='|' read -r check _; do
-  listed=no
-  grep -qxF -- "$check" <<<"$counted" && listed=yes
-  report yes "$listed" "T:$check 表の検査は、数えた検査"
-done <<<"$(printf '%s\n%s\n' "$root_taking_checks" "$excluded_checks")"
-report_cases_ran 'root_taking_checks と excluded_checks' "$cases_before"
-
-cases_before=$cases_reported
-while IFS='|' read -r check reason; do
-  has_reason=no
-  [ -n "$reason" ] && has_reason=yes
-  report yes "$has_reason" "X:$check 外す行は理由を持つ"
-done <<<"$excluded_checks"
-report_cases_ran excluded_checks "$cases_before"
+report_listed_once_cases "$counted" "$root_taking_checks" "$excluded_checks" \
+  '数えた検査は、照らす表か外す表のどちらか 1 つにだけ行がある' counted
+report_picked_rows_cases "$counted" "$(printf '%s\n%s\n' "$root_taking_checks" "$excluded_checks")" '表の検査は、数えた検査' \
+  'root_taking_checks と excluded_checks'
+report_reasoned_rows_cases "$excluded_checks"
 
 
 # 木を置く

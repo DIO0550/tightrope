@@ -8,7 +8,8 @@
 # 違反が無ければ何も出さずに exit 0。
 # 違反があれば、見出しの下に `Cargo.toml:<行>: <行の中身>` をファイルの行の順に出し、exit 1。
 # 検査できないときは、理由を `workspace-lint-levels: <理由>` で標準エラーへ出して exit 2。理由は
-# `<根>/Cargo.toml` が読めるファイルでない(無い・ディレクトリ・読む権限が無い)/ 走査(awk)に失敗した、のどれか。
+# `<根>/Cargo.toml` が読めるファイルでない(無い・ディレクトリ・読む権限が無い)/ 走査(awk)に失敗した /
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
 #
 # 拾う行
 # - 行を上から読み、見出しの行(字下げの後が `[`)で今の表を切り替える。最初の見出しより前は根の表
@@ -61,6 +62,10 @@ exit_unavailable() {
   printf 'workspace-lint-levels: %s\n' "$1" >&2
   exit 2
 }
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options workspace-lint-levels || exit 2
 
 root="${1:-.}"
 manifest="$root/Cargo.toml"

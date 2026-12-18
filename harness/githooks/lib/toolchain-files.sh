@@ -6,7 +6,8 @@
 #
 # 使い方: bash harness/githooks/lib/toolchain-files.sh [<根>]   (<根> の既定は .)
 # 探し方・出力・終了コードは `files-by-name.sh` の `show_files_by_name`(理由の頭は `toolchain-files`)。隣の `files-by-name.sh` を
-# 読み込めないときも、そのことを同じ形で標準エラーへ出して exit 2。
+# 読み込めないときと、既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときも、
+# そのことを同じ形で標準エラーへ出して exit 2。
 #
 # 拾う名前: `rust-toolchain.toml` / `rust-toolchain`(大文字小文字を問わない。拾う種類と見ない場所は `files-by-name.sh` の冒頭)
 #
@@ -34,6 +35,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || { printf 'toolchain-files: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
+restore_default_shell_options toolchain-files || exit 2
 if ! . "$here/files-by-name.sh"; then
   printf 'toolchain-files: %s を読み込めません\n' "$here/files-by-name.sh" >&2
   exit 2

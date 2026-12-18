@@ -9,8 +9,8 @@
 # 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` を並べ替えて出し、exit 1。<ファイル> は根からの
 # パス(`crates/…`)。
 # 検査できないときは、理由を `macro-rules: <理由>` で標準エラーへ出して exit 2。理由は
-# 隣の `test-file-path.sh` を読み込めない / `<根>/crates` がディレクトリでない / 走査(find・xargs・awk・sort)に失敗した、
-# のどれか。
+# 隣の `test-file-path.sh` を読み込めない / `<根>/crates` がディレクトリでない / 走査(find・xargs・awk・sort)に失敗した /
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
 #
 # 拾う行
 # - `<根>/crates/<crate>/src` の下のすべての `.rs`(単体テストの `tests.rs` と `tests/<観点>.rs` を含む)で、
@@ -55,6 +55,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options macro-rules || exit 2
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 
 root="${1:-.}"

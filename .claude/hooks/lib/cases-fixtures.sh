@@ -7,6 +7,10 @@
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
 # それを置き換えた写しを置くもの、スクリプトのループに読ませるヒアドキュメントの中身を読むもの、
+# pre-push の `run_check` の行が走らせる `harness/githooks/lib` の検査の名前を読むもの、ディレクトリの直下の使い方の行を持つスクリプトを
+# 読むもの、行の並びを並べ替えて重複を除くもの、表の 1 列目が値と一致する行を数えるもの、拾ったものが 2 つの表のどちらか 1 つにだけ
+# 行を持つか・表の 1 列目が拾ったものか・外す表の行が理由を持つかのケースを報告するもの、lib の `# 使う側` の一覧の項を根からのパスで
+# 読むもの、`lib-users.sh` の表から lib の照らすディレクトリを読むもの、既定のシェルオプションへ戻す lib を戻せないように書き換えて写すもの、
 # `lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
 # 写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
@@ -15,6 +19,7 @@
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るものと、
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
+# 環境に `BASHOPTS=nocasematch` を付けて起こした bash が nocasematch を立てて走るかを見るものと、それが成り立たずに飛ばしたケースの行を出すもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むものと、その行が照らした判定(`got=` の値か、ok の行なら
@@ -23,6 +28,7 @@
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、字句で照らす判定表がフィクスチャに
 # 書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばしたケースの行を出すものと、
+# 判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
 # 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
@@ -327,6 +333,186 @@ place_script_with_heredoc_body() {
     $0 == name { inside = 0 }
     !inside
   ' "$1" >"$4"
+}
+
+# pre-push の `run_check` の行が `bash harness/githooks/lib/<名前>.sh` か `"$BASH" harness/githooks/lib/<名前>.sh` で走らせる検査
+# (`*-cases.sh` を除く)の名前(`.sh` を除いたもの)を、1 行 1 つで出す。pre-push を読めなければ、そのパスを標準エラーへ出して 1 を返す。
+#
+# $1 pre-push のパス
+checks_run_by_pre_push_of() {
+  local pre_push="$1" names name
+  names="$(sed -nE 's#^[[:space:]]*run_check .* (bash|"\$BASH") harness/githooks/lib/([^ /"]+)\.sh([ "].*)?$#\2#p' "$pre_push")" ||
+    { printf '%s を読めません\n' "$pre_push" >&2; return 1; }
+  while IFS= read -r name; do
+    case "$name" in
+      '' | *-cases) continue ;;
+    esac
+    printf '%s\n' "$name"
+  done <<<"$names"
+}
+
+# 根の下のディレクトリの直下の `*.sh`(`*-cases.sh`・`*-test.sh` を除く)のうち、使い方の行を持つものを、根からのパスで 1 行 1 つ出す。
+# 使い方の行は、`# 使い方: ` に続けて書く形と、`# 使い方:`(後ろは空白だけ)の次の行に `#` と空白に続けて書く形の 2 つで、どちらも
+# 書く中身は、`bash` と空白(省いてもよい)・`<そのディレクトリ>/`(省いてもよい)・`/` と空白を含まない `<名前>.sh`・後ろの引数の並び。
+# 後ろの引数の並びは、拡張正規表現を渡せばそれに当たるもの(`.sh` の直後から行末までに当てる)、省けば空か空白で始まるもの。
+# ファイルを読めなければ、そのパスを標準エラーへ出して 1 を返す。
+#
+# $1 根
+# $2 根からのディレクトリ
+# $3 後ろの引数の並びの拡張正規表現(省くと `( .*)?`)
+checks_with_usage_line_of() {
+  local dir="$2" file matched
+  for file in "$1/$dir"/*.sh; do
+    [ -f "$file" ] || continue
+    case "$file" in
+      *-cases.sh | *-test.sh) continue ;;
+    esac
+    matched="$(USAGE_SCRIPT_PATTERN="(bash[[:space:]]+)?(${dir//./\\.}/)?[^ /]+\\.sh(${3:-( .*)?})\$" awk '
+      follows_heading && $0 ~ ("^#[[:space:]]+" ENVIRON["USAGE_SCRIPT_PATTERN"]) { print "yes"; exit }
+      $0 ~ ("^# 使い方: " ENVIRON["USAGE_SCRIPT_PATTERN"]) { print "yes"; exit }
+      { follows_heading = ($0 ~ /^# 使い方:[[:space:]]*$/) }
+    ' "$file")" || { printf '%s を読めません\n' "$file" >&2; return 1; }
+    [ -z "$matched" ] || printf '%s/%s\n' "$dir" "$(basename -- "$file")"
+  done
+  return 0
+}
+
+# 行の並びから空の行を除き、並べ替えて重複を除いて出す。
+#
+# $@ 行の並び(それぞれ改行を含んでよい)
+sorted_unique_lines_of() {
+  printf '%s\n' "$@" | grep -v '^$' | LC_ALL=C sort -u
+}
+
+# 表の行のうち、1 列目(`|` の前)が渡した値と一致する行の数を出す。
+#
+# $1 表(1 行 1 つ)
+# $2 1 列目の値
+row_count_of() {
+  local first count=0
+  while IFS='|' read -r first _; do
+    [ "$first" = "$2" ] && count=$((count + 1))
+  done <<<"$1"
+  echo "$count"
+}
+
+# 拾ったものごとに、2 つの表の 1 列目に合わせて 1 行だけあるかを `C:<拾ったもの> <文>` のケースとして `report` し(期待は `1`、
+# 判定は 2 つの表の行の数の和)、最後に `report_cases_ran` で 1 件以上走ったかを出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+#
+# $1 拾ったもの(1 行 1 つ。空の行は飛ばす)
+# $2 表 1
+# $3 表 2
+# $4 ケース名の文
+# $5 `report_cases_ran` に渡す名前
+report_listed_once_cases() {
+  local picked before=$cases_reported rows
+  while IFS= read -r picked; do
+    [ -n "$picked" ] || continue
+    rows="$(($(row_count_of "$2" "$picked") + $(row_count_of "$3" "$picked")))"
+    report 1 "$rows" "C:$picked $4"
+  done <<<"$1"
+  report_cases_ran "$5" "$before"
+}
+
+# 表の行ごとに、1 列目が拾ったものの 1 つかを `T:<1 列目> <文>` のケースとして `report` し(期待は `yes`)、最後に
+# `report_cases_ran` で 1 件以上走ったかを出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+#
+# $1 拾ったもの(1 行 1 つ)
+# $2 表(1 行 1 つ。1 列目は `|` の前)
+# $3 ケース名の文
+# $4 `report_cases_ran` に渡す名前
+report_picked_rows_cases() {
+  local first before=$cases_reported listed
+  while IFS='|' read -r first _; do
+    listed=no
+    grep -qxF -- "$first" <<<"$1" && listed=yes
+    report yes "$listed" "T:$first $3"
+  done <<<"$2"
+  report_cases_ran "$4" "$before"
+}
+
+# 外す表(1 行 `<1 列目>|<理由>`)の行ごとに、理由を持つかを `X:<1 列目> 外す行は理由を持つ` のケースとして `report` し(期待は
+# `yes`)、最後に `report_cases_ran` で 1 件以上走ったかを `excluded_checks` の名前で出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+#
+# $1 外す表
+report_reasoned_rows_cases() {
+  local first reason before=$cases_reported has_reason
+  while IFS='|' read -r first reason; do
+    has_reason=no
+    [ -n "$reason" ] && has_reason=yes
+    report yes "$has_reason" "X:$first 外す行は理由を持つ"
+  done <<<"$1"
+  report_cases_ran excluded_checks "$before"
+}
+
+# 根の下の lib の冒頭の `# 使う側` の一覧(読み方は `harness/githooks/lib/lib-users.sh` の冒頭の「一覧」)の項の名前を、根からの
+# パスで 1 行 1 つ出す。ファイル名だけの項は、lib と同じディレクトリのファイルと読んで補う。一覧が無ければ何も出さない。lib を
+# 読めなければ、そのパスを標準エラーへ出して 1 を返す。
+#
+# $1 根
+# $2 lib の根からのパス
+lib_users_of() {
+  local lib_dir=.
+  case "$2" in
+    */*) lib_dir="${2%/*}" ;;
+  esac
+  awk -v lib_dir="$lib_dir" '
+    function item_name_of(line,   rest, name_end, name) {
+      if (index(line, "# - ") != 1) return ""
+      rest = substr(line, 5)
+      name_end = index(rest, ": ")
+      if (name_end == 0) return ""
+      name = substr(rest, 1, name_end - 1)
+      if (name !~ /.\.sh$/) return ""
+      return name
+    }
+    in_list {
+      name = item_name_of($0)
+      if (name != "") {
+        print (index(name, "/") > 0 ? name : lib_dir "/" name)
+        has_item = 1
+        next
+      }
+      if (has_item && index($0, "#   ") == 1) next
+      exit
+    }
+    $0 == "# 使う側" || index($0, "# 使う側(") == 1 { in_list = 1 }
+  ' "$1/$2" || { printf '%s を読めません\n' "$1/$2" >&2; return 1; }
+}
+
+# `lib-users.sh` の表 `checked_libs`(1 行 1 つの `<lib の根からのパス>|<照らすディレクトリ>…`)のうち、1 列目が渡した lib の行の
+# 照らすディレクトリを、1 行 1 つ出す。その行が無ければ何も出さない。
+#
+# $1 `lib-users.sh` のパス
+# $2 lib の根からのパス
+checked_lib_scan_dirs_of() {
+  heredoc_of "$1" checked_libs | awk -F '|' -v lib="$2" '
+    $1 == lib { field_total = split($2, dirs, " "); for (k = 1; k <= field_total; k++) print dirs[k] }
+  '
+}
+
+# 受け継いだシェルオプションを既定へ戻す lib(`harness/githooks/lib/default-shell-options.sh`)を写し、写しの、既定を尋ねる bash を
+# 起こす綴り(`exec -c "$BASH"`)を、カレントディレクトリから見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える。
+# 写しの lib の `restore_default_shell_options` は、`./no-such-dir` の無いカレントディレクトリで呼ぶと戻せずに終わる。写し先の
+# ディレクトリが無ければ作る。
+#
+# $1 写す lib のパス
+# $2 写しのパス
+#
+# 戻り値: 綴りが lib に 1 つも無い・写せなければ 1
+place_unstartable_shell_options_lib_copy() {
+  mkdir -p "$(dirname -- "$2")" || return 1
+  awk -v from='exec -c "$BASH"' -v to='exec -c "./no-such-dir/bash"' '
+    {
+      line = $0
+      while ((at = index(line, from)) > 0) {
+        line = substr(line, 1, at - 1) to substr(line, at + length(from))
+        replaced = 1
+      }
+      print line
+    }
+    END { exit replaced ? 0 : 1 }
+  ' "$1" >"$2"
 }
 
 # `lib-users.sh` の表 `checked_libs`(1 行 1 つの `<lib の根からのパス>|<照らすディレクトリ>…`)から、表の lib のディレクトリと
@@ -709,6 +895,22 @@ heredoc_readable_in_compat50_without_temp_files() {
   run_compat50_bash_with_unwritable_temp_files -c $': <<\'E\'\nx\nE' >/dev/null 2>&1
 }
 
+# 環境に `BASHOPTS=nocasematch` を付けて起こした bash が、nocasematch を立てて走るか。立てて走れば 0、そうでなければ 0 以外を返す。
+# 前提が成り立たずに飛ばすケースの行は `report_skipped_nocasematch_cases` で出す。
+#
+# $1 確かめる bash(省くと PATH の `bash`)
+nocasematch_inherited_from_bashopts() {
+  env BASHOPTS=nocasematch "${1:-bash}" -c '[[ A == a ]]' >/dev/null 2>&1
+}
+
+# `nocasematch_inherited_from_bashopts` が成り立たずにケースを走らせないとき、渡したケース名ごとに、その理由で飛ばしたことの行を
+# `report_skipped_cases` で出す。終了コードは `report_skipped_cases` のもの。
+#
+# $@ ケース名
+report_skipped_nocasematch_cases() {
+  report_skipped_cases 'BASHOPTS=nocasematch を付けて起こした bash が nocasematch を立てて走る、が成り立たない' "$@"
+}
+
 # 渡した文の `@<英字>@`(`@cd@`・`@skip@` など)を、前後の `@` を外した綴りに戻して出す。字句で照らす判定表は、照らす綴りを
 # フィクスチャ・ケース名にこの形で書き、自分の行が照らす側に掛からないようにする。
 #
@@ -752,6 +954,19 @@ report_skipped_cases() {
   for label in "$@"; do
     printf 'skip %s(%sので飛ばした)\n' "$label" "$reason"
   done
+}
+
+# 対象のケース名が、飛ばしうるケース名の一覧にあり、判定表の出力がそのケースの飛ばしの行(`report_skipped_cases` が出す、
+# `skip <ケース名>(` で始まる行)を持てば 0 を、そうでなければ 1 を返す。
+#
+# $1 判定表の出力
+# $2 飛ばしうるケース名の一覧(1 行 1 つ)
+# $3 対象のケース名
+is_skipped_case_in_output() {
+  local line_start
+  grep -qxF -- "$3" <<<"$2" || return 1
+  line_start="$(spelled_out "@skip@ $3(")"
+  [[ $'\n'"$1" == *$'\n'"$line_start"* ]]
 }
 
 # 渡したコマンドを、ツリーと組み方の組ごとに `<コマンド> <ツリー> <組み方>` で同時に走らせ、すべての組が終わってから返る。

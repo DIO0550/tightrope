@@ -31,7 +31,7 @@
 #   1 = 期間を経ていない版がある
 #   2 = 引数が 2 つでない・引数をコミットへ解決できない・浅いクローン・git から範囲やコミットを読めない・
 #       ルート以外の Cargo.lock を変えた・Cargo.lock の [[package]] を読めない・crates.io 以外の registry の版を足した・
-#       crate の名前が crates.io の文字種でない・設定 / index / 版のどれかが読めない・
+#       crate の名前が crates.io の文字種でない・設定 / index / 版のどれかが読めない・既定のシェルオプションへ戻せない・
 #       コミットで足した [[package]] の一覧 / 確かめる版の一覧 / 確かめる crates.io の版の一覧を 1 行も読めない
 #       (空の一覧も空の 1 行として読む)。
 #       どれも理由を標準エラーに出す(経ていたかを決められないので、通さない側に倒す)
@@ -43,6 +43,8 @@
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+restore_default_shell_options lock-publish-age || exit 2
 . "$scripts_dir/lib/usage.sh" || exit 127
 . "$scripts_dir/lib/commit-range.sh" || exit 127
 . "$scripts_dir/../../harness/deps/lib/publish-age.sh" || exit 127

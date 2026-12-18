@@ -9,6 +9,7 @@
 #
 # 使い方: bash harness/githooks/lib/rust-checks.sh <fmt|clippy|doc|test>
 # カレントディレクトリのクレートで走る。終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときは、理由を `rust-checks: <理由>` で標準エラーへ出して exit 2。
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
@@ -50,6 +51,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || { echo "rust-checks: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
+restore_default_shell_options rust-checks || exit 2
 check="${1:-}"
 case "$check" in
   fmt) command=(env -u RUSTFMT -u CARGO_ALIAS_FMT cargo fmt --check) ;;

@@ -8,13 +8,14 @@
 # 使う側にした木として置く。
 # その木には、検査の表にある lib と同じ根からのパスの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う使う側を置く。
 # - `harness/githooks/lib/`: 偽の lib `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・
-#   `crate-src-root.sh`・`pair-brackets-check.sh`・`cargo-metadata.sh`・`files-by-name.sh`・`root-directory.sh`・`listed-place.sh` と、
-#   使う側 `alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh`・`holly.sh`
+#   `crate-src-root.sh`・`pair-brackets-check.sh`・`cargo-metadata.sh`・`files-by-name.sh`・`root-directory.sh`・`listed-place.sh`・
+#   `default-shell-options.sh` と、使う側 `alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・
+#   `beech.sh`・`linden.sh`・`holly.sh`・`poplar.sh`
 # - `.github/scripts/lib/`: 偽の lib `usage.sh`・`commit-range.sh`。使う側は `.github/scripts/hazel.sh`
 # - `harness/deps/lib/`: 偽の lib `publish-age.sh`。使う側は `harness/deps/yew.sh` と、`../../harness/deps/lib/publish-age.sh` で読み込む
 #   `.github/scripts/willow.sh`
 # 偽の lib が定義する名前は、本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・
-# `places_part`・`clippy_part`・`root_part`・`brackets_part`・`metadata_part`・`by_name_part`・`cwd_part`・`listed_part`・`usage_part`・`range_part`・`age_part`・`deps_usage_part`)にする。偽の lib の行には `a` を
+# `places_part`・`clippy_part`・`root_part`・`brackets_part`・`metadata_part`・`by_name_part`・`cwd_part`・`listed_part`・`shell_options_part`・`usage_part`・`range_part`・`age_part`・`deps_usage_part`)にする。偽の lib の行には `a` を
 # 語として書かない(P18 が置く 1 字の名前の使う側 `a.sh` の語幹として、一覧の外の行に当たる)。
 # このファイルは本物の lib と同じディレクトリに置き、偽の木へ置く `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh` を
 # 読み込む行を持つので、その本物の名前を `#` で始まらない行に書くと、本物の木を照らす検査がこのファイルを使う側に数える。偽の lib は 1・2 行目を `# shellcheck shell=bash` と `#` にし、
@@ -250,8 +251,8 @@ SH
   place_sourcing_file_under "$tree/harness/deps" yew.sh lib/publish-age.sh <<<'age="$age_part"'
 }
 
-# 前のケースの木を消し、`harness/githooks/lib` の 11 の偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・
-# `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh`・`holly.sh` を置き、`place_outside_libs` で
+# 前のケースの木を消し、`harness/githooks/lib` の 12 の偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・
+# `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh`・`holly.sh`・`poplar.sh` を置き、`place_outside_libs` で
 # 外の偽の lib と使う側を置く。
 place_tree() {
   rm -rf "$tree" || return 1
@@ -272,6 +273,8 @@ place_tree() {
   place_sourcing_user linden.sh root-directory.sh <<<'cwd_part' || return 1
   place_single_user_lib listed-place.sh holly.sh "listed_part='l'" || return 1
   place_sourcing_user holly.sh listed-place.sh <<<'listed="$listed_part"' || return 1
+  place_single_user_lib default-shell-options.sh poplar.sh "shell_options_part() { :; }" || return 1
+  place_sourcing_user poplar.sh default-shell-options.sh <<<'shell_options_part' || return 1
   place_in_lib_dir alder.sh <<'SH' || return 1
 #!/usr/bin/env bash
 . "$(dirname -- "$0")/rust-lexical.sh"

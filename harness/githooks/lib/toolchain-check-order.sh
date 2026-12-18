@@ -9,7 +9,8 @@
 # <ディレクトリ> からのパス。
 # 検査できないときは、理由を `toolchain-check-order: <理由>` で標準エラーへ出して exit 2。理由は隣の `root-directory.sh` を
 # 読み込めない / <ディレクトリ> がディレクトリでない / 下にワークフローのファイル(大文字小文字を問わず `*.yml` / `*.yaml`。
-# サブディレクトリの下も含む)が無い / 走査(find か awk)に失敗した、のどれか。
+# サブディレクトリの下も含む)が無い / 走査(find か awk)に失敗した /
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
 #
 # 守る範囲
 # - ワークフローを正直に書き換えたときに並びが崩れる退行(toolchain の検査のステップの足し忘れ・cargo の行を前へ足す・
@@ -61,6 +62,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options toolchain-check-order || exit 2
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 
 # 標準入力に 1 行 1 つで受けた、カレントディレクトリからの `./` で始まるワークフローのパスを並びのまま読み、違反の行を出す。

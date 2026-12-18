@@ -16,6 +16,9 @@
 # (`cases-allowlist.sh` の `run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行は、それが呼ぶ
 # `run_past_capacity_rows_case` の doc に書く)。E50・E51 は、表を読めずに空のまま進めば違反になる参照(`std::fmt`・
 # `std::io::Error`)を domain/src/entity/r1.rs に置く。
+# E52 は `[package]` の name のキーを `NAME` にした木で、検査を環境に `BASHOPTS=nocasematch` を付けて呼ぶ。E52 は、そうして起こした
+# bash が nocasematch を立てて走ること(`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ
+# 飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -1448,6 +1451,16 @@ place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::io::Error;'
 run_past_capacity_table_case io_module_exceptions 'I/O と数えない項目の表 io_module_exceptions を読めません' \
   'E51 io_module_exceptions の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、std::io::Error を I/O と数えず、io_module_exceptions を読めないことを出して検査できない' \
   "$work/past-capacity-script" "$tree" || exit 1
+
+nocasematch_label='E52 BASHOPTS で nocasematch を受け継いで呼んでも、[package] の NAME = を name と読まず、name が無いことを出して検査できない'
+if nocasematch_inherited_from_bashopts; then
+  place_tree_b || exit 1
+  printf '[package]\nNAME = "domain"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
+  run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name がありません' \
+    "$nocasematch_label" env BASHOPTS=nocasematch bash "$script" "$tree"
+else
+  report_skipped_nocasematch_cases "$nocasematch_label"
+fi
 
 # 見ない形
 

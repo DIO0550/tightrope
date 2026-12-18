@@ -6,7 +6,8 @@
 # 使い方: bash harness/githooks/lib/test-placement.sh <根>   (<根> は crate の src のディレクトリ)
 # 置き場所を外れたテストを見出しの下に `<ファイル>:<行>: <行の中身>` で並べて exit 1。
 # 無ければ何も出さずに exit 0。<根> を 1 つ渡していない(0 個・2 個以上)・<根> が空・<根> がディレクトリでない・
-# 走査に失敗した・共有のファイル(test-file-path.sh・crate-src-root.sh)が読めないときは、理由を
+# 走査に失敗した・共有のファイル(test-file-path.sh・crate-src-root.sh)が読めない・
+# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときは、理由を
 # `test-placement: <理由>` で標準エラーへ出して exit 2。
 #
 # テストを置いてよい場所の許可リストは `test-file-path.sh` が持つ(一覧を共有する使う側は `test-file-path.sh` の冒頭)。
@@ -29,6 +30,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+restore_default_shell_options test-placement || exit 2
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/crate-src-root.sh" || exit_unavailable "$here/crate-src-root.sh を読み込めません"
 
