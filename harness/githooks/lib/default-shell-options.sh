@@ -32,8 +32,10 @@
 # - toolchain-files.sh: rustup の toolchain ファイルの名前の照合を、受け継いだシェルオプションによらず走らせる
 # - workspace-lint-levels.sh: workspace の lint の水準の照合を、受け継いだシェルオプションによらず走らせる
 # - harness/deps/tool-cooldown.sh: 公開からの期間の設定と sparse index の照合を、受け継いだシェルオプションによらず走らせる
+# - .github/scripts/check-duplicate-issue-pr.sh: 引数のコメントの指定の照合を、受け継いだシェルオプションによらず走らせる
 # - .github/scripts/lock-publish-age.sh: Cargo.lock・公開からの期間の設定・sparse index の照合を、受け継いだシェルオプションによらず
 #   走らせる
+# - .github/scripts/upsert-sticky-comment.sh: 引数の名前と無いときの扱いの値の照合を、受け継いだシェルオプションによらず走らせる
 
 # 受け継いだシェルオプションを、走っている bash の既定へ戻す。
 #

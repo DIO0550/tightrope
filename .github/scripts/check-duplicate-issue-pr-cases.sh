@@ -326,6 +326,35 @@ run_without_upsert_case() {
 
 run_without_upsert_case 'コメントの共通スクリプトが見つからなければ赤にする（3 回失敗と同じには握らない）'
 
+# 受け継いだシェルオプションを既定へ戻す lib を置かずに、この検査と、呼ばれたら $STUB_CALL_FILE へ UPSERT と書くだけの共通スクリプトを、
+# 一時ディレクトリの下の元と同じ根からのパスへ置いて走らせる
+run_without_shell_options_lib_case() {
+  local label="$1" dir actual=0 calls
+
+  dir="$(mktemp -d)"
+  install_gh_stub "$dir"
+  place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
+  place_file_under "$dir" .github/scripts/upsert-sticky-comment.sh <<<'echo UPSERT >>"$STUB_CALL_FILE"' || exit 1
+  printf '%s' "$with_duplicate" >"$dir/result.json"
+  : >"$dir/calls"
+  PATH="$dir/bin:$PATH" STUB_CALL_FILE="$dir/calls" STUB_BODY_FILE="$dir/body" \
+    STICKY_COMMENT_RETRY_WAIT=0 GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
+    bash "$dir/.github/scripts/check-duplicate-issue-pr.sh" --comment "$dir/result.json" >/dev/null 2>&1 || actual=$?
+  calls="$(tr '\n' ' ' <"$dir/calls")"
+  rm -rf "$dir"
+
+  local stopped_before_any_call=false
+  [ "$actual" = 127 ] && [ -z "$calls" ] && stopped_before_any_call=true
+  if [ "$stopped_before_any_call" = true ]; then
+    printf 'ok   exit=%s  %s\n' "$actual" "$label"
+    return
+  fi
+  printf 'NG   exit=%s 呼び出し=%s (期待 exit=127 呼び出し無し)  %s\n' "$actual" "${calls% }" "$label"
+  failed=1
+}
+
+run_without_shell_options_lib_case 'G-b 既定のシェルオプションへ戻す lib が見つからなければ、共通スクリプトも gh も呼ばずに赤にする'
+
 # --- 受け継いだシェルオプション ---
 #
 # 環境の `BASHOPTS` に nocasematch を足し、重複のある問い合わせ結果とコメントの指定の綴りを渡して走らせ、終了コード・

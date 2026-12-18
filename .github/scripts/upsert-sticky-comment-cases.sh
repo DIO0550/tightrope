@@ -290,6 +290,23 @@ dir="$(new_case "$no_comments")"
 report 'exit=127 calls=' "$(script="$work/without-lib/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
   '読み込む lib が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
 
+without_usage="$work/without-usage"
+place_file_under "$without_usage" .github/scripts/upsert-sticky-comment.sh <"$script" || exit 1
+place_file_under "$without_usage" harness/githooks/lib/default-shell-options.sh \
+  <"$repo_root/harness/githooks/lib/default-shell-options.sh" || exit 1
+dir="$(new_case "$no_comments")"
+report 'exit=127 calls=' \
+  "$(script="$without_usage/.github/scripts/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
+  'G-a 既定のシェルオプションへ戻す lib は読めても、使い方を出す lib/usage.sh が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
+
+without_shell_options_lib="$work/without-shell-options-lib"
+place_file_under "$without_shell_options_lib" .github/scripts/upsert-sticky-comment.sh <"$script" || exit 1
+place_file_under "$without_shell_options_lib" .github/scripts/lib/usage.sh <"$scripts_dir/lib/usage.sh" || exit 1
+dir="$(new_case "$no_comments")"
+report 'exit=127 calls=' \
+  "$(script="$without_shell_options_lib/.github/scripts/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
+  'G-c 使い方を出す lib/usage.sh は読めても、既定のシェルオプションへ戻す lib が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
+
 # --- 一時ファイルの失敗(`gh` を呼ぶ前に exit 3) ---
 
 dir="$(new_case "$no_comments")"
