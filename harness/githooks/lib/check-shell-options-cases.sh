@@ -82,13 +82,9 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
-# 戻さない検出器。1 行 `<根からのパス>|<理由>`。直接走ったときに受け継いだ `set -o` の扱いはこの表の範囲の外。
+# 戻さない検出器。1 行 `<根からのパス>|<理由>`。理由には、表が前提にする呼び方で答えが変わらないわけと、その呼び方の外で走らせたときの扱いを書く。
 excluded_checks="$(cat <<'excluded_checks'
-.github/scripts/check-pr-closing-issue.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。問い合わせの結果は jq で読む
-.github/scripts/check-red-commits.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、pre-push の結果の行(pre-push: の頭を含む)と outcome_of の値を [[ ]]・case で照らすが、照らす相手は pre-push とこのスクリプトが小文字で出す綴りで、nocasematch の下でも答えの変わる入力が無い
-.github/scripts/red-commits.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、自分と読み込む lib(usage.sh・commit-range.sh)は bash の照合([[ ]]・case・パターンの置換)を持たない。git の出力は awk で読む
-harness/deps/resolve.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。設定ファイルは grep で読み、cargo へ引数をそのまま渡す
-harness/githooks/lib/isolated-clippy.sh|rust-checks.sh と disallowed-clippy.sh が子として起こし、シェルオプションは呼ぶ側が戻したものを受け継ぎ、set -o は受け継がずに自分の既定で走る。自分の照合はパスの / と . だけを見る
+harness/githooks/lib/isolated-clippy.sh|inherited-shell-state.sh を読まない。rust-checks.sh と、disallowed-clippy.sh を読む io-outside-driver.sh・spawn-outside-thread-driver.sh が、どれも戻した後に子として起こすので、受け継いだ関数・FUNCNEST・TMOUT・BASH_ENV・set -o は届かず、シェルオプションは呼ぶ側が戻した既定を受け継ぐ。自分の照合はパスの / と . だけを見る。直接走らせたときは受け継いだものをそのまま使う(TMOUT を受け継ぐと PATH を読めずに 127)
 excluded_checks
 )"
 

@@ -7,6 +7,7 @@
 bash harness/deps/resolve.sh add <crate> -p <メンバー>   # 手順は下の「依存を足す」
 bash harness/deps/resolve.sh update
 bash harness/deps/resolve.sh update -p clap
+bash harness/deps/resolve-cases.sh   # 判定表
 ```
 
 cooldown の長さは `.cargo/config.toml` の `global-min-publish-age`（14 日）。仕組みと移植元は dryguard。
