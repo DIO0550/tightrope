@@ -6,6 +6,8 @@
 # (`record-firings.sh`・`block-git-during-verification-agent.sh`・`block-parent-session-edit.sh`・
 # `track-verification-agent-activity.sh`・`pre-push-check.sh`・`post-merge-review.sh`)を写しで動かして照らし、`.claude/hooks` の
 # 直下のフックが `lib/inherited-shell-settings.sh` を読んで戻す行の形を持つかを字句で照らす。
+# 戻すフックのうち `wire-githooks.sh`・`post-edit-rust.sh` は戻す行の形(G1)だけを照らす。`wire-githooks.sh`・`post-edit-rust.sh` の、
+# 受け継いだものの下での振る舞いは、それぞれの `*-test.sh`(`wire-githooks-test.sh`・`post-edit-rust-test.sh`)が見る。
 #
 # 写しの組み方
 # - 根は一時ディレクトリの下に置き、根とパスは `pwd -P` で組む(physical を受け継いでも、フックが置き場から辿るパスが同じ綴りになる)
@@ -55,9 +57,6 @@
 #   (pre-push-check の偽の検査は 0 で終わる)
 # - K1: 並べたもので、hook-canary.sh は `echo hook-canary` を 2 で止める(戻さないフックの特性)
 # - K2: 並べたもので、session-url-notice.sh は `CLAUDE_CODE_REMOTE_SESSION_ID=cse_abc` から URL の行を出す(戻さないフックの特性)
-# - K3: 並べたもので、wire-githooks.sh は、`harness/githooks/set-hooks-path.sh` を写した git リポジトリの `CLAUDE_PROJECT_DIR` の
-#   `core.hooksPath` を `harness/githooks` へ向けて 0 で終わる(戻さないフックの特性。答えは
-#   `終了コード <n>・core.hooksPath <値 / 無し>`)
 # - QI・QS・QP: 対照。偽の根で I1・S1 と同じものを流すと 1・`broken broken`、QP の偽の根で `POSIXLY_CORRECT=1` で
 #   track にふだんの入力を流すと 1
 # - C:<フック>: 頭の根で、並べたものを付けて頭の写しを走らせると、戻して自分の `set` を立てた後に起こした子の bash の `set +o` は
@@ -131,10 +130,8 @@ isolate_git_env
 
 # 戻さないフックと、戻さない理由。1 行 `<根からのパス>|<理由>`。理由に `partless_reason` を含む行は R が照らす。
 excluded_hooks="$(cat <<'excluded_hooks'
-.claude/hooks/hook-canary.sh|部品を読まない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、echo hook-canary を 2 で止め、ほかの入力を 0 で通す
-.claude/hooks/session-url-notice.sh|部品を読まない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、出す行と終了コード 0 は変わらない
-.claude/hooks/wire-githooks.sh|部品を読まない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、向ける core.hooksPath と終了コード 0 は変わらない
-.claude/hooks/post-edit-rust.sh|JSON でない入力を errexit の下で受けたときだけ、0 でなく 5 で終わる。PostToolUse のフックは、2 で終わっても編集を取り消さず診断を Claude に返すだけで、2 のほかの終了コードは Claude にも返さない
+.claude/hooks/hook-canary.sh|部品を読まない。子の bash を起こさない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、echo hook-canary を 2 で止め、ほかの入力を 0 で通す。受け継いだ関数 read・exit と、パイプの標準入力での TMOUT=0.000001 のどれか 1 つで終了コードが変わり、受け継いだ関数 printf と、1 を返す関数 command・0 を返す関数 [ で標準エラーだけが変わる
+.claude/hooks/session-url-notice.sh|部品を読まない。子の bash を起こさない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、出す行と終了コード 0 は変わらない。受け継いだ関数 printf で何も出さず、関数 git で Issue の行を出さず、1 を返す関数 exit で 1 で終わる
 excluded_hooks
 )"
 
@@ -216,15 +213,6 @@ place_check_project() {
 : >"$1/tmp/check-called"
 exit $2
 CHECK
-}
-
-# ケースの `CLAUDE_PROJECT_DIR` に git リポジトリを作り、作業ツリーの `harness/githooks/set-hooks-path.sh` を写す(K3)。
-#
-# $1 ケースのディレクトリ
-place_hooks_path_project() {
-  git init -q "$1/project" || return 1
-  mkdir -p "$1/project/harness/githooks" || return 1
-  cp -- "$repo_root/harness/githooks/set-hooks-path.sh" "$1/project/harness/githooks/set-hooks-path.sh"
 }
 
 # 頭の写し(この判定表の冒頭)を、根の下の元と同じ根からのパスへ置く。
@@ -426,17 +414,6 @@ merge_prompt_answer_of() {
   context="$(printf '%s\n' "$output" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null | head -n 1)"
   [ -n "$context" ] && prompt="${context%% のマージを検知*}"
   echo "終了コード $status・促し $prompt"
-}
-
-# K3 の答え `終了コード <n>・core.hooksPath <ケースの CLAUDE_PROJECT_DIR の値 / 無し>`。
-#
-# $@ `call_hook` の引数
-hooks_path_answer_of() {
-  local status hooks_path_value
-  call_hook "$@" >/dev/null
-  status=$?
-  hooks_path_value="$(git -C "$3/project" config core.hooksPath)" || hooks_path_value=無し
-  echo "終了コード $status・core.hooksPath $hooks_path_value"
 }
 
 # K2 の答え。フックの標準出力の 1 行目。
@@ -853,13 +830,6 @@ report 'このセッションの URL: https://claude.ai/code/session_abc' \
   "$(first_output_line_of "$real_root" session-url-notice.sh "$case_dir" '{"hook_event_name":"SessionStart"}' \
     SHELLOPTS="$raised_set_options" CLAUDE_CODE_REMOTE_SESSION_ID=cse_abc)" \
   'K2 受け継いだ set -o の下でも、session-url-notice は cse_abc から URL を組む(特性)'
-
-case_dir="$(new_case_dir k3)" || exit 1
-place_hooks_path_project "$case_dir" || exit 1
-report '終了コード 0・core.hooksPath harness/githooks' \
-  "$(hooks_path_answer_of "$real_root" wire-githooks.sh "$case_dir" '{"hook_event_name":"SessionStart"}' \
-    SHELLOPTS="$raised_set_options")" \
-  'K3 受け継いだ set -o の下でも、wire-githooks は core.hooksPath を harness/githooks へ向ける(特性)'
 
 
 # 対照: 戻す関数が何もしないとき

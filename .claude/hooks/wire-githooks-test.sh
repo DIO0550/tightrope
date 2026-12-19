@@ -71,6 +71,9 @@ report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_git%%=() { return 0; }')" \
 report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_bash%%=() { return 0; }')" \
   "0 を返す関数 bash を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
+report "$unwired" "$(hooks_path_answer_of 'BASH_FUNC_cd%%=() { return 1; }')" \
+  "1 を返す関数 cd を受け継いだフックは、core.hooksPath を向けずに 0 で終わる"
+
 report "$unwired" "$(hooks_path_answer_of BASH_ENV="$all_exit_bash_env")" \
   "対照: すべての bash を 0 で終える BASH_ENV を受け継いだフックは、core.hooksPath を向けずに 0 で終わる"
 
@@ -87,6 +90,32 @@ report "" "$plain_output" "対照: 0 を返す関数 git を受け継いだ素�
 plain_output="$(env -i PATH="$PATH" HOME="$workspace" 'BASH_FUNC_bash%%=() { return 0; }' \
   bash -c "bash -c 'echo x'" </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない"
+
+# 既定で立っていない set -o を並べた SHELLOPTS(`raised_set_options_of`)。並べるものが無ければ空。
+raised_set_options="$(raised_set_options_of "$(exec -c "$BASH" -c 'set +o')")"
+raised_answer='並べる set -o が無い'
+[ -z "$raised_set_options" ] || raised_answer="$(hooks_path_answer_of SHELLOPTS="$raised_set_options")"
+report "$wired" "$raised_answer" \
+  "既定で立っていない set -o を並べて受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
+
+# lib を置かないフックの写しと、既定の set -o を尋ねる bash を起こせない lib(`place_unstartable_empty_env_bash_copy`)を置いた
+# フックの写し。起こせない lib の写しは、`./no-such-dir` の無い `$workspace` をカレントにして走らせる。
+lib_less_hook="${workspace}/lib-less/wire-githooks.sh"
+unstartable_hook="${workspace}/unstartable/wire-githooks.sh"
+mkdir -p "${lib_less_hook%/*}" "${unstartable_hook%/*}"
+cp -- "$hook" "$lib_less_hook"
+cp -- "$hook" "$unstartable_hook"
+
+report "$unwired" "$(hook="$lib_less_hook" && hooks_path_answer_of)" \
+  "lib/inherited-shell-settings.sh の無いフックは、core.hooksPath を向けずに 0 で終わる"
+
+unstartable_answer='bash を起こせない lib の写しを置けない'
+if place_unstartable_empty_env_bash_copy "${hook%/*}/lib/inherited-shell-settings.sh" \
+  "${unstartable_hook%/*}/lib/inherited-shell-settings.sh" 2>/dev/null; then
+  unstartable_answer="$(cd -- "$workspace" && hook="$unstartable_hook" && hooks_path_answer_of)"
+fi
+report "$unwired" "$unstartable_answer" \
+  "既定の set -o を尋ねる bash を起こせない lib を読んだフックは、core.hooksPath を向けずに 0 で終わる"
 
 if [ "$failures" -ne 0 ]; then
   echo "${failures} 件のテストが落ちました"

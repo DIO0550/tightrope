@@ -196,6 +196,9 @@ expect_result "0 を返す関数 jq を受け継いでも、clippy の警告が�
 expect_result "0 を返す関数 bash を受け継いでも、clippy の警告があれば 2 で終わる" \
   2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_bash%%=() { return 0; }'
 
+expect_result "1 を返す関数 cd を受け継いだフックは、clippy の警告があっても診断を返さずに 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_cd%%=() { return 1; }'
+
 expect_result "errexit を受け継いでも、JSON でない入力では何も走らせず 0 で終わる" \
   0 "" "" 'not json' SHELLOPTS=errexit
 
@@ -225,6 +228,30 @@ plain_output="$(env 'BASH_FUNC_bash%%=() { return 0; }' bash -c 'bash -c "echo x
 plain_reason=""
 [ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
 report "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない" "$plain_reason"
+
+# --- lib/inherited-shell-settings.sh を読めない・戻せないフックの写し ---
+# lib を置かないフックの写しと、既定の set -o を尋ねる bash を起こせない lib(`place_unstartable_empty_env_bash_copy`)を置いた
+# フックの写し。起こせない lib の写しは、`./no-such-dir` の無い `$workspace` をカレントにして走らせる。
+# 対照は上の「clippy の警告があれば診断を返して 2 で終わる」。
+lib_less_hook="${workspace}/lib-less/post-edit-rust.sh"
+unstartable_hook="${workspace}/unstartable/post-edit-rust.sh"
+mkdir -p "${lib_less_hook%/*}" "${unstartable_hook%/*}"
+cp -- "$hook" "$lib_less_hook"
+cp -- "$hook" "$unstartable_hook"
+cd -- "$workspace"
+
+hook="$lib_less_hook" expect_result \
+  "lib/inherited-shell-settings.sh の無いフックは、clippy の警告があっても診断を返さずに 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")"
+
+unstartable_name="既定の set -o を尋ねる bash を起こせない lib を読んだフックは、clippy の警告があっても診断を返さずに 0 で終わる"
+if place_unstartable_empty_env_bash_copy "$here/lib/inherited-shell-settings.sh" \
+  "${unstartable_hook%/*}/lib/inherited-shell-settings.sh" 2>/dev/null; then
+  hook="$unstartable_hook" expect_result "$unstartable_name" \
+    0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")"
+else
+  report "$unstartable_name" "bash を起こせない lib の写しを置けない"
+fi
 
 if [ "$failures" -ne 0 ]; then
   echo "${failures} 件のテストが落ちました"

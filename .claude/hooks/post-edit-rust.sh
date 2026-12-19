@@ -6,8 +6,11 @@
 # ここはゲートではない（AGENTS.md「強制力の序列」の層 3）。発火しない環境では
 # 即時性だけが失われ、同じ検査は push 前（harness/githooks/pre-push）と CI が拾う。
 #
-# 終了コード: 0 = 何もしなかった / 通った。2 = 診断を stderr に出した
-# （PostToolUse の exit 2 は stderr を Claude に渡す。編集は取り消されない）。
+# 終了コード: 0 = 何もしなかった（lib/inherited-shell-settings.sh を読めない・受け継いだシェルの設定を戻せないときを含む）/
+# 通った。2 = 診断を stderr に出した（PostToolUse の exit 2 は stderr を Claude に渡す。編集は取り消されない）。
+hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 
 # jq と cargo が無い環境では黙って通す。検査できないことを理由に編集を止めても、
@@ -48,7 +51,7 @@ if ! fmt_output="$(cargo fmt --manifest-path "$manifest" 2>&1)"; then
 fi
 
 # 引数と lock の扱いは harness/githooks/lib/rust-checks.sh が持つ。
-rust_checks="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../harness/githooks/lib" && pwd)/rust-checks.sh"
+rust_checks="$(CDPATH= cd -- "$hook_dir/../../harness/githooks/lib" && pwd)/rust-checks.sh"
 if ! clippy_output="$(cd "$crate_dir" && CARGO_TERM_QUIET=true bash "$rust_checks" clippy 2>&1)"; then
   {
     echo "post-edit-rust: cargo clippy が通りませんでした（${file_path}）"

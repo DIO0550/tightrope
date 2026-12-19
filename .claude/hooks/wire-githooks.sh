@@ -8,6 +8,12 @@
 # このフック自体が読まれない実行環境がある（AGENTS.md「強制力の序列」の層 3）。
 # **配線されないまま push されることを前提に設計してある** ので、失敗しても穴は開かない
 # ── 無条件のゲートは CI（層 1）にある。
+#
+# 受け継いだシェルの設定は lib/inherited-shell-settings.sh で戻してから向ける。その lib を読めない・戻せないときは、
+# 何もせずに 0 で終わる。
+hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 
 project_dir="${CLAUDE_PROJECT_DIR:-.}"
