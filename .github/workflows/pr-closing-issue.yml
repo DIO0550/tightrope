@@ -34,6 +34,8 @@ jobs:
     # 登録したあとはジョブ名を変えない（名前で対応しているので外れる）。
     name: PR が閉じる Issue のチェック
     runs-on: ubuntu-24.04
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。待ちは check-pr-closing-issue.sh の再試行と
+    # refetch_while_awaiting_link(合わせて最大 240 秒)。
     timeout-minutes: 5
     # `closingIssuesReferences` が返すのは Issue なので、`pull-requests` だけでは足りない
     # （`permissions:` を書いた時点で、書かなかったスコープは none になる）
@@ -59,6 +61,7 @@ jobs:
   duplicate-issue-pr:
     name: 同じ Issue を閉じる他の PR のチェック
     runs-on: ubuntu-24.04
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。待ちは check-duplicate-issue-pr.sh と upsert-sticky-comment.sh の再試行。
     timeout-minutes: 5
     permissions:
       contents: read

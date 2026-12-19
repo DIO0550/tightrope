@@ -22,6 +22,8 @@ jobs:
   msrv:
     name: minimum Rust version
     runs-on: ubuntu-latest
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -53,6 +55,8 @@ jobs:
   check:
     name: fmt / clippy / test
     runs-on: ubuntu-latest
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。
+    timeout-minutes: 5
     steps:
       # アクションは commit hash で固定する。
       #
@@ -101,6 +105,9 @@ jobs:
     # check ジョブと重なるが、pre-push の結果の行が「すべて通過」になることまでをここで見る。
     name: ハーネスの検査（pre-push と同じもの）
     runs-on: ubuntu-latest
+    # ジョブ全体の所要(checkout とツールチェーンの用意を含む)は CI で約 6〜10 分。
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
