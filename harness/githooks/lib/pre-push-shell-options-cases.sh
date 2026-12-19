@@ -76,6 +76,16 @@
 # - P34: `PS4` を外して `SHELLOPTS=xtrace` で流しても、pre-push の標準エラーに、最初の文より後ろの根へ移る行・lib を読む行・戻す行の
 #   xtrace の痕跡(`git rev-parse --show-toplevel`・`cd `・`. harness/githooks/lib/inherited-shell-state.sh`・
 #   `reset_inherited_shell_state ` で始まる痕跡)が無い(最初の文自身の痕跡は数えない。`traced_commands_answer_of`)
+# - P35: `TMOUT=0.000001` と P25 の `git` の export された関数を付けて流しても、pre-push は根へ移ってテストのファイルの行数の検査へ P6 と
+#   同じ `crates/a/src` を渡す
+# - P36: `readonly TMOUT=0.000001` を置く `BASH_ENV` と P25 の `git` の export された関数を付けて流しても、P35 と同じ。ok かどうかは
+#   偽物の `run_check` が書く `run-check-args` だけで決まる(pre-push の終了コードは、何も渡さなかったときの答えに添えるだけ)
+# - P37: 既定の値のまま `readonly IFS` とする `BASH_ENV` と P25 の `git` の export された関数を付けて流しても、P35 と同じ
+# - P38・P39: 何もせずに 0 を返す `reset_inherited_shell_state` だけを定義する偽の `inherited-shell-state.sh` を置いた使い捨てのリポジトリで、
+#   名前にパターンの字を持つ export された関数 `a*`(環境の `BASH_FUNC_a*%%`)と、`BASHOPTS=nullglob`(P38)・`BASHOPTS=failglob`(P39)を
+#   付けて流しても、pre-push 自身は `a*` を持たない(最初の文だけで消す)
+# - P40: 何もしない `declare`・`unset` の export された関数と、P25 の `git` の export された関数と、それと同じ名前の変数 `git=1` を付けて
+#   流しても、P35 と同じ
 # P11 は子の bash が posix で走るかを、P12 は bash でない子が読む環境の `POSIXLY_CORRECT` を見る。bash でない子(GNU grep などは
 # `POSIXLY_CORRECT` でオプションの読み方を変える)は bash の posix の状態を見ず、環境の変数だけを読むので、P12 を P11 と別に置く。
 # 子の bash の `set -o` は export された `SHELLOPTS` からしか来ないので、P9 は P8 と一緒にしか落ちない(子が既定と違う `set -o` を持つのは、
@@ -100,6 +110,7 @@
 # | Q11 | P28 | `SHELLOPTS=emacs` で流すと、フック自身は emacs を立てて走る |
 # | Q12 | P30〜P33 | P30〜P32 の関数をすべてと `function_from_environment` を付けて時間制限付きで流すと、フック自身はそれらの関数をすべて持つ |
 # | Q13 | P34 | `PS4` を外して `SHELLOPTS=xtrace` で流すと、フックの標準エラーに `. harness/githooks/lib/check-tally.sh` の xtrace の痕跡がある |
+# | Q14 | P38・P39 | `a*` と `BASHOPTS=nullglob` を付けて流すと、フック自身は `a*` を持つ |
 #
 # `BASHOPTS=nocasematch` で起こした bash に nocasematch が立たない(`BASHOPTS` を受け継がない版の bash。`cases-fixtures.sh` の
 # `nocasematch_inherited_from_bashopts` に走っている bash を渡して確かめる)なら、P0〜P3・P23・P29・Q9 を飛ばす
@@ -121,6 +132,9 @@ isolate_git_env
 
 # フックを時間制限付きで流すときに、終わったかを 0.1 秒ごとに見る回数の上限。
 hook_wait_tries=200
+
+# P35・P36 が受け継がせる `TMOUT`。
+tiny_timeout=0.000001
 
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
@@ -270,12 +284,12 @@ inheriting_hook_status_of() {
   hook_status_of "$observed" "$hook" BASHOPTS="$raised_options" "$@"
 }
 
-# 時間制限付きで流したフックの結果を出す。時間切れなら `時間切れ`、書き出し場所に `own-functions` が無ければ
+# 流したフックの結果を出す。時間切れなら `時間切れ`、書き出し場所に `own-functions` が無ければ
 # `検査が走らなかった(終了コード <n>)`、あれば `残った関数 <名前>` を出す。名前は、渡した名前のうちフック自身が持っていたものを並べ替えて
 # `,` でつないだもので、1 つも無ければ `無し`。
 #
 # $1 書き出し場所
-# $2 `time_limited_hook_status_of` の出力
+# $2 `hook_status_of` か `time_limited_hook_status_of` の出力
 # $3.. 関数の名前
 remaining_functions_answer_of() {
   local observed="$1" status="$2" names
@@ -449,6 +463,24 @@ added_exported_answer_of() {
   echo "${names:-無し}"
 }
 
+# 既定の値のまま `readonly IFS` とする、`BASH_ENV` に渡すファイルを書き出し場所に置き、そのパスを出す。置けなければ 1 を返す。
+#
+# $1 書き出し場所(無ければ作る)
+readonly_ifs_bash_env_file_of() {
+  mkdir -p "$1" || return 1
+  printf '%s\n' 'readonly IFS' >"$1/readonly-ifs-bash-env" || return 1
+  echo "$1/readonly-ifs-bash-env"
+}
+
+# `readonly TMOUT=<tiny_timeout>` を置く、`BASH_ENV` に渡すファイルを書き出し場所に置き、そのパスを出す。置けなければ 1 を返す。
+#
+# $1 書き出し場所(無ければ作る)
+readonly_timeout_bash_env_file_of() {
+  mkdir -p "$1" || return 1
+  printf 'readonly TMOUT=%s\n' "$tiny_timeout" >"$1/readonly-timeout-bash-env" || return 1
+  echo "$1/readonly-timeout-bash-env"
+}
+
 # リポジトリの写しの `inherited-shell-state.sh` の、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリの
 # ルートから見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える(`cases-fixtures.sh` の
 # `place_unstartable_empty_env_bash_copy`)。
@@ -609,16 +641,50 @@ report "子 $raised_set_answer / 自身 $raised_set_answer" "$(child_and_own_ans
 
 other_root="$work/other-root"
 mkdir -p "$other_root" || exit 1
+other_root_git="BASH_FUNC_git%%=() { echo $(printf '%q' "$other_root"); }"
 builtin_functions="$work/builtin-functions"
 builtin_functions_status="$(
   hook_status_of "$builtin_functions" harness/githooks/pre-push SHELLOPTS=keyword:noglob \
     'BASH_FUNC_eval%%=() { :; }' 'BASH_FUNC_set%%=() { :; }' 'BASH_FUNC_export%%=() { :; }' 'BASH_FUNC_exec%%=() { :; }' \
-    "BASH_FUNC_git%%=() { echo $(printf '%q' "$other_root"); }"
+    "$other_root_git"
 )"
 report 無し "$(observed_answer_of "$builtin_functions" own-set "$builtin_functions_status" set_options_answer_of)" \
   "P25 eval・set・export・exec と同じ名前の export された関数を受け継いで起こされても、pre-push 自身は既定の set -o で走る"
 report crates/a/src "$(test_file_length_arguments_of "$builtin_functions" "$builtin_functions_status")" \
   "P26 別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
+
+tiny_timeout_git="$work/tiny-timeout-git"
+tiny_timeout_git_status="$(hook_status_of "$tiny_timeout_git" harness/githooks/pre-push TMOUT="$tiny_timeout" "$other_root_git")"
+report crates/a/src "$(test_file_length_arguments_of "$tiny_timeout_git" "$tiny_timeout_git_status")" \
+  "P35 TMOUT=$tiny_timeout と別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
+
+readonly_timeout_git="$work/readonly-timeout-git"
+readonly_timeout_file="$(readonly_timeout_bash_env_file_of "$readonly_timeout_git")" || exit 1
+readonly_timeout_git_status="$(
+  hook_status_of "$readonly_timeout_git" harness/githooks/pre-push BASH_ENV="$readonly_timeout_file" "$other_root_git"
+)"
+report crates/a/src "$(test_file_length_arguments_of "$readonly_timeout_git" "$readonly_timeout_git_status")" \
+  "P36 readonly TMOUT=$tiny_timeout を置く BASH_ENV と別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
+
+readonly_ifs_git="$work/readonly-ifs-git"
+readonly_ifs_file="$(readonly_ifs_bash_env_file_of "$readonly_ifs_git")" || exit 1
+readonly_ifs_git_status="$(hook_status_of "$readonly_ifs_git" harness/githooks/pre-push BASH_ENV="$readonly_ifs_file" "$other_root_git")"
+report crates/a/src "$(test_file_length_arguments_of "$readonly_ifs_git" "$readonly_ifs_git_status")" \
+  "P37 既定の値のまま readonly IFS とする BASH_ENV と別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
+
+silent_builtins_git="$work/silent-builtins-git"
+silent_builtins_git_status="$(
+  hook_status_of "$silent_builtins_git" harness/githooks/pre-push 'BASH_FUNC_declare%%=() { :; }' 'BASH_FUNC_unset%%=() { :; }' \
+    "$other_root_git" git=1
+)"
+report crates/a/src "$(test_file_length_arguments_of "$silent_builtins_git" "$silent_builtins_git_status")" \
+  "P40 何もしない declare・unset の export された関数と、別の根を出す git の export された関数とそれと同じ名前の変数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
+
+glob_named_function='BASH_FUNC_a*%%=() { :; }'
+glob_named_plain="$work/glob-named-plain"
+glob_named_plain_status="$(hook_status_of "$glob_named_plain" harness/githooks/plain-hook BASHOPTS=nullglob "$glob_named_function")"
+report '残った関数 a*' "$(remaining_functions_answer_of "$glob_named_plain" "$glob_named_plain_status" 'a*')" \
+  "Q14 戻す処理を持たないフックを、名前にパターンの字を持つ export された関数 a* と BASHOPTS=nullglob を付けて流すと、フック自身は a* を持つ(P38・P39 の対照)"
 
 emacs="$work/emacs"
 emacs_status="$(hook_status_of "$emacs" harness/githooks/pre-push SHELLOPTS=emacs)"
@@ -756,6 +822,18 @@ allexport_plain="$work/allexport-plain"
 allexport_plain_status="$(hook_status_of "$allexport_plain" harness/githooks/plain-hook SHELLOPTS=allexport)"
 report observed_dir "$(added_exported_answer_of "$allexport_plain" "$allexport_plain_status" "$baseline_plain" SHELLOPTS)" \
   "Q10 戻す処理を持たないフックを SHELLOPTS=allexport で流すと、子の bash の環境に、何も付けずに流したときに無い変数がある(P24 の対照)"
+
+silent_lib_repo="$work/silent-lib-repo"
+place_hook_repo "$silent_lib_repo" || exit 1
+printf '%s\n' 'reset_inherited_shell_state() { return 0; }' >"$silent_lib_repo/harness/githooks/lib/inherited-shell-state.sh" || exit 1
+enter_repo "$silent_lib_repo"
+for glob_case in P38:nullglob P39:failglob; do
+  glob_option="${glob_case#*:}"
+  glob_named="$work/glob-named-$glob_option"
+  glob_named_status="$(hook_status_of "$glob_named" harness/githooks/pre-push BASHOPTS="$glob_option" "$glob_named_function")"
+  report '残った関数 無し' "$(remaining_functions_answer_of "$glob_named" "$glob_named_status" 'a*')" \
+    "${glob_case%%:*} 何もしない inherited-shell-state.sh を置いたリポジトリで、名前にパターンの字を持つ export された関数 a* と BASHOPTS=$glob_option を受け継いで起こされても、pre-push 自身は a* を持たない"
+done
 
 no_lib_repo="$work/no-lib-repo"
 place_hook_repo "$no_lib_repo" || exit 1

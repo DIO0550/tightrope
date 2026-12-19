@@ -18,14 +18,16 @@
 # `excluded_checks` に書けるのは拾った検出器だけ。
 #
 # 戻す行の形(戻す検出器ごとに照らす。空行と `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行を並びとして読む)
-# - 置き場の行: `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる最初の行。その前に、字下げしない `set`・`shopt` の行を持たない
+# - 置き場の行: `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる最初の行。その前に、字下げしない `set`・`shopt` の行を持たず、ほかに
+#   持ってよいのは字下げしない代入の行(`<名前>=` に、空白・`;`・`&`・`|`・`(`・`)`・`<`・`>`・`` ` `` を含まない値と、空白だけが続く行)
+#   だけ。関数の定義の行(`<名前>() {`・`function <名前> {`)とその本体の行は、代入の行でない
 # - 読む行: 置き場の行の次の行が、字下げに続けて `command` と空白・`.` か `source` と空白が続き `"…/inherited-shell-state.sh"` を
 #   読む行
 # - 戻す行: 読む行の次の行が、字下げに続けて `reset_inherited_shell_state` と空白・理由の頭(空白・`|`・`;`・`&`・`#` を含まない語)・
 #   空白・`||` が続き、その後ろに空白でも `#` でもない字がある行
 # 欠けは `<パス>(<欠けた形>)` で出す。欠けた形は、ファイルが無い・置き場の行が無い・置き場の行より前に set・shopt の行がある・
-# 読む行が直後に無い・読む行が command で読まない(置き場の行の次の行が、`command` を付けずに `.` か `source` で
-# `"…/inherited-shell-state.sh"` を読む)・戻す行が直後に無い、の最初に当たったもの。
+# 置き場の行より前に代入のほかの行がある・読む行が直後に無い・読む行が command で読まない(置き場の行の次の行が、`command` を
+# 付けずに `.` か `source` で `"…/inherited-shell-state.sh"` を読む)・戻す行が直後に無い、の最初に当たったもの。
 #
 # 戻せないときの動き(戻す検出器ごとに動かす): 一時ディレクトリの根に、検出器と、既定を尋ねる bash を起こす綴りを無いパスの bash を
 # 起こす綴りへ書き換えた lib の写し(`cases-fixtures.sh` の `place_unstartable_empty_env_bash_copy`)を元と同じ根からのパスで置き、
@@ -59,6 +61,12 @@
 #   `exits-zero.sh` は `終了コード 0・…` になる。K11〜K13 は K1 で拾わない偽の検出器で戻す行の形を照らし、置き場の行より前に
 #   `set` の行を持つ `set-first.sh` と、`command` を付けずに読む `bare-read.sh` と、置き場の行より前に `shopt` の行を持つ
 #   `shopt-first.sh` がそれぞれの欠けを出す
+# - K14・K15: 対照。K1 で拾わない偽の検出器で戻す行の形を照らし、置き場の行より前に `<名前>() {` の形で関数を定義する
+#   `function-first.sh` と、`function <名前> {` の形で定義する `function-keyword-first.sh` が、置き場の行より前に代入のほかの行がある
+# - K16〜K19: 対照。K1 で拾わない偽の検出器で戻す行の形を照らし、置き場の行より前に、代入に続けて `;` で関数を定義する行
+#   (`a=1;f(){ :;}`)を持つ `chained-first.sh`・値がコマンド置換の代入の行(`x=$(cmd)`)を持つ `substitution-first.sh`・字下げした代入の行
+#   (`  x=1`)を持つ `indented-first.sh`・`export` の行(`export x=1`)を持つ `export-first.sh` が、どれも置き場の行より前に代入のほかの
+#   行がある
 #
 # 使い方: bash harness/githooks/lib/check-shell-options-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -92,6 +100,9 @@ shell_options_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:
 
 # command を付けずに読む行の拡張正規表現。
 bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/inherited-shell-state\.sh"'
+
+# 置き場の行より前に持ってよい代入の行の拡張正規表現。
+assignment_pattern='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:];&|()<>`]*[[:space:]]*$'
 
 # 戻す行の拡張正規表現。
 restore_pattern='^[[:space:]]*reset_inherited_shell_state[[:space:]]+[^[:space:]|;&#]+[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
@@ -156,15 +167,20 @@ restoration_gap_of() {
     echo ファイルが無い
     return 0
   fi
-  SHELL_OPTIONS_READ_PATTERN="$shell_options_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" awk '
+  SHELL_OPTIONS_READ_PATTERN="$shell_options_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" \
+    ASSIGNMENT_PATTERN="$assignment_pattern" awk '
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
     stage == 0 {
       if ($0 ~ /^(set|shopt)([[:space:]]|$)/) options_set_before = 1
-      if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*="\$\(CDPATH= cd -- "\$\(dirname /) stage = 1
+      else if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*="\$\(CDPATH= cd -- "\$\(dirname /) {
+        stage = 1
+        disallowed_before = (options_set_before || non_assignment_before)
+      }
+      else if ($0 !~ ENVIRON["ASSIGNMENT_PATTERN"]) non_assignment_before = 1
       next
     }
-    options_set_before { exit }
+    disallowed_before { exit }
     stage == 1 {
       if ($0 ~ ENVIRON["BARE_READ_PATTERN"]) bare_read = 1
       if ($0 !~ ENVIRON["SHELL_OPTIONS_READ_PATTERN"]) exit
@@ -179,6 +195,7 @@ restoration_gap_of() {
       read_without_command = (stage == 1 && bare_read)
       if (stage == 0) print "置き場の行が無い"
       else if (options_set_before) print "置き場の行より前に set・shopt の行がある"
+      else if (non_assignment_before) print "置き場の行より前に代入のほかの行がある"
       else if (read_without_command) print "読む行が command で読まない"
       else if (stage == 1) print "読む行が直後に無い"
       else if (stage == 2) print "戻す行が直後に無い"
@@ -298,7 +315,7 @@ report_reasoned_rows_cases "$excluded_checks"
 gap_answer=戻す検出器を読めない
 [ -z "$restoring_checks" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$restoring_checks")")"
 report 欠け無し "$gap_answer" \
-  'G1 戻す検出器は、すべて置き場の行より前に set・shopt の行を持たず、置き場の行の次の行で command を付けて inherited-shell-state.sh を読み、その次の行で reset_inherited_shell_state <頭> || を呼ぶ'
+  'G1 戻す検出器は、すべて置き場の行より前に set・shopt の行と代入のほかの行を持たず、置き場の行の次の行で command を付けて inherited-shell-state.sh を読み、その次の行で reset_inherited_shell_state <頭> || を呼ぶ'
 
 unrestorable="$work/unrestorable"
 cases_before=$cases_reported
@@ -418,6 +435,46 @@ here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/$control_lib_name"
 reset_inherited_shell_state shopt-first || exit 2
 SH
+place_program "$control/harness/githooks/lib/function-first.sh" <<SH || exit 1
+exit_unavailable() {
+  exit 2
+}
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name" || exit_unavailable
+reset_inherited_shell_state function-first || exit 2
+SH
+place_program "$control/harness/githooks/lib/function-keyword-first.sh" <<SH || exit 1
+function exit_unavailable {
+  exit 2
+}
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name" || exit_unavailable
+reset_inherited_shell_state function-keyword-first || exit 2
+SH
+place_program "$control/harness/githooks/lib/chained-first.sh" <<SH || exit 1
+a=1;f(){ :;}
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name"
+reset_inherited_shell_state chained-first || exit 2
+SH
+place_program "$control/harness/githooks/lib/substitution-first.sh" <<SH || exit 1
+x=\$(cmd)
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name"
+reset_inherited_shell_state substitution-first || exit 2
+SH
+place_program "$control/harness/githooks/lib/indented-first.sh" <<SH || exit 1
+  x=1
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name"
+reset_inherited_shell_state indented-first || exit 2
+SH
+place_program "$control/harness/githooks/lib/export-first.sh" <<SH || exit 1
+export x=1
+here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+command . "\$here/$control_lib_name"
+reset_inherited_shell_state export-first || exit 2
+SH
 
 control_picked="$(sorted_unique_lines_of "$(checks_run_by_pre_push_under "$control")" \
   "$(checks_with_usage_line_under "$control" harness/githooks/lib harness/deps .github/scripts)")"
@@ -441,6 +498,12 @@ K8|.github/scripts/work-before-restore.sh|戻す行が直後に無い|読む行�
 K11|harness/githooks/lib/set-first.sh|置き場の行より前に set・shopt の行がある|置き場の行より前に set の行を持つ検出器は、置き場の行より前に set・shopt の行がある
 K12|harness/githooks/lib/bare-read.sh|読む行が command で読まない|置き場の行の次の行で command を付けずに lib を読む検出器は、読む行が command で読まない
 K13|harness/githooks/lib/shopt-first.sh|置き場の行より前に set・shopt の行がある|置き場の行より前に shopt の行を持つ検出器は、置き場の行より前に set・shopt の行がある
+K14|harness/githooks/lib/function-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に name() { の形で関数を定義する検出器は、置き場の行より前に代入のほかの行がある
+K15|harness/githooks/lib/function-keyword-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に function name { の形で関数を定義する検出器は、置き場の行より前に代入のほかの行がある
+K16|harness/githooks/lib/chained-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に、代入に続けて ; で関数を定義する行を持つ検出器は、置き場の行より前に代入のほかの行がある
+K17|harness/githooks/lib/substitution-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に、値がコマンド置換の代入の行を持つ検出器は、置き場の行より前に代入のほかの行がある
+K18|harness/githooks/lib/indented-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に、字下げした代入の行を持つ検出器は、置き場の行より前に代入のほかの行がある
+K19|harness/githooks/lib/export-first.sh|置き場の行より前に代入のほかの行がある|置き場の行より前に export の行を持つ検出器は、置き場の行より前に代入のほかの行がある
 GAPS
 report_cases_ran GAPS "$cases_before"
 

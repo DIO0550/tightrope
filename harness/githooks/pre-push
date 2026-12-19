@@ -176,8 +176,8 @@ run_check "飛ばしたケースの行の綴りの判定表" bash harness/githoo
 run_check "検出器のシェルオプションを既定へ戻す行の判定表" bash harness/githooks/lib/check-shell-options-cases.sh
 
 # harness/githooks/lib/inherited-shell-state.sh の使う側が、受け継いだ SHELLOPTS・POSIXLY_CORRECT によらず、戻す行の後を既定の set -o と
-# 自分の set の行だけで走り、lib を読めないときの終了コードを守るかの判定表(harness/githooks/lib/inherited-shell-state-cases.sh)。bash だけで
-# 走るので飛ばさない。
+# 自分の set の行だけで走り、受け継いだ関数・FUNCNEST・TMOUT・BASH_ENV を戻す行の後に持たず、lib を読めないときの終了コードと理由の行を
+# 守るかの判定表(harness/githooks/lib/inherited-shell-state-cases.sh)。bash だけで走るので飛ばさない。
 run_check "直接走る使う側が受け継いだシェルの状態の判定表" bash harness/githooks/lib/inherited-shell-state-cases.sh
 
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
