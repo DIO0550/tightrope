@@ -118,8 +118,9 @@ run_check "lib の使う側の一覧" bash harness/githooks/lib/lib-users.sh
 # 根を受け取る検査に渡す根の判定表(対象の検査は check-roots-cases.sh の `*_script`)。
 run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots-cases.sh
 
-# pre-push 自身と検査の子の bash が、受け継いだ BASHOPTS によらず既定のシェルオプションで走るかの判定表
-# (harness/githooks/lib/pre-push-shell-options-cases.sh)。git と bash だけで走るので飛ばさない。
+# pre-push 自身と検査の子・孫の bash が、受け継いだ環境(BASHOPTS・SHELLOPTS・POSIXLY_CORRECT・BASH_ENV・export された関数・FUNCNEST・
+# TMOUT)によらず既定のシェルオプションで走り、受け継いだ関数・変数を持たないかの判定表(harness/githooks/lib/pre-push-shell-options-cases.sh)。
+# git と bash だけで走るので飛ばさない。
 run_check "pre-push のシェルオプションの判定表" bash harness/githooks/lib/pre-push-shell-options-cases.sh
 
 # 検査が根をカレントディレクトリにしてコマンドを走らせる関数(harness/githooks/lib/root-directory.sh)の判定表。bash だけで
