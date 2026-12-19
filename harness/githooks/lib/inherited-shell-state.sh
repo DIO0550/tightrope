@@ -69,6 +69,7 @@
 # - workspace-lint-levels.sh: workspace の lint の水準の照合を、受け継いだシェルオプションによらず走らせる
 # - harness/deps/resolve.sh: リポジトリの根の求め方・公開からの期間の設定の確かめ・cargo の起こし方を、受け継いだ関数によらず走らせる
 # - harness/deps/tool-cooldown.sh: 公開からの期間の設定と sparse index の照合を、受け継いだシェルオプションによらず走らせる
+# - harness/records/count.sh: 記録の集計と行数の予算の突き合わせを、受け継いだシェルオプション・関数・`FUNCNEST` によらず走らせる
 # - .github/scripts/check-duplicate-issue-pr.sh: 引数のコメントの指定の照合を、受け継いだシェルオプションによらず走らせる
 # - .github/scripts/check-pr-closing-issue.sh: gh へ渡す問い合わせの引数と、問い合わせ結果を読む jq の呼び方・読めないときの理由の行を、
 #   受け継いだ関数・`FUNCNEST`・シェルオプションによらず走らせる

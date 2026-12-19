@@ -19,7 +19,7 @@ bash harness/records/count.sh              # 分類ごとの再発(人・bot・C
 bash harness/records/count.sh --shrink     # 縮める側(行数のラチェット・判例へ落とす候補・装置の退役候補)
 bash harness/records/count.sh --list <分類> # 窓が開いてからの指摘を 1 件 1 行で
 bash harness/records/count.sh --ratchet    # 常時ロードと harness-growth スキルの行数を予算と突き合わせる(pre-push と CI が呼ぶ)
-bash harness/records/count-cases.sh        # 上の数え方・--list・--ratchet・--shrink の判定表(pre-push と CI が呼ぶ)
+bash harness/records/count-cases.sh        # 上の数え方・--list・--ratchet・--shrink と、受け継いだ nullglob・failglob・noglob・FUNCNEST・関数 awk の下でも count.sh が同じ答えを返すかの判定表(pre-push と CI が呼ぶ)
 bash harness/records/count-cases-cases.sh  # 上の判定表の判定表。本物の count.sh で上の判定表が通るか、count.sh が何も出さずに 0 以外で終わるとき・grep が件数を確かめられないときに「出ない」を確かめるケースを ok にしないか(pre-push と CI が呼ぶ)
 ```
 
