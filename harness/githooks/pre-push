@@ -188,7 +188,7 @@ run_check "直接走る使う側が受け継いだ set -o の判定表" bash har
 command -v jq >/dev/null 2>&1 || skip_following_checks "jq が無い"
 run_check "作業ツリーを書き換えるサブエージェントの実行中フラグの判定表" bash .claude/hooks/lib/verification-agent-cases.sh
 run_check "親セッションの編集の判定表" bash .claude/hooks/lib/parent-session-edit-cases.sh
-run_check "フックが受け継いだ set -o の判定表" bash .claude/hooks/lib/hook-inherited-set-options-cases.sh
+run_check "フックが受け継いだシェルの設定の判定表" bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
 run_check "判定の読み取りと報告と照合の判定表" bash .claude/hooks/lib/cases-report-cases.sh
 resume_checks
 run_check "判定表の前提の置き方の判定表" bash .claude/hooks/lib/cases-fixtures-cases.sh

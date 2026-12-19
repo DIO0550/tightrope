@@ -18,8 +18,8 @@
 # 外部コマンドに依存しない(hook-canary.sh と同じ理由: jq の無い環境で
 # フェイルオープンになるとしても、判定自体は bash の組み込みだけで完結させる)。
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 

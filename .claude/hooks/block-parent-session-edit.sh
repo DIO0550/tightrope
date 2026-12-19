@@ -31,8 +31,8 @@
 # 共有部品を読めなければ通す(受け継いだ set -o を戻せないときも同じ)。読めないまま止める側に倒すと、サブエージェントか
 # どうかも判定できずに全員の Edit / Write を止める。
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 repo_root="$(cd "$hook_dir/../.." && pwd)" || exit 0
 . "$hook_dir/lib/hook-input.sh" || exit 0

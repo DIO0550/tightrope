@@ -4,18 +4,18 @@
 # 入力について受け継がないときと同じ判定(deny / pass)・終了コード・置くもの(印・発火ログ)を返すかの判定表。戻す 6 本
 # (`record-firings.sh`・`block-git-during-verification-agent.sh`・`block-parent-session-edit.sh`・
 # `track-verification-agent-activity.sh`・`pre-push-check.sh`・`post-merge-review.sh`)を写しで動かして照らし、`.claude/hooks` の
-# 直下のフックが `lib/default-set-options.sh` を読んで戻す行の形を持つかを字句で照らす。
+# 直下のフックが `lib/inherited-shell-settings.sh` を読んで戻す行の形を持つかを字句で照らす。
 #
 # 写しの組み方
 # - 根は一時ディレクトリの下に置き、根とパスは `pwd -P` で組む(physical を受け継いでも、フックが置き場から辿るパスが同じ綴りになる)
 # - どの根も、作業ツリーの `.claude/hooks` を根の `.claude/hooks` へ写し、次のものだけを変える
 #   - 本物の根: 変えない(I・S・K・QU と、S4・S5・U・QU の発火ログを書く `record-firings.sh`)
 #   - 部品を消した根: P の行ごとに 1 つ作り、その行の部品を消す(写しに無ければ何もしない)
-#   - 偽の根: `lib/default-set-options.sh` を、何もせずに 0 を返す `restore_default_set_options` だけを定義する偽の lib にする
+#   - 偽の根: `lib/inherited-shell-settings.sh` を、何もせずに 0 を返す `reset_inherited_shell_settings` だけを定義する偽の lib にする
 #     (QI・QS)。QP の偽の根は、さらに `lib/hook-input.sh` を消す
-#   - 起こせない根: `lib/default-set-options.sh` を、既定を尋ねる bash を起こせない写し(`cases-fixtures.sh` の
+#   - 起こせない根: `lib/inherited-shell-settings.sh` を、既定を尋ねる bash を起こせない写し(`cases-fixtures.sh` の
 #     `place_unstartable_empty_env_bash_copy`)にする(U)。作業ツリーに lib が無ければ置けない
-#   - 頭の根: 戻す 6 本を頭の写しにする(C)。頭の写しは、フックの 1 行目から、字下げしない `restore_default_set_options` で始まる
+#   - 頭の根: 戻す 6 本を頭の写しにする(C)。頭の写しは、フックの 1 行目から、字下げしない `reset_inherited_shell_settings` で始まる
 #     最初の行(戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない `set` の行に、子の bash
 #     (`"$BASH" -c`)の `set +o` を `<第 1 引数>/child-set` へ書く行を足したもの。戻す行が無いフックは置けない
 # - ケースごとに、空の TMPDIR と `CLAUDE_PROJECT_DIR` を持つディレクトリを作る。pre-push-check のケースの `CLAUDE_PROJECT_DIR` は
@@ -81,16 +81,16 @@
 #   `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行を並びとして読む
 #   - 置き場の行: `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる最初の行。その前に、読み飛ばす行のほかの行を持たない
 #   - 読む行: 置き場の行の次の行が、字下げに続けて `command` と空白・`.` か `source` と空白が続き
-#     `"…/lib/default-set-options.sh"` を読む行
-#   - 戻す行: 読む行の次の行が、字下げに続けて `restore_default_set_options` と空白・`||` が続き、その後ろに空白でも `#` でもない
+#     `"…/lib/inherited-shell-settings.sh"` を読む行
+#   - 戻す行: 読む行の次の行が、字下げに続けて `reset_inherited_shell_settings` と空白・`||` が続き、その後ろに空白でも `#` でもない
 #     字がある行
 #   - 自分の set の行: 戻す行の次の行が、字下げしない `set -uo pipefail`(後ろに空白だけを続けてよい)の行
 #   欠けた形は、ファイルが無い・置き場の行が無い・置き場の行より前に set の行がある(字下げしない `set` の行)・置き場の行より前に
 #   別の行がある・読む行が command で読まない(置き場の行の次の行が、`command` を付けずに `.` か `source` で
-#   `"…/lib/default-set-options.sh"` を読む)・読む行が直後に無い・戻す行が直後に無い・set -uo pipefail が戻す行の直後に無い、の
+#   `"…/lib/inherited-shell-settings.sh"` を読む)・読む行が直後に無い・戻す行が直後に無い・set -uo pipefail が戻す行の直後に無い、の
 #   最初に当たったもの
 #
-# 使い方: bash .claude/hooks/lib/hook-inherited-set-options-cases.sh
+# 使い方: bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。jq が要る。既定の `set -o` を読めない・`SHELLOPTS` に並べるものが
 # 1 つも無ければ、ケースを走らせずに NG の行を出して exit 1。写しを置けなければ exit 1。
 
@@ -118,7 +118,7 @@ excluded_hooks
 )"
 
 hooks_path=.claude/hooks
-set_options_lib=.claude/hooks/lib/default-set-options.sh
+shell_settings_lib=.claude/hooks/lib/inherited-shell-settings.sh
 
 record_hook=record-firings.sh
 block_git_hook=block-git-during-verification-agent.sh
@@ -137,13 +137,13 @@ lib_read_pattern='(^|[;&|({])[[:space:]]*(command[[:space:]]+)?(\.|source)[[:spa
 own_set_pattern='^set -uo pipefail[[:space:]]*$'
 
 # 読む行の拡張正規表現。
-set_options_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:]]+"[^"]*/lib/default-set-options\.sh"'
+shell_settings_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:]]+"[^"]*/lib/inherited-shell-settings\.sh"'
 
 # command を付けずに読む行の拡張正規表現。
-bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/lib/default-set-options\.sh"'
+bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/lib/inherited-shell-settings\.sh"'
 
 # 戻す行の拡張正規表現。
-restore_pattern='^[[:space:]]*restore_default_set_options[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
+restore_pattern='^[[:space:]]*reset_inherited_shell_settings[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
 
 # U の期待。
 unrestorable_expected='終了コード 0・標準出力 空・TMPDIR 変えない'
@@ -218,7 +218,7 @@ place_head_copy() {
         exit
       }
       { print }
-      $0 ~ /^restore_default_set_options([[:space:]]|$)/ { restored = 1 }
+      $0 ~ /^reset_inherited_shell_settings([[:space:]]|$)/ { restored = 1 }
       END { exit restored ? 0 : 1 }
     ' "$repo_root/$hooks_path/$1" || return 1
     cat <<'OBSERVING'
@@ -522,7 +522,7 @@ restoration_gap_of() {
     echo ファイルが無い
     return 0
   fi
-  SET_OPTIONS_READ_PATTERN="$set_options_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" \
+  SHELL_SETTINGS_READ_PATTERN="$shell_settings_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" \
     OWN_SET_PATTERN="$own_set_pattern" awk '
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
@@ -538,7 +538,7 @@ restoration_gap_of() {
     line_before { exit }
     stage == 1 {
       if ($0 ~ ENVIRON["BARE_READ_PATTERN"]) bare_read = 1
-      if ($0 !~ ENVIRON["SET_OPTIONS_READ_PATTERN"]) exit
+      if ($0 !~ ENVIRON["SHELL_SETTINGS_READ_PATTERN"]) exit
       stage = 2
       next
     }
@@ -635,11 +635,11 @@ for root in "$real_root" "$fake_root" "$fake_without_input_root" "$unstartable_r
   place_hooks_copy "$root" || exit 1
 done
 for root in "$fake_root" "$fake_without_input_root"; do
-  printf '%s\n' 'restore_default_set_options() { return 0; }' >"$root/$set_options_lib" || exit 1
+  printf '%s\n' 'reset_inherited_shell_settings() { return 0; }' >"$root/$shell_settings_lib" || exit 1
 done
 rm -f -- "$fake_without_input_root/$hooks_path/lib/hook-input.sh" || exit 1
 unstartable_placed=yes
-place_unstartable_empty_env_bash_copy "$repo_root/$set_options_lib" "$unstartable_root/$set_options_lib" 2>/dev/null ||
+place_unstartable_empty_env_bash_copy "$repo_root/$shell_settings_lib" "$unstartable_root/$shell_settings_lib" 2>/dev/null ||
   unstartable_placed=no
 
 
@@ -729,17 +729,17 @@ while IFS='|' read -r hook part; do
     "P:$hook:$part posix を受け継いでも、$part を読めない $hook は 0 で終わる"
 done <<'PARTS'
 record-firings.sh|lib/hook-input.sh
-record-firings.sh|lib/default-set-options.sh
+record-firings.sh|lib/inherited-shell-settings.sh
 block-git-during-verification-agent.sh|lib/hook-input.sh
-block-git-during-verification-agent.sh|lib/default-set-options.sh
+block-git-during-verification-agent.sh|lib/inherited-shell-settings.sh
 block-parent-session-edit.sh|lib/hook-input.sh
-block-parent-session-edit.sh|lib/default-set-options.sh
+block-parent-session-edit.sh|lib/inherited-shell-settings.sh
 track-verification-agent-activity.sh|lib/hook-input.sh
-track-verification-agent-activity.sh|lib/default-set-options.sh
+track-verification-agent-activity.sh|lib/inherited-shell-settings.sh
 pre-push-check.sh|lib/git-push-command.sh
-pre-push-check.sh|lib/default-set-options.sh
+pre-push-check.sh|lib/inherited-shell-settings.sh
 post-merge-review.sh|lib/gh-pr-merge-command.sh
-post-merge-review.sh|lib/default-set-options.sh
+post-merge-review.sh|lib/inherited-shell-settings.sh
 PARTS
 report_cases_ran PARTS "$cases_before"
 
@@ -839,7 +839,7 @@ gap_answer=戻すフックを拾えない
 restoring_hooks="$(restoring_hooks_of "$picked")"
 [ -z "$restoring_hooks" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$restoring_hooks")")"
 report 欠け無し "$gap_answer" \
-  'G1 外す表に無いフックは、すべて置き場の行より前に読み飛ばす行のほかの行を持たず、置き場の行の次の行で command を付けて lib/default-set-options.sh を読み、その次の行で restore_default_set_options || を呼び、その次の行で set -uo pipefail を立てる'
+  'G1 外す表に無いフックは、すべて置き場の行より前に読み飛ばす行のほかの行を持たず、置き場の行の次の行で command を付けて lib/inherited-shell-settings.sh を読み、その次の行で reset_inherited_shell_settings || を呼び、その次の行で set -uo pipefail を立てる'
 
 cases_before=$cases_reported
 while IFS='|' read -r hook reason; do
@@ -858,42 +858,42 @@ place_program "$control_hooks/restoring.sh" <<'SH' || exit 1
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
 
 # 次の行で戻す lib を読む
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 SH
 place_program "$control_hooks/unplaced.sh" <<'SH' || exit 1
-command . "lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/set-first.sh" <<'SH' || exit 1
 set -uo pipefail
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/bare-read.sh" <<'SH' || exit 1
 hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-. "$hooks_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+. "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/other-lib-first.sh" <<'SH' || exit 1
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
 . "$hook_dir/lib/hook-input.sh" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/work-before-restore.sh" <<'SH' || exit 1
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
 input="$(cat)"
-restore_default_set_options || exit 0
+reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/restoring-test.sh" <<'SH' || exit 1
 set -uo pipefail
 SH
-place_program "$control_hooks/lib/default-set-options.sh" <<'SH' || exit 1
+place_program "$control_hooks/lib/inherited-shell-settings.sh" <<'SH' || exit 1
 set -uo pipefail
 SH
 
@@ -920,14 +920,14 @@ ordering_control_hooks="$ordering_control_root/$hooks_path"
 place_program "$ordering_control_hooks/work-before-place.sh" <<'SH' || exit 1
 input="$(cat)"
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/restore-without-set.sh" <<'SH' || exit 1
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 . "$hook_dir/lib/hook-input.sh" || exit 0
 set -uo pipefail
 SH
