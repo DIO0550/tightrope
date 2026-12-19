@@ -6,6 +6,9 @@
 # JSON の値がちょうど 1 つでない・期待する形でない)は、閉じ忘れの案内を出さず、何を読めなかったかを標準エラーへ出して
 # exit 1。問い合わせが 3 回とも通らないときと同じ赤。
 #
+# 問い合わせる前に、このスクリプトの置き場のディレクトリへ入れないとき、または `harness/githooks/lib/inherited-shell-state.sh` を
+# 読み込めないときは、理由を出さずに exit 127。既定のシェルオプションへ戻せないときは、理由を標準エラーへ出して exit 2。
+#
 # **判定は本文の綴りではなく、GitHub の GraphQL `closingIssuesReferences` に聞く。**
 # 自前の正規表現で本文を見ると、`Closes: #1` のように GitHub が実際にはリンクしない
 # 綴りでも緑になり、閉じ忘れがそこで素通りする。規約が求めるのは本文へ
@@ -28,6 +31,10 @@
 # **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)が何を差し替えて
 # どこまで覆うかは判定表の冒頭が持つが、クエリのフィールド名・`permissions` の過不足が分かるのは
 # CI で実際に叩いたときだけ。
+
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
+reset_inherited_shell_state check-pr-closing-issue || exit 2
 set -euo pipefail
 
 # PR が閉じる Issue と、変更したファイルを 1 度の問い合わせで取る。

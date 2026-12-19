@@ -14,6 +14,12 @@
 # 本物の grep に渡す偽の grep を置いたディレクトリを PATH の先頭に足す。C17 は標準出力へ何も出さずに落ちる偽物
 # (`cases-fixtures.sh` の `failing_program_path_prefix`)、C18 は `0` を出して落ちる偽物(`zero_count_failing_program_path_prefix`)。
 #
+# L19・L20・C19・C20 は、受け継いだシェルの状態の下で拾い方・確かめ方を走らせる。L19・C19 は、`lib/usage.sh` を除いた写しの根
+# (`place_scripts_without_usage`)で、受け継がない側と `SHELLOPTS=posix` を受け継いだ側のどちらも 127 で終わり、標準エラーの最後の
+# 行が写しの `lib/usage.sh` を指すかを照らす(`inherited_posix_summary_of`)。L20 は `true` を出すだけの関数 `git` を export した環境、
+# C20 は `SHELLOPTS=keyword` を足した環境(`pick_summary_of`・`check_summary_of` の `inherited_assignment`)で、L1・C1 と同じ答えに
+# なるかを照らす。
+#
 # 偽の pre-push は `FAKE_PREPUSH_LOG` へ `<目印> <受け取った PRE_PUSH_REQUIRE_ALL>` を 1 行足し、本物の
 # `harness/githooks/lib/check-tally.sh` の `run_check` と `finish_checks` で結果行を出す。
 # Why: 結果行を写さずに本物で作る。写しだと、`finish_checks` の行の形を変えた差分でもこの表が通り、
@@ -139,12 +145,12 @@ subject_of() {
 }
 
 # 拾い方を走らせ、`exit=<終了コード> picked=<拾ったコミットの件名を , でつないだもの>` を出す。
-# 拾い方の標準エラーは `$pick_stderr` に残す。
+# 拾い方の標準エラーは `$pick_stderr` に残す。`inherited_assignment` に `<名前>=<値>` を入れて呼ぶと、拾い方の環境にそれを足す。
 #
 # $@ `red-commits.sh` へ渡す引数
 pick_summary_of() {
   local output status=0 line subjects=()
-  output="$(bash "$red_commits_script" "$@" 2>"$pick_stderr")" || status=$?
+  output="$(env ${inherited_assignment:+"$inherited_assignment"} bash "$red_commits_script" "$@" 2>"$pick_stderr")" || status=$?
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     subjects+=("$(subject_of "$line")")
@@ -181,13 +187,13 @@ logged_require_all() {
 }
 
 # 確かめ方を走らせ、`exit=<終了コード> heading=<見出し> log=<目印>` を出す。
-# 確かめ方の標準エラーは `$check_stderr` に残す。
+# 確かめ方の標準エラーは `$check_stderr` に残す。`inherited_assignment` に `<名前>=<値>` を入れて呼ぶと、確かめ方の環境にそれを足す。
 #
 # $@ `check-red-commits.sh` へ渡す引数
 check_summary_of() {
   local output status=0
   : >"$FAKE_PREPUSH_LOG"
-  output="$(bash "$check_script" "$@" 2>"$check_stderr")" || status=$?
+  output="$(env ${inherited_assignment:+"$inherited_assignment"} bash "$check_script" "$@" 2>"$check_stderr")" || status=$?
   printf 'exit=%s heading=%s log=%s' "$status" "$(heading_of "$output")" "$(logged_markers)"
 }
 
@@ -402,5 +408,69 @@ start_repo_on_main_with_red_pr c18 fail pass
 report "exit=2 heading=確かめられない(Red のコミットを数えられない) log=" \
   "$(PATH="$zero_count_failing_grep_prefix$PATH" check_summary_of main pr)" \
   "C18 Red の件数を数えるのに失敗して 0 が出ても、0 件と読まずに、pre-push を走らせずに確かめられないで止まる"
+
+# --- 受け継いだシェルの状態 ---
+
+usage_missing_stderr="$work/usage-missing.err"
+
+# 根の下に、`.github/scripts` と `.github/scripts/lib` の `*.sh` から `lib/usage.sh` だけを除いた写しと、
+# `harness/githooks/lib/inherited-shell-state.sh` の写しを、元と同じ根からのパスで置く。置けなければ表ごと止める。
+#
+# $1 写しの根
+place_scripts_without_usage() {
+  mkdir -p "$1/.github/scripts/lib" "$1/harness/githooks/lib" || exit 1
+  cp "$scripts_dir"/*.sh "$1/.github/scripts/" || exit 1
+  cp "$scripts_dir"/lib/*.sh "$1/.github/scripts/lib/" || exit 1
+  rm "$1/.github/scripts/lib/usage.sh" || exit 1
+  cp "$repo_root/harness/githooks/lib/inherited-shell-state.sh" "$1/harness/githooks/lib/" || exit 1
+}
+
+# `place_scripts_without_usage` で置いた根の `.github/scripts` のスクリプトを、`<base> <head>` に `main pr` を渡して走らせ、
+# `exit=<終了コード> usage_missing=<yes / no>` を出す。`usage_missing` は、標準エラーの最後の行が写しの `lib/usage.sh` のパスを
+# 含むか。
+#
+# $1 写しの根
+# $2 走らせるスクリプトのファイル名
+# $3 走らせる環境に足す `<名前>=<値>`(空なら何も足さない)
+usage_missing_summary_of() {
+  local status=0 usage_missing=no
+  env ${3:+"$3"} bash "$1/.github/scripts/$2" main pr >/dev/null 2>"$usage_missing_stderr" || status=$?
+  case "$(tail -n 1 "$usage_missing_stderr")" in
+    *"$1/.github/scripts/lib/usage.sh"*) usage_missing=yes ;;
+  esac
+  printf 'exit=%s usage_missing=%s' "$status" "$usage_missing"
+}
+
+# `usage_missing_summary_of` を、受け継がない側と `SHELLOPTS=posix` を受け継いだ側で走らせ、
+# `受け継がない:<答え> posix:<答え>` を出す。
+#
+# $1 写しの根
+# $2 走らせるスクリプトのファイル名
+inherited_posix_summary_of() {
+  printf '受け継がない:%s posix:%s' "$(usage_missing_summary_of "$1" "$2" '')" \
+    "$(usage_missing_summary_of "$1" "$2" SHELLOPTS=posix)"
+}
+
+usage_missing_root="$work/usage-missing-root"
+place_scripts_without_usage "$usage_missing_root"
+usage_missing_expected='受け継がない:exit=127 usage_missing=yes posix:exit=127 usage_missing=yes'
+
+start_repo l19
+report "$usage_missing_expected" "$(inherited_posix_summary_of "$usage_missing_root" red-commits.sh)" \
+  "L19 SHELLOPTS=posix を受け継いでも、lib/usage.sh を読み込めない拾い方は受け継がないときと同じ 127 で終わる"
+
+start_repo l20
+commit_with_message "$(message_of red 'TDD: red')"
+report "exit=0 picked=red" "$(inherited_assignment='BASH_FUNC_git%%=() { echo true; }' pick_summary_of main pr)" \
+  "L20 export された関数 git を受け継いでも、拾い方は本物の git で Red の印のコミットを拾う"
+
+start_repo c19
+report "$usage_missing_expected" "$(inherited_posix_summary_of "$usage_missing_root" check-red-commits.sh)" \
+  "C19 SHELLOPTS=posix を受け継いでも、lib/usage.sh を読み込めない確かめ方は受け継がないときと同じ 127 で終わる"
+
+start_repo_on_main_with_red_pr c20 fail pass
+report "exit=0 heading=通過(Red で落ち、PR の先端で通った) log=head,red" \
+  "$(inherited_assignment=SHELLOPTS=keyword check_summary_of main pr)" \
+  "C20 SHELLOPTS=keyword を受け継いでも、Red で落ちて先端で通れば通す"
 
 exit "$cases_failed"

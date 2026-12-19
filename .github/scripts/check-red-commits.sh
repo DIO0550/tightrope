@@ -7,26 +7,30 @@
 # 使い方:
 #   bash .github/scripts/check-red-commits.sh <base> <head>
 #
-# 引数が 2 つでないときと一時ディレクトリを作れないときのほかは、最後の行が `Red のコミットの検査: 結果 ` で
-# 始まり、`通過` / `失敗` / `確かめられない` のどれかが続く。pre-push の出力は標準エラーへ流す。
+# 引数が 2 つでないとき・一時ディレクトリを作れないとき・読み込む lib を読み込めないとき(127)・既定のシェルオプションへ
+# 戻せないとき(2)のほかは、最後の行が `Red のコミットの検査: 結果 ` で始まり、`通過` / `失敗` / `確かめられない` の
+# どれかが続く。pre-push の出力は標準エラーへ流す。
 # 判定表は `.github/scripts/red-commits-cases.sh`。
 #
 # 終了コード:
 #   0 = 通過(Red で落ちて先端で通った・Red の印のコミットが無い)
 #   1 = 失敗(Red が 2 つ以上ある・先端で落ちた・Red で落ちなかった)
 #   2 = 確かめられない(引数が 2 つでない・Red を拾えない・Red を数えられない・pre-push の結果を読めない・
-#       結果の分け方に無い値が出た・一時ディレクトリを作れない)
-#   127 = 読み込む `lib/usage.sh` を読み込めない
+#       結果の分け方に無い値が出た・一時ディレクトリを作れない・既定のシェルオプションへ戻せない)
+#   127 = 読み込む `harness/githooks/lib/inherited-shell-state.sh` / `lib/usage.sh` を読み込めない
 #
 # Why(リポジトリの外に作業ツリーを作る): その場で Red を checkout すると、Red の木にはこのスクリプトが
 # 無いことがあり、走っているスクリプトがその木のものに置き換わる。
+
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
+reset_inherited_shell_state check-red-commits || exit 2
 set -uo pipefail
 
 # Why: 外から受け継いだ GIT_DIR などが残ると、カレントではなくそちらのリポジトリを読む。
 # linked worktree から push すると、pre-push とその子に GIT_DIR が渡る。
 unset $(git rev-parse --local-env-vars)
 
-scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
 . "$scripts_dir/lib/usage.sh" || exit 127
 
 [ $# -eq 2 ] || usage

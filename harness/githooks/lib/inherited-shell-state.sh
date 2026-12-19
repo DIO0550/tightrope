@@ -23,8 +23,8 @@
 #   返すので、呼ぶ側は理由を出さずに確かめられないとして終える。`harness/githooks/pre-push` は、読み込めない・戻せなければ exit 1
 # - 置き場を決める行より前は、コメントと空行のほかは字下げしない代入の行だけにする(`check-shell-options-cases.sh` の G1 が照らす。
 #   `harness/githooks/pre-push` は、最初の文で消して戻した後に読むので当たらない)。関数は戻す行の後ろで定義する(前で定義した関数は、
-#   戻す行が消す)。読む行で読めなかったときの理由の行は、関数を呼ばずにその行の中で出す(`.github/scripts` の 3 本は、理由の行を
-#   出さずに 127 で終わる。`inherited-shell-state-cases.sh` の表 `reasonless_users`)
+#   戻す行が消す)。読む行で読めなかったときは、関数を呼ばずにその行の中で理由の行を出して 2 で終わる(`.github/scripts` の使う側は、
+#   理由の行を出さずに 127 で終わる。`inherited-shell-state-cases.sh` の表 `reasonless_users`)
 # - 自分の `set`・`shopt` の行は、戻す行の後ろに置く(前に置いたものは、戻す行が既定へ戻す)
 #
 # 防げないもの(戻す行より前に効くものと、戻す行が消せないもの)
@@ -67,10 +67,17 @@
 # - toolchain-check-order.sh: ワークフローの検査の並びの照合を、受け継いだシェルオプションによらず走らせる
 # - toolchain-files.sh: rustup の toolchain ファイルの名前の照合を、受け継いだシェルオプションによらず走らせる
 # - workspace-lint-levels.sh: workspace の lint の水準の照合を、受け継いだシェルオプションによらず走らせる
+# - harness/deps/resolve.sh: リポジトリの根の求め方・公開からの期間の設定の確かめ・cargo の起こし方を、受け継いだ関数によらず走らせる
 # - harness/deps/tool-cooldown.sh: 公開からの期間の設定と sparse index の照合を、受け継いだシェルオプションによらず走らせる
 # - .github/scripts/check-duplicate-issue-pr.sh: 引数のコメントの指定の照合を、受け継いだシェルオプションによらず走らせる
+# - .github/scripts/check-pr-closing-issue.sh: gh へ渡す問い合わせの引数と、問い合わせ結果を読む jq の呼び方・読めないときの理由の行を、
+#   受け継いだ関数・`FUNCNEST`・シェルオプションによらず走らせる
+# - .github/scripts/check-red-commits.sh: Red のコミットと pre-push の結果の照合と git の呼び方を、受け継いだシェルオプション・関数・
+#   `FUNCNEST` によらず走らせる
 # - .github/scripts/lock-publish-age.sh: Cargo.lock・公開からの期間の設定・sparse index の照合を、受け継いだシェルオプションによらず
 #   走らせる
+# - .github/scripts/red-commits.sh: コミットの範囲と TDD のトレーラを読む git の呼び方と、`lib/usage.sh`・`lib/commit-range.sh` を
+#   読み込めないときの終わり方を、受け継いだ関数・シェルオプションによらず走らせる
 # - .github/scripts/upsert-sticky-comment.sh: 引数の名前と無いときの扱いの値の照合を、受け継いだシェルオプションによらず走らせる
 
 # 受け継いだ関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` を消し、受け継いだ `set -o` のオプションとシェルオプションを、走っている bash の既定へ

@@ -16,6 +16,17 @@
 #
 # cargo のオプションはサブコマンドの後ろに書く。渡した引数はそのまま cargo に流すので、
 # 前に置くと -Zmin-publish-age と並んでサブコマンドより前に出てしまう。
+#
+# 終了コード:
+#   1 cargo のサブコマンドが無い・リポジトリの根へ移れない（cd の失敗）・.cargo/config.toml に global-min-publish-age が無い・
+#     nightly ツールチェーンが無い（どれも解決を走らせる前に返す）
+#   2 既定のシェルオプションへ戻せない（`harness/githooks/lib/inherited-shell-state.sh` を読み込めないときを含む）
+#   上のほか リポジトリの根を答えられなかった git の終了コードか、解決を走らせた cargo の終了コード（cargo のものは
+#     1・2 と重なりうる）
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/../githooks/lib/inherited-shell-state.sh" || { echo "resolve: $here/../githooks/lib/inherited-shell-state.sh を読み込めない" >&2; exit 2; }
+reset_inherited_shell_state resolve || exit 2
 set -euo pipefail
 
 # 代入で受けてから cd する。`cd "$(git ...)"` は git が失敗しても `cd ""` が成功するため、

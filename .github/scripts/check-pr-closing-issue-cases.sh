@@ -12,12 +12,13 @@
 # 件数・スタブの呼び出しの回数をまとめて見る。理由はそれぞれの節)。
 #
 # 差し替えるのは、問い合わせ結果の JSON(ファイルで渡すか、`gh` のスタブに返させる)・jq(1 つの呼び出しだけで
-# 落ちる偽物)・script を走らせる bash(一時ファイルを書けなくして `BASH_COMPAT=50` を付けたもの)で、
-# 差し替え方はそれぞれの節が持つ。
+# 落ちる偽物)・script を走らせる bash(一時ファイルを書けなくして `BASH_COMPAT=50` を付けたもの)・受け継いだシェルの状態
+# (`env` で足す `FUNCNEST`・export した関数 `jq`)で、差し替え方はそれぞれの節が持つ。
 #
 # **表をここへ置くのは、CI の run が流れると判定の根拠が残らないため。** 覆うのは
 # 「問い合わせ結果 → 終了コード」「5xx のときの再試行」「未反映のときの問い合わせ直し」
-# 「イベント種別が無いときに問い合わせずに落ちること」「問い合わせ結果を読めないとき」の 5 つ。GraphQL のクエリ本体
+# 「イベント種別が無いときに問い合わせずに落ちること」「問い合わせ結果を読めないとき」
+# 「受け継いだシェルの状態(`FUNCNEST`・export した関数 `jq`)によらず同じ答えになること」の 6 つ。GraphQL のクエリ本体
 # (フィールド名)とワークフローの配線は覆えないので、そこは CI で実際に叩いて確かめる。
 #
 # **件数(`totalCount`)と中身(`nodes`)は別々に渡す。** クエリは `files(first: 1)` なので
@@ -209,6 +210,8 @@ PR_ACTION=synchronize STUB_REPLIES='empty' STUB_FILES_TOTAL=0 \
 # なら変更したファイルを読めないとする。R9・R11・R20 は PR を作った直後にスタブが返す結果。R9・R11 はスタブの語 `blank`・`files-null` が
 # 返すファイルをそれぞれの置き場に置き、R20 は `place_gh_stub` の `empty` の結果の変更したファイルを `STUB_FILES` で差し替える。R20 はスタブが毎回同じ結果を返し、問い合わせ直しの経路と最後の判定が共有する読み手
 # (`is_record_pull_request`)で 1 件目を確かめることを守る(最後の判定の前にだけ確かめると、R20 だけが問い合わせ直しを尽くしてから落ちる)。
+# R23・R24 は、R10 と同じ問い合わせ結果のファイルを、受け継いだシェルの状態を `env` で足して走らせる。R23 は `FUNCNEST=1`、R24 は
+# `#9` を出すだけの関数 `jq` を export した環境で、どちらも R10 と同じ答えになるかを照らす。
 unreadable_work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$unreadable_work"' EXIT
 
@@ -378,5 +381,13 @@ result_json "$no_issue" 1 '[{"path":1,"changeType":"MODIFIED"}]' \
 run_unreadable_case '' "$files_unreadable" \
   'R22 閉じる Issue が空で変更したファイルが 1 件、1 件目のパスが数なら、変更の種類が ADDED でなくても閉じ忘れとせず、変更したファイルを読めないことを出して落とす' \
   bash "$script" "$unreadable_work/first-file-path-number.json"
+
+run_unreadable_case '' "$files_unreadable" \
+  'R23 FUNCNEST=1 を受け継いでも、閉じる Issue が空で変更したファイルが null なら、変更したファイルを読めないことを出して落とす' \
+  env FUNCNEST=1 bash "$script" "$unreadable_work/files-null.json"
+
+run_unreadable_case '' "$files_unreadable" \
+  'R24 #9 を出す関数 jq を export して受け継いでも、閉じる Issue が空で変更したファイルが null なら、通さずに変更したファイルを読めないことを出して落とす' \
+  env 'BASH_FUNC_jq%%=() { echo "#9"; }' bash "$script" "$unreadable_work/files-null.json"
 
 exit "$failed"
