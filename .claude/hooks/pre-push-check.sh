@@ -10,8 +10,8 @@
 #
 # 終了コード: 検査が落ちたら 2（コマンドを止め、stderr を Claude に返す）。それ以外は 0。
 hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-command . "$hooks_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 # shellcheck source=lib/git-push-command.sh
 source "${hooks_dir}/lib/git-push-command.sh"

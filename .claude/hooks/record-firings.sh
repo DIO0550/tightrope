@@ -25,8 +25,8 @@
 # ノイズになる。ログはセッションと同じ寿命でよい(別セッションからの復元は
 # harness-record が「不明」と書く既存の扱いのまま)ので tmp に置く。
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/default-set-options.sh" || exit 0
-restore_default_set_options || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
+reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 . "$hook_dir/lib/firings-log.sh" || exit 0
