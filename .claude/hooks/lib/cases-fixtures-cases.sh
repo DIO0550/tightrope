@@ -4,7 +4,9 @@
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、スクリプトのループに読ませる
 # ヒアドキュメントの中身を読む `loop_heredoc_of` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
-# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、標準エラーの行を書き換える
+# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
+# 付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばした
+# ケースの行を出す `report_skipped_bashopts_cases` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
@@ -55,6 +57,12 @@
 #   何も出さずに標準エラーへ出して 2 を返す(`skipped_cases_result_of`)。期待の行は `@skip@` と書いて `spelled_out` で戻す
 #   (書いたままにすると `harness/githooks/lib/skipped-case-lines-cases.sh` に掛かる)
 # - P3: `report_skipped_cases` は `cases_reported`・`cases_failed` を変えない
+# - P4・P5: `shell_option_inherited_from_bashopts nullglob` は、環境の BASHOPTS の `:` で区切ったオプションをそれぞれ `-O` に直し、
+#   BASHOPTS を落として bash を起こす `/bin/sh` のスクリプトを確かめる bash に渡せば 0 を(P4。PATH の bash が BASHOPTS を受け継ぐかに
+#   よらない)、`env -u BASHOPTS` で BASHOPTS を落として bash を起こすスクリプトを渡せば 0 以外を返す(P5)
+# - P6・P7: `report_skipped_bashopts_cases` は、ケース名ごとに、渡したオプションの名前(nocasematch でない nullglob)を理由に入れた
+#   飛ばしたことの行を出して 0 で終わり(P6)、オプションの名前が空なら何も出さずに標準エラーへ出して 2 を返す(P7。
+#   `skipped_cases_result_of`)
 # - W1〜W7・W9: `framed_stderr_summary_of` に、標準エラーへ決まった中身を出して決まった終了コードで終わる偽の包みと検出器
 #   (`place_stderr_program`・`place_stderr_text_program`。置くのは `place_program_with_stderr_lines`・
 #   `place_program_with_stderr_text`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
@@ -418,30 +426,62 @@ report "0 以外で終わった" "$(listing_status_with_failing_find_of "$work/l
 
 # 飛ばしたケースの行を出す
 
-# `report_skipped_cases` を渡した引数で呼び、出した行を `|` でつないだもの・終了コード・標準エラーに何か出たかを
+# 飛ばしたことの行を出す関数を渡した引数で呼び、出した行を `|` でつないだもの・終了コード・標準エラーに何か出たかを
 # `<行>・終了コード <n>・標準エラー<あり|無し>` の形で出す(行をつなぐのは、この表の報告の行頭に飛ばしたことの行を出さないため)。
 #
-# $@ `report_skipped_cases` に渡す引数
+# $1   呼ぶ関数(`report_skipped_cases` / `report_skipped_bashopts_cases`)
+# $2.. その関数に渡す引数
 skipped_cases_result_of() {
   local output status stderr_answer=無し
-  output="$(report_skipped_cases "$@" 2>"$work/skipped-cases-stderr")"
+  output="$("$@" 2>"$work/skipped-cases-stderr")"
   status=$?
   [ -s "$work/skipped-cases-stderr" ] && stderr_answer=あり
   printf '%s・終了コード %s・標準エラー%s\n' "$(printf '%s' "$output" | paste -sd '|' -)" "$status" "$stderr_answer"
 }
 
 report "$(spelled_out '@skip@ P2一(前提が成り立たないので飛ばした)|@skip@ P2二(前提が成り立たないので飛ばした)・終了コード 0・標準エラー無し')" \
-  "$(skipped_cases_result_of '前提が成り立たない' P2一 P2二)" \
+  "$(skipped_cases_result_of report_skipped_cases '前提が成り立たない' P2一 P2二)" \
   "P2 report_skipped_cases は、渡したケース名ごとに、ケース名と理由を入れた飛ばしたことの行を出して 0 で終わる"
-report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of '' Z1対象)" \
+report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of report_skipped_cases '' Z1対象)" \
   "Z1 report_skipped_cases は、理由が空なら行を出さず、標準エラーへ出して 2 を返す"
-report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of '前提が成り立たない')" \
+report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of report_skipped_cases '前提が成り立たない')" \
   "Z2 report_skipped_cases は、ケース名が 1 つも無ければ行を出さず、標準エラーへ出して 2 を返す"
 
 counts_before_skip="$cases_reported:$cases_failed"
 report_skipped_cases '前提が成り立たない' P3対象 >/dev/null
 report "$counts_before_skip" "$cases_reported:$cases_failed" \
   "P3 report_skipped_cases は、cases_reported と cases_failed を変えない"
+
+bashopts_dropping_bash="$work/bashopts/bashopts-dropping-bash"
+place_program "$bashopts_dropping_bash" <<<'exec env -u BASHOPTS bash "$@"' || exit 1
+bashopts_applying_bash="$work/bashopts/bashopts-applying-bash"
+{
+  printf '#!/bin/sh\n'
+  cat <<'SCRIPT'
+set -f
+options=$BASHOPTS
+IFS=:
+for option in $options; do
+  set -- -O "$option" "$@"
+done
+unset IFS
+exec env -u BASHOPTS bash "$@"
+SCRIPT
+} >"$bashopts_applying_bash" || exit 1
+chmod +x "$bashopts_applying_bash" || exit 1
+nullglob_inherited=no
+shell_option_inherited_from_bashopts nullglob "$bashopts_applying_bash" && nullglob_inherited=yes
+report yes "$nullglob_inherited" \
+  "P4 shell_option_inherited_from_bashopts は、渡した bash が環境の BASHOPTS のオプションを立てて bash を起こせば 0 を返す"
+nullglob_inherited_without_bashopts=no
+shell_option_inherited_from_bashopts nullglob "$bashopts_dropping_bash" && nullglob_inherited_without_bashopts=yes
+report no "$nullglob_inherited_without_bashopts" \
+  "P5 shell_option_inherited_from_bashopts は、渡した bash が BASHOPTS を落として bash を起こせば 0 以外を返す"
+report "$(spelled_out '@skip@ P6一(BASHOPTS=nullglob を付けて起こした bash が nullglob を立てて走る、が成り立たないので飛ばした)|@skip@ P6二(BASHOPTS=nullglob を付けて起こした bash が nullglob を立てて走る、が成り立たないので飛ばした)・終了コード 0・標準エラー無し')" \
+  "$(skipped_cases_result_of report_skipped_bashopts_cases nullglob P6一 P6二)" \
+  "P6 report_skipped_bashopts_cases は、渡したケース名ごとに、渡したオプションの名前を理由に入れた飛ばしたことの行を出して 0 で終わる"
+report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of report_skipped_bashopts_cases '' P7対象)" \
+  "P7 report_skipped_bashopts_cases は、オプションの名前が空なら行を出さず、標準エラーへ出して 2 を返す"
 
 
 # 前後に文字を付ける包みの標準エラーを照らす

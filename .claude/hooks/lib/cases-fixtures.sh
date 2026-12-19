@@ -19,7 +19,8 @@
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
 # 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るものと、
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
-# 環境に `BASHOPTS=nocasematch` を付けて起こした bash が nocasematch を立てて走るかを見るものと、それが成り立たずに飛ばしたケースの行を出すもの、
+# 環境に `BASHOPTS=<オプション>` を付けて起こした bash がそのオプションを立てて走るかを見るものと、それが成り立たずに飛ばしたケースの行を出すもの
+# (オプションを nocasematch に決めたそれぞれを含む)、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むものと、その行が照らした判定(`got=` の値か、ok の行なら
@@ -895,20 +896,43 @@ heredoc_readable_in_compat50_without_temp_files() {
   run_compat50_bash_with_unwritable_temp_files -c $': <<\'E\'\nx\nE' >/dev/null 2>&1
 }
 
-# 環境に `BASHOPTS=nocasematch` を付けて起こした bash が、nocasematch を立てて走るか。立てて走れば 0、そうでなければ 0 以外を返す。
-# 前提が成り立たずに飛ばすケースの行は `report_skipped_nocasematch_cases` で出す。
+# 環境に `BASHOPTS=<オプション>` を付けて起こした bash が、そのオプションを立てて走るか。立てて走れば 0、そうでなければ 0 以外を返す。
+# 前提が成り立たずに飛ばすケースの行は `report_skipped_bashopts_cases` で出す。
+#
+# $1 `shopt` のオプションの名前
+# $2 確かめる bash(省くと PATH の `bash`)
+shell_option_inherited_from_bashopts() {
+  env BASHOPTS="$1" "${2:-bash}" -c 'shopt -q "$1"' _ "$1" >/dev/null 2>&1
+}
+
+# `shell_option_inherited_from_bashopts` が成り立たずにケースを走らせないとき、渡したケース名ごとに、その理由で飛ばしたことの行を
+# `report_skipped_cases` で出す。終了コードは `report_skipped_cases` のもの。オプションの名前が空なら、そのことを標準エラーへ出し、
+# 何も出さずに 2 を返す。
+#
+# $1   `shopt` のオプションの名前
+# $2.. ケース名
+report_skipped_bashopts_cases() {
+  local option="${1:-}"
+  if [ -z "$option" ]; then
+    echo "report_skipped_bashopts_cases: 空でないオプションの名前を渡してください" >&2
+    return 2
+  fi
+  shift
+  report_skipped_cases "BASHOPTS=$option を付けて起こした bash が $option を立てて走る、が成り立たない" "$@"
+}
+
+# `shell_option_inherited_from_bashopts` のオプションを nocasematch に決めたもの。
 #
 # $1 確かめる bash(省くと PATH の `bash`)
 nocasematch_inherited_from_bashopts() {
-  env BASHOPTS=nocasematch "${1:-bash}" -c '[[ A == a ]]' >/dev/null 2>&1
+  shell_option_inherited_from_bashopts nocasematch "$@"
 }
 
-# `nocasematch_inherited_from_bashopts` が成り立たずにケースを走らせないとき、渡したケース名ごとに、その理由で飛ばしたことの行を
-# `report_skipped_cases` で出す。終了コードは `report_skipped_cases` のもの。
+# `report_skipped_bashopts_cases` のオプションを nocasematch に決めたもの。
 #
 # $@ ケース名
 report_skipped_nocasematch_cases() {
-  report_skipped_cases 'BASHOPTS=nocasematch を付けて起こした bash が nocasematch を立てて走る、が成り立たない' "$@"
+  report_skipped_bashopts_cases nocasematch "$@"
 }
 
 # 渡した文の `@<英字>@`(`@cd@`・`@skip@` など)を、前後の `@` を外した綴りに戻して出す。字句で照らす判定表は、照らす綴りを
