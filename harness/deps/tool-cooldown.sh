@@ -19,8 +19,6 @@
 #   TOOL_COOLDOWN_INDEX_URL  sparse index の根。既定は https://index.crates.io。curl が読める file:// も渡せる
 #   TOOL_COOLDOWN_CONFIG     期間を読む設定ファイル。既定はこのリポジトリの .cargo/config.toml
 
-set -uo pipefail
-
 # 経っているかを決められない理由を出して、exit 2 で終わる。
 #
 # $1 理由
@@ -30,8 +28,9 @@ undecidable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/../githooks/lib/default-shell-options.sh" || undecidable "$here/../githooks/lib/default-shell-options.sh を読み込めない"
+command . "$here/../githooks/lib/default-shell-options.sh" || undecidable "$here/../githooks/lib/default-shell-options.sh を読み込めない"
 restore_default_shell_options tool-cooldown || exit 2
+set -uo pipefail
 index_url="${TOOL_COOLDOWN_INDEX_URL:-https://index.crates.io}"
 config="${TOOL_COOLDOWN_CONFIG:-$here/../../.cargo/config.toml}"
 

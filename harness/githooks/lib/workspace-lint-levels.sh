@@ -53,8 +53,6 @@
 #   cargo が manifest を読めずに落ちる
 # - lint の表の `priority` の値と、lint の名前(clippy にも rustc にも無い名前でも落とさない)
 
-set -uo pipefail
-
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -64,8 +62,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options workspace-lint-levels || exit 2
+set -uo pipefail
 
 root="${1:-.}"
 manifest="$root/Cargo.toml"

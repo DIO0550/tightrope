@@ -17,8 +17,6 @@
 # `#[cfg_attr(test, test)]`)と、`#[cfg(test)]` の直後に中身ごと書いたモジュール(`mod x {`)。
 # 行頭に限るのは、doc コメントの例や文字列の中の `#[test]` を拾わないため。
 
-set -uo pipefail
-
 check_name=test-placement
 
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
@@ -30,8 +28,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options test-placement || exit 2
+set -uo pipefail
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/crate-src-root.sh" || exit_unavailable "$here/crate-src-root.sh を読み込めません"
 

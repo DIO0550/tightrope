@@ -41,8 +41,6 @@
 # - 属性以外で lint の水準を変える経路。根の `[workspace.lints]` は workspace-lint-levels.sh が落とし、ほかの経路と
 #   それを扱う検査は workspace-lint-levels.sh の冒頭の「見ない形」
 
-set -uo pipefail
-
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -52,8 +50,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options lint-level-attributes || exit 2
+set -uo pipefail
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 

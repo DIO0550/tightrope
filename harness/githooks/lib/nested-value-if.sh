@@ -95,8 +95,6 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
-set -uo pipefail
-
 check_name=nested-value-if
 
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
@@ -108,8 +106,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options nested-value-if || exit 2
+set -uo pipefail
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'

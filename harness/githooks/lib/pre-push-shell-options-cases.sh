@@ -20,11 +20,8 @@
 # 既定のシェルオプションは、環境を空にして起こした bash の答え(`shopt` は `exec -c "$BASH" -c 'shopt -p'`、`set -o` は
 # `exec -c "$BASH" -c 'set +o'`)。既定と比べるときは、両側から `compat<数字>` の行を除く。並びは表に書かず、走っている bash から組む。
 # - `BASHOPTS` に並べるのは、既定で立っていない shopt のうち `compat<数字>`・`extdebug`・`login_shell`・`restricted_shell` を除いたすべて
-# - P8・P9・Q1 で `SHELLOPTS` に並べるのは、既定で立っていない `set -o` のうち次を除いたすべて
-#   - `noexec`・`onecmd`: 立てて起こすと、フックは何も走らせない・最初の行だけを読んで終わるので、フックの中からは戻せない
-#   - `emacs`: `vi` と片方しか立たない(`SHELLOPTS` の後に並べたほうが立つ)ので、`vi` だけを並べる。emacs は P28 が見る
-#   - `posix`: `allexport` と並べると、posix が代入する `POSIXLY_CORRECT` が export され、それを環境に持って起こされた子の bash は
-#     posix のほかに `SHELLOPTS` のオプションを立てない。posix は、pre-push 自身を P27、検査の子の bash を P10・P11 が見る
+# - P8・P9・Q1 で `SHELLOPTS` に並べるのは、`cases-fixtures.sh` の `raised_set_options_of` の並び(除くオプションとその理由は
+#   その関数の doc)。除いた emacs は P28 が見る。除いた posix は、pre-push 自身を P27、検査の子の bash を P10・P11 が見る
 #
 # `BASH_ENV` には、読まれるたびに同じ 1 行を `bash-env-reads` へ足し、export しない関数 `function_from_bash_env` を定義するファイルを
 # 渡す。どのシェルが読んだかは見分けず、`bash-env-reads` の行の数(読まれた回数)だけを照らす。export する関数は
@@ -76,6 +73,9 @@
 #   一緒に付けて流しても、pre-push は時間内に終わって検査を走らせ、pre-push 自身はその関数も `function_from_environment` も持たない
 # - P33: `IFS` を改行とタブに絞る `BASH_ENV` と `function_from_environment` を付けて流しても、pre-push は時間内に終わって検査を走らせ、
 #   pre-push 自身は `function_from_environment` を持たない
+# - P34: `PS4` を外して `SHELLOPTS=xtrace` で流しても、pre-push の標準エラーに、最初の文より後ろの根へ移る行・lib を読む行・戻す行の
+#   xtrace の痕跡(`git rev-parse --show-toplevel`・`cd `・`. harness/githooks/lib/default-shell-options.sh`・
+#   `restore_default_shell_options ` で始まる痕跡)が無い(最初の文自身の痕跡は数えない。`traced_commands_answer_of`)
 # P11 は子の bash が posix で走るかを、P12 は bash でない子が読む環境の `POSIXLY_CORRECT` を見る。bash でない子(GNU grep などは
 # `POSIXLY_CORRECT` でオプションの読み方を変える)は bash の posix の状態を見ず、環境の変数だけを読むので、P12 を P11 と別に置く。
 # 子の bash の `set -o` は export された `SHELLOPTS` からしか来ないので、P9 は P8 と一緒にしか落ちない(子が既定と違う `set -o` を持つのは、
@@ -99,6 +99,7 @@
 # | Q10 | P24 | `SHELLOPTS=allexport` で流すと、子の bash の環境に、何も付けずに流したときに無い変数(偽物が代入した変数 `observed_dir`)がある |
 # | Q11 | P28 | `SHELLOPTS=emacs` で流すと、フック自身は emacs を立てて走る |
 # | Q12 | P30〜P33 | P30〜P32 の関数をすべてと `function_from_environment` を付けて時間制限付きで流すと、フック自身はそれらの関数をすべて持つ |
+# | Q13 | P34 | `PS4` を外して `SHELLOPTS=xtrace` で流すと、フックの標準エラーに `. harness/githooks/lib/check-tally.sh` の xtrace の痕跡がある |
 #
 # `BASHOPTS=nocasematch` で起こした bash に nocasematch が立たない(`BASHOPTS` を受け継がない版の bash。`cases-fixtures.sh` の
 # `nocasematch_inherited_from_bashopts` に走っている bash を渡して確かめる)なら、P0〜P3・P23・P29・Q9 を飛ばす
@@ -143,13 +144,6 @@ printf '%s\n' '. harness/githooks/lib/check-tally.sh || exit 1' 'run_check 対�
 git_only_bin="$work/git-only-bin"
 mkdir -p "$git_only_bin" && ln -s "$(command -v git)" "$git_only_bin/git" || exit 1
 
-# `shopt -p` の出力から `compat<数字>` の行を除く。
-#
-# 標準入力: `shopt -p` の出力
-without_compat_lines() {
-  awk '$3 !~ /^compat[0-9]+$/'
-}
-
 default_shopt_options="$( (exec -c "$BASH" -c 'shopt -p') | without_compat_lines)"
 if [ -z "$default_shopt_options" ]; then
   echo 'NG   環境を空にして起こした bash から既定のシェルオプションを読めなかった'
@@ -169,37 +163,11 @@ if [ -z "$default_set_options" ]; then
   echo 'NG   環境を空にして起こした bash から既定の set -o のオプションを読めなかった'
   exit 1
 fi
-raised_set_options="$(
-  awk -v unlisted='^(noexec|onecmd|emacs|posix)$' '$2 == "+o" && $3 !~ unlisted { print $3 }' <<<"$default_set_options" |
-    paste -sd ':' -
-)"
+raised_set_options="$(raised_set_options_of "$default_set_options")"
 if [ -z "$raised_set_options" ]; then
   echo 'NG   既定で立っていない set -o のオプションのうち、SHELLOPTS に並べるものが 1 つも無い'
   exit 1
 fi
-
-# `shopt -p` か `set +o` の出力のうち、既定と値の違うオプションの名前を、並べ替えて `,` でつないで出す(`compat<数字>` の行は両側から
-# 除く)。既定に無い行・既定にあって渡した出力に無い行も、違うものに数える。
-#
-# $1 既定の、同じコマンドの出力
-# $2 照らす出力
-differing_options_of() {
-  LC_ALL=C comm -3 <(without_compat_lines <<<"$1" | LC_ALL=C sort) <(without_compat_lines <<<"$2" | LC_ALL=C sort) |
-    awk '{ print $3 }' | grep -v '^$' | LC_ALL=C sort -u | paste -sd ',' -
-}
-
-# 既定と違うオプションの名前の並びを、照らす答えの形 `<数> 個(<名前>,…)` で出す。1 つも無ければ `無し`。
-#
-# $1 `differing_options_of` の出力
-differing_answer_of() {
-  local names="$1" count
-  if [ -z "$names" ]; then
-    echo 無し
-    return 0
-  fi
-  count="$(tr ',' '\n' <<<"$names" | wc -l)"
-  printf '%s 個(%s)\n' "${count//[[:space:]]/}" "$names"
-}
 
 # `:` でつないだオプションの名前の並びを、`differing_answer_of` の答えの形で出す。
 #
@@ -506,6 +474,33 @@ break_pre_push_copy() {
   mv -- "$hook.broken" "$hook"
 }
 
+# 書き出し場所の `hook-stderr` の xtrace の痕跡の行(1 つ以上の `+` と空白で始まる行)のうち、`+` と空白を除いた残りが渡した頭の
+# どれかで始まるものの残りを、出た順に `,` でつないで出す。1 行も無ければ `無し`。書き出し場所に `own-shopt` が無ければ
+# `検査が走らなかった(終了コード <n>)`。
+#
+# $1   書き出し場所
+# $2   フックの終了コード
+# $3.. 痕跡の頭
+traced_commands_answer_of() {
+  local observed="$1" status="$2" traced
+  shift 2
+  if [ ! -f "$observed/own-shopt" ]; then
+    echo "検査が走らなかった(終了コード $status)"
+    return 0
+  fi
+  traced="$(
+    awk '
+      NR == FNR { heads[++count] = $0; next }
+      /^\++ / {
+        traced_line = $0
+        sub(/^\++ /, "", traced_line)
+        for (k = 1; k <= count; k++) if (index(traced_line, heads[k]) == 1) { print traced_line; next }
+      }
+    ' <(printf '%s\n' "$@") "$observed/hook-stderr" | paste -sd ',' -
+  )"
+  echo "${traced:-無し}"
+}
+
 # 書き換えた pre-push を流した結果を、`終了コード <数 / 不明>・標準エラーに pre-push: の行 <有り / 無し>・検査 <走った / 走らなかった>`
 # の形で出す。
 #
@@ -719,6 +714,19 @@ builtin_names_plain_status="$(
 report '残った関数 declare,function_from_environment,read,unset' \
   "$(remaining_functions_answer_of "$builtin_names_plain" "$builtin_names_plain_status" read declare unset function_from_environment)" \
   "Q12 戻す処理を持たないフックを read・declare・unset とほかの export された関数を付けて時間制限付きで流すと、フック自身はそれらをすべて持つ(P30〜P33 の対照)"
+
+xtrace="$work/xtrace"
+xtrace_status="$(hook_status_of "$xtrace" harness/githooks/pre-push -u PS4 SHELLOPTS=xtrace)"
+report 無し "$(
+  traced_commands_answer_of "$xtrace" "$xtrace_status" 'git rev-parse --show-toplevel' 'cd ' \
+    '. harness/githooks/lib/default-shell-options.sh' 'restore_default_shell_options '
+)" \
+  "P34 SHELLOPTS=xtrace を受け継いで起こされても、pre-push の標準エラーに、最初の文より後ろの根へ移る行・lib を読む行・戻す行の xtrace の痕跡は無い"
+xtrace_plain="$work/xtrace-plain"
+xtrace_plain_status="$(hook_status_of "$xtrace_plain" harness/githooks/plain-hook -u PS4 SHELLOPTS=xtrace)"
+report '. harness/githooks/lib/check-tally.sh' \
+  "$(traced_commands_answer_of "$xtrace_plain" "$xtrace_plain_status" '. harness/githooks/lib/check-tally.sh')" \
+  "Q13 戻す処理を持たないフックを SHELLOPTS=xtrace で流すと、フックの標準エラーに check-tally.sh を読む行の xtrace の痕跡がある(P34 の対照)"
 
 limits="$work/limits"
 limits_status="$(hook_status_of "$limits" harness/githooks/pre-push FUNCNEST=1 TMOUT=5)"

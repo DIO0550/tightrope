@@ -64,8 +64,6 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
-set -uo pipefail
-
 check_name=chained-conditions
 
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
@@ -77,8 +75,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options chained-conditions || exit 2
+set -uo pipefail
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='3 つ以上の条件を論理演算子(&& / ||)でつないだ式があります(左から 2 つずつ束ねて名前を付けた変数に分けます。前の条件に守られた条件や let chain のように左から束ねられない式は、関数・メソッドか if の入れ子へ出します。rules/naming.md「条件を組んだ式に名前を付ける」。直し方・数え方・見ない形は harness/githooks/lib/chained-conditions.sh の冒頭)'

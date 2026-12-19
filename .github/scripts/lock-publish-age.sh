@@ -40,11 +40,11 @@
 # 環境変数(判定表が偽の index と設定へ差し替えるためのもの):
 #   LOCK_PUBLISH_AGE_INDEX_URL  sparse index の根。既定は https://index.crates.io。curl が読める file:// も渡せる
 #   LOCK_PUBLISH_AGE_CONFIG     期間を読む設定ファイル。既定はこのリポジトリの .cargo/config.toml
-set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
-. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
 restore_default_shell_options lock-publish-age || exit 2
+set -uo pipefail
 . "$scripts_dir/lib/usage.sh" || exit 127
 . "$scripts_dir/lib/commit-range.sh" || exit 127
 . "$scripts_dir/../../harness/deps/lib/publish-age.sh" || exit 127

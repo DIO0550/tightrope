@@ -31,10 +31,11 @@
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-# pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す
-# (harness/githooks/lib/default-shell-options.sh)。pre-push が起こす検査の子の bash は、最初の文が BASHOPTS の export を外したので
-# シェルオプションを受け継がず、互換の水準(BASH_COMPAT)のほかは自分の既定で走る。lib を読み込めない・既定のシェルオプションを
-# 読めなければ、理由を標準エラーに出して exit 1。
+# pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)と `set -o` のオプションを、走っている bash の既定へ戻す
+# (harness/githooks/lib/default-shell-options.sh。lib は直接走る使う側も読み、`set -o` も戻す。pre-push では、最初の文が既定へ
+# 戻した `set -o` を同じ既定へ戻すだけになる)。最初の文が posix を下ろした後なので `.` で読む。pre-push が起こす検査の子の bash は、
+# 最初の文が SHELLOPTS・BASHOPTS の export を外したので `set -o` もシェルオプションも受け継がず、互換の水準(BASH_COMPAT)のほかは
+# 自分の既定で走る。lib を読み込めない・既定のシェルオプションを読めなければ、理由を標準エラーに出して exit 1。
 . harness/githooks/lib/default-shell-options.sh ||
   { echo "pre-push: harness/githooks/lib/default-shell-options.sh を読み込めなかったため止めます" >&2; exit 1; }
 restore_default_shell_options pre-push || exit 1
@@ -173,6 +174,11 @@ run_check "飛ばしたケースの行の綴りの判定表" bash harness/githoo
 # 検出器が受け継いだシェルオプションを既定へ戻す行の判定表(harness/githooks/lib/check-shell-options-cases.sh)。bash だけで走るので
 # 飛ばさない。
 run_check "検出器のシェルオプションを既定へ戻す行の判定表" bash harness/githooks/lib/check-shell-options-cases.sh
+
+# harness/githooks/lib/default-shell-options.sh の使う側が、受け継いだ SHELLOPTS・POSIXLY_CORRECT によらず、戻す行の後を既定の set -o と
+# 自分の set の行だけで走り、lib を読めないときの終了コードを守るかの判定表(harness/githooks/lib/inherited-set-options-cases.sh)。bash だけで
+# 走るので飛ばさない。
+run_check "直接走る使う側が受け継いだ set -o の判定表" bash harness/githooks/lib/inherited-set-options-cases.sh
 
 # 層 3 のフックの判定表とテスト。フックそのものは CI では発火しないが、判定が壊れたことには
 # ここと CI でしか気づけない。次の 3 本は、PreToolUse フックの出力を jq で読む拒否の判定(cases-report.sh の
