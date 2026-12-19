@@ -72,13 +72,31 @@ session_id="$(extract session_id)"
 lock_dir="${TMPDIR:-/tmp}/tightrope-verification-agents-${session_id:-unknown}"
 mkdir -p "$lock_dir" 2>/dev/null || exit 0
 
+# 印のディレクトリにある、渡した種類の印のうち最も古い 1 つを消す。その種類の印が無ければ何も消さない。
+#
+# $1 印のディレクトリ
+# $2 サブエージェントの種類
+#
+# 印が無ければ 0 を、あれば消した `rm` の終了コードを返す。
+remove_oldest_marker() {
+  local marker oldest=''
+  for marker in "$1"/active."$2".*; do
+    [ -e "$marker" ] || continue
+    [ -n "$oldest" ] || oldest="$marker"
+    if [ "$marker" -ot "$oldest" ]; then
+      oldest="$marker"
+    fi
+  done
+  [ -n "$oldest" ] || return 0
+  rm -f -- "$oldest"
+}
+
 case "$event_name" in
   PreToolUse)
     mktemp "$lock_dir/active.$subagent_type.XXXXXX" >/dev/null 2>&1 || true
     ;;
   PostToolUse)
-    oldest="$(ls -1t "$lock_dir"/active."$subagent_type".* 2>/dev/null | tail -1)"
-    [ -n "$oldest" ] && rm -f "$oldest" 2>/dev/null
+    remove_oldest_marker "$lock_dir" "$subagent_type" 2>/dev/null
     ;;
 esac
 exit 0
