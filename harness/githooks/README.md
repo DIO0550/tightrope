@@ -91,7 +91,7 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
   （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases`）
 - **検査を走らせる前に止まることがある。** [`pre-push`](pre-push) は最初の文で、受け継いだ関数を消し、`set -o` のオプションを既定へ戻し、
   `SHELLOPTS`・`BASHOPTS` の export を外し、`BASH_ENV`・`FUNCNEST`・`TMOUT` を消す。そこで環境を空にして起こした bash から既定の `set -o` の
-  オプションを読めないときと、根へ移った直後に既定のシェルオプションへ戻す lib（[`lib/default-shell-options.sh`](lib/default-shell-options.sh)）を
+  オプションを読めないときと、根へ移った直後に既定のシェルオプションへ戻す lib（[`lib/inherited-shell-state.sh`](lib/inherited-shell-state.sh)）を
   読み込めない・環境を空にして起こした bash から既定のシェルオプションを読めないときは、結果の行を出さずに、
   `pre-push:` で始まる理由の行を標準エラーへ出して exit 1 で止まる
 - **受け継いだ環境のうち、pre-push の中からは戻せないものがある。** `SHELLOPTS` の `noexec`（何も走らせない）と `onecmd`（1 行目だけを

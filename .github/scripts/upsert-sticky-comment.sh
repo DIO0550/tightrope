@@ -24,7 +24,7 @@
 #       exit 1 を受け流す呼び出し側では、権限の誤りでも赤にならず `::warning::` が残るだけになる
 #   2 = 使い方の誤り・既定のシェルオプションへ戻せない(どちらも `gh` を呼ぶ前に返す)
 #   3 = 一時ファイルを作れない・書けない(`gh` を呼ぶ前に返す)
-#   127 = このスクリプトの置き場のディレクトリへ入れない・読み込む `harness/githooks/lib/default-shell-options.sh` か
+#   127 = このスクリプトの置き場のディレクトリへ入れない・読み込む `harness/githooks/lib/inherited-shell-state.sh` か
 #         `lib/usage.sh` を読み込めない(`gh` を呼ぶ前に返す)。このスクリプト自体が見つからないときは、スクリプトは
 #         走らず呼び出し側のシェルが同じ 127 を返す
 #   受け流してよいのは 1 だけ。2・3・127 は呼び出し側の配線か環境の誤りなので赤にする
@@ -41,8 +41,8 @@ max_attempts=3
 retry_wait="${STICKY_COMMENT_RETRY_WAIT:-2}"
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
-command . "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
-restore_default_shell_options upsert-sticky-comment || exit 2
+command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
+reset_inherited_shell_state upsert-sticky-comment || exit 2
 set -uo pipefail
 . "$scripts_dir/lib/usage.sh" || exit 127
 

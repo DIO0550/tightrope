@@ -17,7 +17,7 @@
 #   隣の `root-directory.sh`・`listed-place.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
 #   根に移れない / std のスレッドを起こしてよい場所の表 `spawn_places` か、スレッドを起こさない項目の表
 #   `non_spawning_thread_items` を読めない /
-#   既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)
+#   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
 # 走らせ方は、その冒頭)。照らす crate は `--workspace` で選び、workspace のすべての crate(後から足す crate も)を照らす。
@@ -42,8 +42,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options spawn-outside-thread-driver || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state spawn-outside-thread-driver || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/listed-place.sh" || exit_unavailable "$here/listed-place.sh を読み込めません"

@@ -9,7 +9,7 @@
 #
 # 使い方: bash harness/githooks/lib/rust-checks.sh <fmt|clippy|doc|test>
 # カレントディレクトリのクレートで走る。終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
-# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときは、理由を `rust-checks: <理由>` で標準エラーへ出して exit 2。
+# 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)ときは、理由を `rust-checks: <理由>` で標準エラーへ出して exit 2。
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
@@ -49,8 +49,8 @@
 #   `target/` と `.git/` の下を除く)なら pre-push で `cargo-config-keys.sh` が落とす
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || { echo "rust-checks: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
-restore_default_shell_options rust-checks || exit 2
+command . "$here/inherited-shell-state.sh" || { echo "rust-checks: $here/inherited-shell-state.sh を読み込めません" >&2; exit 2; }
+reset_inherited_shell_state rust-checks || exit 2
 set -uo pipefail
 check="${1:-}"
 case "$check" in

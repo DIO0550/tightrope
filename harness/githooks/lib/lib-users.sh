@@ -24,7 +24,7 @@
 # 表 `checked_libs` から lib を 1 つも読めない / 表の行の照らすディレクトリを読めない / 表の行が照らすディレクトリを持たない /
 # 表の照らすディレクトリが `<根>` の下のディレクトリでない / 表の lib が無い / 表の lib から行頭で定義する名前を 1 つも読めない /
 # 走査(awk・sort)に失敗した /
-# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
+# 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)、のどれか。
 # 照らすディレクトリをすべて確かめてから lib を確かめる。
 #
 # 照らすもの
@@ -103,8 +103,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options lib-users || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state lib-users || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 
@@ -116,7 +116,7 @@ checked_libs="$(cat <<'checked_libs'
 harness/deps/lib/publish-age.sh|harness/deps .github/scripts
 harness/githooks/lib/cargo-metadata.sh|harness/githooks/lib
 harness/githooks/lib/crate-src-root.sh|harness/githooks/lib
-harness/githooks/lib/default-shell-options.sh|harness/githooks/lib harness/deps .github/scripts
+harness/githooks/lib/inherited-shell-state.sh|harness/githooks/lib harness/deps .github/scripts
 harness/githooks/lib/disallowed-clippy.sh|harness/githooks/lib
 harness/githooks/lib/files-by-name.sh|harness/githooks/lib
 harness/githooks/lib/io-places.sh|harness/githooks/lib

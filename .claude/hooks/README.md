@@ -79,7 +79,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 が字句で照らす。戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。戻さないフックは、受け継いだ関数と、後で起こす子の
 bash が読む `BASH_ENV` もそのまま使う。harness の側で同じことをするのは 2 か所で、関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` を消すのは
 `harness/githooks/pre-push` の最初の文(`set -o` も戻す)、`set -o` とシェルオプションを戻すのは
-`harness/githooks/lib/default-shell-options.sh`(使う側は lib の冒頭)。
+`harness/githooks/lib/inherited-shell-state.sh`(使う側は lib の冒頭)。
 
 lib の冒頭に並べたもののほか(`BASHOPTS` のシェルオプション・`BASH_COMPAT`・`GLOBIGNORE`・ロケールなど)は戻さない。
 

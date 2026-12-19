@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# 直接走る使う側(`harness/githooks/lib/default-shell-options.sh` の冒頭の `# 使う側` の一覧の項。`cases-fixtures.sh` の `lib_users_of`)が、
+# 直接走る使う側(`harness/githooks/lib/inherited-shell-state.sh` の冒頭の `# 使う側` の一覧の項。`cases-fixtures.sh` の `lib_users_of`)が、
 # 受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT` によらず、戻す行の後を既定の `set -o` と自分の `set` の行だけで走り、lib を読めないときの
 # 終了コードの約束を守るかの判定表。
 #
 # 使う側ごとに「頭の写し」を作り、一時ディレクトリの根に、元と同じ根からのパスで置く。頭の写しは、使う側の 1 行目から、字下げしない
-# `restore_default_shell_options` で始まる最初の行(戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない
+# `reset_inherited_shell_state` で始まる最初の行(戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない
 # `set` の行。その後ろに次の 3 行を足す(`$1` は書き出し場所)。`set +o` はコマンド置換の中では取らない。
 # - 自分のシェルの `set +o` を `own-set` へ
 # - 子の bash(`"$BASH" -c`)の `set +o` を `child-set` へ
@@ -17,7 +17,7 @@
 # 根は 3 つ。どれも頭の写しを置き、lib だけを変える。
 # - 本物の根: lib を元と同じ根からのパスへ写す(O・C・P・R・A)
 # - 読めない根: lib を置かない(N)
-# - 偽の根: lib の代わりに、何もせずに 0 を返す `restore_default_shell_options` だけを定義する偽の lib を置く(対照の Q)
+# - 偽の根: lib の代わりに、何もせずに 0 を返す `reset_inherited_shell_state` だけを定義する偽の lib を置く(対照の Q)
 # 頭の写しは、根をカレントにして、標準入力を空にし、`SHELLOPTS`・`POSIXLY_CORRECT`・`BASHOPTS` を外した環境にケースの変数を足して、
 # `"$BASH" <根からのパス> <書き出し場所>` で走らせる(A・QA は `"$BASH"` の後ろにコマンドラインのオプションを足す)。既定の `set -o` は、
 # 環境を空にして起こした bash の `set +o`。`SHELLOPTS` に並べる並びは `cases-fixtures.sh` の `raised_set_options_of`。
@@ -54,7 +54,7 @@
 # | QA:<パス> | A | コマンドラインのオプションと `SHELLOPTS=emacs` を付けて走らせると、頭の後の自分の `set +o` は表 `command_line_set_options` の行と `set -o emacs` をすべて持つ |
 # | QP | P | 一覧の最初の使う側を `POSIXLY_CORRECT=1` を付けて走らせると、頭の後は posix で、子の bash の `POSIXLY_CORRECT` は 1 |
 #
-# 使い方: bash harness/githooks/lib/inherited-set-options-cases.sh
+# 使い方: bash harness/githooks/lib/inherited-shell-state-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。既定の `set -o` を読めない・`SHELLOPTS` に並べるものが 1 つも無ければ、
 # ケースを走らせずに NG の行を出して exit 1。
 
@@ -69,7 +69,7 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
-lib_path=harness/githooks/lib/default-shell-options.sh
+lib_path=harness/githooks/lib/inherited-shell-state.sh
 
 # R の期待が `2 個(nounset,pipefail)` でない使う側。1 行 `<根からのパス>|<頭の後の自分の set -o の、既定と違うもの>`。
 own_set_options="$(cat <<'own_set_options'
@@ -110,7 +110,7 @@ unreadable_root="$work/unreadable"
 fake_root="$work/fake"
 mkdir -p "$real_root/${lib_path%/*}" "$unreadable_root" "$fake_root/${lib_path%/*}" || exit 1
 cp -- "$repo_root/$lib_path" "$real_root/$lib_path" || exit 1
-printf '%s\n' 'restore_default_shell_options() { return 0; }' >"$fake_root/$lib_path" || exit 1
+printf '%s\n' 'reset_inherited_shell_state() { return 0; }' >"$fake_root/$lib_path" || exit 1
 
 # 使う側の頭の写しを、根の下の元と同じ根からのパスへ置く(写し方はこの判定表の冒頭)。
 #
@@ -128,7 +128,7 @@ place_head_copy() {
         exit
       }
       { print }
-      $0 ~ /^restore_default_shell_options[[:space:]]/ { restored = 1 }
+      $0 ~ /^reset_inherited_shell_state[[:space:]]/ { restored = 1 }
       END { exit restored ? 0 : 1 }
     ' "$repo_root/$1" || return 1
     cat <<'OBSERVING'

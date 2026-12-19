@@ -9,7 +9,7 @@
 # その木には、検査の表にある lib と同じ根からのパスの偽の lib と、その一覧のとおりに lib を読み込んで名前を使う使う側を置く。
 # - `harness/githooks/lib/`: 偽の lib `rust-lexical.sh`・`rust-tokens.sh`・`test-file-path.sh`・`io-places.sh`・`disallowed-clippy.sh`・
 #   `crate-src-root.sh`・`pair-brackets-check.sh`・`cargo-metadata.sh`・`files-by-name.sh`・`root-directory.sh`・`listed-place.sh`・
-#   `default-shell-options.sh` と、使う側 `alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・
+#   `inherited-shell-state.sh` と、使う側 `alder.sh`・`birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・
 #   `beech.sh`・`linden.sh`・`holly.sh`・`poplar.sh`
 # - `.github/scripts/lib/`: 偽の lib `usage.sh`・`commit-range.sh`。使う側は `.github/scripts/hazel.sh`
 # - `harness/deps/lib/`: 偽の lib `publish-age.sh`。使う側は `harness/deps/yew.sh` と、`../../harness/deps/lib/publish-age.sh` で読み込む
@@ -273,8 +273,8 @@ place_tree() {
   place_sourcing_user linden.sh root-directory.sh <<<'cwd_part' || return 1
   place_single_user_lib listed-place.sh holly.sh "listed_part='l'" || return 1
   place_sourcing_user holly.sh listed-place.sh <<<'listed="$listed_part"' || return 1
-  place_single_user_lib default-shell-options.sh poplar.sh "shell_options_part() { :; }" || return 1
-  place_sourcing_user poplar.sh default-shell-options.sh <<<'shell_options_part' || return 1
+  place_single_user_lib inherited-shell-state.sh poplar.sh "shell_options_part() { :; }" || return 1
+  place_sourcing_user poplar.sh inherited-shell-state.sh <<<'shell_options_part' || return 1
   place_in_lib_dir alder.sh <<'SH' || return 1
 #!/usr/bin/env bash
 . "$(dirname -- "$0")/rust-lexical.sh"

@@ -14,7 +14,7 @@
 # 使い方: bash harness/githooks/lib/nested-value-if.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 照らすファイルと字句の分け方は `pair-brackets-check.sh` の冒頭、出力・終了コード・検査できない理由はその
 # `show_pair_brackets_check_violations`(検査の名前は `nested-value-if`)。隣の `pair-brackets-check.sh` を読み込めない
-# ときと、既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)ときも、
+# ときと、既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)ときも、
 # そのことを同じ形で標準エラーへ出して exit 2。違反の行は次の形。
 #   <ファイル>:<行>: 値として使う if の中の if
 #   <ファイル>:<行>: 値として使う if の else if
@@ -106,8 +106,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options nested-value-if || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state nested-value-if || exit 2
 set -uo pipefail
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 

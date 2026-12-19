@@ -48,7 +48,7 @@
 #   `exposable_spellings` の読み終えた行を読めず、同じ最初の段に違う結ぶものがあるかを確かめられない(here-string を一時ファイルに
 #   書けないときなど) / `exposable_spellings` から出してよい型を 1 つも読めない(空のときや、here-string を一時ファイルに書けないとき) /
 #   走査(find・xargs・awk)か sort に失敗した /
-#   既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)
+#   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)
 #
 # 照らすファイル: `<根>/crates` の下の `.rs` のうち、根からのパスが `io_places` に当たり、`test-file-path.sh` の
 # `is_test_file_path` に当たらないもの。
@@ -199,8 +199,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options driver-public-api || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state driver-public-api || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"

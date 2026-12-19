@@ -9,7 +9,7 @@
 # 違反があれば、見出しの下に `Cargo.toml:<行>: <行の中身>` をファイルの行の順に出し、exit 1。
 # 検査できないときは、理由を `workspace-lint-levels: <理由>` で標準エラーへ出して exit 2。理由は
 # `<根>/Cargo.toml` が読めるファイルでない(無い・ディレクトリ・読む権限が無い)/ 走査(awk)に失敗した /
-# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
+# 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)、のどれか。
 #
 # 拾う行
 # - 行を上から読み、見出しの行(字下げの後が `[`)で今の表を切り替える。最初の見出しより前は根の表
@@ -62,8 +62,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options workspace-lint-levels || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state workspace-lint-levels || exit 2
 set -uo pipefail
 
 root="${1:-.}"
