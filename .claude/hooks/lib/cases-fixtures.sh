@@ -21,6 +21,8 @@
 # そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # 環境に `BASHOPTS=<オプション>` を付けて起こした bash がそのオプションを立てて走るかを見るものと、それが成り立たずに飛ばしたケースの行を出すもの
 # (オプションを nocasematch に決めたそれぞれを含む)、
+# `shopt -p`・`set +o` の出力から `compat<数字>` の行を除くものと、既定と値の違うオプションの名前を並べるものと、その並びを照らす答えの
+# 形で出すもの、既定の `set +o` の出力から `SHELLOPTS` に並べるオプションの並びを組むもの、
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むものと、その行が照らした判定(`got=` の値か、ok の行なら
@@ -933,6 +935,49 @@ nocasematch_inherited_from_bashopts() {
 # $@ ケース名
 report_skipped_nocasematch_cases() {
   report_skipped_bashopts_cases nocasematch "$@"
+}
+
+# `shopt -p` の出力から `compat<数字>` の行を除く。
+#
+# 標準入力: `shopt -p` の出力
+without_compat_lines() {
+  awk '$3 !~ /^compat[0-9]+$/'
+}
+
+# `shopt -p` か `set +o` の出力のうち、既定と値の違うオプションの名前を、並べ替えて `,` でつないで出す(`compat<数字>` の行は両側から
+# 除く)。既定に無い行・既定にあって渡した出力に無い行も、違うものに数える。
+#
+# $1 既定の、同じコマンドの出力
+# $2 照らす出力
+differing_options_of() {
+  LC_ALL=C comm -3 <(without_compat_lines <<<"$1" | LC_ALL=C sort) <(without_compat_lines <<<"$2" | LC_ALL=C sort) |
+    awk '{ print $3 }' | grep -v '^$' | LC_ALL=C sort -u | paste -sd ',' -
+}
+
+# 既定と違うオプションの名前の並びを、照らす答えの形 `<数> 個(<名前>,…)` で出す。1 つも無ければ `無し`。
+#
+# $1 `differing_options_of` の出力
+differing_answer_of() {
+  local names="$1" count
+  if [ -z "$names" ]; then
+    echo 無し
+    return 0
+  fi
+  count="$(tr ',' '\n' <<<"$names" | wc -l)"
+  printf '%s 個(%s)\n' "${count//[[:space:]]/}" "$names"
+}
+
+# 既定で立っていない `set -o` のオプションのうち、次を除いたすべての名前を、既定の `set +o` の出力の順に `:` でつないで出す
+# (`SHELLOPTS` に並べて起こす並び)。1 つも無ければ空の行を出す。
+# - `noexec`・`onecmd`: 立てて起こすと、起こされたスクリプトは何も走らせない・最初の行だけを読んで終わるので、スクリプトの中からは
+#   戻せない
+# - `emacs`: `vi` と片方しか立たない(`SHELLOPTS` の後に並べたほうが立つ)ので、`vi` だけを並べる
+# - `posix`: `allexport` の後ろに並べると、posix が代入する `POSIXLY_CORRECT` が export され、それを環境に持って起こされた子の bash は
+#   posix のほかに `SHELLOPTS` のオプションを立てない
+#
+# $1 既定の `set +o` の出力(環境を空にして起こした bash の答え)
+raised_set_options_of() {
+  awk -v unlisted='^(noexec|onecmd|emacs|posix)$' '$2 == "+o" && $3 !~ unlisted { print $3 }' <<<"$1" | paste -sd ':' -
 }
 
 # 渡した文の `@<英字>@`(`@cd@`・`@skip@` など)を、前後の `@` を外した綴りに戻して出す。字句で照らす判定表は、照らす綴りを

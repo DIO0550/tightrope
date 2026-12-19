@@ -4,7 +4,8 @@
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、スクリプトのループに読ませる
 # ヒアドキュメントの中身を読む `loop_heredoc_of` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
-# 根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
+# 根の下の `*.sh` を並べる `shell_scripts_of` と、既定の `set +o` の出力から `SHELLOPTS` に並べるオプションの並びを組む
+# `raised_set_options_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
 # 付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばした
 # ケースの行を出す `report_skipped_bashopts_cases` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
@@ -53,6 +54,9 @@
 #   (`repeated_bytes_answer_of`)。B1 は 1 行、B2 は改行を含む並びを渡す
 # - H1: `shell_scripts_of` は、`pipefail` を下ろしたシェルから呼んでも、一覧を出してから落ちる `find` で 0 以外を返す
 #   (`listing_status_with_failing_find_of`)
+# - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
+#   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
+#   (`raised_set_options_answer_of`)
 # - P2・Z1・Z2: `report_skipped_cases` は、ケース名ごとに飛ばしたことの行を出して 0 で終わり、理由が空・ケース名が無ければ
 #   何も出さずに標準エラーへ出して 2 を返す(`skipped_cases_result_of`)。期待の行は `@skip@` と書いて `spelled_out` で戻す
 #   (書いたままにすると `harness/githooks/lib/skipped-case-lines-cases.sh` に掛かる)
@@ -593,6 +597,42 @@ quoted_stderr_text='$HOME "二重" `逆` \ '"'"'単'"'"' 終わり'
 place_stderr_text_program quoted-text 3 "$quoted_stderr_text" || exit 1
 report 'exit=3 same=yes' "$(stderr_text_result_of "$work/framing/quoted-text.sh" "$quoted_stderr_text")" \
   "W18 place_program_with_stderr_text で置いたプログラムは、\$HOME・二重引用符・逆引用符・バックスラッシュ・単引用符を含む文字列を、そのまま標準エラーへ出して渡した 3 で終わる"
+
+
+# SHELLOPTS に並べるオプションの並びを組む
+
+# `raised_set_options_of` に渡した既定の `set +o` の出力から組んだ並びを照らし、`欠け <名前>,…・余り <名前>,…` を出す(どちらも
+# 無ければ `無し`)。欠けは、要る名前のうち並びに無いもの。余りは、emacs・posix・noexec・onecmd と、渡した出力の `set -o` の行の
+# 名前のうち、並びにあるもの。
+#
+# $1 既定の `set +o` の出力
+# $2 要る名前(空白区切り)
+raised_set_options_answer_of() {
+  local listed name missing=() extra=()
+  listed=":$(raised_set_options_of "$1"):"
+  for name in $2; do
+    [[ "$listed" == *":$name:"* ]] || missing+=("$name")
+  done
+  for name in emacs posix noexec onecmd $(awk '$2 == "-o" { print $3 }' <<<"$1"); do
+    [[ "$listed" == *":$name:"* ]] && extra+=("$name")
+  done
+  printf '欠け %s・余り %s\n' "$(names_or_none_of ${missing[@]+"${missing[@]}"})" "$(names_or_none_of ${extra[@]+"${extra[@]}"})"
+}
+
+# 渡した名前を `,` でつないで出す。1 つも無ければ `無し`。
+#
+# $@ 名前
+names_or_none_of() {
+  if [ "$#" -eq 0 ]; then
+    echo 無し
+    return 0
+  fi
+  (IFS=,; echo "$*")
+}
+
+default_set_options="$(exec -c "$BASH" -c 'set +o')"
+report '欠け 無し・余り 無し' "$(raised_set_options_answer_of "$default_set_options" 'keyword noglob errexit allexport xtrace')" \
+  "O1 raised_set_options_of は、既定で立っていない keyword・noglob・errexit・allexport・xtrace を並べ、emacs・posix・noexec・onecmd と既定で立っているものを並べない"
 
 
 # ツリーと組み方の組ごとにコマンドを同時に走らせる
