@@ -41,7 +41,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/gh-pr-merge-command.sh` | `post-merge-review.sh` | 区切った 1 つずつの先頭が `gh pr merge` か（`--auto` / `--disable-auto` は除く）を見る |
 | `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`。jq を使わず bash の組み込みだけで読む |
 | `lib/firings-log.sh` | `record-firings.sh` / `block-parent-session-edit.sh` | 発火ログのパスを組み立てる `firings_log_path <session_id>` |
-| `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` | 受け継いだ `set -o` を、環境を空にして起こした bash の既定へ戻す `reset_inherited_shell_settings`（「受け継いだ `set -o` を戻す」） |
+| `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` | 受け継いだシェルの設定を消して既定へ戻す `reset_inherited_shell_settings`（消すもの・戻すものは lib の冒頭。「受け継いだシェルの設定を戻す」） |
 | `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出し（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
 | `lib/cases-report-cases.sh` | `harness/githooks/pre-push` | `cases-report.sh` 自身の判定表。`cases-report.sh` を source する判定表の最後の文が `exit "$cases_failed"` かも見る |
 | `lib/table-sourcing-cases.sh` | `harness/githooks/pre-push` | 判定表（`*-cases.sh`）が共有の lib（`cases-*.sh`）を読む行が 0 以外の exit で終わるかを照らし、lib の末尾を壊した写しで `chained-conditions-cases.sh` が 1 で終わるかを見る |
@@ -54,7 +54,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と `lib-users.sh` の表のディレクトリの `*.sh` を写す `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つのケースの判定を読む `verdict_of_case` と、`reported_decision_of_case`・`loop_heredoc_of`(何を見るかは `lib/cases-fixtures-cases.sh` の冒頭)と、根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばしたケースの行を出す `report_skipped_bashopts_cases` と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の判定表。写す 2 つは何を写し、どんなときに 1 を返すかを、`case_line_of` はどの行を選び、どんなときに `該当 <行数> 行` を出して 1 を返すかを、`verdict_of_case` はどの行の判定を読むかを、`shell_scripts_of` は呼び出し側が `pipefail` を下ろしていても、`find` が一覧を出してから落ちれば 0 以外を返すかを、`report_skipped_cases` はケース名ごとにどの行を出し、どんなときに 2 を返すかと、`cases_reported`・`cases_failed` を変えないことを、`shell_option_inherited_from_bashopts` は渡した bash が BASHOPTS を受け継がなければ 0 以外を返すかを、`report_skipped_bashopts_cases` はオプションの名前を理由に入れた行を出し、名前が空なら 2 を返すかを、`run_in_parallel_per_tree` は組ごとの出力の受け方・同時に走ること・標準エラーを出す順・返す終了コード・中断されたときの止まり方を、`remove_ignoring_interrupts` は片付けの途中に SIGINT が届いても一時ディレクトリを消し、中断されたなら 130、普通に終わったならそのスクリプトの終了コードで終わるかを見る |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
-| `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックを、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが戻す行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだ `set -o` を戻す」） |
+| `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックを、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが戻す行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
 
 **部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
 （`post-merge-review.sh` の MCP のマージは `gh-pr-merge-command.sh` を使わないので、それが無くても促す）。
@@ -71,18 +71,29 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 落とすのは部品そのもので、読めない間にフックがしなかったこと（止める・促す・記録する）を後から拾えるかは、
 フックが発火しないときと同じ（「カバー範囲と残る穴」）。
 
-## 受け継いだ `set -o` を戻す
+## 受け継いだシェルの設定を戻す
 
-**`lib/inherited-shell-settings.sh` を読むフック(上の部品の表のその行の「使う側」)は、受け継いだ `set -o` を既定へ戻してから自分の
-`set -uo pipefail` を立てる。** 読み方と呼び方・戻すもの・読めない・戻せないときの終わり方は lib の冒頭が持つ。`.claude/hooks` の
-直下のフック(`*-test.sh` を除く)が、戻さないフックのほかはこの形を持つかを `lib/hook-inherited-shell-settings-cases.sh` が字句で照らす。
-戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。harness の側で同じことをするのは
-`harness/githooks/lib/default-shell-options.sh`(使う側は lib の冒頭。`set -o` に加えてシェルオプションも戻す)。
+**`lib/inherited-shell-settings.sh` を読むフック(上の部品の表のその行の「使う側」)は、受け継いだシェルの設定を消して既定へ戻してから
+自分の `set -uo pipefail` を立てる。** 消すもの・戻すもの、読み方と呼び方・読めない・戻せないときの終わり方は lib の冒頭が持つ。
+`.claude/hooks` の直下のフック(`*-test.sh` を除く)が、戻さないフックのほかはこの形を持つかを `lib/hook-inherited-shell-settings-cases.sh`
+が字句で照らす。戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。戻さないフックは、受け継いだ関数と、後で起こす子の
+bash が読む `BASH_ENV` もそのまま使う。harness の側で同じことをするのは 2 か所で、関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` を消すのは
+`harness/githooks/pre-push` の最初の文(`set -o` も戻す)、`set -o` とシェルオプションを戻すのは
+`harness/githooks/lib/default-shell-options.sh`(使う側は lib の冒頭)。
 
-戻さないもの: `BASHOPTS`(シェルオプション)・`BASH_ENV`・export された関数・`FUNCNEST`・`TMOUT`。
+lib の冒頭に並べたもののほか(`BASHOPTS` のシェルオプション・`BASH_COMPAT`・`GLOBIGNORE`・ロケールなど)は戻さない。
 
-防げないもの(戻す行より前に効くもの)。
+防げないもの(戻す行より前に効くものと、戻す行が消せないもの)は次のとおり。
 
+- フック自身が起動時に読む `BASH_ENV`: それが `exit` してフックを終えることと、戻さないもの(`IFS` など)を変えることは防げない。
+  そこで定義した関数と、そこで代入した `FUNCNEST`・`TMOUT`・`BASH_ENV`・立てた `set -o` は戻す行が戻すが、readonly を付けたもの
+  (関数・`FUNCNEST`・`TMOUT`・`BASH_ENV`)は消せずに残る(`export BASH_ENV; readonly BASH_ENV` とすると、後で起こす子の bash も
+  その `BASH_ENV` を読む)
+- 受け継いだ関数 `cd`・`dirname`・`pwd`・`command`: 置き場の行と読む行が戻す行より前で呼ぶので、0 を返すそれらの下では lib を読めずに
+  何もせず 0 で終わる。`command` は戻す行も関数を消す前に呼ぶので、素通しする関数 `command` でも `FUNCNEST=1` と組むと、戻す行が
+  その深さを超えて止まり、`FUNCNEST=1` が残る(`pre-push-check.sh` は検査を呼ばずに 0 で終わる)
+- `POSIXLY_CORRECT` で受け継いだ posix: 識別子でない名前の関数(環境の `BASH_FUNC_my-f%%` など)は取り込まれず `declare -F` に出ない
+  ので、戻す行が消せずに環境に残り、後で起こす子の bash が取り込む
 - 受け継いだ noexec・onecmd: どのフックも判定まで届かずに 0 で終わる(noexec は何も走らせず、onecmd は最初の 1 文だけで終える)。
   `hook-canary.sh` も止めずに通すので、フックが発火していないときと同じ見え方になる
 - 戻す行より前の行が、受け継いだもので走った痕
@@ -90,8 +101,8 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
     symlink の綴りで書いたリポジトリの中のパスを外と読んで通す
   - xtrace・verbose: 戻す行までの行を標準エラーへ出す。root でないときに受け継いだ xtrace(`SHELLOPTS`)と `PS4` の組では、戻す行が
     xtrace を下ろすまで、`PS4` のコマンド置換が走る
-  - allexport: 戻す前に代入した変数(置き場)と読んだ関数(`reset_inherited_shell_settings`)が export されたまま残り、後で起こす子の
-    環境に入る
+  - allexport: 戻す前に代入した変数(置き場)が export されたまま残り、後で起こす子の環境に入る(読んだ関数は戻す行が消すので
+    残らない)
 
 ## 強制力の序列
 

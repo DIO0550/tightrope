@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 #
-# フックが受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT` と、`bash -x` などのコマンドラインのオプション)を、
-# 環境を空にして起こした bash 自身(`$BASH`)が答える `set +o` の既定へ戻す関数 `reset_inherited_shell_settings`。既定と違うものを
-# すべて戻し、戻す行より前に呼ぶ側が立てた `set -o` も既定へ戻す。posix を下ろすと `POSIXLY_CORRECT` も消える(bash 5.2 で
-# 確かめた)。戻した後は `SHELLOPTS` の export を外すので、後で起こす子の bash は呼ぶ側が立てた `set -o` を受け継がずに自分の既定で
-# 走る。
+# フックが受け継いだシェルの設定を消して戻す関数 `reset_inherited_shell_settings`。消すもの・戻すものは次のとおりで、それ以外は戻さない。
+# - 関数: 呼んだ時点で定義されているものをすべて消す(export されて受け継いだもの・フック自身が起動時に読んだ `BASH_ENV` が定義した
+#   もの・呼ぶ前に定義したもの)。readonly を付けたものを除く
+# - `FUNCNEST`・`TMOUT`・後で起こす子の bash が読む `BASH_ENV`: 消す。readonly を付けたものを除く
+# - `set -o` のオプション(`SHELLOPTS` と、`bash -x` などのコマンドラインのオプション): 環境を空にして起こした bash 自身(`$BASH`)が
+#   答える `set +o` の既定へ、既定と違うものをすべて戻す。戻す行より前に呼ぶ側が立てた `set -o` も既定へ戻す。戻した後は `SHELLOPTS`
+#   の export を外すので、後で起こす子の bash は呼ぶ側が立てた `set -o` を受け継がずに自分の既定で走る
+# - `POSIXLY_CORRECT`: posix を下ろすと消える(bash 5.2 で確かめた)
+#
+# 関数を消すまでは、組み込みを、同じ名前の関数に乗っ取られないよう `command` を付けて呼ぶ。
 #
 # 呼ぶ側との約束
 # - 自分の置き場を決める行の次の行で、lib を `command .` で読み、読めなければ `|| exit 0` で終える(`command .` は、読めなければ
@@ -12,13 +17,19 @@
 # - その次の行で `reset_inherited_shell_settings || exit 0` と呼ぶ(戻せなければ 0 で終える)
 # - 自分の `set -uo pipefail` の行は、戻す行の次の行に置く(間にコメントと空行は挟んでよい)
 #
-# 使う側と、戻さないもの・防げないものは `.claude/hooks/README.md`「受け継いだ `set -o` を戻す」。
+# 使う側と、戻さないもの・防げないものは `.claude/hooks/README.md`「受け継いだシェルの設定を戻す」。
 
-# 受け継いだ `set -o` のオプションを、走っている bash の既定へ戻し、`SHELLOPTS` の export を外す。
+# 受け継いだシェルの設定を、この lib の冒頭のとおりに消して戻す。
 #
-# 戻り値: 環境を空にして起こした bash が起きない・失敗した・答えが空なら 1(`set -o` のオプションを変えない)。そうでなければ 0
+# 戻り値: 環境を空にして起こした bash が起きない・失敗した・答えが空なら 1(関数と変数はもう消していて、`set -o` のオプションは
+# `noglob` を立てたほかは変えない)。そうでなければ 0
 reset_inherited_shell_settings() {
-  local default_set_options
+  command local IFS=$'\n' function_line default_set_options
+  command set -f
+  for function_line in $(command declare -F); do
+    command unset -f -- "${function_line##* }"
+  done
+  command unset FUNCNEST TMOUT BASH_ENV
   default_set_options="$(exec -c "$BASH" -c 'set +o')" || default_set_options=''
   if [ -z "$default_set_options" ]; then
     return 1
