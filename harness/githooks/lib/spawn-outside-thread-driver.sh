@@ -33,6 +33,11 @@
 #
 # 連想配列など bash 4 以降の機能は使わない。
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf 'spawn-outside-thread-driver: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state spawn-outside-thread-driver || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -41,10 +46,6 @@ exit_unavailable() {
   exit 2
 }
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state spawn-outside-thread-driver || exit 2
-set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/listed-place.sh" || exit_unavailable "$here/listed-place.sh を読み込めません"
 . "$here/disallowed-clippy.sh" || exit_unavailable "$here/disallowed-clippy.sh を読み込めません"

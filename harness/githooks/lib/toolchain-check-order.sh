@@ -51,6 +51,11 @@
 #   `run.working-directory`)。ステップの `shell:` / `working-directory:` は許可しないキーなので、そのステップを検査と数えない
 # - ジョブの `if:` / `continue-on-error:` とワークフローの `on:`(toolchain の検査に限らず、すべての検査を外す形)
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf 'toolchain-check-order: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state toolchain-check-order || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -59,10 +64,6 @@ exit_unavailable() {
   exit 2
 }
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state toolchain-check-order || exit 2
-set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 
 # 標準入力に 1 行 1 つで受けた、カレントディレクトリからの `./` で始まるワークフローのパスを並びのまま読み、違反の行を出す。

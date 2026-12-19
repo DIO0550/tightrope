@@ -97,6 +97,11 @@
 
 check_name=nested-value-if
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf '%s: %s を読み込めません\n' "$check_name" "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state nested-value-if || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -105,10 +110,6 @@ exit_unavailable() {
   exit 2
 }
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state nested-value-if || exit 2
-set -uo pipefail
 . "$here/pair-brackets-check.sh" || exit_unavailable "$here/pair-brackets-check.sh を読み込めません"
 
 heading='値として使う if(三項演算子に当たる式)の中に if があります(else if の連鎖は match か関数へ、枝の中の if は名前を付けた変数か関数へ出し、戻り値の型を書いた関数の本体の末尾の if は外側の if を早期 return に反転させます。値と読む位置・直し方・見ない形は harness/githooks/lib/nested-value-if.sh の冒頭)'

@@ -53,6 +53,11 @@
 #   cargo が manifest を読めずに落ちる
 # - lint の表の `priority` の値と、lint の名前(clippy にも rustc にも無い名前でも落とさない)
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf 'workspace-lint-levels: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state workspace-lint-levels || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -60,11 +65,6 @@ exit_unavailable() {
   printf 'workspace-lint-levels: %s\n' "$1" >&2
   exit 2
 }
-
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state workspace-lint-levels || exit 2
-set -uo pipefail
 
 root="${1:-.}"
 manifest="$root/Cargo.toml"

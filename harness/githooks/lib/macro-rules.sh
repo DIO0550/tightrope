@@ -44,6 +44,11 @@
 # - `folder-deps.sh` の見ない形に当たる書き方で src の外のファイルを取り込む経路(行頭が `//` の行の中の
 #   `include!` など)
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf 'macro-rules: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state macro-rules || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -52,10 +57,6 @@ exit_unavailable() {
   exit 2
 }
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state macro-rules || exit 2
-set -uo pipefail
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 
 root="${1:-.}"

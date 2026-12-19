@@ -77,21 +77,23 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 自分の `set -uo pipefail` を立てる。** 消すもの・戻すもの、読み方と呼び方・読めない・戻せないときの終わり方は lib の冒頭が持つ。
 `.claude/hooks` の直下のフック(`*-test.sh` を除く)が、戻さないフックのほかはこの形を持つかを `lib/hook-inherited-shell-settings-cases.sh`
 が字句で照らす。戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。戻さないフックは、受け継いだ関数と、後で起こす子の
-bash が読む `BASH_ENV` もそのまま使う。harness の側で同じことをするのは 2 か所で、関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` を消すのは
-`harness/githooks/pre-push` の最初の文(`set -o` も戻す)、`set -o` とシェルオプションを戻すのは
-`harness/githooks/lib/inherited-shell-state.sh`(使う側は lib の冒頭)。
+bash が読む `BASH_ENV` もそのまま使う。harness の側で同じことをするのは `harness/githooks/pre-push` の最初の文と
+`harness/githooks/lib/inherited-shell-state.sh` で、その lib が消すもの・戻すものと使う側は lib の冒頭、pre-push で起きることは
+`harness/githooks/README.md`「結果の読み方」が持つ。
 
-lib の冒頭に並べたもののほか(`BASHOPTS` のシェルオプション・`BASH_COMPAT`・`GLOBIGNORE`・ロケールなど)は戻さない。
+フックの lib(`lib/inherited-shell-settings.sh`)の冒頭に並べたもののほか(`BASHOPTS` のシェルオプション・`BASH_COMPAT`・`GLOBIGNORE`・
+ロケールなど)は戻さない。
 
 防げないもの(戻す行より前に効くものと、戻す行が消せないもの)は次のとおり。
 
 - フック自身が起動時に読む `BASH_ENV`: それが `exit` してフックを終えることと、戻さないもの(`IFS` など)を変えることは防げない。
   そこで定義した関数と、そこで代入した `FUNCNEST`・`TMOUT`・`BASH_ENV`・立てた `set -o` は戻す行が戻すが、readonly を付けたもの
   (関数・`FUNCNEST`・`TMOUT`・`BASH_ENV`)は消せずに残る(`export BASH_ENV; readonly BASH_ENV` とすると、後で起こす子の bash も
-  その `BASH_ENV` を読む)
+  その `BASH_ENV` を読む)。readonly を付けた `IFS` は、戻す行の `local` が標準エラーへ行を出し、既定でない値なら関数が消えずに残る
 - 受け継いだ関数 `cd`・`dirname`・`pwd`・`command`: 置き場の行と読む行が戻す行より前で呼ぶので、0 を返すそれらの下では lib を読めずに
   何もせず 0 で終わる。`command` は戻す行も関数を消す前に呼ぶので、素通しする関数 `command` でも `FUNCNEST=1` と組むと、戻す行が
-  その深さを超えて止まり、`FUNCNEST=1` が残る(`pre-push-check.sh` は検査を呼ばずに 0 で終わる)
+  その深さを超えて止まり、`FUNCNEST=1` が残る(`pre-push-check.sh` では、`git push` を見分ける `is_git_push_command` が中で呼ぶ関数が
+  その深さを超えて 1 を返すので、検査を呼ばずに 0 で終わる)
 - `POSIXLY_CORRECT` で受け継いだ posix: 識別子でない名前の関数(環境の `BASH_FUNC_my-f%%` など)は取り込まれず `declare -F` に出ない
   ので、戻す行が消せずに環境に残り、後で起こす子の bash が取り込む
 - 受け継いだ noexec・onecmd: どのフックも判定まで届かずに 0 で終わる(noexec は何も走らせず、onecmd は最初の 1 文だけで終える)。
