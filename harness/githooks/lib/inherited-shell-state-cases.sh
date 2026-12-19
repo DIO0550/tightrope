@@ -39,10 +39,9 @@
 # ケース
 # - L1: lib の `# 使う側` の一覧から使う側を 1 本以上読む
 # - N:<パス>: 読めない根で `SHELLOPTS=posix` を付けて走らせても、付けずに走らせたときと同じ終了コード・同じ標準エラーの最後の行で
-#   終わり、付けずに走らせたときの終了コードは 2 か 127(lib を読めないときの約束)。付けずに走らせたときの標準エラーの最後の行は、
-#   下の表 `reasonless_users` に無い使う側では理由の行(`<頭>: ` で始まる行。頭は使う側のファイル名から `.sh` を除いたもの)で、表の
-#   使う側では理由の行でない。答えは
-#   `受け継がない側 終了コード <n>(2・127 に<届いた / 届かない>)・理由の行 <有り / 無し>・posix の側 <同じ / 違う(…)>`
+#   終わる。付けずに走らせたときは(lib を読めないときの約束)、下の表 `reasonless_users` に無い使う側では終了コードが 2 で、標準エラーの
+#   最後の行が理由の行(`<頭>: ` で始まる行。頭は使う側のファイル名から `.sh` を除いたもの)。表の使う側では終了コードが 127 で、最後の
+#   行が理由の行でない。答えは `受け継がない側 終了コード <n>・理由の行 <有り / 無し>・posix の側 <同じ / 違う(…)>`
 # - O:<パス>: 本物の根で `raised_set_options_of` の並びを `SHELLOPTS` に付けて走らせても、頭の後の自分の `set -o` は付けずに
 #   走らせたときと同じ(期待は `無し`。違えば違うオプションを `cases-fixtures.sh` の `differing_answer_of` の形で出す)
 # - C:<パス>: 本物の根で `SHELLOPTS=noglob` を付けて走らせても、頭の後に起こした子の bash は既定と違う `set -o` を持たない
@@ -109,13 +108,18 @@ lib_path=harness/githooks/lib/inherited-shell-state.sh
 # R の期待が `2 個(nounset,pipefail)` でない使う側。1 行 `<根からのパス>|<頭の後の自分の set -o の、既定と違うもの>`。
 own_set_options="$(cat <<'own_set_options'
 .github/scripts/check-duplicate-issue-pr.sh|3 個(errexit,nounset,pipefail)
+.github/scripts/check-pr-closing-issue.sh|3 個(errexit,nounset,pipefail)
+harness/deps/resolve.sh|3 個(errexit,nounset,pipefail)
 own_set_options
 )"
 
-# lib を読めないときに理由の行を出さない使う側。1 行 `<根からのパス>`。
+# lib を読めないときに理由の行を出さずに 127 で終わる使う側(表に無い使う側は、理由の行を出して 2 で終わる)。1 行 `<根からのパス>`。
 reasonless_users="$(cat <<'reasonless_users'
 .github/scripts/check-duplicate-issue-pr.sh
+.github/scripts/check-pr-closing-issue.sh
+.github/scripts/check-red-commits.sh
 .github/scripts/lock-publish-age.sh
+.github/scripts/red-commits.sh
 .github/scripts/upsert-sticky-comment.sh
 reasonless_users
 )"
@@ -280,31 +284,29 @@ own_set_change_answer_of() {
 # $2 `SHELLOPTS=posix` を付けて走らせた書き出し場所
 # $3 使う側の根からのパス
 unreadable_lib_answer_of() {
-  local plain_status posix_status plain_line posix_line reached=届かない reason_line=無し posix_answer head
+  local plain_status posix_status plain_line posix_line reason_line=無し posix_answer head
   plain_status="$(cat "$1/status")"
   posix_status="$(cat "$2/status")"
   plain_line="$(tail -n 1 "$1/stderr")"
   posix_line="$(tail -n 1 "$2/stderr")"
-  case "$plain_status" in
-    2 | 127) reached=届いた ;;
-  esac
   head="${3##*/}"
   head="${head%.sh}"
   [[ "$plain_line" == "$head: "* ]] && reason_line=有り
   posix_answer="違う(終了コード $posix_status・標準エラーの最後の行 $posix_line)"
   [ "$plain_status/$plain_line" = "$posix_status/$posix_line" ] && posix_answer=同じ
-  printf '受け継がない側 終了コード %s(2・127 に%s)・理由の行 %s・posix の側 %s\n' "$plain_status" "$reached" "$reason_line" "$posix_answer"
+  printf '受け継がない側 終了コード %s・理由の行 %s・posix の側 %s\n' "$plain_status" "$reason_line" "$posix_answer"
 }
 
-# N の期待の理由の行。表 `reasonless_users` にある使う側なら `無し`、無ければ `有り`。
+# N の期待の、受け継がない側の終了コードと理由の行 `終了コード <n>・理由の行 <有り / 無し>`。表 `reasonless_users` にある使う側なら
+# `終了コード 127・理由の行 無し`、無ければ `終了コード 2・理由の行 有り`。
 #
 # $1 使う側の根からのパス
-expected_reason_line_of() {
+unreadable_lib_expectation_of() {
   if [ "$(row_count_of "$reasonless_users" "$1")" = 0 ]; then
-    echo 有り
+    echo '終了コード 2・理由の行 有り'
     return 0
   fi
-  echo 無し
+  echo '終了コード 127・理由の行 無し'
 }
 
 # P・QP の答え `posix <on / off>・子の POSIXLY_CORRECT <値>`。どちらかのファイルが無ければ `unreached_answer_of` の答え。
@@ -508,10 +510,9 @@ while IFS= read -r user; do
 
   run_head_copy "$unreadable_root" "$user" "$observed/unreadable-plain"
   run_head_copy "$unreadable_root" "$user" "$observed/unreadable-posix" SHELLOPTS=posix
-  plain_status="$(cat "$observed/unreadable-plain/status")"
-  report "受け継がない側 終了コード $plain_status(2・127 に届いた)・理由の行 $(expected_reason_line_of "$user")・posix の側 同じ" \
+  report "受け継がない側 $(unreadable_lib_expectation_of "$user")・posix の側 同じ" \
     "$(unreadable_lib_answer_of "$observed/unreadable-plain" "$observed/unreadable-posix" "$user")" \
-    "N:$user SHELLOPTS=posix を受け継いで lib を読めない使う側は、受け継がないときと同じ終了コード 2 か 127・同じ最後の行で終わり、受け継がないときの最後の行は表 reasonless_users に無い使う側でだけ理由の行"
+    "N:$user SHELLOPTS=posix を受け継いで lib を読めない使う側は、受け継がないときと同じ終了コード・同じ最後の行で終わり、受け継がないときは表 reasonless_users の使う側なら理由の行無しの 127、それ以外は理由の行有りの 2"
 
   run_head_copy "$real_root" "$user" "$observed/plain"
   run_head_copy "$real_root" "$user" "$observed/raised" SHELLOPTS="$raised_set_options"

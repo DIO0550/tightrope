@@ -12,12 +12,15 @@
 #
 # 終了コード:
 #   0 = 拾い終えた(Red が 0 件でも 0)
-#   2 = 引数が 2 つでない・引数をコミットへ解決できない(空・存在しない revision)・浅いクローン・`git log` が失敗した。
-#       どれも理由を標準エラーに出す
-#   127 = 読み込む `lib/usage.sh` / `lib/commit-range.sh` を読み込めない
-set -uo pipefail
+#   2 = 引数が 2 つでない・引数をコミットへ解決できない(空・存在しない revision)・浅いクローン・`git log` が失敗した・
+#       既定のシェルオプションへ戻せない。どれも理由を標準エラーに出す
+#   127 = 読み込む `harness/githooks/lib/inherited-shell-state.sh` / `lib/usage.sh` / `lib/commit-range.sh` を
+#         読み込めない
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
+reset_inherited_shell_state red-commits || exit 2
+set -uo pipefail
 . "$scripts_dir/lib/usage.sh" || exit 127
 . "$scripts_dir/lib/commit-range.sh" || exit 127
 
