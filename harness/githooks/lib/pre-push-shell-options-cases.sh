@@ -57,6 +57,9 @@
 #   子・孫の bash は読まない)。1 行も無ければ NG
 # - P15・P16: export された関数を付けて流しても、pre-push 自身のシェルも、pre-push が起こす検査の子の bash もそれを持たない
 # - P17・P18: `FUNCNEST=1`・`TMOUT=5` で流しても、pre-push が起こす検査の子の bash のそれぞれは `未設定`
+# - P19: P1〜P4 と別の使い捨てのリポジトリに、既定の `set -o` を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を無いパスの bash を起こす
+#   綴りへ書き換えた `pre-push` の写しを置いて流すと、標準エラーに `pre-push:` で始まる行を出し、検査を走らせずに終了コード 1 で終わる。
+#   書き換える綴りが写しの `pre-push` に無ければ NG
 # - P20・P21: P17・P18 と同じに流しても、pre-push 自身のシェルの `FUNCNEST`・`TMOUT` は `未設定`
 # - P22: `BASH_ENV` を付けて流しても、pre-push 自身のシェルは、そのファイルが定義した export しない関数を持たない
 # - P23: `BASHOPTS` を付けて流しても、pre-push が起こした子の bash が立てた shopt は孫の bash へ渡らない(孫は既定と違う shopt を持たない)
@@ -491,6 +494,18 @@ break_default_shell_options_copy() {
   mv -- "$lib.broken" "$lib"
 }
 
+# リポジトリの写しの `pre-push` の、既定の `set -o` を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリのルートから
+# 見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える(`cases-fixtures.sh` の `place_unstartable_empty_env_bash_copy`)。
+#
+# $1 リポジトリのルート
+#
+# 戻り値: 綴りが写しの `pre-push` に 1 つも無い・書き換えられなければ 1
+break_pre_push_copy() {
+  local hook="$1/harness/githooks/pre-push"
+  place_unstartable_empty_env_bash_copy "$hook" "$hook.broken" || return 1
+  mv -- "$hook.broken" "$hook"
+}
+
 # 書き換えた pre-push を流した結果を、`終了コード <数 / 不明>・標準エラーに pre-push: の行 <有り / 無し>・検査 <走った / 走らなかった>`
 # の形で出す。
 #
@@ -558,6 +573,18 @@ if break_default_shell_options_copy "$unstartable_repo"; then
   report "$unstartable_expected" "$(unstartable_answer_of "$unstartable" "$unstartable_status")" "$p5_label"
 else
   report "$unstartable_expected" '写しの default-shell-options.sh に書き換える綴り exec -c "$BASH" が無い' "$p5_label"
+fi
+
+p19_label="P19 既定の set -o を尋ねる bash を起こせない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
+unstartable_hook_repo="$work/unstartable-hook-repo"
+place_hook_repo "$unstartable_hook_repo" || exit 1
+if break_pre_push_copy "$unstartable_hook_repo"; then
+  enter_repo "$unstartable_hook_repo"
+  unstartable_hook="$work/unstartable-hook"
+  unstartable_hook_status="$(hook_status_of "$unstartable_hook" harness/githooks/pre-push)"
+  report "$unstartable_expected" "$(unstartable_answer_of "$unstartable_hook" "$unstartable_hook_status")" "$p19_label"
+else
+  report "$unstartable_expected" '写しの pre-push に書き換える綴り exec -c "$BASH" が無い' "$p19_label"
 fi
 
 enter_repo "$repo"
