@@ -4,9 +4,11 @@
 #
 # 使い捨てのクレートを実際に作って end-to-end で走らせる
 # （rules/testing.md「モックは使わない」「依存は実物を使い、結果の状態・戻り値を検証する」）。
+# ターゲットのディレクトリは、受け継いだ置き場を外して各クレートの下に置く。
 #
 # 使い方: bash .claude/hooks/post-edit-rust-test.sh
 set -euo pipefail
+unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
 
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 hook="$here/post-edit-rust.sh"
@@ -23,7 +25,9 @@ payload_of() {
 
 # 期待する終了コードと、出力に出るべき文言・出てはいけない文言を突き合わせる。
 # 落ちたテストの出力をそのまま出す（どの検査で落ちたのかを読み違えないため）。
+# 6 番目からはフックの環境に足す `<名前>=<値>`（無くてもよい）。
 # 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
+# フックへ標準入力を渡す形は `.claude/hooks/README.md`「`*-test.sh` がフックへ標準入力を渡す形」。
 #
 # Why（終了コードだけを見ない）: fmt で落ちても clippy で落ちても終了コードは 2 で揃うので、
 # どちらの段で落ちたのかを見ないと「fmt が落ちたら clippy を走らせない」を確かめられない。
@@ -33,10 +37,11 @@ expect_result() {
   local expected_message="$3"
   local unexpected_message="$4"
   local payload="$5"
+  shift 5
 
   local actual=0
   local output
-  output="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$workspace" bash "$hook" 2>&1)" || actual=$?
+  output="$(CLAUDE_PROJECT_DIR="$workspace" env "$@" bash "$hook" <<<"$payload" 2>&1)" || actual=$?
 
   local unexpected_shown=no
   [ -n "$unexpected_message" ] && [[ $output == *"$unexpected_message"* ]] && unexpected_shown=yes
@@ -168,6 +173,85 @@ expect_result "Cargo.lock の無いクレートでは、--locked で止まった
 lock_reason=""
 [ ! -e "${lockless}/Cargo.lock" ] || lock_reason="Cargo.lock が作られた"
 report "Cargo.lock の無いクレートで、Cargo.lock を作らない" "$lock_reason"
+
+# --- 受け継いだ BASH_ENV・関数・errexit ---
+# 子の bash を終える BASH_ENV は、`$0` がフック自身のときだけ何もしない。
+child_exit_bash_env="${workspace}/bash-env/child-exit"
+child_fail_bash_env="${workspace}/bash-env/child-fail"
+all_exit_bash_env="${workspace}/bash-env/all-exit"
+mkdir -p "${workspace}/bash-env"
+printf '%s\n' 'case "$0" in *post-edit-rust.sh) ;; *) exit 0 ;; esac' > "$child_exit_bash_env"
+printf '%s\n' 'case "$0" in *post-edit-rust.sh) ;; *) exit 3 ;; esac' > "$child_fail_bash_env"
+printf '%s\n' 'exit 0' > "$all_exit_bash_env"
+
+expect_result "子の bash を 0 で終える BASH_ENV を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$child_exit_bash_env"
+
+expect_result "子の bash を 3 で終える BASH_ENV を受け継いでも、警告の無いクレートでは 0 で終わる" \
+  0 "" "post-edit-rust: cargo clippy" "$(payload_of "${outer}/src/lib.rs")" BASH_ENV="$child_fail_bash_env"
+
+expect_result "0 を返す関数 jq を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_jq%%=() { return 0; }'
+
+expect_result "0 を返す関数 bash を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_bash%%=() { return 0; }'
+
+expect_result "1 を返す関数 cd を受け継いだフックは、clippy の警告があっても診断を返さずに 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_cd%%=() { return 1; }'
+
+expect_result "errexit を受け継いでも、JSON でない入力では何も走らせず 0 で終わる" \
+  0 "" "" 'not json' SHELLOPTS=errexit
+
+expect_result "errexit を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" SHELLOPTS=errexit
+
+expect_result "対照: すべての bash を 0 で終える BASH_ENV を受け継いだフックは、clippy の警告があっても 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$all_exit_bash_env"
+
+plain_output="$(BASH_ENV="$child_exit_bash_env" bash -c 'echo 子' 2>&1)" || :
+plain_reason=""
+[ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
+report "対照: 子の bash を 0 で終える BASH_ENV は、素の bash を何も出さずに終える" "$plain_reason"
+
+plain_status=0
+BASH_ENV="$child_fail_bash_env" bash -c : >/dev/null 2>&1 || plain_status=$?
+plain_reason=""
+[ "$plain_status" -eq 3 ] || plain_reason="終了コードが 3 ではなく ${plain_status}"
+report "対照: 子の bash を 3 で終える BASH_ENV は、素の bash を 3 で終える" "$plain_reason"
+
+plain_output="$(env 'BASH_FUNC_jq%%=() { return 0; }' bash -c 'jq -n 1' 2>&1)" || :
+plain_reason=""
+[ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
+report "対照: 0 を返す関数 jq を受け継いだ素の bash では、jq -n 1 が何も出さない" "$plain_reason"
+
+plain_output="$(env 'BASH_FUNC_bash%%=() { return 0; }' bash -c 'bash -c "echo x"' 2>&1)" || :
+plain_reason=""
+[ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
+report "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない" "$plain_reason"
+
+# --- lib/inherited-shell-settings.sh を読めない・戻せないフックの写し ---
+# lib を置かないフックの写しと、既定の set -o を尋ねる bash を起こせない lib(`place_unstartable_empty_env_bash_copy`)を置いた
+# フックの写し。起こせない lib の写しは、`./no-such-dir` の無い `$workspace` をカレントにして走らせる。
+# 対照は上の「clippy の警告があれば診断を返して 2 で終わる」。
+lib_less_hook="${workspace}/lib-less/post-edit-rust.sh"
+unstartable_hook="${workspace}/unstartable/post-edit-rust.sh"
+mkdir -p "${lib_less_hook%/*}" "${unstartable_hook%/*}"
+cp -- "$hook" "$lib_less_hook"
+cp -- "$hook" "$unstartable_hook"
+cd -- "$workspace"
+
+hook="$lib_less_hook" expect_result \
+  "lib/inherited-shell-settings.sh の無いフックは、clippy の警告があっても診断を返さずに 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")"
+
+unstartable_name="既定の set -o を尋ねる bash を起こせない lib を読んだフックは、clippy の警告があっても診断を返さずに 0 で終わる"
+if place_unstartable_empty_env_bash_copy "$here/lib/inherited-shell-settings.sh" \
+  "${unstartable_hook%/*}/lib/inherited-shell-settings.sh" 2>/dev/null; then
+  hook="$unstartable_hook" expect_result "$unstartable_name" \
+    0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")"
+else
+  report "$unstartable_name" "bash を起こせない lib の写しを置けない"
+fi
 
 if [ "$failures" -ne 0 ]; then
   echo "${failures} 件のテストが落ちました"
