@@ -44,8 +44,6 @@
 # - `folder-deps.sh` の見ない形に当たる書き方で src の外のファイルを取り込む経路(行頭が `//` の行の中の
 #   `include!` など)
 
-set -uo pipefail
-
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -55,8 +53,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options macro-rules || exit 2
+set -uo pipefail
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 
 root="${1:-.}"

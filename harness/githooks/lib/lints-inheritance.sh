@@ -31,11 +31,10 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
-set -uo pipefail
-
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || { echo "lints-inheritance: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
+command . "$here/default-shell-options.sh" || { echo "lints-inheritance: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
 restore_default_shell_options lints-inheritance || exit 2
+set -uo pipefail
 source "$here/cargo-metadata.sh" || {
   echo 'lints-inheritance: 隣の cargo-metadata.sh を読み込めません' >&2
   exit 2

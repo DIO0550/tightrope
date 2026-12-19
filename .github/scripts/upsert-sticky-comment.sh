@@ -36,14 +36,14 @@
 #
 # 探すのは marker で**始まる**コメントだけ。途中に含むだけで拾うと、marker の綴りを引用した
 # 人のコメントを差し替えてしまう。
-set -uo pipefail
 
 max_attempts=3
 retry_wait="${STICKY_COMMENT_RETRY_WAIT:-2}"
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
-. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
 restore_default_shell_options upsert-sticky-comment || exit 2
+set -uo pipefail
 . "$scripts_dir/lib/usage.sh" || exit 127
 
 temp_file_failed() {

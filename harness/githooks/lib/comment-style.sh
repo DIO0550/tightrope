@@ -12,11 +12,10 @@
 # `Why:` / `Why not:` / `Why not（..）:` で始まる doc の行。
 # `<根>` の下の `fixtures/` は解析対象のサンプルなので見ない。
 
-set -uo pipefail
-
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || { printf 'comment-style: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
+command . "$here/default-shell-options.sh" || { printf 'comment-style: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
 restore_default_shell_options comment-style || exit 2
+set -uo pipefail
 
 if [ "$#" -eq 0 ]; then
   printf 'comment-style: 根に検査するディレクトリ(crates など)を 1 つ以上渡してください（受け取った根の数: 0）\n' >&2

@@ -35,11 +35,10 @@
 # - CI では harness ジョブの pre-push で走る。check ジョブと pre-commit には置かない(設定ファイルは cargo を差し替えないので、
 #   check ジョブの fmt が通っても harness ジョブが落とす)
 
-set -uo pipefail
-
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || { printf 'rustfmt-config-files: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
+command . "$here/default-shell-options.sh" || { printf 'rustfmt-config-files: %s を読み込めません\n' "$here/default-shell-options.sh" >&2; exit 2; }
 restore_default_shell_options rustfmt-config-files || exit 2
+set -uo pipefail
 if ! . "$here/files-by-name.sh"; then
   printf 'rustfmt-config-files: %s を読み込めません\n' "$here/files-by-name.sh" >&2
   exit 2

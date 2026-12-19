@@ -13,8 +13,6 @@
 # 測るのは `test-file-path.sh` の一覧に当たる `*.rs`(一覧を共有する使う側は `test-file-path.sh` の冒頭)。行数は物理行で数え、
 # 末尾に改行の無い最後の行も 1 行、0 バイトのファイルは 0 行とする。上限は引数・環境変数で変えさせない。
 
-set -uo pipefail
-
 check_name=test-file-length
 
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
@@ -26,8 +24,9 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
+command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
 restore_default_shell_options test-file-length || exit 2
+set -uo pipefail
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/crate-src-root.sh" || exit_unavailable "$here/crate-src-root.sh を読み込めません"
 

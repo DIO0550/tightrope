@@ -48,11 +48,10 @@
 #   `target.<cfg>.linker`・`target.<triple>.runner` / `target.<cfg>.runner` は、リポジトリの中の設定ファイル(根の
 #   `target/` と `.git/` の下を除く)なら pre-push で `cargo-config-keys.sh` が落とす
 
-set -uo pipefail
-
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-. "$here/default-shell-options.sh" || { echo "rust-checks: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
+command . "$here/default-shell-options.sh" || { echo "rust-checks: $here/default-shell-options.sh を読み込めません" >&2; exit 2; }
 restore_default_shell_options rust-checks || exit 2
+set -uo pipefail
 check="${1:-}"
 case "$check" in
   fmt) command=(env -u RUSTFMT -u CARGO_ALIAS_FMT cargo fmt --check) ;;

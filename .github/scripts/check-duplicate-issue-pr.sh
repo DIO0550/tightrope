@@ -39,11 +39,11 @@
 #
 # 問い合わせ・再試行・`gh` の差し替えは `check-pr-closing-issue.sh` に倣う(同じ
 # `closingIssuesReferences` を読む検査で、5xx の再試行が要ることは実測済み)。
-set -euo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
-. "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
+command . "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
 restore_default_shell_options check-duplicate-issue-pr || exit 2
+set -euo pipefail
 
 fetch() {
   local attempt response
