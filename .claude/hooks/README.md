@@ -264,11 +264,11 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 無視された状態で起動した環境(GitHub Actions のランナー)では SIGPIPE で死なずに EPIPE の書き込みエラーで 1 を返して
 「終了コードが 0 ではなく 1」になる(bash は起動時に無視されていたシグナルを trap で戻せない)。
 
-- `session-url-notice-test.sh` はフックが標準入力を一度も読まないので `</dev/null`、`post-merge-review-test.sh` は
-  フックが jq が無ければ読む前に終わるので here-string
-- 残りの 3 本はパイプのまま。`hook-canary-test.sh` はフックが `read -d ''` で必ず読み切る。`pre-push-check-test.sh` の
-  フックは jq が、`post-edit-rust-test.sh` のフックは jq か cargo が無ければ読む前に終わるが、2 本とも入力を jq で組み、
-  `harness/githooks/pre-push` は前者を jq の要る区間で、後者を jq と cargo の要る区間で走らせる
+- `session-url-notice-test.sh`・`wire-githooks-test.sh` はフックが標準入力を一度も読まないので `</dev/null`、
+  `post-merge-review-test.sh` はフックが jq が無ければ読む前に終わるので here-string。`post-edit-rust-test.sh` も、フックが
+  jq か cargo が無ければ読む前に終わり、受け継いだ関数 `jq`・すべての bash を終える `BASH_ENV` の下では読まずに終わるので here-string
+- 残りの 2 本はパイプのまま。`hook-canary-test.sh` はフックが `read -d ''` で必ず読み切る。`pre-push-check-test.sh` の
+  フックは jq が無ければ読む前に終わるが、入力を jq で組み、`harness/githooks/pre-push` はそれを jq の要る区間で走らせる
 - here-string の仕組みは `lib/cases-report.sh` の冒頭と、上の節の「here-string で `grep` に渡さない」が持つ。違うのは
   一時ファイルに書けなかったときの倒れ方だけで、フックへ渡す側はフックが走らずに 1 で終わり「終了コードが 0 ではなく 1」の
   FAIL へ倒れる(`grep` に渡す側は不一致と読んで ok へ倒れうる)
@@ -285,7 +285,7 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 - `session-url-notice-test.sh` は入力が 2 バイトの `{}` なので、落ちるのは上書きを通る `printf '{}' |`・`echo '{}' |` へ
   戻したときだけ。`cat <<<… |`・`command printf`・`/usr/bin/printf` へ戻しても検査しない側へ倒れる
 - lib の関数の中の書き手には埋め草が付かないので、フックへ渡す書き手を lib の関数へ移すと検査しない側へ倒れる。
-  残りの 3 本も検査しない
+  残りの 4 本も検査しない
 
 ## 動作確認
 
@@ -296,6 +296,7 @@ bash .claude/hooks/pre-push-check-test.sh
 bash .claude/hooks/post-edit-rust-test.sh
 bash .claude/hooks/hook-canary-test.sh
 bash .claude/hooks/session-url-notice-test.sh
+bash .claude/hooks/wire-githooks-test.sh
 bash .claude/hooks/post-merge-review-test.sh
 
 # 判定表(design-composer から移したもの。`ok` だけなら期待どおり)
