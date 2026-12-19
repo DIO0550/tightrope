@@ -28,11 +28,12 @@
 # 層 3(ここ)にしか置けない。誰が編集したかはコミットに残らないので、git hooks と CI では代替できない
 # (.claude/hooks/README.md「カバー範囲と残る穴」)。
 #
-# 共有部品を読めなければ通す。読めないまま止める側に倒すと、サブエージェントかどうかも判定できずに
-# 全員の Edit / Write を止める。
-set -uo pipefail
-
+# 共有部品を読めなければ通す(受け継いだ set -o を戻せないときも同じ)。読めないまま止める側に倒すと、サブエージェントか
+# どうかも判定できずに全員の Edit / Write を止める。
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+command . "$hook_dir/lib/default-set-options.sh" || exit 0
+restore_default_set_options || exit 0
+set -uo pipefail
 repo_root="$(cd "$hook_dir/../.." && pwd)" || exit 0
 . "$hook_dir/lib/hook-input.sh" || exit 0
 . "$hook_dir/lib/firings-log.sh" || exit 0

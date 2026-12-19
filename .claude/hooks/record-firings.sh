@@ -24,9 +24,10 @@
 # リポジトリ内へログを置かないのは、作業ツリーが汚れて git status・pre-push 検査の
 # ノイズになる。ログはセッションと同じ寿命でよい(別セッションからの復元は
 # harness-record が「不明」と書く既存の扱いのまま)ので tmp に置く。
-set -uo pipefail
-
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+command . "$hook_dir/lib/default-set-options.sh" || exit 0
+restore_default_set_options || exit 0
+set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 . "$hook_dir/lib/firings-log.sh" || exit 0
 

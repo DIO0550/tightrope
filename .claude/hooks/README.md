@@ -41,6 +41,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/gh-pr-merge-command.sh` | `post-merge-review.sh` | 区切った 1 つずつの先頭が `gh pr merge` か（`--auto` / `--disable-auto` は除く）を見る |
 | `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`。jq を使わず bash の組み込みだけで読む |
 | `lib/firings-log.sh` | `record-firings.sh` / `block-parent-session-edit.sh` | 発火ログのパスを組み立てる `firings_log_path <session_id>` |
+| `lib/default-set-options.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` | 受け継いだ `set -o` を、環境を空にして起こした bash の既定へ戻す `restore_default_set_options`（「受け継いだ `set -o` を戻す」） |
 | `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出し（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
 | `lib/cases-report-cases.sh` | `harness/githooks/pre-push` | `cases-report.sh` 自身の判定表。`cases-report.sh` を source する判定表の最後の文が `exit "$cases_failed"` かも見る |
 | `lib/table-sourcing-cases.sh` | `harness/githooks/pre-push` | 判定表（`*-cases.sh`）が共有の lib（`cases-*.sh`）を読む行が 0 以外の exit で終わるかを照らし、lib の末尾を壊した写しで `chained-conditions-cases.sh` が 1 で終わるかを見る |
@@ -53,16 +54,44 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と `lib-users.sh` の表のディレクトリの `*.sh` を写す `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つのケースの判定を読む `verdict_of_case` と、`reported_decision_of_case`・`loop_heredoc_of`(何を見るかは `lib/cases-fixtures-cases.sh` の冒頭)と、根の下の `*.sh` を並べる `shell_scripts_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばしたケースの行を出す `report_skipped_bashopts_cases` と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の判定表。写す 2 つは何を写し、どんなときに 1 を返すかを、`case_line_of` はどの行を選び、どんなときに `該当 <行数> 行` を出して 1 を返すかを、`verdict_of_case` はどの行の判定を読むかを、`shell_scripts_of` は呼び出し側が `pipefail` を下ろしていても、`find` が一覧を出してから落ちれば 0 以外を返すかを、`report_skipped_cases` はケース名ごとにどの行を出し、どんなときに 2 を返すかと、`cases_reported`・`cases_failed` を変えないことを、`shell_option_inherited_from_bashopts` は渡した bash が BASHOPTS を受け継がなければ 0 以外を返すかを、`report_skipped_bashopts_cases` はオプションの名前を理由に入れた行を出し、名前が空なら 2 を返すかを、`run_in_parallel_per_tree` は組ごとの出力の受け方・同時に走ること・標準エラーを出す順・返す終了コード・中断されたときの止まり方を、`remove_ignoring_interrupts` は片付けの途中に SIGINT が届いても一時ディレクトリを消し、中断されたなら 130、普通に終わったならそのスクリプトの終了コードで終わるかを見る |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
+| `lib/hook-inherited-set-options-cases.sh` | `harness/githooks/pre-push` | `lib/default-set-options.sh` を読むフックを、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが戻す行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだ `set -o` を戻す」） |
 
 **部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
-（`post-merge-review.sh` の MCP のマージは部品を使わないので、そのまま促す）。無い・読めない部品は層 2・層 1 が落とす。
+（`post-merge-review.sh` の MCP のマージは `gh-pr-merge-command.sh` を使わないので、それが無くても促す）。
+`default-set-options.sh` は、それを読むフック(上の表のその行の「使う側」)がどの経路でも最初に読むので、読めないとそのフックは
+どの入力でも何もせずに exit 0 で終わる(`post-merge-review.sh` の MCP のマージも促さない)。無い・読めない部品は層 2・層 1 が落とす。
 コマンドの判定の部品（`command-segments.sh` / `git-push-command.sh` / `gh-pr-merge-command.sh`）は、
 `pre-push-check-test.sh` / `post-merge-review-test.sh` がそれぞれのフックと同じ部品を読むので、読めなければ 0 以外で終わる
 （層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。`hook-input.sh` / `firings-log.sh` は、それを読むフックを
 走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる
 （この 2 本は判定でフックの出力を jq で読むので jq が要り、層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。
+`default-set-options.sh` は、`verification-agent-cases.sh` / `parent-session-edit-cases.sh` と
+`hook-inherited-set-options-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` も `NG` になる
+（どれも jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`）。
 落とすのは部品そのもので、読めない間にフックがしなかったこと（止める・促す・記録する）を後から拾えるかは、
 フックが発火しないときと同じ（「カバー範囲と残る穴」）。
+
+## 受け継いだ `set -o` を戻す
+
+**`lib/default-set-options.sh` を読むフック(上の部品の表のその行の「使う側」)は、受け継いだ `set -o` を既定へ戻してから自分の
+`set -uo pipefail` を立てる。** 読み方と呼び方・戻すもの・読めない・戻せないときの終わり方は lib の冒頭が持つ。`.claude/hooks` の
+直下のフック(`*-test.sh` を除く)が、戻さないフックのほかはこの形を持つかを `lib/hook-inherited-set-options-cases.sh` が字句で照らす。
+戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。harness の側で同じことをするのは
+`harness/githooks/lib/default-shell-options.sh`(使う側は lib の冒頭。`set -o` に加えてシェルオプションも戻す)。
+
+戻さないもの: `BASHOPTS`(シェルオプション)・`BASH_ENV`・export された関数・`FUNCNEST`・`TMOUT`。
+
+防げないもの(戻す行より前に効くもの)。
+
+- 受け継いだ noexec・onecmd: どのフックも判定まで届かずに 0 で終わる(noexec は何も走らせず、onecmd は最初の 1 文だけで終える)。
+  `hook-canary.sh` も止めずに通すので、フックが発火していないときと同じ見え方になる
+- 戻す行より前の行が、受け継いだもので走った痕
+  - physical: 置き場の行がリンク先の綴りでパスを組むので、symlink を通った置き場から呼ぶと、`block-parent-session-edit.sh` は
+    symlink の綴りで書いたリポジトリの中のパスを外と読んで通す
+  - xtrace・verbose: 戻す行までの行を標準エラーへ出す。root でないときに受け継いだ xtrace(`SHELLOPTS`)と `PS4` の組では、戻す行が
+    xtrace を下ろすまで、`PS4` のコマンド置換が走る
+  - allexport: 戻す前に代入した変数(置き場)と読んだ関数(`restore_default_set_options`)が export されたまま残り、後で起こす子の
+    環境に入る
 
 ## 強制力の序列
 
@@ -111,7 +140,7 @@ git hooks へ移せるのは **push 前に痕跡が残る検査だけ**。CI の
 配線済みなら飛ばす形にすると `git push --no-verify` が素通りする。
 
 **黙って通す条件**: `jq` が無い・入力の JSON が読めない・`CLAUDE_PROJECT_DIR` が
-git の作業ツリーでない・読む `lib/` の部品が無い（読めないときは壊れ方による。「配線」）・
+git の作業ツリーでない・読む `lib/` の部品が無い（読めないときは壊れ方による。「配線」）・受け継いだ `set -o` を戻せない・
 here-string の一時ファイルを書けずに読めなかった区切り（その区切りが `git push` でも検査しない。読めないのは、一時ファイルを
 使う 5.1 より前の bash と `BASH_COMPAT=50` を付けた 5.2 以降の bash ではすべての区切り、末尾の改行を含めてパイプの容量を超える区切りではその区切りだけ）。
 **タイムアウトは 600 秒**（`cargo test` がビルドから始まると長い）。
@@ -143,6 +172,8 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
   それらが欠けていれば他のフックは黙って素通りする
 - **止め方は exit 2 と stderr。** stdout に `permissionDecision` の JSON を出す形は、
   組み立てを誤ると非ブロック扱いで黙って通る
+- **受け継いだ `set -o` を戻せない(環境を空にして起こした bash が起きない)ことは知らせない。** そのとき
+  `lib/default-set-options.sh` を読むフックは何もせずに 0 で通るが、`hook-canary.sh` はその lib を読まないので止め続ける
 
 **`echo hook-canary` が通っても、それだけでは不発と決まらない。** `.claude/settings.json` は
 セッションの起動時に読まれるので、**起動した時点の** `PreToolUse` に `hook-canary.sh` が
@@ -257,6 +288,7 @@ bash .claude/hooks/post-merge-review-test.sh
 # 判定表(design-composer から移したもの。`ok` だけなら期待どおり)
 bash .claude/hooks/lib/verification-agent-cases.sh
 bash .claude/hooks/lib/parent-session-edit-cases.sh
+bash .claude/hooks/lib/hook-inherited-set-options-cases.sh
 bash .claude/hooks/lib/cases-report-cases.sh
 bash .claude/hooks/lib/cases-fixtures-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases.sh
