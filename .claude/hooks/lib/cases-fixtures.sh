@@ -10,7 +10,7 @@
 # pre-push の `run_check` の行が走らせる `harness/githooks/lib` の検査の名前を読むもの、ディレクトリの直下の使い方の行を持つスクリプトを
 # 読むもの、行の並びを並べ替えて重複を除くもの、表の 1 列目が値と一致する行を数えるもの、拾ったものが 2 つの表のどちらか 1 つにだけ
 # 行を持つか・表の 1 列目が拾ったものか・外す表の行が理由を持つかのケースを報告するもの、lib の `# 使う側` の一覧の項を根からのパスで
-# 読むもの、`lib-users.sh` の表から lib の照らすディレクトリを読むもの、既定のシェルオプションへ戻す lib を戻せないように書き換えて写すもの、
+# 読むもの、`lib-users.sh` の表から lib の照らすディレクトリを読むもの、環境を空にして bash を起こすスクリプトをその bash を起こせないように書き換えて写すもの、
 # `lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
 # 写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
@@ -492,16 +492,16 @@ checked_lib_scan_dirs_of() {
   '
 }
 
-# 受け継いだシェルオプションを既定へ戻す lib(`harness/githooks/lib/default-shell-options.sh`)を写し、写しの、既定を尋ねる bash を
-# 起こす綴り(`exec -c "$BASH"`)を、カレントディレクトリから見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える。
-# 写しの lib の `restore_default_shell_options` は、`./no-such-dir` の無いカレントディレクトリで呼ぶと戻せずに終わる。写し先の
+# 環境を空にして bash を起こすスクリプト(既定のシェルオプションを尋ねる `harness/githooks/lib/default-shell-options.sh` など)を写し、
+# 写しの、その bash を起こす綴り(`exec -c "$BASH"`)のすべてを、カレントディレクトリから見て無い相対パスの bash(`./no-such-dir/bash`)を
+# 起こす綴りへ書き換える。写しは、`./no-such-dir` の無いカレントディレクトリで走らせると、書き換えた綴りの bash を起こせない。写し先の
 # ディレクトリが無ければ作る。
 #
-# $1 写す lib のパス
+# $1 写すスクリプトのパス
 # $2 写しのパス
 #
-# 戻り値: 綴りが lib に 1 つも無い・写せなければ 1
-place_unstartable_shell_options_lib_copy() {
+# 戻り値: 綴りがスクリプトに 1 つも無い・写せなければ 1
+place_unstartable_empty_env_bash_copy() {
   mkdir -p "$(dirname -- "$2")" || return 1
   awk -v from='exec -c "$BASH"' -v to='exec -c "./no-such-dir/bash"' '
     {

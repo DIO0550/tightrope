@@ -75,6 +75,7 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
 | `pre-push: 結果 すべて通過(…)` | 0 | すべて走って、すべて通った |
 | `pre-push: 結果 飛ばした検査があるまま通過(…)` | 0 | 走ったものは通ったが、道具が無くて走らせていないものがある |
 | `pre-push: 結果 失敗(…)` | 1 | 落ちた検査がある |
+| 行が無い | 0 | 検査は 1 つも走っていない |
 
 - **止めずに最後まで走らせるのは、結果を最後の 1 行で言うため。** 最初の失敗で止まる形だと、
   通ったことを「落ちた証拠が見当たらない」から推測するしかなく、途中の出力を読み落とすと読み違える
@@ -88,9 +89,18 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
 - **行頭が `NG` の行を出した検査は、終了コードによらず失敗に数える。** 判定表が食い違ったケースの行を出したまま
   （`EXIT` の trap や最後の文で）0 で終わっても通さない。`PRE_PUSH_REQUIRE_ALL`・`PRE_PUSH_REQUIRE_ALL_CASES` によらず、手元の pre-push でも数える
   （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases`）
-- **検査を走らせる前に止まることがある。** 既定のシェルオプションへ戻す lib（[`lib/default-shell-options.sh`](lib/default-shell-options.sh)）を
+- **検査を走らせる前に止まることがある。** [`pre-push`](pre-push) は最初の文で、受け継いだ関数を消し、`set -o` のオプションを既定へ戻し、
+  `SHELLOPTS`・`BASHOPTS` の export を外し、`BASH_ENV`・`FUNCNEST`・`TMOUT` を消す。そこで環境を空にして起こした bash から既定の `set -o` の
+  オプションを読めないときと、根へ移った直後に既定のシェルオプションへ戻す lib（[`lib/default-shell-options.sh`](lib/default-shell-options.sh)）を
   読み込めない・環境を空にして起こした bash から既定のシェルオプションを読めないときは、結果の行を出さずに、
-  `pre-push:` で始まる理由の行を標準エラーへ出して exit 1 で止まる（[`pre-push`](pre-push) が根へ移った直後）
+  `pre-push:` で始まる理由の行を標準エラーへ出して exit 1 で止まる
+- **受け継いだ環境のうち、pre-push の中からは戻せないものがある。** `SHELLOPTS` の `noexec`（何も走らせない）と `onecmd`（1 行目だけを
+  読んで終わる）、pre-push 自身が 1 行目より前に読む `BASH_ENV`、root でないときに受け継いだ `xtrace`（`SHELLOPTS`）と `PS4` の組（最初の文の
+  `eval` が `xtrace` を下ろすまで、`PS4` のコマンド置換が走る）、最初の文が関数を消すのに使う組み込み（`declare`・`read`・`unset`）を呼ぶ
+  `builtin` と同じ名前の export した関数は、最初の文より前か最初の文の中で効く
+  - **0 を返す `builtin` の関数を受け継ぐと、最初の文のループが終わらず、pre-push は終わらない**。0 でない値を返す `builtin` の関数なら、
+    ループはすぐ終わり、受け継いだ関数が残ったまま検査が走る
+  - `noexec`・`onecmd` を受け継ぐと、最後の行が無いまま 0 で終わる（上の表の「行が無い」）
 
 ## 動作確認
 

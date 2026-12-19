@@ -25,7 +25,7 @@
 # 最初に当たったもの。
 #
 # 戻せないときの動き(戻す検出器ごとに動かす): 一時ディレクトリの根に、検出器と、既定を尋ねる bash を起こす綴りを無いパスの bash を
-# 起こす綴りへ書き換えた lib の写し(`cases-fixtures.sh` の `place_unstartable_shell_options_lib_copy`)を元と同じ根からのパスで置き、
+# 起こす綴りへ書き換えた lib の写し(`cases-fixtures.sh` の `place_unstartable_empty_env_bash_copy`)を元と同じ根からのパスで置き、
 # 根をカレントにして標準入力を空にし、引数を渡さずに `bash <根からのパス>` で走らせる。答えは
 # `終了コード <n>・標準エラー <戻せない理由で終わる / ほか>` で、`戻せない理由で終わる` は、同じ根で写しの lib を読んで検出器の理由の頭
 # (ファイル名から `.sh` を除いたもの)を渡して `restore_default_shell_options` を呼んだときの標準エラーの最後の行(戻せない理由の行)が
@@ -283,7 +283,7 @@ report 欠け無し "$gap_answer" \
 unrestorable="$work/unrestorable"
 cases_before=$cases_reported
 if [ -n "$restoring_checks" ]; then
-  place_unstartable_shell_options_lib_copy "$repo_root/$shell_options_lib" "$unrestorable/$shell_options_lib" || exit 1
+  place_unstartable_empty_env_bash_copy "$repo_root/$shell_options_lib" "$unrestorable/$shell_options_lib" || exit 1
 fi
 while IFS= read -r check; do
   [ -n "$check" ] || continue
