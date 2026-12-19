@@ -24,7 +24,7 @@ jobs:
   lock-publish-age:
     name: Cargo.lock に足した版の公開からの期間のチェック
     runs-on: ubuntu-latest
-    # 足した版の crate ごとに index を 1 回読むだけなので、checkout と遅いランナーの分を見込んでも数分で済む。
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。
     timeout-minutes: 5
     steps:
       # pull_request ではマージコミットを取り出す。HEAD^1 が main の先端、HEAD が PR を main へマージした結果。
