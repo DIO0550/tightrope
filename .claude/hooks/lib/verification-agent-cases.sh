@@ -6,16 +6,20 @@
 # 含む)が期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash .claude/hooks/lib/verification-agent-cases.sh
-# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では 2 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
+# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では、前提ごとに 2 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 2 本を通しで流すのは、守りたいのが片方の判定ではなく「印が残っている間だけ git 操作が
 # 止まる」という 2 本の間の約束だから。ケースごとに一時の TMPDIR と session_id を分け、
 # 前のケースの印を持ち越さない。
 #
 # 判定は `cases-report.sh` の `hook_verdict_by_permission`(一時ファイルを書けなくして走らせる 2 件は `verdict_by_permission_of`)。
+# カレントディレクトリのファイルを消さないかを見る 1 件だけは、そのファイルが残ったか(`kept` / `removed`)を判定にする。
 # 一時ファイルを書けなくして走らせる 2 件は、Task/Agent のフックを一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash
 # (`cases-fixtures.sh` の `run_compat50_bash_with_unwritable_temp_files`)で走らせる。2 件は、同じ bash で 1 行のヒアドキュメントが
 # 落ちることを先に確かめ(`heredoc_readable_in_compat50_without_temp_files`)、成り立たなければ飛ばしたことを `skip` の行で出す。
+# 受け継いだ nullglob の下で走らせる 2 件は、Task/Agent のフックを環境に `BASHOPTS=nullglob` を付けた bash で、TMPDIR の下に作った
+# ディレクトリをカレントにして走らせる。2 件は、その bash が nullglob を立てて走ることを先に確かめ(`cases-fixtures.sh` の
+# `shell_option_inherited_from_bashopts`)、成り立たなければ飛ばしたことを `skip` の行で出す。
 #
 # **Agent / Task の入力は Agent ツールの引数名に合わせて組んだもので、実物の PreToolUse から写していない。**
 # Claude Code が `tool_input` に `run_in_background` を載せるかは、この表では確かめられない。
@@ -65,6 +69,16 @@ unwritable_agent_verdict() {
   agent_input "$@" | verdict_by_permission_of run_compat50_bash_with_unwritable_temp_files "$track_hook"
 }
 
+# 環境に `BASHOPTS=nullglob` を付けた bash で、Task/Agent のフックへ 1 回分の呼び出しを流す。フックの標準出力は捨てる。
+# フックはカレントディレクトリで走る。
+#
+# $1 セッション(`agent_input` と同じ)
+# $2 `PreToolUse` / `PostToolUse`
+# $3 tool_input の中身(`agent_input` と同じ)
+nullglob_agent_call() {
+  agent_input "$@" | env BASHOPTS=nullglob bash "$track_hook" >/dev/null
+}
+
 # git コマンドを書いた Bash の呼び出しの入力を組む。
 #
 # $1 セッション
@@ -95,12 +109,36 @@ backdate_markers() {
   touch -t "$stamp" "$TMPDIR/tightrope-verification-agents-$1"/active.*
 }
 
+# セッションの印のディレクトリに、`mktemp` が作る名前と同じ形(`active.<種類>.<6 文字>`)の印を、後ろの 6 文字を決めて置く。
+#
+# $1 セッション
+# $2 サブエージェントの種類
+# $3 名前の後ろの 6 文字
+place_marker() {
+  local dir="$TMPDIR/tightrope-verification-agents-$1"
+  mkdir -p "$dir" && : >"$dir/active.$2.$3"
+}
+
 foreground_test_reviewer='"subagent_type":"test-reviewer","prompt":"x"'
 foreground_plan_reviewer='"subagent_type":"plan-reviewer","prompt":"x"'
 background_test_reviewer='"subagent_type":"test-reviewer","prompt":"x","run_in_background":true'
 background_plan_reviewer='"subagent_type":"plan-reviewer","prompt":"x","run_in_background":true'
 foreground_implementer='"subagent_type":"implementer","prompt":"x"'
 background_implementer='"subagent_type":"implementer","prompt":"x","run_in_background":true'
+
+# test-reviewer の印を、1 時間前の古い印と今の新しい印の 2 つ置き、test-reviewer の PostToolUse を流してから、git add の判定を返す。
+# 名前の後ろの 6 文字で、2 つの印がグロブで並ぶ順を決める。
+#
+# $1 セッション
+# $2 古い印の名前の後ろの 6 文字
+# $3 新しい印の名前の後ろの 6 文字
+two_test_reviewer_markers_verdict() {
+  place_marker "$1" test-reviewer "$2" || return 1
+  backdate_markers "$1" 3600
+  place_marker "$1" test-reviewer "$3" || return 1
+  agent_verdict "$1" PostToolUse "$foreground_test_reviewer" >/dev/null
+  git_verdict "$1"
+}
 
 agent_verdict s1 PreToolUse "$foreground_test_reviewer" >/dev/null
 report deny "$(git_verdict s1)" "前面で起動した test-reviewer の実行中は git add が拒否される"
@@ -167,6 +205,32 @@ outside_cwd_git_verdict="$(
 )"
 report deny "$outside_cwd_git_verdict" "リポジトリの外を cwd にして絶対パスで 2 本を呼んでも、前面で起動した test-reviewer の実行中は git add が拒否される"
 
+nullglob_kept_label='受け継いだ nullglob の下でも、印の無い PostToolUse はカレントディレクトリのファイルを消さない'
+nullglob_marker_label='受け継いだ nullglob の下でも、PreToolUse の後は印が残って git add が拒否され、PostToolUse がその印を消すと git add が通る'
+if shell_option_inherited_from_bashopts nullglob; then
+  kept_file_state="$(
+    fixture="$(mktemp -d)" || exit 1
+    : >"$fixture/kept-file" || exit 1
+    cd "$fixture" || exit 1
+    nullglob_agent_call s31 PostToolUse "$foreground_test_reviewer"
+    state=removed
+    [ -e kept-file ] && state=kept
+    echo "$state"
+  )"
+  report kept "$kept_file_state" "$nullglob_kept_label"
+  nullglob_marker_verdicts="$(
+    fixture="$(mktemp -d)" || exit 1
+    cd "$fixture" || exit 1
+    nullglob_agent_call s32 PreToolUse "$foreground_test_reviewer"
+    running_verdict="$(git_verdict s32)"
+    nullglob_agent_call s32 PostToolUse "$foreground_test_reviewer"
+    echo "$running_verdict $(git_verdict s32)"
+  )"
+  report 'deny pass' "$nullglob_marker_verdicts" "$nullglob_marker_label"
+else
+  report_skipped_bashopts_cases nullglob "$nullglob_kept_label" "$nullglob_marker_label"
+fi
+
 # 残った印の種類は有効期間でしか外から見えないので、最後に印を古くして見分ける。implementer の印を
 # 先に古くしておくのは、種類を問わず最も古い印を消す実装だと implementer の印が消えるようにするため。
 agent_verdict s18 PreToolUse "$foreground_implementer" >/dev/null
@@ -199,6 +263,11 @@ agent_verdict s23 PreToolUse "$foreground_test_reviewer" >/dev/null
 agent_verdict s23 PostToolUse "$foreground_test_reviewer" >/dev/null
 report deny "$(git_verdict s23)" "test-reviewer を 2 件起動して 1 件だけ終わっても、残る 1 件の実行中は git add が拒否される"
 
+report deny "$(two_test_reviewer_markers_verdict s33 aaaaaa zzzzzz)" \
+  "test-reviewer の印が 2 つあり、古い印がグロブの順で先にあるとき、消えるのは古いほうで、新しい印の実行中は git add が拒否される"
+report deny "$(two_test_reviewer_markers_verdict s34 zzzzzz aaaaaa)" \
+  "test-reviewer の印が 2 つあり、古い印がグロブの順で後にあるとき、消えるのは古いほうで、新しい印の実行中は git add が拒否される"
+
 agent_verdict s24 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s24 10800
 report pass "$(git_verdict s24)" "implementer の印は 3 時間たつと古い印として無視され、git add が通る"
@@ -215,6 +284,16 @@ if [[ "$quoted_output" == *"$escaped_marker_location"* ]]; then
   marker_location_in_reason=escaped
 fi
 report escaped "$marker_location_in_reason" "TMPDIR に \" と \\ が入っていても、拒否文の印の場所は JSON の文字列としてエスケープされる"
+
+# 印を消す側が印の場所を空白で切らないかを、空白を含む TMPDIR で PreToolUse から PostToolUse まで流し、PreToolUse の後と
+# PostToolUse の後の git add の判定の対で見る。TMPDIR はこのケースの呼び出しだけ差し替える。
+blank_tmpdir="$TMPDIR/b l a n k"
+mkdir -p "$blank_tmpdir"
+TMPDIR="$blank_tmpdir" agent_verdict s35 PreToolUse "$foreground_test_reviewer" >/dev/null
+blank_running_verdict="$(TMPDIR="$blank_tmpdir" git_verdict s35)"
+TMPDIR="$blank_tmpdir" agent_verdict s35 PostToolUse "$foreground_test_reviewer" >/dev/null
+report 'deny pass' "$blank_running_verdict $(TMPDIR="$blank_tmpdir" git_verdict s35)" \
+  "TMPDIR に空白が入っていても、前面で起動した test-reviewer の実行中は git add が拒否され、終わると通る"
 
 unwritable_deny_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、run_in_background: true を明示した implementer は起動が拒否される'
 unwritable_pass_label='一時ファイルを書けず、小さなヒアドキュメントも一時ファイルに書く bash でも、前面で起動した implementer は拒否されない'
