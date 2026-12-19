@@ -10,12 +10,14 @@
 # git だけで書く(harness/githooks/lib/check-roots-cases.sh が git だけを置いた PATH で流す)。
 
 # 受け継いだ関数を消し、set -o のオプションを環境を空にして起こした bash(`$BASH`)が答える既定へ戻し、SHELLOPTS・BASHOPTS の
-# export を外し、BASH_ENV・FUNCNEST・TMOUT を消す。互換の水準(BASH_COMPAT。BASHOPTS の compat<数字> から立ったものも含む)を持てば、
+# export を外し、BASH_ENV・FUNCNEST・TMOUT・IFS を消す。互換の水準(BASH_COMPAT。BASHOPTS の compat<数字> から立ったものも含む)を持てば、
 # BASH_COMPAT を export して子へ渡す。既定の set -o を読めなければ、理由を標準エラーに出して exit 1。
+IFS=$'\n'
 {
-  while IFS=' ' builtin read -r _ _ function_name; do
-    builtin unset -f -- "$function_name"
-  done < <(builtin declare -F)
+  builtin set -f
+  for function_line in $(builtin declare -F); do
+    builtin unset -f -- "${function_line##* }"
+  done
   default_set_options="$(exec -c "$BASH" -c 'set +o')" || default_set_options=''
   if [ -z "$default_set_options" ]; then
     echo "pre-push: 環境を空にして起こした bash から既定の set -o のオプションを読めなかったため止めます" >&2
@@ -26,16 +28,17 @@
   if [ "${BASH_COMPAT+set}" = set ]; then
     export BASH_COMPAT
   fi
-  unset BASH_ENV FUNCNEST TMOUT default_set_options function_name
+  unset BASH_ENV FUNCNEST TMOUT IFS default_set_options function_line
 }
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-# pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)と `set -o` のオプションを、走っている bash の既定へ戻す
-# (harness/githooks/lib/inherited-shell-state.sh。lib は直接走る使う側も読み、`set -o` も戻す。pre-push では、最初の文が既定へ
-# 戻した `set -o` を同じ既定へ戻すだけになる)。最初の文が posix を下ろした後なので `.` で読む。pre-push が起こす検査の子の bash は、
-# 最初の文が SHELLOPTS・BASHOPTS の export を外したので `set -o` もシェルオプションも受け継がず、互換の水準(BASH_COMPAT)のほかは
-# 自分の既定で走る。lib を読み込めない・既定のシェルオプションを読めなければ、理由を標準エラーに出して exit 1。
+# pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す
+# (harness/githooks/lib/inherited-shell-state.sh。消すもの・戻すものは lib の冒頭。pre-push では最初の文が消して戻した後に呼ぶので、
+# シェルオプションのほかに変わるのは、lib を読んで定義した `reset_inherited_shell_state` 自身が消えることだけになる)。
+# 最初の文が posix を下ろした後なので `.` で読む。pre-push が起こす検査の子の bash は、最初の文が SHELLOPTS・
+# BASHOPTS の export を外したので `set -o` もシェルオプションも受け継がず、互換の水準(BASH_COMPAT)のほかは自分の既定で走る。lib を
+# 読み込めない・既定のシェルオプションを読めなければ、理由を標準エラーに出して exit 1。
 . harness/githooks/lib/inherited-shell-state.sh ||
   { echo "pre-push: harness/githooks/lib/inherited-shell-state.sh を読み込めなかったため止めます" >&2; exit 1; }
 reset_inherited_shell_state pre-push || exit 1

@@ -1,7 +1,12 @@
 # shellcheck shell=bash
 #
-# 受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT` と、`bash -x` などのコマンドラインのオプション)とシェルオプション
-# (`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す関数 `reset_inherited_shell_state`。
+# 受け継いだシェルの状態を消して戻す関数 `reset_inherited_shell_state`。消すもの・戻すものは次のとおり。
+# - 関数: 呼んだ時点で定義されているものを、readonly を付けたものを除いてすべて消す(export されて受け継いだものと、呼ぶ側の bash が
+#   1 行目より前に読んだ `BASH_ENV` が定義したもの)。`reset_inherited_shell_state` 自身も消えるので、1 つのシェルで 2 回は呼べない
+# - `FUNCNEST`・`TMOUT` と、後で起こす子の bash が読む `BASH_ENV`: readonly を付けたものを除いて消す
+# - 受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT` と、`bash -x` などのコマンドラインのオプション)とシェルオプション
+#   (`BASHOPTS` と `bash -O`): 走っている bash の既定へ戻す
+#
 # 既定は、環境を空にして起こした bash 自身(`$BASH`)が答える `set +o` と `shopt -p`。互換の水準(`compat<数字>` の行。`BASH_COMPAT` で
 # 決まる)は戻さずに、受け継いだまま残す。`set -o` は既定と違うものをすべて戻すので、`bash -x`・`-v`・`-e`・`-E`・`-T` で起こしても、
 # xtrace・verbose・errexit・errtrace・functrace は戻す行で下りる。posix を下ろすと `POSIXLY_CORRECT` も消える(bash 5.2 で
@@ -9,23 +14,36 @@
 # シェルオプションは、`BASHOPTS` が export されていれば後で起こす子の bash へ渡り、export されていなければ渡らずに子の bash は自分の
 # 既定で走る(`harness/githooks/pre-push` は読み込む前に `BASHOPTS` の export を外す)。
 #
+# 関数を消すまでは、組み込みを、同じ名前の関数に乗っ取られないよう `command` を付けて呼ぶ。
+#
 # 呼ぶ側との約束
 # - 自分の置き場を決める行の次の行で、lib を `command .` で読む(読めなければ、posix を受け継いでいてもシェルを終えずに 0 でない値を
 #   返す。bash 5.2 で確かめた)。`harness/githooks/pre-push` は、最初の文で posix を下ろした後に読むので `.` で読む
 # - その次の行で、理由の頭を渡して呼ぶ(間に別の行を挟まない。コメントと空行は挟んでよい)。戻せなければ、関数が理由の行を出して 1 を
 #   返すので、呼ぶ側は理由を出さずに確かめられないとして終える。`harness/githooks/pre-push` は、読み込めない・戻せなければ exit 1
+# - 置き場を決める行より前は、コメントと空行のほかは字下げしない代入の行だけにする(`check-shell-options-cases.sh` の G1 が照らす。
+#   `harness/githooks/pre-push` は、最初の文で消して戻した後に読むので当たらない)。関数は戻す行の後ろで定義する(前で定義した関数は、
+#   戻す行が消す)。読む行で読めなかったときの理由の行は、関数を呼ばずにその行の中で出す(`.github/scripts` の 3 本は、理由の行を
+#   出さずに 127 で終わる。`inherited-shell-state-cases.sh` の表 `reasonless_users`)
 # - 自分の `set`・`shopt` の行は、戻す行の後ろに置く(前に置いたものは、戻す行が既定へ戻す)
 #
-# 防げないもの(戻す行より前に効くもの)
+# 防げないもの(戻す行より前に効くものと、戻す行が消せないもの)
 # - 受け継いだ noexec・onecmd(戻す行まで走らない)
-# - 呼ぶ側の bash が 1 行目より前に読む `BASH_ENV`
+# - 呼ぶ側の bash が 1 行目より前に読む `BASH_ENV` が、呼ぶ側を終えることと、戻す行が戻さないもの(`IFS` など)を変えること
+# - readonly を付けた関数・`FUNCNEST`・`TMOUT`・`BASH_ENV`(`BASH_ENV` の中で付けたもの)。戻す行が消せずに残る(消せない名前ごとに
+#   `unset` が標準エラーへ行を出し、ほかのものは消して戻す)。readonly を付けた `IFS` は、戻す行の `local` が標準エラーへ行を出し、
+#   既定でない値なら関数が消えずに残る
 # - 戻す行より前の行が、受け継いだもので走った痕。受け継いだ xtrace(と `PS4`)の下で戻す行までの行が標準エラーへ出した痕跡と、
-#   受け継いだ allexport の下で代入した変数・定義した関数(戻した後も export されたまま残る)
-# - 受け継いだ export された関数(`command`・`reset_inherited_shell_state` など)。読む行・戻す行がそれを呼ぶので、lib を読まない
-#   `command` と 0 を返す `reset_inherited_shell_state` を共に受け継ぐと、lib を読まず戻さないまま進む
+#   受け継いだ allexport の下で代入した変数(戻した後も export されたまま残る)
+# - 受け継いだ export された関数のうち、置き場の行・読む行・戻す行が関数を消す前に呼ぶもの(`cd`・`dirname`・`pwd`・`command`・
+#   `reset_inherited_shell_state`)。lib を読まない `command` と 0 を返す `reset_inherited_shell_state` を共に受け継ぐと、lib を読まず
+#   戻さないまま進む。素通しする関数 `command` を `FUNCNEST=1` と共に受け継ぐと、関数を消す前の `command` がその深さを超えて戻す行
+#   ごと飛ばされ、受け継いだ `set -o`・シェルオプション・`FUNCNEST`・関数を持ったまま次の行へ進む(戻り値も当てにならず、理由の行は
+#   出ない)
+# - `POSIXLY_CORRECT` で受け継いだ posix の下で、識別子でない名前の export された関数(環境の `BASH_FUNC_my-f%%` など)。取り込まれず
+#   `declare -F` に出ないので、戻す行が消せずに環境に残り、後で起こす子の bash が取り込む
 #
 # この lib がしないこと
-# - `FUNCNEST`・`TMOUT` と、子の bash が読む `BASH_ENV` を消すこと。受け継いだ関数を消すこと
 # - `BASHOPTS` の export を外すこと
 #
 # 使う側(どれも `command .` で読み、置き場を決めた直後に `reset_inherited_shell_state` を呼ぶ)
@@ -55,14 +73,21 @@
 #   走らせる
 # - .github/scripts/upsert-sticky-comment.sh: 引数の名前と無いときの扱いの値の照合を、受け継いだシェルオプションによらず走らせる
 
-# 受け継いだ `set -o` のオプションとシェルオプションを、走っている bash の既定へ戻し、`SHELLOPTS` の export を外す。
+# 受け継いだ関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` を消し、受け継いだ `set -o` のオプションとシェルオプションを、走っている bash の既定へ
+# 戻し、`SHELLOPTS` の export を外す。
 #
 # $1 理由の頭(戻せないときの理由の行の `<頭>: `)
 #
 # 戻り値: 環境を空にして起こした bash が起きない・失敗した・答えが空なら、理由の行 `<頭>: 環境を空にして起こした bash から既定の
-# シェルオプションを読めません` を標準エラーへ出して 1(`set -o` のオプションもシェルオプションも変えない)。そうでなければ 0
+# シェルオプションを読めません` を標準エラーへ出して 1(関数と変数はもう消していて、`set -o` のオプションとシェルオプションは noglob を
+# 立てたほかは変えない)。そうでなければ 0
 reset_inherited_shell_state() {
-  local default_shell_options
+  command local IFS=$'\n' function_line default_shell_options
+  command set -f
+  for function_line in $(command declare -F); do
+    command unset -f -- "${function_line##* }"
+  done
+  command unset FUNCNEST TMOUT BASH_ENV
   default_shell_options="$(
     exec -c "$BASH" -c 'set +o; shopt -p | while read -r builtin_name flag name; do
       case "$name" in

@@ -94,6 +94,11 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/inherited-shell-state.sh" || { printf 'lib-users: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
+reset_inherited_shell_state lib-users || exit 2
+set -uo pipefail
+
 # 検査できなかった理由を標準エラーへ出し、exit 2 で終える。
 #
 # $1 理由
@@ -102,10 +107,6 @@ exit_unavailable() {
   exit 2
 }
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
-reset_inherited_shell_state lib-users || exit 2
-set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 
 # 照らす lib。1 行 1 つで `<lib の根からのパス>|<照らすディレクトリ>…`。照らすディレクトリは、使う側を探すディレクトリの
