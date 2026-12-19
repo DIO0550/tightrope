@@ -9,9 +9,10 @@
 # 読まれない実行環境があり、タイムアウトしても通る。ゲートは層 2 と層 1 にある。
 #
 # 終了コード: 検査が落ちたら 2（コマンドを止め、stderr を Claude に返す）。それ以外は 0。
-set -uo pipefail
-
 hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+command . "$hooks_dir/lib/default-set-options.sh" || exit 0
+restore_default_set_options || exit 0
+set -uo pipefail
 # shellcheck source=lib/git-push-command.sh
 source "${hooks_dir}/lib/git-push-command.sh"
 

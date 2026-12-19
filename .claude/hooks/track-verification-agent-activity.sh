@@ -25,9 +25,10 @@
 # planner など、道具か定義で作業ツリーを書き換えないエージェントは対象外。対象にすると背景で
 # 起動できなくなり、定義に反した書き換えは返った後の `git status` で見つかる
 # (implementation-flow「サブエージェントの使い方」)。
-set -uo pipefail
-
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+command . "$hook_dir/lib/default-set-options.sh" || exit 0
+restore_default_set_options || exit 0
+set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 
 input="$(cat)"

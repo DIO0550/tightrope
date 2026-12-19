@@ -10,9 +10,10 @@
 # 記録の質は上がらない。このフック自体が読まれない実行環境がある（AGENTS.md「強制力の序列」）。
 #
 # 終了コード: 常に 0。
-set -uo pipefail
-
 hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+command . "$hooks_dir/lib/default-set-options.sh" || exit 0
+restore_default_set_options || exit 0
+set -uo pipefail
 # shellcheck source=lib/gh-pr-merge-command.sh
 source "${hooks_dir}/lib/gh-pr-merge-command.sh"
 
