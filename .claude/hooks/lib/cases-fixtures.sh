@@ -494,7 +494,7 @@ checked_lib_scan_dirs_of() {
   '
 }
 
-# 環境を空にして bash を起こすスクリプト(既定のシェルオプションを尋ねる `harness/githooks/lib/default-shell-options.sh` など)を写し、
+# 環境を空にして bash を起こすスクリプト(既定のシェルオプションを尋ねる `harness/githooks/lib/inherited-shell-state.sh` など)を写し、
 # 写しの、その bash を起こす綴り(`exec -c "$BASH"`)のすべてを、カレントディレクトリから見て無い相対パスの bash(`./no-such-dir/bash`)を
 # 起こす綴りへ書き換える。写しは、`./no-such-dir` の無いカレントディレクトリで走らせると、書き換えた綴りの bash を起こせない。写し先の
 # ディレクトリが無ければ作る。

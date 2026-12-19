@@ -25,7 +25,7 @@
 #   `allowed_dependencies` か、空でない `non_io_modules`・`io_module_exceptions` から行を 1 つも読めない(空の
 #   `allowed_dependencies` は空の 1 行として読むのでこれに当たらず、どの場所も許可表に行が無い場所として出す) /
 #   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find・xargs・awk)に失敗した /
-#   既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)。
+#   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)。
 #   Cargo.toml の見出しの名前とキーは、引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
 # あるとみなして照らすので、そうみなせない workspace は検査しない。
@@ -89,8 +89,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options folder-deps || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state folder-deps || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"

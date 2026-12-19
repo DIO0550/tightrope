@@ -42,8 +42,8 @@
 #   LOCK_PUBLISH_AGE_CONFIG     期間を読む設定ファイル。既定はこのリポジトリの .cargo/config.toml
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
-command . "$scripts_dir/../../harness/githooks/lib/default-shell-options.sh" || exit 127
-restore_default_shell_options lock-publish-age || exit 2
+command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
+reset_inherited_shell_state lock-publish-age || exit 2
 set -uo pipefail
 . "$scripts_dir/lib/usage.sh" || exit 127
 . "$scripts_dir/lib/commit-range.sh" || exit 127

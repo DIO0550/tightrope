@@ -292,8 +292,8 @@ report 'exit=127 calls=' "$(script="$work/without-lib/upsert-sticky-comment.sh" 
 
 without_usage="$work/without-usage"
 place_file_under "$without_usage" .github/scripts/upsert-sticky-comment.sh <"$script" || exit 1
-place_file_under "$without_usage" harness/githooks/lib/default-shell-options.sh \
-  <"$repo_root/harness/githooks/lib/default-shell-options.sh" || exit 1
+place_file_under "$without_usage" harness/githooks/lib/inherited-shell-state.sh \
+  <"$repo_root/harness/githooks/lib/inherited-shell-state.sh" || exit 1
 dir="$(new_case "$no_comments")"
 report 'exit=127 calls=' \
   "$(script="$without_usage/.github/scripts/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \

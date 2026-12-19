@@ -21,7 +21,7 @@
 # 検査できないときは、理由を `cargo-config-keys: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `root-directory.sh` か `test-file-path.sh` を読み込めない / 許したキーと値の表 `allowed_keys` を読めない /
 # <根> がディレクトリでない / 走査(find か awk)に失敗した /
-# 既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)、のどれか。
+# 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)、のどれか。
 #
 # 拾う行
 # - <根> の下(`<根>/target` と `<根>/.git` の下を除く)の `.cargo/config.toml` と `.cargo/config` の行のうち、
@@ -93,8 +93,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options cargo-config-keys || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state cargo-config-keys || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"

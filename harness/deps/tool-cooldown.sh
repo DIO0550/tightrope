@@ -12,7 +12,7 @@
 #   0 期間が経っている
 #   1 期間が経っていない
 #   2 crate の名前が crates.io の文字種でない・設定・index・版のどれかが読めない・既定のシェルオプションへ戻せない
-#     (`harness/githooks/lib/default-shell-options.sh` を読み込めないときを含む)（経っているかを決められないので、
+#     (`harness/githooks/lib/inherited-shell-state.sh` を読み込めないときを含む)（経っているかを決められないので、
 #     通さない側に倒す）
 #
 # 環境変数（判定表が偽の index と設定へ差し替えるためのもの）:
@@ -28,8 +28,8 @@ undecidable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/../githooks/lib/default-shell-options.sh" || undecidable "$here/../githooks/lib/default-shell-options.sh を読み込めない"
-restore_default_shell_options tool-cooldown || exit 2
+command . "$here/../githooks/lib/inherited-shell-state.sh" || undecidable "$here/../githooks/lib/inherited-shell-state.sh を読み込めない"
+reset_inherited_shell_state tool-cooldown || exit 2
 set -uo pipefail
 index_url="${TOOL_COOLDOWN_INDEX_URL:-https://index.crates.io}"
 config="${TOOL_COOLDOWN_CONFIG:-$here/../../.cargo/config.toml}"

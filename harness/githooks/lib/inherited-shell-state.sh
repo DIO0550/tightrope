@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
 # 受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT` と、`bash -x` などのコマンドラインのオプション)とシェルオプション
-# (`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す関数 `restore_default_shell_options`。
+# (`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す関数 `reset_inherited_shell_state`。
 # 既定は、環境を空にして起こした bash 自身(`$BASH`)が答える `set +o` と `shopt -p`。互換の水準(`compat<数字>` の行。`BASH_COMPAT` で
 # 決まる)は戻さずに、受け継いだまま残す。`set -o` は既定と違うものをすべて戻すので、`bash -x`・`-v`・`-e`・`-E`・`-T` で起こしても、
 # xtrace・verbose・errexit・errtrace・functrace は戻す行で下りる。posix を下ろすと `POSIXLY_CORRECT` も消える(bash 5.2 で
@@ -21,14 +21,14 @@
 # - 呼ぶ側の bash が 1 行目より前に読む `BASH_ENV`
 # - 戻す行より前の行が、受け継いだもので走った痕。受け継いだ xtrace(と `PS4`)の下で戻す行までの行が標準エラーへ出した痕跡と、
 #   受け継いだ allexport の下で代入した変数・定義した関数(戻した後も export されたまま残る)
-# - 受け継いだ export された関数(`command`・`restore_default_shell_options` など)。読む行・戻す行がそれを呼ぶので、lib を読まない
-#   `command` と 0 を返す `restore_default_shell_options` を共に受け継ぐと、lib を読まず戻さないまま進む
+# - 受け継いだ export された関数(`command`・`reset_inherited_shell_state` など)。読む行・戻す行がそれを呼ぶので、lib を読まない
+#   `command` と 0 を返す `reset_inherited_shell_state` を共に受け継ぐと、lib を読まず戻さないまま進む
 #
 # この lib がしないこと
 # - `FUNCNEST`・`TMOUT` と、子の bash が読む `BASH_ENV` を消すこと。受け継いだ関数を消すこと
 # - `BASHOPTS` の export を外すこと
 #
-# 使う側(どれも `command .` で読み、置き場を決めた直後に `restore_default_shell_options` を呼ぶ)
+# 使う側(どれも `command .` で読み、置き場を決めた直後に `reset_inherited_shell_state` を呼ぶ)
 # - cargo-config-keys.sh: cargo の設定ファイルの行と、許したキーと値の表の照合を、受け継いだシェルオプションによらず走らせる
 # - chained-conditions.sh: 論理演算子でつないだ条件の照合を、受け継いだシェルオプションによらず走らせる
 # - comment-style.sh: Rust のコメントの形の照合を、受け継いだシェルオプションによらず走らせる
@@ -61,7 +61,7 @@
 #
 # 戻り値: 環境を空にして起こした bash が起きない・失敗した・答えが空なら、理由の行 `<頭>: 環境を空にして起こした bash から既定の
 # シェルオプションを読めません` を標準エラーへ出して 1(`set -o` のオプションもシェルオプションも変えない)。そうでなければ 0
-restore_default_shell_options() {
+reset_inherited_shell_state() {
   local default_shell_options
   default_shell_options="$(
     exec -c "$BASH" -c 'set +o; shopt -p | while read -r builtin_name flag name; do

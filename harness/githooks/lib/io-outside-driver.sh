@@ -15,7 +15,7 @@
 # `disallowed-clippy.sh` の冒頭の理由。
 #   隣の `root-directory.sh`・`io-places.sh`・`listed-place.sh`・`disallowed-clippy.sh` のどれかを読み込めない / 根を 2 つ以上受け取った / 根が空 /
 #   根に移れない / `<根>/crates/infrastructure/Cargo.toml` が無い /
-#   既定のシェルオプションへ戻せない(隣の `default-shell-options.sh` を読み込めないときを含む)
+#   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)
 #
 # clippy は隣の `disallowed-clippy.sh` の `disallowed_violations_of` で走らせる(外から何を渡されても報告が変わらないようにする
 # 走らせ方は、その冒頭)。照らす crate は `-p infrastructure` と `--no-deps` で選び、infrastructure 以外の crate と、
@@ -46,8 +46,8 @@ exit_unavailable() {
 }
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command . "$here/default-shell-options.sh" || exit_unavailable "$here/default-shell-options.sh を読み込めません"
-restore_default_shell_options io-outside-driver || exit 2
+command . "$here/inherited-shell-state.sh" || exit_unavailable "$here/inherited-shell-state.sh を読み込めません"
+reset_inherited_shell_state io-outside-driver || exit 2
 set -uo pipefail
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
 . "$here/io-places.sh" || exit_unavailable "$here/io-places.sh を読み込めません"

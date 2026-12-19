@@ -5,7 +5,7 @@
 # `TMOUT`。`BASH_COMPAT`・`BASHOPTS` の `compat<数字>` による互換の水準は子が受け継ぐかと、既定のシェルオプションを読めなければ検査を
 # 走らせずに止まるかも照らす。
 #
-# 本物の `pre-push` と、それが読み込む `default-shell-options.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh` だけを偽物に
+# 本物の `pre-push` と、それが読み込む `inherited-shell-state.sh` を使い捨てのリポジトリへ写し、集計の `check-tally.sh` だけを偽物に
 # 差し替えて、git だけを置いた PATH で流す。使い捨てのリポジトリには空の `crates/a/src` も置く。
 # 偽物の `run_check` は、呼ばれるたびに引数を空白でつないだ 1 行を `run-check-args` へ足し、最初の呼び出しでだけ次をファイルへ書き出す。
 # 検査は走らせない。関数の一覧は、`declare` と同じ名前の関数を受け継いでも読めるように `builtin declare -F` で読む。
@@ -15,7 +15,7 @@
 # - `set -o noclobber` を立てた子の bash が起こした孫の bash の `set +o`、`shopt -s nullglob` を立てた子の bash が起こした孫の bash の
 #   `shopt -p`
 # 値は、無ければ `未設定` と書き出す。受け継いだものを戻す・消す処理は `check-tally.sh` の外(pre-push の本体と
-# `default-shell-options.sh`)に置く前提。
+# `inherited-shell-state.sh`)に置く前提。
 #
 # 既定のシェルオプションは、環境を空にして起こした bash の答え(`shopt` は `exec -c "$BASH" -c 'shopt -p'`、`set -o` は
 # `exec -c "$BASH" -c 'set +o'`)。既定と比べるときは、両側から `compat<数字>` の行を除く。並びは表に書かず、走っている bash から組む。
@@ -38,10 +38,10 @@
 # - P3: `BASH_COMPAT=43` も付けて流しても、pre-push が起こす検査の子の bash の `BASH_COMPAT` は 43 のまま
 # - P4: `BASHOPTS` を付けずに `BASH_COMPAT=43` だけを付けて流しても、pre-push が起こす検査の子の bash の `BASH_COMPAT` は 43 のまま
 # - P5: P1〜P4 と別の使い捨てのリポジトリに、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を無いパスの bash を起こす綴りへ
-#   書き換えた `default-shell-options.sh` の写しを置いて pre-push を流すと、標準エラーに `pre-push:` で始まる行を出し、検査を
-#   走らせずに終了コード 1 で終わる。書き換える綴りが写しの `default-shell-options.sh` に無ければ NG
+#   書き換えた `inherited-shell-state.sh` の写しを置いて pre-push を流すと、標準エラーに `pre-push:` で始まる行を出し、検査を
+#   走らせずに終了コード 1 で終わる。書き換える綴りが写しの `inherited-shell-state.sh` に無ければ NG
 # - P6: `SHELLOPTS=noglob` で流しても、pre-push はテストのファイルの行数の検査へ `crates/*/src` を展開した `crates/a/src` を渡す
-# - P7: `default-shell-options.sh` を消した使い捨てのリポジトリで `SHELLOPTS=posix` で流しても、pre-push は標準エラーに `pre-push:` で
+# - P7: `inherited-shell-state.sh` を消した使い捨てのリポジトリで `SHELLOPTS=posix` で流しても、pre-push は標準エラーに `pre-push:` で
 #   始まる行を出し、検査を走らせずに終了コード 1 で終わる
 # - P8: 上の並びを `SHELLOPTS` に付けて流しても、pre-push 自身のシェルは既定と違う `set -o` を持たない
 # - P9: P8 と同じに流しても、pre-push が起こす検査の子の bash は既定と違う `set -o` を持たない
@@ -74,8 +74,8 @@
 # - P33: `IFS` を改行とタブに絞る `BASH_ENV` と `function_from_environment` を付けて流しても、pre-push は時間内に終わって検査を走らせ、
 #   pre-push 自身は `function_from_environment` を持たない
 # - P34: `PS4` を外して `SHELLOPTS=xtrace` で流しても、pre-push の標準エラーに、最初の文より後ろの根へ移る行・lib を読む行・戻す行の
-#   xtrace の痕跡(`git rev-parse --show-toplevel`・`cd `・`. harness/githooks/lib/default-shell-options.sh`・
-#   `restore_default_shell_options ` で始まる痕跡)が無い(最初の文自身の痕跡は数えない。`traced_commands_answer_of`)
+#   xtrace の痕跡(`git rev-parse --show-toplevel`・`cd `・`. harness/githooks/lib/inherited-shell-state.sh`・
+#   `reset_inherited_shell_state ` で始まる痕跡)が無い(最初の文自身の痕跡は数えない。`traced_commands_answer_of`)
 # P11 は子の bash が posix で走るかを、P12 は bash でない子が読む環境の `POSIXLY_CORRECT` を見る。bash でない子(GNU grep などは
 # `POSIXLY_CORRECT` でオプションの読み方を変える)は bash の posix の状態を見ず、環境の変数だけを読むので、P12 を P11 と別に置く。
 # 子の bash の `set -o` は export された `SHELLOPTS` からしか来ないので、P9 は P8 と一緒にしか落ちない(子が既定と違う `set -o` を持つのは、
@@ -93,7 +93,7 @@
 # | Q4 | P13 | `SHELLOPTS=noglob` で流すと、子の bash が立てた noclobber が、受け継いだ noglob と並んで孫の bash へ渡る |
 # | Q5 | P14・P22 | `BASH_ENV` を付けて流すと、フック自身のほかに子・孫の bash もそれを読み(`bash-env-reads` が 2 行以上)、フック自身はそのファイルが定義した関数を持つ |
 # | Q6 | P15・P16 | export された関数を付けて流すと、フック自身も子の bash もそれを持つ |
-# | Q7 | P7 | `default-shell-options.sh` を消した使い捨てのリポジトリで `SHELLOPTS` を付けずに流すと、pre-push は `pre-push:` で始まる行を出し、検査を走らせずに 1 で終わる |
+# | Q7 | P7 | `inherited-shell-state.sh` を消した使い捨てのリポジトリで `SHELLOPTS` を付けずに流すと、pre-push は `pre-push:` で始まる行を出し、検査を走らせずに 1 で終わる |
 # | Q8 | P17・P18・P20・P21 | `FUNCNEST=1`・`TMOUT=5` で流すと、子の bash もフック自身も、それぞれ 1・5 を持つ |
 # | Q9 | P23 | `BASHOPTS=nocasematch` で流すと、子の bash が立てた nullglob が、受け継いだ nocasematch と並んで孫の bash へ渡る |
 # | Q10 | P24 | `SHELLOPTS=allexport` で流すと、子の bash の環境に、何も付けずに流したときに無い変数(偽物が代入した変数 `observed_dir`)がある |
@@ -126,7 +126,7 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 repo="$work/repo"
 
-# 使い捨てのリポジトリを置き、本物の `pre-push` と、それが読み込む `default-shell-options.sh` を元と同じ根からのパスへ写す。空の
+# 使い捨てのリポジトリを置き、本物の `pre-push` と、それが読み込む `inherited-shell-state.sh` を元と同じ根からのパスへ写す。空の
 # `crates/a/src` も置く。置けなければ 1 を返す。
 #
 # $1 リポジトリのルート
@@ -134,7 +134,7 @@ place_hook_repo() {
   mkdir -p "$1/harness/githooks/lib" "$1/crates/a/src" || return 1
   git -C "$1" init -q || return 1
   cp "$here/../pre-push" "$1/harness/githooks/pre-push" || return 1
-  cp "$here/default-shell-options.sh" "$1/harness/githooks/lib/default-shell-options.sh"
+  cp "$here/inherited-shell-state.sh" "$1/harness/githooks/lib/inherited-shell-state.sh"
 }
 
 place_hook_repo "$repo" || exit 1
@@ -449,15 +449,15 @@ added_exported_answer_of() {
   echo "${names:-無し}"
 }
 
-# リポジトリの写しの `default-shell-options.sh` の、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリの
+# リポジトリの写しの `inherited-shell-state.sh` の、既定を尋ねる bash を起こす綴り(`exec -c "$BASH"`)を、写しのリポジトリの
 # ルートから見て無い相対パスの bash(`./no-such-dir/bash`)を起こす綴りへ書き換える(`cases-fixtures.sh` の
 # `place_unstartable_empty_env_bash_copy`)。
 #
 # $1 リポジトリのルート
 #
-# 戻り値: 綴りが写しの `default-shell-options.sh` に 1 つも無い・書き換えられなければ 1
-break_default_shell_options_copy() {
-  local lib="$1/harness/githooks/lib/default-shell-options.sh"
+# 戻り値: 綴りが写しの `inherited-shell-state.sh` に 1 つも無い・書き換えられなければ 1
+break_inherited_shell_state_copy() {
+  local lib="$1/harness/githooks/lib/inherited-shell-state.sh"
   place_unstartable_empty_env_bash_copy "$lib" "$lib.broken" || return 1
   mv -- "$lib.broken" "$lib"
 }
@@ -521,7 +521,7 @@ p1_label="P1 BASHOPTS を受け継いで起こされても、pre-push が起こ�
 p2_label="P2 BASHOPTS を受け継いで起こされても、pre-push 自身は既定のシェルオプションで走る"
 p3_label="P3 BASH_COMPAT=43 を付けて起こされても、pre-push が起こす検査の子の bash の BASH_COMPAT は 43 のまま"
 p4_label="P4 BASHOPTS を付けずに BASH_COMPAT=43 だけで起こされても、pre-push が起こす検査の子の bash の BASH_COMPAT は 43 のまま"
-p5_label="P5 既定を尋ねる bash を起こせない default-shell-options.sh を読み込む pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
+p5_label="P5 既定を尋ねる bash を起こせない inherited-shell-state.sh を読み込む pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
 p23_label="P23 BASHOPTS を受け継いで起こされても、pre-push が起こした子の bash が立てた shopt は孫の bash へ渡らない"
 q9_label="Q9 戻す処理を持たないフックを BASHOPTS=nocasematch で流すと、子の bash が立てた nullglob が、受け継いだ nocasematch と並んで孫の bash へ渡る(P23 の対照)"
 p29_label="P29 BASH_COMPAT を付けずに BASHOPTS=compat43 だけで起こされても、pre-push が起こす検査の子の bash の BASH_COMPAT は 43"
@@ -561,13 +561,13 @@ report 43 "$(observed_answer_of "$compat_only" child-compat "$compat_only_status
 unstartable_expected='終了コード 1・標準エラーに pre-push: の行 有り・検査 走らなかった'
 unstartable_repo="$work/unstartable-repo"
 place_hook_repo "$unstartable_repo" || exit 1
-if break_default_shell_options_copy "$unstartable_repo"; then
+if break_inherited_shell_state_copy "$unstartable_repo"; then
   enter_repo "$unstartable_repo"
   unstartable="$work/unstartable"
   unstartable_status="$(inheriting_hook_status_of "$unstartable" harness/githooks/pre-push)"
   report "$unstartable_expected" "$(unstartable_answer_of "$unstartable" "$unstartable_status")" "$p5_label"
 else
-  report "$unstartable_expected" '写しの default-shell-options.sh に書き換える綴り exec -c "$BASH" が無い' "$p5_label"
+  report "$unstartable_expected" '写しの inherited-shell-state.sh に書き換える綴り exec -c "$BASH" が無い' "$p5_label"
 fi
 
 p19_label="P19 既定の set -o を尋ねる bash を起こせない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
@@ -719,7 +719,7 @@ xtrace="$work/xtrace"
 xtrace_status="$(hook_status_of "$xtrace" harness/githooks/pre-push -u PS4 SHELLOPTS=xtrace)"
 report 無し "$(
   traced_commands_answer_of "$xtrace" "$xtrace_status" 'git rev-parse --show-toplevel' 'cd ' \
-    '. harness/githooks/lib/default-shell-options.sh' 'restore_default_shell_options '
+    '. harness/githooks/lib/inherited-shell-state.sh' 'reset_inherited_shell_state '
 )" \
   "P34 SHELLOPTS=xtrace を受け継いで起こされても、pre-push の標準エラーに、最初の文より後ろの根へ移る行・lib を読む行・戻す行の xtrace の痕跡は無い"
 xtrace_plain="$work/xtrace-plain"
@@ -759,16 +759,16 @@ report observed_dir "$(added_exported_answer_of "$allexport_plain" "$allexport_p
 
 no_lib_repo="$work/no-lib-repo"
 place_hook_repo "$no_lib_repo" || exit 1
-rm -f -- "$no_lib_repo/harness/githooks/lib/default-shell-options.sh" || exit 1
+rm -f -- "$no_lib_repo/harness/githooks/lib/inherited-shell-state.sh" || exit 1
 enter_repo "$no_lib_repo"
 no_lib_expected='終了コード 1・標準エラーに pre-push: の行 有り・検査 走らなかった'
 no_lib_posix="$work/no-lib-posix"
 no_lib_posix_status="$(hook_status_of "$no_lib_posix" harness/githooks/pre-push SHELLOPTS=posix)"
 report "$no_lib_expected" "$(unstartable_answer_of "$no_lib_posix" "$no_lib_posix_status")" \
-  "P7 SHELLOPTS=posix を受け継いで default-shell-options.sh を読めない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
+  "P7 SHELLOPTS=posix を受け継いで inherited-shell-state.sh を読めない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる"
 no_lib="$work/no-lib"
 no_lib_status="$(hook_status_of "$no_lib" harness/githooks/pre-push)"
 report "$no_lib_expected" "$(unstartable_answer_of "$no_lib" "$no_lib_status")" \
-  "Q7 SHELLOPTS を付けずに default-shell-options.sh を読めない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる(P7 の対照)"
+  "Q7 SHELLOPTS を付けずに inherited-shell-state.sh を読めない pre-push は、標準エラーに pre-push: で始まる行を出し、検査を走らせずに終了コード 1 で終わる(P7 の対照)"
 
 exit "$cases_failed"

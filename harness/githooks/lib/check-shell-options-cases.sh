@@ -2,7 +2,7 @@
 #
 # 検出器が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)と `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT` と
 # コマンドラインのオプション)を既定へ戻す行の判定表。検出器を 2 通りで拾い、拾った検出器ごとに、
-# 戻す lib(`harness/githooks/lib/default-shell-options.sh`)の冒頭の `# 使う側` の一覧(戻す検出器)か、下の表 `excluded_checks`
+# 戻す lib(`harness/githooks/lib/inherited-shell-state.sh`)の冒頭の `# 使う側` の一覧(戻す検出器)か、下の表 `excluded_checks`
 # (理由を付けて外す)のどちらか 1 つにだけ載ることを求め、戻す検出器が戻す行を持つかを字句で照らし、戻せないときに理由を出して
 # exit 2 で終わるかを動かして照らす。
 #
@@ -19,24 +19,24 @@
 #
 # 戻す行の形(戻す検出器ごとに照らす。空行と `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行を並びとして読む)
 # - 置き場の行: `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる最初の行。その前に、字下げしない `set`・`shopt` の行を持たない
-# - 読む行: 置き場の行の次の行が、字下げに続けて `command` と空白・`.` か `source` と空白が続き `"…/default-shell-options.sh"` を
+# - 読む行: 置き場の行の次の行が、字下げに続けて `command` と空白・`.` か `source` と空白が続き `"…/inherited-shell-state.sh"` を
 #   読む行
-# - 戻す行: 読む行の次の行が、字下げに続けて `restore_default_shell_options` と空白・理由の頭(空白・`|`・`;`・`&`・`#` を含まない語)・
+# - 戻す行: 読む行の次の行が、字下げに続けて `reset_inherited_shell_state` と空白・理由の頭(空白・`|`・`;`・`&`・`#` を含まない語)・
 #   空白・`||` が続き、その後ろに空白でも `#` でもない字がある行
 # 欠けは `<パス>(<欠けた形>)` で出す。欠けた形は、ファイルが無い・置き場の行が無い・置き場の行より前に set・shopt の行がある・
 # 読む行が直後に無い・読む行が command で読まない(置き場の行の次の行が、`command` を付けずに `.` か `source` で
-# `"…/default-shell-options.sh"` を読む)・戻す行が直後に無い、の最初に当たったもの。
+# `"…/inherited-shell-state.sh"` を読む)・戻す行が直後に無い、の最初に当たったもの。
 #
 # 戻せないときの動き(戻す検出器ごとに動かす): 一時ディレクトリの根に、検出器と、既定を尋ねる bash を起こす綴りを無いパスの bash を
 # 起こす綴りへ書き換えた lib の写し(`cases-fixtures.sh` の `place_unstartable_empty_env_bash_copy`)を元と同じ根からのパスで置き、
 # 根をカレントにして標準入力を空にし、引数を渡さずに `bash <根からのパス>` で走らせる。答えは
 # `終了コード <n>・標準エラー <戻せない理由で終わる / ほか>` で、`戻せない理由で終わる` は、同じ根で写しの lib を読んで検出器の理由の頭
-# (ファイル名から `.sh` を除いたもの)を渡して `restore_default_shell_options` を呼んだときの標準エラーの最後の行(戻せない理由の行)が
+# (ファイル名から `.sh` を除いたもの)を渡して `reset_inherited_shell_state` を呼んだときの標準エラーの最後の行(戻せない理由の行)が
 # `<頭>: ` で始まり、検出器の標準エラーがその行で終わること(その前の、起こせなかった bash についての bash の行は、lib を読んだパスの
 # 綴りが違うので比べない)。
 #
 # 戻す前と後の errtrace・functrace(`set -E`・`set -T`): 本物の lib を、表の `bash` のオプションで起こした bash で読み、
-# `restore_default_shell_options` を呼ぶ前か呼んだ後(表の `前` / `後`)の `$-` に E・T があるかを `E=<yes / no> T=<yes / no>` で出す
+# `reset_inherited_shell_state` を呼ぶ前か呼んだ後(表の `前` / `後`)の `$-` に E・T があるかを `E=<yes / no> T=<yes / no>` で出す
 # (`trace_options_of`)。lib を読めない・戻せなければ `戻せない`。
 #
 # ケース
@@ -51,7 +51,7 @@
 # - U:<パス>: 戻す検出器は、戻せないとき `終了コード 2・標準エラー 戻せない理由で終わる`
 # - S1〜S4: `bash -E`・`bash -T`・`bash -ET` で起こした bash は、戻した後は E・T のどちらも持たない(S1・S2 は片方だけ立てる)。
 #   S4 は対照で、`bash -ET` で起こした bash は、戻す前は E・T を持つ。既定の `shopt -u extdebug` も E・T を下ろすので、コマンドライン
-#   から立てたほかの `set -o` を戻すことは `inherited-set-options-cases.sh` の A が見る
+#   から立てたほかの `set -o` を戻すことは `inherited-shell-state-cases.sh` の A が見る
 # - K1〜K13: 対照。一時ディレクトリの根に、偽の pre-push と偽の検出器と、戻せずに理由の行を出して 1 を返す偽の lib を置く。
 #   K1 は 2 通りの拾い方(pre-push の `bash`・`"$BASH"`、使い方の行の 2 つの形)で偽の検出器 8 本を拾い、K2〜K8 は戻す行の形を
 #   照らして、戻す行の形を持つ `restoring.sh` だけが欠け無しで、ほかは欠けた形ごとの欠けを出し、K9・K10 は戻せないときの動きを
@@ -76,25 +76,25 @@ trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 戻さない検出器。1 行 `<根からのパス>|<理由>`。直接走ったときに受け継いだ `set -o` の扱いはこの表の範囲の外。
 excluded_checks="$(cat <<'excluded_checks'
-.github/scripts/check-pr-closing-issue.sh|default-shell-options.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。問い合わせの結果は jq で読む
-.github/scripts/check-red-commits.sh|default-shell-options.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、pre-push の結果の行(pre-push: の頭を含む)と outcome_of の値を [[ ]]・case で照らすが、照らす相手は pre-push とこのスクリプトが小文字で出す綴りで、nocasematch の下でも答えの変わる入力が無い
-.github/scripts/red-commits.sh|default-shell-options.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、自分と読み込む lib(usage.sh・commit-range.sh)は bash の照合([[ ]]・case・パターンの置換)を持たない。git の出力は awk で読む
-harness/deps/resolve.sh|default-shell-options.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。設定ファイルは grep で読み、cargo へ引数をそのまま渡す
+.github/scripts/check-pr-closing-issue.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。問い合わせの結果は jq で読む
+.github/scripts/check-red-commits.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、pre-push の結果の行(pre-push: の頭を含む)と outcome_of の値を [[ ]]・case で照らすが、照らす相手は pre-push とこのスクリプトが小文字で出す綴りで、nocasematch の下でも答えの変わる入力が無い
+.github/scripts/red-commits.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、自分と読み込む lib(usage.sh・commit-range.sh)は bash の照合([[ ]]・case・パターンの置換)を持たない。git の出力は awk で読む
+harness/deps/resolve.sh|inherited-shell-state.sh を読まないので、受け継いだシェルオプションも set -o も戻さない。シェルオプションについては、bash の照合([[ ]]・case・パターンの置換)を持たない。設定ファイルは grep で読み、cargo へ引数をそのまま渡す
 harness/githooks/lib/isolated-clippy.sh|rust-checks.sh と disallowed-clippy.sh が子として起こし、シェルオプションは呼ぶ側が戻したものを受け継ぎ、set -o は受け継がずに自分の既定で走る。自分の照合はパスの / と . だけを見る
 excluded_checks
 )"
 
 # 戻す lib の根からのパス。
-shell_options_lib=harness/githooks/lib/default-shell-options.sh
+shell_options_lib=harness/githooks/lib/inherited-shell-state.sh
 
 # 読む行の拡張正規表現。
-shell_options_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:]]+"[^"]*/default-shell-options\.sh"'
+shell_options_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:]]+"[^"]*/inherited-shell-state\.sh"'
 
 # command を付けずに読む行の拡張正規表現。
-bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/default-shell-options\.sh"'
+bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/inherited-shell-state\.sh"'
 
 # 戻す行の拡張正規表現。
-restore_pattern='^[[:space:]]*restore_default_shell_options[[:space:]]+[^[:space:]|;&#]+[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
+restore_pattern='^[[:space:]]*reset_inherited_shell_state[[:space:]]+[^[:space:]|;&#]+[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
 
 # 戻せないときの動きの期待。
 unrestorable_expected='終了コード 2・標準エラー 戻せない理由で終わる'
@@ -221,7 +221,7 @@ gap_decision_of() {
 unrestorable_answer_of() {
   local name="${2##*/}" head reason stderr status stderr_answer=ほか ends_with_reason=no
   head="${name%.sh}"
-  reason="$(cd "$1" && bash -c '. "$1" || exit 99; restore_default_shell_options "$2"' _ "$shell_options_lib" "$head" 2>&1 >/dev/null)"
+  reason="$(cd "$1" && bash -c '. "$1" || exit 99; reset_inherited_shell_state "$2"' _ "$shell_options_lib" "$head" 2>&1 >/dev/null)"
   reason="${reason##*$'\n'}"
   stderr="$(cd "$1" && bash "$2" </dev/null 2>&1 >/dev/null; status=$?; printf x; exit "$status")"
   status=$?
@@ -234,7 +234,7 @@ unrestorable_answer_of() {
 
 # 戻す前と後の set のオプション
 
-# 本物の lib を、渡したオプションで起こした bash で読み、`restore_default_shell_options` を呼ぶ前か呼んだ後の `$-` の E・T を
+# 本物の lib を、渡したオプションで起こした bash で読み、`reset_inherited_shell_state` を呼ぶ前か呼んだ後の `$-` の E・T を
 # `E=<yes / no> T=<yes / no>` で出す。lib を読めない・戻せなければ `戻せない`。
 #
 # $1   `前`(呼ぶ前)か `後`(呼んだ後)
@@ -245,7 +245,7 @@ trace_options_of() {
   bash "$@" -c '
     . "$1" 2>/dev/null || { echo 戻せない; exit 0; }
     if [ "$2" = 後 ]; then
-      restore_default_shell_options trace 2>/dev/null || { echo 戻せない; exit 0; }
+      reset_inherited_shell_state trace 2>/dev/null || { echo 戻せない; exit 0; }
     fi
     errtrace=no
     functrace=no
@@ -298,7 +298,7 @@ report_reasoned_rows_cases "$excluded_checks"
 gap_answer=戻す検出器を読めない
 [ -z "$restoring_checks" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$restoring_checks")")"
 report 欠け無し "$gap_answer" \
-  'G1 戻す検出器は、すべて置き場の行より前に set・shopt の行を持たず、置き場の行の次の行で command を付けて default-shell-options.sh を読み、その次の行で restore_default_shell_options <頭> || を呼ぶ'
+  'G1 戻す検出器は、すべて置き場の行より前に set・shopt の行を持たず、置き場の行の次の行で command を付けて inherited-shell-state.sh を読み、その次の行で reset_inherited_shell_state <頭> || を呼ぶ'
 
 unrestorable="$work/unrestorable"
 cases_before=$cases_reported
@@ -338,7 +338,7 @@ run_check "|| exit 0 の偽の検出器" bash harness/githooks/lib/exits-zero.sh
 run_check "偽の判定表" bash harness/githooks/lib/fake-cases.sh
 SH
 place_file_under "$control" "$shell_options_lib" <<'SH' || exit 1
-restore_default_shell_options() {
+reset_inherited_shell_state() {
   printf '%s: 偽の lib は戻せない\n' "$1" >&2
   return 1
 }
@@ -348,24 +348,24 @@ here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 
 # 次の行で戻す lib を読む
 command . "\$here/$control_lib_name"
-restore_default_shell_options restoring || exit 2
+reset_inherited_shell_state restoring || exit 2
 set -uo pipefail
 . "\$here/other.sh" || exit 2
 SH
 place_program "$control/harness/githooks/lib/no-or.sh" <<SH || exit 1
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/$control_lib_name"
-restore_default_shell_options no-or
+reset_inherited_shell_state no-or
 SH
 place_program "$control/harness/githooks/lib/exits-zero.sh" <<SH || exit 1
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/$control_lib_name"
-restore_default_shell_options exits-zero || exit 0
+reset_inherited_shell_state exits-zero || exit 0
 SH
 place_program "$control/harness/githooks/lib/unplaced.sh" <<SH || exit 1
 # 使い方: bash harness/githooks/lib/unplaced.sh
 command . "$control_lib_name"
-restore_default_shell_options unplaced || exit 2
+reset_inherited_shell_state unplaced || exit 2
 SH
 place_program "$control/harness/githooks/lib/fake-cases.sh" <<'SH' || exit 1
 # 使い方: bash harness/githooks/lib/fake-cases.sh
@@ -375,21 +375,21 @@ place_program "$control/harness/deps/other-lib-first.sh" <<SH || exit 1
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 . "\$here/other.sh" || exit 2
 command . "\$here/../githooks/lib/$control_lib_name"
-restore_default_shell_options other-lib-first || exit 2
+reset_inherited_shell_state other-lib-first || exit 2
 SH
 place_program "$control/harness/deps/work-before-read.sh" <<SH || exit 1
 # 使い方: harness/deps/work-before-read.sh
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 x=1
 command . "\$here/../githooks/lib/$control_lib_name"
-restore_default_shell_options work-before-read || exit 2
+reset_inherited_shell_state work-before-read || exit 2
 SH
 place_program "$control/.github/scripts/commented-restore.sh" <<SH || exit 1
 # 使い方:
 #   bash .github/scripts/commented-restore.sh <x>
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/../../harness/githooks/lib/$control_lib_name"
-# restore_default_shell_options commented-restore || exit 2
+# reset_inherited_shell_state commented-restore || exit 2
 . "\$here/other.sh" || exit 2
 SH
 place_program "$control/.github/scripts/work-before-restore.sh" <<SH || exit 1
@@ -398,25 +398,25 @@ place_program "$control/.github/scripts/work-before-restore.sh" <<SH || exit 1
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/../../harness/githooks/lib/$control_lib_name"
 x=1
-restore_default_shell_options work-before-restore || exit 2
+reset_inherited_shell_state work-before-restore || exit 2
 SH
 place_program "$control/harness/githooks/lib/set-first.sh" <<SH || exit 1
 set -uo pipefail
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/$control_lib_name"
-restore_default_shell_options set-first || exit 2
+reset_inherited_shell_state set-first || exit 2
 SH
 place_program "$control/harness/githooks/lib/bare-read.sh" <<SH || exit 1
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 . "\$here/$control_lib_name"
-restore_default_shell_options bare-read || exit 2
+reset_inherited_shell_state bare-read || exit 2
 set -uo pipefail
 SH
 place_program "$control/harness/githooks/lib/shopt-first.sh" <<SH || exit 1
 shopt -s nullglob
 here="\$(CDPATH= cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 command . "\$here/$control_lib_name"
-restore_default_shell_options shopt-first || exit 2
+reset_inherited_shell_state shopt-first || exit 2
 SH
 
 control_picked="$(sorted_unique_lines_of "$(checks_run_by_pre_push_under "$control")" \

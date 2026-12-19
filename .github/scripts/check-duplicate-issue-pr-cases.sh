@@ -300,7 +300,7 @@ run_without_comment_flag_case() {
 run_without_comment_flag_case 'コメントの指定が無ければ、リポジトリと PR 番号が置かれていても gh を呼ばない'
 
 # 受け流すのは共通スクリプトの 3 回失敗(exit 1)だけ。この検査と、受け継いだシェルオプションを既定へ戻す lib
-# (`harness/githooks/lib/default-shell-options.sh`)を、一時ディレクトリの下の元と同じ根からのパスへ置き、共通スクリプトが
+# (`harness/githooks/lib/inherited-shell-state.sh`)を、一時ディレクトリの下の元と同じ根からのパスへ置き、共通スクリプトが
 # 隣に無い形で走らせる
 run_without_upsert_case() {
   local label="$1" dir actual=0
@@ -308,8 +308,8 @@ run_without_upsert_case() {
   dir="$(mktemp -d)"
   install_gh_stub "$dir"
   place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
-  place_file_under "$dir" harness/githooks/lib/default-shell-options.sh \
-    <"$repo_root/harness/githooks/lib/default-shell-options.sh" || exit 1
+  place_file_under "$dir" harness/githooks/lib/inherited-shell-state.sh \
+    <"$repo_root/harness/githooks/lib/inherited-shell-state.sh" || exit 1
   printf '%s' "$with_duplicate" >"$dir/result.json"
   PATH="$dir/bin:$PATH" STUB_CALL_FILE="$dir/calls" STUB_BODY_FILE="$dir/body" \
     STICKY_COMMENT_RETRY_WAIT=0 GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
