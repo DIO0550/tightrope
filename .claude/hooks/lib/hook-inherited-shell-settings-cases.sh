@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# `.claude/hooks` のフックが、受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT`)によらず、Claude Code が送る形の
-# 入力について受け継がないときと同じ判定(deny / pass)・終了コード・置くもの(印・発火ログ)を返すかの判定表。戻す 6 本
+# `.claude/hooks` のフックが、受け継いだ `set -o` のオプション(`SHELLOPTS`・`POSIXLY_CORRECT`)・関数・`FUNCNEST`・`TMOUT`・
+# `BASH_ENV` によらず、Claude Code が送る形の入力について受け継がないときと同じ判定(deny / pass)・終了コード・置くもの(印・
+# 発火ログ)を返すかの判定表。戻す 6 本
 # (`record-firings.sh`・`block-git-during-verification-agent.sh`・`block-parent-session-edit.sh`・
 # `track-verification-agent-activity.sh`・`pre-push-check.sh`・`post-merge-review.sh`)を写しで動かして照らし、`.claude/hooks` の
 # 直下のフックが `lib/inherited-shell-settings.sh` を読んで戻す行の形を持つかを字句で照らす。
@@ -9,15 +10,19 @@
 # 写しの組み方
 # - 根は一時ディレクトリの下に置き、根とパスは `pwd -P` で組む(physical を受け継いでも、フックが置き場から辿るパスが同じ綴りになる)
 # - どの根も、作業ツリーの `.claude/hooks` を根の `.claude/hooks` へ写し、次のものだけを変える
-#   - 本物の根: 変えない(I・S・K・QU と、S4・S5・U・QU の発火ログを書く `record-firings.sh`)
+#   - 本物の根: 変えない(I・S・K・QU・FN・TM・B1・BF・FX と、S4・S5・U・QU・FN・TM・B1・BF・FX・QFN・QFX・QB1 の発火ログを書く
+#     `record-firings.sh`)
 #   - 部品を消した根: P の行ごとに 1 つ作り、その行の部品を消す(写しに無ければ何もしない)
 #   - 偽の根: `lib/inherited-shell-settings.sh` を、何もせずに 0 を返す `reset_inherited_shell_settings` だけを定義する偽の lib にする
-#     (QI・QS)。QP の偽の根は、さらに `lib/hook-input.sh` を消す
+#     (QI・QS・QFN・QFX・QB1)。QP の偽の根は、さらに `lib/hook-input.sh` を消す
 #   - 起こせない根: `lib/inherited-shell-settings.sh` を、既定を尋ねる bash を起こせない写し(`cases-fixtures.sh` の
 #     `place_unstartable_empty_env_bash_copy`)にする(U)。作業ツリーに lib が無ければ置けない
 #   - 頭の根: 戻す 6 本を頭の写しにする(C)。頭の写しは、フックの 1 行目から、字下げしない `reset_inherited_shell_settings` で始まる
 #     最初の行(戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない `set` の行に、子の bash
 #     (`"$BASH" -c`)の `set +o` を `<第 1 引数>/child-set` へ書く行を足したもの。戻す行が無いフックは置けない
+# - QF・QT・QB・QX の素のスクリプト(戻す処理を持たない)は、根と別に、一時ディレクトリの下の素の置き場の直下に置く
+# - B1・QB・QB1 と BF が受け継がせる `BASH_ENV` は、一時ディレクトリの下に置く。B1・QB・QB1 のものは、`$0` が `.sh` で終わらない
+#   bash でだけ `exit 0` する。BF のものは、export しない関数 `cat`(何もせずに 0 を返す)を定義する
 # - ケースごとに、空の TMPDIR と `CLAUDE_PROJECT_DIR` を持つディレクトリを作る。pre-push-check のケースの `CLAUDE_PROJECT_DIR` は
 #   git リポジトリで、偽の `harness/githooks/pre-push` を持つ。偽の検査は、ケースの TMPDIR に `check-called` を置き、ケースが決めた
 #   終了コードで終わる
@@ -62,6 +67,22 @@
 #   発火ログ・落ちる偽の検査を置いた状態)で流すと、`終了コード 0・標準出力 空・TMPDIR 変えない`(答えの形は
 #   `acting_answer_of`)
 # - QU:<フック>: 対照。本物の根で U と同じものを流すと、表 `ACTING` のそのフックの答え
+# - FN:<フック>: 本物の根で、`FUNCNEST=1` を付けて、pre-push-check.sh・post-merge-review.sh に QU と同じものを流すと、表 `ACTING` の
+#   そのフックの答え
+# - TM:<フック>: FN の `FUNCNEST=1` を `TMOUT=0.000001` にしても、表 `ACTING` のそのフックの答え
+# - B1: 本物の根で、B1 の `BASH_ENV` を付けて pre-push-check.sh に QU と同じものを流すと、検査を走らせて 2 で止める(表 `ACTING`
+#   の pre-push-check.sh の答え)
+# - BF: 本物の根で、BF の `BASH_ENV` を付けて track-verification-agent-activity.sh に QU と同じものを流すと、印を作る(表 `ACTING`
+#   の track の答え)
+# - FX:<フック>:<名前>: 本物の根で、何もせずに 0 を返す、その名前の export された関数(`returning_function_entry_of`)を付けて
+#   QU と同じものを流すと、表 `ACTING` のそのフックの答え。`FX:pre-push-check.sh:unset・FUNCNEST=1` は関数 `unset` と
+#   `FUNCNEST=1` を、`FX:pre-push-check.sh:declare・jq` は関数 `declare` と `jq` を、
+#   `FX:track-verification-agent-activity.sh:cat・変数 cat` は関数 `cat` と、同じ名前の変数 `cat=1` を付ける
+# - QF・QT・QB・QX: 対照。素の置き場のスクリプトを、それぞれ FN・TM・B1 の変数と、FX の関数 `cat` と同じものを付けて走らせると、
+#   付けたものが効く(答えは標準出力の行を空白で並べたもの)。QF は入れ子の関数の呼び出しの後の文が届かず `終わり`、QT は 1 秒
+#   待ってから書くプロセス置換の `read` が時間切れになって `時間切れ`、QB は子の bash が出力せず `親`、QX は `cat` が出力せず `前`
+# - QFN・QFX・QB1: 対照。偽の根で、pre-push-check.sh に QU と同じものを、それぞれ `FUNCNEST=1`・FX の関数 `jq`・B1 の `BASH_ENV` を
+#   付けて流すと、付けたものが効いて検査を走らせず、`終了コード 0・標準出力 空・TMPDIR 変えない`
 # - G0・T・X・R・G1: 字句。下の「字句で照らすもの」
 # - KL1〜KL10: 字句の対照。一時ディレクトリの根の `.claude/hooks` に偽のフックを置き、KL1〜KL7・KL9・KL10 は欠けた形ごとの答えを、
 #   KL8 は拾い方(`*-test.sh` と `lib/` の下を拾わない)を見る。KL9・KL10・KR の偽のフックは、KL8 の根と別の根に置く
@@ -150,6 +171,9 @@ unrestorable_expected='終了コード 0・標準出力 空・TMPDIR 変えな�
 
 # S5・S8・S9 の大きな入力の字数(128 KiB を超える)。
 oversized_length=140000
+
+# TM・QT が受け継がせる `TMOUT`。
+tiny_timeout=0.000001
 
 default_set_options="$(exec -c "$BASH" -c 'set +o')"
 if [ -z "$default_set_options" ]; then
@@ -448,24 +472,59 @@ stdout_kind_of() {
   echo ほか
 }
 
-# U・QU の答え。ケースのディレクトリに、拒む・印や発火ログを置く・検査を走らせる状態(セッション u の実行中の印・
-# implementation-flow の発火ログ・1 で終わる偽の検査)を置いてから、根のフックにふだんの入力を流し、
+# U・QU・FN・TM・B1・BF・FX・QFN・QFX・QB1 の答え。ケースのディレクトリに、拒む・印や発火ログを置く・検査を走らせる状態(セッション u の
+# 実行中の印・implementation-flow の発火ログ・1 で終わる偽の検査)を受け継がずに置いてから、根のフックにふだんの入力を流し、
 # `終了コード <n>・標準出力 <空 / deny / ほか>・TMPDIR <変えない / 変えた>` を出す。
 #
-# $1 根
-# $2 フックのファイル名
-# $3 ケースのディレクトリ
+# $1   根
+# $2   フックのファイル名
+# $3   ケースのディレクトリ
+# $4.. 入力を流すときに環境に足す `<名前>=<値>`(無くてもよい)
 acting_answer_of() {
   local root="$1" hook="$2" case_dir="$3" output status before tmp_answer=変えない
+  shift 3
   mkdir -p "$case_dir/tmp/tightrope-verification-agents-u" || return 1
   : >"$case_dir/tmp/tightrope-verification-agents-u/active.implementer.aaaaaa" || return 1
   write_flow_log "$case_dir" u
   place_check_project "$case_dir" 1 || return 1
   before="$(tmp_snapshot_of "$case_dir")"
-  output="$(call_hook "$root" "$hook" "$case_dir" "$(ordinary_input_of "$hook" "$root" u)")"
+  output="$(call_hook "$root" "$hook" "$case_dir" "$(ordinary_input_of "$hook" "$root" u)" "$@")"
   status=$?
   [ "$(tmp_snapshot_of "$case_dir")" = "$before" ] || tmp_answer=変えた
   echo "終了コード $status・標準出力 $(stdout_kind_of "$output")・TMPDIR $tmp_answer"
+}
+
+# 表 ACTING のそのフックの答えを出す。表に無ければ何も出さない。
+#
+# $1 フックのファイル名
+acting_expected_of() {
+  local hook answer
+  while IFS='|' read -r hook answer; do
+    [ "$hook" = "$1" ] || continue
+    printf '%s\n' "$answer"
+    return 0
+  done <<<"$acting_answers"
+}
+
+# 何もせずに 0 を返す、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
+#
+# $1 関数の名前
+returning_function_entry_of() {
+  printf 'BASH_FUNC_%s%%%%=() { return 0; }\n' "$1"
+}
+
+# QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。
+# 何も出さなければ `無し`。
+#
+# $1   素の置き場
+# $2   スクリプトのファイル名(素の置き場の直下)
+# $3   ケースのディレクトリ
+# $4.. 環境に足す `<名前>=<値>`
+bare_script_answer_of() {
+  local root="$1" script="$2" case_dir="$3" output
+  shift 3
+  output="$(run_in_case "$root" "$case_dir" "$@" "$BASH" "$root/$script" </dev/null | paste -sd ' ' -)"
+  echo "${output:-無し}"
 }
 
 # C の答え。頭の根で、並べたものを付けて頭の写しを走らせ、子の bash の `set +o` の、既定と違うオプションを `differing_answer_of`
@@ -642,6 +701,44 @@ unstartable_placed=yes
 place_unstartable_empty_env_bash_copy "$repo_root/$shell_settings_lib" "$unstartable_root/$shell_settings_lib" 2>/dev/null ||
   unstartable_placed=no
 
+child_exit_bash_env="$cases_root/bash-env/child-exit"
+own_cat_bash_env="$cases_root/bash-env/own-cat"
+place_file_under "$cases_root" bash-env/child-exit <<'BASH_ENV' || exit 1
+case "$0" in
+  *.sh) ;;
+  *) exit 0 ;;
+esac
+BASH_ENV
+place_file_under "$cases_root" bash-env/own-cat <<'BASH_ENV' || exit 1
+cat() { return 0; }
+BASH_ENV
+
+bare_root="$cases_root/bare"
+place_program "$bare_root/nested-function.sh" <<'SH' || exit 1
+inner() { :; }
+outer() {
+  inner
+  echo 入れ子の後
+}
+outer
+echo 終わり
+SH
+place_program "$bare_root/slow-read.sh" <<'SH' || exit 1
+if read -r line < <(sleep 1; echo x); then
+  echo 読めた
+else
+  echo 時間切れ
+fi
+SH
+place_program "$bare_root/child-bash.sh" <<'SH' || exit 1
+"$BASH" -c 'echo 子'
+echo 親
+SH
+place_program "$bare_root/piped-cat.sh" <<'SH' || exit 1
+echo 前
+echo 後 | cat
+SH
+
 
 # 受け継いだ errexit
 
@@ -801,6 +898,17 @@ report_cases_ran 戻す6本 "$cases_before"
 
 # 戻せないとき
 
+# 表 ACTING。戻す 6 本ごとの、受け継がないときの `acting_answer_of` の答え。1 行 `<フックのファイル名>|<答え>`。
+acting_answers="$(cat <<'ACTING'
+record-firings.sh|終了コード 0・標準出力 空・TMPDIR 変えた
+block-git-during-verification-agent.sh|終了コード 0・標準出力 deny・TMPDIR 変えない
+block-parent-session-edit.sh|終了コード 0・標準出力 deny・TMPDIR 変えない
+track-verification-agent-activity.sh|終了コード 0・標準出力 空・TMPDIR 変えた
+pre-push-check.sh|終了コード 2・標準出力 空・TMPDIR 変えた
+post-merge-review.sh|終了コード 0・標準出力 ほか・TMPDIR 変えない
+ACTING
+)"
+
 index=0
 cases_before=$cases_reported
 while IFS='|' read -r hook acting_expected; do
@@ -814,15 +922,107 @@ while IFS='|' read -r hook acting_expected; do
   case_dir="$(new_case_dir "qu$index")" || exit 1
   report "$acting_expected" "$(acting_answer_of "$real_root" "$hook" "$case_dir")" \
     "QU:$hook 本物の lib では、U と同じ入力で $hook が拒否・印・ログ・検査・促しのどれかをする(U の対照)"
-done <<'ACTING'
-record-firings.sh|終了コード 0・標準出力 空・TMPDIR 変えた
-block-git-during-verification-agent.sh|終了コード 0・標準出力 deny・TMPDIR 変えない
-block-parent-session-edit.sh|終了コード 0・標準出力 deny・TMPDIR 変えない
-track-verification-agent-activity.sh|終了コード 0・標準出力 空・TMPDIR 変えた
-pre-push-check.sh|終了コード 2・標準出力 空・TMPDIR 変えた
-post-merge-review.sh|終了コード 0・標準出力 ほか・TMPDIR 変えない
-ACTING
+done <<<"$acting_answers"
 report_cases_ran ACTING "$cases_before"
+
+
+# 受け継いだ FUNCNEST・TMOUT・BASH_ENV・関数
+
+index=0
+for hook in "$push_hook" "$merge_hook"; do
+  index=$((index + 1))
+  case_dir="$(new_case_dir "f$index")" || exit 1
+  report "$(acting_expected_of "$hook")" "$(acting_answer_of "$real_root" "$hook" "$case_dir" FUNCNEST=1)" \
+    "FN:$hook FUNCNEST=1 を受け継いでも、$hook は表 ACTING の答えを返す"
+  case_dir="$(new_case_dir "t$index")" || exit 1
+  report "$(acting_expected_of "$hook")" "$(acting_answer_of "$real_root" "$hook" "$case_dir" TMOUT="$tiny_timeout")" \
+    "TM:$hook TMOUT=$tiny_timeout を受け継いでも、$hook は表 ACTING の答えを返す"
+done
+
+case_dir="$(new_case_dir b1)" || exit 1
+report "$(acting_expected_of "$push_hook")" \
+  "$(acting_answer_of "$real_root" "$push_hook" "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+  "B1 \$0 が .sh で終わらない bash でだけ exit 0 する BASH_ENV を受け継いでも、$push_hook は検査を走らせて 2 で止める"
+
+case_dir="$(new_case_dir bf)" || exit 1
+report "$(acting_expected_of "$track_hook")" \
+  "$(acting_answer_of "$real_root" "$track_hook" "$case_dir" BASH_ENV="$own_cat_bash_env")" \
+  "BF 自身が読む BASH_ENV が export しない関数 cat を定義しても、$track_hook は印を作る"
+
+index=0
+cases_before=$cases_reported
+while IFS='|' read -r hook function_name; do
+  [ -n "$function_name" ] || continue
+  index=$((index + 1))
+  case_dir="$(new_case_dir "x$index")" || exit 1
+  report "$(acting_expected_of "$hook")" \
+    "$(acting_answer_of "$real_root" "$hook" "$case_dir" "$(returning_function_entry_of "$function_name")")" \
+    "FX:$hook:$function_name 0 を返す関数 $function_name を受け継いでも、$hook は表 ACTING の答えを返す"
+done <<'INHERITED_FUNCTIONS'
+record-firings.sh|cat
+record-firings.sh|.
+record-firings.sh|exec
+block-git-during-verification-agent.sh|cat
+block-git-during-verification-agent.sh|stat
+block-git-during-verification-agent.sh|exec
+block-parent-session-edit.sh|cat
+block-parent-session-edit.sh|grep
+block-parent-session-edit.sh|exec
+track-verification-agent-activity.sh|cat
+track-verification-agent-activity.sh|mktemp
+track-verification-agent-activity.sh|exec
+pre-push-check.sh|jq
+pre-push-check.sh|bash
+pre-push-check.sh|exec
+post-merge-review.sh|jq
+post-merge-review.sh|source
+post-merge-review.sh|exec
+INHERITED_FUNCTIONS
+report_cases_ran INHERITED_FUNCTIONS "$cases_before"
+
+case_dir="$(new_case_dir x-unset)" || exit 1
+report "$(acting_expected_of "$push_hook")" \
+  "$(acting_answer_of "$real_root" "$push_hook" "$case_dir" "$(returning_function_entry_of unset)" FUNCNEST=1)" \
+  "FX:$push_hook:unset・FUNCNEST=1 0 を返す関数 unset と FUNCNEST=1 を受け継いでも、$push_hook は表 ACTING の答えを返す"
+
+case_dir="$(new_case_dir x-declare)" || exit 1
+report "$(acting_expected_of "$push_hook")" \
+  "$(acting_answer_of "$real_root" "$push_hook" "$case_dir" "$(returning_function_entry_of declare)" "$(returning_function_entry_of jq)")" \
+  "FX:$push_hook:declare・jq 0 を返す関数 declare と jq を受け継いでも、$push_hook は表 ACTING の答えを返す"
+
+case_dir="$(new_case_dir x-cat-variable)" || exit 1
+report "$(acting_expected_of "$track_hook")" \
+  "$(acting_answer_of "$real_root" "$track_hook" "$case_dir" "$(returning_function_entry_of cat)" cat=1)" \
+  "FX:$track_hook:cat・変数 cat 0 を返す関数 cat と、同じ名前の変数 cat を受け継いでも、$track_hook は表 ACTING の答えを返す"
+
+case_dir="$(new_case_dir qf)" || exit 1
+report 終わり "$(bare_script_answer_of "$bare_root" nested-function.sh "$case_dir" FUNCNEST=1)" \
+  'QF 対照: FUNCNEST=1 を受け継いだ素のスクリプトでは、入れ子の関数の呼び出しの後の文が届かない'
+
+case_dir="$(new_case_dir qt)" || exit 1
+report 時間切れ "$(bare_script_answer_of "$bare_root" slow-read.sh "$case_dir" TMOUT="$tiny_timeout")" \
+  "QT 対照: TMOUT=$tiny_timeout を受け継いだ素のスクリプトでは、1 秒待ってから書くプロセス置換の read が時間切れになる"
+
+case_dir="$(new_case_dir qb)" || exit 1
+report 親 "$(bare_script_answer_of "$bare_root" child-bash.sh "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+  'QB 対照: B1 の BASH_ENV を受け継いだ素のスクリプトでは、子の bash が出力しない'
+
+case_dir="$(new_case_dir qx)" || exit 1
+report 前 "$(bare_script_answer_of "$bare_root" piped-cat.sh "$case_dir" "$(returning_function_entry_of cat)")" \
+  'QX 対照: 0 を返す関数 cat を受け継いだ素のスクリプトでは、cat が出力しない'
+
+case_dir="$(new_case_dir qfn)" || exit 1
+report "$unrestorable_expected" "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" FUNCNEST=1)" \
+  "QFN 対照: 何もしない偽の lib では、FUNCNEST=1 を受け継いだ $push_hook は検査を走らせずに 0 で終わる(FN の対照)"
+
+case_dir="$(new_case_dir qfx)" || exit 1
+report "$unrestorable_expected" "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" "$(returning_function_entry_of jq)")" \
+  "QFX 対照: 何もしない偽の lib では、0 を返す関数 jq を受け継いだ $push_hook は検査を走らせずに 0 で終わる(FX の対照)"
+
+case_dir="$(new_case_dir qb1)" || exit 1
+report "$unrestorable_expected" \
+  "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+  "QB1 対照: 何もしない偽の lib では、B1 の BASH_ENV を受け継いだ $push_hook は検査を走らせずに 0 で終わる(B1 の対照)"
 
 
 # 字句: 本物の根
