@@ -14,6 +14,7 @@
 # - `.github/scripts/lib/`: 偽の lib `usage.sh`・`commit-range.sh`。使う側は `.github/scripts/hazel.sh`
 # - `harness/deps/lib/`: 偽の lib `publish-age.sh`。使う側は `harness/deps/yew.sh` と、`../../harness/deps/lib/publish-age.sh` で読み込む
 #   `.github/scripts/willow.sh`
+# - `harness/records/`: 空のディレクトリ(`lib-users.sh` の表が `inherited-shell-state.sh` の使う側を探すディレクトリ)
 # 偽の lib が定義する名前は、本物の lib の名前と衝突しない偽の名前(`lexical_part`・`lexical_space`・`tokens_part`・`path_files_under`・
 # `places_part`・`clippy_part`・`root_part`・`brackets_part`・`metadata_part`・`by_name_part`・`cwd_part`・`listed_part`・`shell_options_part`・`usage_part`・`range_part`・`age_part`・`deps_usage_part`)にする。偽の lib の行には `a` を
 # 語として書かない(P18 が置く 1 字の名前の使う側 `a.sh` の語幹として、一覧の外の行に当たる)。
@@ -253,7 +254,7 @@ SH
 
 # 前のケースの木を消し、`harness/githooks/lib` の 12 の偽の lib と、その一覧のとおりに lib を読み込んで名前を使う `alder.sh`・
 # `birch.sh`・`cedar.sh`・`elm.sh`・`fir.sh`・`pine.sh`・`rowan.sh`・`aspen.sh`・`beech.sh`・`linden.sh`・`holly.sh`・`poplar.sh` を置き、`place_outside_libs` で
-# 外の偽の lib と使う側を置く。
+# 外の偽の lib と使う側を置き、空の `harness/records` を置く。
 place_tree() {
   rm -rf "$tree" || return 1
   place_lexical_lib && place_tokens_lib && place_paths_lib || return 1
@@ -291,7 +292,8 @@ SH
 . "$(dirname -- "$0")/test-file-path.sh"
 path_files_under crates
 SH
-  place_outside_libs
+  place_outside_libs || return 1
+  mkdir -p "$tree/harness/records" || return 1
 }
 
 # `rust-tokens.sh` を読み込んでその名前を使い、その一覧に無い `zz-control.sh` を置く(報告は `control_line`)。

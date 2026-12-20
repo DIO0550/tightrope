@@ -117,7 +117,7 @@ checked_libs="$(cat <<'checked_libs'
 harness/deps/lib/publish-age.sh|harness/deps .github/scripts
 harness/githooks/lib/cargo-metadata.sh|harness/githooks/lib
 harness/githooks/lib/crate-src-root.sh|harness/githooks/lib
-harness/githooks/lib/inherited-shell-state.sh|harness/githooks/lib harness/deps .github/scripts
+harness/githooks/lib/inherited-shell-state.sh|harness/githooks/lib harness/deps harness/records .github/scripts
 harness/githooks/lib/disallowed-clippy.sh|harness/githooks/lib
 harness/githooks/lib/files-by-name.sh|harness/githooks/lib
 harness/githooks/lib/io-places.sh|harness/githooks/lib

@@ -33,9 +33,18 @@
 # 窓は畳む前の綴りごとに持つ。1 つの綴りへ介入しても、同じ分類へ畳まれる別の綴りの窓は
 # 閉じない(閉じると、いちばん外へ漏れている形が畳んだ瞬間に見えなくなる)。現在の分類名
 # そのもので書かれた `対策済` だけが、その分類へ畳まれる綴りすべての窓を閉じる。
+#
+# 受け継いだシェルの状態(シェルオプション・関数・`FUNCNEST` など)は、`harness/githooks/lib/inherited-shell-state.sh` で既定へ
+# 戻してから走る(戻せないものは lib の冒頭)。その lib を読み込めない・既定へ戻せないときは、理由を `count: ` で始まる行で
+# 標準エラーへ出して exit 2。
+# 記録(`pr-*.md`)が 1 本も無いときは、--ratchet のほかは awk が記録を開けずに exit 2。
+
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+command . "$here/../githooks/lib/inherited-shell-state.sh" || { echo "count: $here/../githooks/lib/inherited-shell-state.sh を読み込めない" >&2; exit 2; }
+reset_inherited_shell_state count || exit 2
 set -euo pipefail
 
-CDPATH= cd -- "$(dirname -- "$0")"
+CDPATH= cd -- "$here"
 
 # 常時ロード(AGENTS.md + rules/)と harness-growth スキルの行数の予算。
 # ラチェット: 足すなら同量削り、縮めたら実測に合わせて下げる。上げない。

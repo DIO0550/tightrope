@@ -110,6 +110,7 @@ own_set_options="$(cat <<'own_set_options'
 .github/scripts/check-duplicate-issue-pr.sh|3 個(errexit,nounset,pipefail)
 .github/scripts/check-pr-closing-issue.sh|3 個(errexit,nounset,pipefail)
 harness/deps/resolve.sh|3 個(errexit,nounset,pipefail)
+harness/records/count.sh|3 個(errexit,nounset,pipefail)
 own_set_options
 )"
 

@@ -31,8 +31,10 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 build_tree() {
   local loaded_delta="$1" skill_delta="$2" loaded_budget skill_budget
   find "${work:?}" -mindepth 1 -delete
-  mkdir -p "$work/rules" "$work/.claude/skills/harness-growth" "$work/.claude/agents" "$work/harness/records"
+  mkdir -p "$work/rules" "$work/.claude/skills/harness-growth" "$work/.claude/agents" "$work/harness/records" \
+    "$work/harness/githooks/lib"
   cp "$records_dir/count.sh" "$work/harness/records/count.sh"
+  cp "$records_dir/../githooks/lib/inherited-shell-state.sh" "$work/harness/githooks/lib/inherited-shell-state.sh"
 
   loaded_budget="$(sed -n 's/^always_loaded_cap=\([0-9]*\).*/\1/p' "$records_dir/count.sh")"
   skill_budget="$(sed -n 's/^growth_skill_cap=\([0-9]*\).*/\1/p' "$records_dir/count.sh")"
@@ -637,5 +639,118 @@ for number in $(seq 10); do append_line "$number" '- 発火: 無し'; done
 report "終了コード=0 発火0=該当なし" \
   "終了コード=$(shrink_exit_status) 発火0=$(under_heading '発火 0 のスキル' | paste -sd' ' -)" \
   "スキルが 1 つも無ければ、発火 0 のスキルの下に該当なしを出す"
+
+# 記録が 1 本も無い木で、count.sh の標準入力に渡す指摘。
+stdin_finding='- 分類: `comment-alpha`
+- 出どころ: `レビュー（人）`'
+
+# 合成したツリーの count.sh を、環境から SHELLOPTS と BASHOPTS を外して渡した `<名前>=<値>` を付けた bash で、標準入力に
+# `stdin_finding` を渡して走らせる(標準エラーは捨てる)。標準出力と終了コードは count.sh のもの。
+# 引数: <count.sh へ渡す引数を , で区切った並び(空なら引数なし)> [<名前>=<値>...(環境に付けて受け継がせるもの)]
+run_count_inheriting() {
+  local arguments=()
+  [ -z "$1" ] || IFS=',' read -r -a arguments <<<"$1"
+  shift
+  env -u SHELLOPTS -u BASHOPTS "$@" bash "$work/harness/records/count.sh" "${arguments[@]}" <<<"$stdin_finding" 2>/dev/null
+}
+
+# `run_count_inheriting` の答えを `終了コード <終了コード>・出力 <標準出力の行を / でつないだもの>` の 1 行で返す。
+# 引数: `run_count_inheriting` と同じ
+count_answer_of() {
+  local output status
+  output="$(run_count_inheriting "$@")"
+  status=$?
+  printf '終了コード %s・出力 %s\n' "$status" "$(paste -sd'/' - <<<"$output")"
+}
+
+# 受け継がせずに走らせた count.sh --shrink の答えを `終了コード <終了コード>・節 <節の見出しの番号を / でつないだもの>` の 1 行で返す。
+shrink_sections_answer_of() {
+  local output status
+  output="$(run_count_inheriting --shrink)"
+  status=$?
+  printf '終了コード %s・節 %s\n' "$status" "$(sed -n 's/^\([0-9][0-9]*\)\. .*/\1/p' <<<"$output" | paste -sd'/' -)"
+}
+
+# 表の木の綴りに合わせてツリーを作り直す。`記録 0 本` は予算どおりで記録の無い木、`常時ロード超過` は常時ロードが予算を
+# 1 行超え、記録を見出しだけで 1 本置いた木。それ以外の綴りなら 1 を返す。
+# 引数: <木の綴り>
+build_tree_by_spelling() {
+  case "$1" in
+    '記録 0 本') build_tree 0 0 ;;
+    常時ロード超過) build_tree 1 0 && open_record 1 ;;
+    *) return 1 ;;
+  esac
+}
+
+# 受け継がせるものが `BASHOPTS=<オプション>` で、環境の BASHOPTS でそのオプションが立たない bash なら、ケースを
+# 飛ばしたことの行を出して 0 を返す。そうでなければ何も出さずに 1 を返す。
+# 引数: <受け継がせるもの(`<名前>=<値>`)> <ケース名>
+skipped_unless_bashopts_applied() {
+  local option
+  case "$1" in
+    BASHOPTS=*) option="${1#BASHOPTS=}" ;;
+    *) return 1 ;;
+  esac
+  shell_option_inherited_from_bashopts "$option" && return 1
+  report_skipped_bashopts_cases "$option" "$2"
+}
+
+printf '\n%s\n' "受け継いだシェルの状態"
+build_tree 0 0
+report "終了コード 2・出力 再発  内部  通算  以降  分類         起点" "$(count_answer_of '')" \
+  "記録が 1 本も無い木の既定の表は、見出しだけを出して 2 で終わる"
+report "終了コード 2・出力 " "$(count_answer_of --list,comment)" \
+  "記録が 1 本も無い木の --list は、何も出さずに 2 で終わる"
+report "終了コード 2・節 1/2" "$(shrink_sections_answer_of)" \
+  "記録が 1 本も無い木の --shrink は、節 1・2 の見出しまでを出して 2 で終わる"
+append_line 1 "$stdin_finding"
+report "再発=1 内部=0 通算=1 以降=1 起点=未介入" "$(comment_row)" \
+  "標準入力に渡す指摘を記録に置けば、既定の表に comment の行が出る"
+
+# 表は `ケース名|count.sh へ渡す引数(, で区切る)|受け継がせるもの|木`。期待は同じ木で受け継がせずに走らせた答え。
+inherited_cases='
+受け継いだ nullglob の下でも、記録が 1 本も無い木の既定の表は受け継がないときと同じ答えを返す||BASHOPTS=nullglob|記録 0 本
+受け継いだ nullglob の下でも、記録が 1 本も無い木の --list は受け継がないときと同じ答えを返す|--list,comment|BASHOPTS=nullglob|記録 0 本
+受け継いだ nullglob の下でも、記録が 1 本も無い木の --shrink は受け継がないときと同じ答えを返す|--shrink|BASHOPTS=nullglob|記録 0 本
+受け継いだ failglob の下でも、記録が 1 本も無い木の既定の表は受け継がないときと同じ答えを返す||BASHOPTS=failglob|記録 0 本
+受け継いだ failglob の下でも、記録が 1 本も無い木の --list は受け継がないときと同じ答えを返す|--list,comment|BASHOPTS=failglob|記録 0 本
+受け継いだ failglob の下でも、記録が 1 本も無い木の --shrink は受け継がないときと同じ答えを返す|--shrink|BASHOPTS=failglob|記録 0 本
+受け継いだ noglob の下でも、常時ロードが予算を超えた木の --ratchet は受け継がないときと同じ答えを返す|--ratchet|SHELLOPTS=noglob|常時ロード超過
+受け継いだ FUNCNEST=1 の下でも、常時ロードが予算を超えた木の --ratchet は受け継がないときと同じ答えを返す|--ratchet|FUNCNEST=1|常時ロード超過
+受け継いだ export された関数 awk の下でも、常時ロードが予算を超えた木の --ratchet は受け継がないときと同じ答えを返す|--ratchet|BASH_FUNC_awk%%=() { :; }|常時ロード超過
+'
+
+cases_before=$cases_reported
+while IFS='|' read -r label arguments inherited tree; do
+  [ -n "$label" ] || continue
+  skipped_unless_bashopts_applied "$inherited" "$label" && continue
+  build_tree_by_spelling "$tree" || { report "記録 0 本|常時ロード超過" "$tree" "受け継いだシェルの状態の表の木の綴りは 記録 0 本 か 常時ロード超過 のどちらか"; continue; }
+  report "$(count_answer_of "$arguments")" "$(count_answer_of "$arguments" "$inherited")" "$label"
+done <<< "$inherited_cases"
+report_cases_ran inherited_cases "$cases_before"
+
+# 上の表の対照。受け継いだものを戻す lib を何もしない関数に差し替えた木で、受け継がせたものが答えを変える(子の bash へ届いて
+# いる)ことを確かめる。表は上の表と同じ形で、期待は `違う`。
+unreset_inherited_cases='
+受け継いだものを戻す lib が何もしない木では、受け継いだ nullglob が記録が 1 本も無い木の既定の表の答えを変える||BASHOPTS=nullglob|記録 0 本
+受け継いだものを戻す lib が何もしない木では、受け継いだ failglob が記録が 1 本も無い木の既定の表の答えを変える||BASHOPTS=failglob|記録 0 本
+受け継いだものを戻す lib が何もしない木では、受け継いだ noglob が常時ロードが予算を超えた木の --ratchet の答えを変える|--ratchet|SHELLOPTS=noglob|常時ロード超過
+受け継いだものを戻す lib が何もしない木では、受け継いだ FUNCNEST=1 が常時ロードが予算を超えた木の --ratchet の答えを変える|--ratchet|FUNCNEST=1|常時ロード超過
+受け継いだものを戻す lib が何もしない木では、受け継いだ export された関数 awk が常時ロードが予算を超えた木の --ratchet の答えを変える|--ratchet|BASH_FUNC_awk%%=() { :; }|常時ロード超過
+'
+
+cases_before=$cases_reported
+while IFS='|' read -r label arguments inherited tree; do
+  [ -n "$label" ] || continue
+  skipped_unless_bashopts_applied "$inherited" "$label" && continue
+  build_tree_by_spelling "$tree" || { report "記録 0 本|常時ロード超過" "$tree" "受け継いだものを戻す lib が何もしない木の表の木の綴りは 記録 0 本 か 常時ロード超過 のどちらか"; continue; }
+  printf '%s\n' 'reset_inherited_shell_state() { return 0; }' >"$work/harness/githooks/lib/inherited-shell-state.sh"
+  uninherited_answer="$(count_answer_of "$arguments")"
+  inherited_answer="$(count_answer_of "$arguments" "$inherited")"
+  difference="違う"
+  [ "$inherited_answer" != "$uninherited_answer" ] || difference="同じ($inherited_answer)"
+  report "違う" "$difference" "$label"
+done <<< "$unreset_inherited_cases"
+report_cases_ran unreset_inherited_cases "$cases_before"
 
 exit "$cases_failed"

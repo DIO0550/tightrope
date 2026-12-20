@@ -6,9 +6,10 @@
 # 使い方: bash harness/records/count-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリに `harness/records/count-cases.sh`・`.claude/hooks/lib/cases-report.sh`・`.claude/hooks/lib/cases-fixtures.sh`・`harness/records/count.sh` を
-# 元と同じ相対パスで写し、写しの `count-cases.sh` を走らせる。写しの組み方は表の 3 列目で選ぶ。`本物` なら
-# このリポジトリの `count.sh` を写す。`落ちる` なら何も出さずに終了コード 3 で終わる偽の `count.sh` を写す。
+# 一時ディレクトリに `harness/records/count-cases.sh`・`.claude/hooks/lib/cases-report.sh`・`.claude/hooks/lib/cases-fixtures.sh`・
+# `harness/githooks/lib/inherited-shell-state.sh`・`harness/records/count.sh` を元と同じ相対パスで写し、写しの `count-cases.sh` を
+# 走らせる。写しの組み方は表の 3 列目で選ぶ。`本物` ならこのリポジトリの `count.sh` を写す。`落ちる` なら何も出さずに
+# 終了コード 3 で終わる偽の `count.sh` を写す。
 # `grep -c が件数 0 で落ちる` ならこのリポジトリの `count.sh` を写し、空白で区切った引数の並びに `-c` を含むなら `0` を出して
 # 終了コード 2 で終わり、それ以外は本物の grep に渡す偽の grep(`cases-fixtures.sh` の
 # `zero_count_failing_program_path_prefix`)を写しの下に置いて、PATH の先頭にその置き場を足して走らせる。
@@ -27,18 +28,19 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
-# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `cases-fixtures.sh` と `count.sh` を元と同じ相対パスで写す。組み方が
-# `grep -c が件数 0 で落ちる` なら偽の grep を `<ツリー>` の下に置き、写しを走らせるときに PATH の先頭に足す値を出す
-# (それ以外の組み方では何も出さない)。写せなければ 1 を返す。
+# `<ツリー>` に `count-cases.sh` と `cases-report.sh` と `cases-fixtures.sh` と `inherited-shell-state.sh` と `count.sh` を元と同じ
+# 相対パスで写す。組み方が `grep -c が件数 0 で落ちる` なら偽の grep を `<ツリー>` の下に置き、写しを走らせるときに PATH の
+# 先頭に足す値を出す(それ以外の組み方では何も出さない)。写せなければ 1 を返す。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`本物` / `落ちる` / `grep -c が件数 0 で落ちる`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2"
-  mkdir -p "$tree/harness/records" "$tree/.claude/hooks/lib" || return 1
+  mkdir -p "$tree/harness/records" "$tree/.claude/hooks/lib" "$tree/harness/githooks/lib" || return 1
   cp "$repo_root/harness/records/count-cases.sh" "$tree/harness/records/count-cases.sh" || return 1
   cp "$repo_root/.claude/hooks/lib/cases-report.sh" "$tree/.claude/hooks/lib/cases-report.sh" || return 1
   cp "$repo_root/.claude/hooks/lib/cases-fixtures.sh" "$tree/.claude/hooks/lib/cases-fixtures.sh" || return 1
+  cp "$repo_root/harness/githooks/lib/inherited-shell-state.sh" "$tree/harness/githooks/lib/inherited-shell-state.sh" || return 1
   case "$kind" in
     本物) cp "$repo_root/harness/records/count.sh" "$tree/harness/records/count.sh" ;;
     落ちる) printf '#!/usr/bin/env bash\nexit 3\n' >"$tree/harness/records/count.sh" ;;
