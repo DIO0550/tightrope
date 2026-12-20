@@ -129,7 +129,7 @@ disallowed_violations_of() (
     printf '%s: 一時ファイルを作れません\n' "$check_name" >&2
     exit 2
   }
-  trap 'rm -f "$clippy_log"' EXIT
+  trap 'trap "" INT; rm -f "$clippy_log"' EXIT
   run_disallowed_clippy "$check_name" "$root" "$config_dir" "$clippy_log" "$@" || exit 2
   awk "$is_violation_program$disallowed_violations_awk" "$clippy_log" | LC_ALL=C sort -u && exit 0
   printf '%s: clippy の出力を読めませんでした\n' "$check_name" >&2

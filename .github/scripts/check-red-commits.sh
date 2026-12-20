@@ -10,7 +10,7 @@
 # 引数が 2 つでないとき・一時ディレクトリを作れないとき・読み込む lib を読み込めないとき(127)・既定のシェルオプションへ
 # 戻せないとき(2)のほかは、最後の行が `Red のコミットの検査: 結果 ` で始まり、`通過` / `失敗` / `確かめられない` の
 # どれかが続く。pre-push の出力は標準エラーへ流す。
-# 判定表は `.github/scripts/red-commits-cases.sh`。
+# 判定表は `.github/scripts/red-commits-cases.sh` と、EXIT の片付けを見る `.claude/hooks/lib/exit-trap-cases.sh`(K3・K5・K8)。
 #
 # 終了コード:
 #   0 = 通過(Red で落ちて先端で通った・Red の印のコミットが無い)
@@ -41,11 +41,12 @@ failed_pattern='^pre-push: 結果 失敗\(失敗 [1-9][0-9]* /'
 work="$(mktemp -d)" || exit 2
 tree="$work/tree"
 
-# 作業ツリーが残っていれば外し、一時ディレクトリを消す。
+# SIGINT を無視にしてから(戻さない)、作業ツリーが残っていれば外し、一時ディレクトリを消す。
 #
 # Why: 作業ツリーの場所を固定にしておく。取り出しは `$(..)` の中で走るので、そこで決めた場所は
 # この trap から見えない。
 remove_work() {
+  trap '' INT
   [ ! -d "$tree" ] || git worktree remove --force "$tree" >&2
   rm -rf "$work"
 }

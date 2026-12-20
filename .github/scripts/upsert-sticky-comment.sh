@@ -80,7 +80,7 @@ body_file_readable=false
 [ -r "$body_file" ] && [ ! -d "$body_file" ] && body_file_readable=true
 [ "$body_file_readable" = true ] || usage
 body_with_marker="$(mktemp)" || temp_file_failed
-trap 'rm -f "$body_with_marker"' EXIT
+trap 'trap "" INT; rm -f "$body_with_marker"' EXIT
 { printf '%s\n' "$marker"; cat -- "$body_file"; } >"$body_with_marker" || temp_file_failed
 
 comments_path="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments"
