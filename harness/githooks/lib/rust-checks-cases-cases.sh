@@ -34,9 +34,10 @@
 #   V1 は同じ写しの改名した検査(`wrapped-rust-checks.sh`)の上で走らせる。その経路の標準エラーは 1 行で検査は 2 で終わるので、
 #   各行に付けること・終了コードをそのまま返すことは見分けられない。それを見分けるのが V2
 # - V2〜V7 は包みを別のツリーへ写し、写す先の `wrapped-rust-checks.sh` の位置に偽の検査を置いて照らす。偽の検査は、型エラーの
-#   抜粋と末尾の空行(`mistyped_stderr_lines`)を標準エラーへ出して 101 で終わるもの(`place_wrapper_over_fake_checks`)か、
-#   rustfmt の差分の抜粋と末尾の空行(`unformatted_stdout_lines`)を標準出力へ出して 1 で終わるもの
-#   (`place_wrapper_over_stdout_fake_checks`)。V3〜V7 は `cases-fixtures.sh` の `stream_lines_summary_of` で照らす
+#   抜粋と末尾の空行(`mistyped_stderr_lines`)を標準エラーへ出して 101 で終わるもの(`cases-fixtures.sh` の
+#   `place_wrapper_copy_over_fake_detector`)か、rustfmt の差分の抜粋と末尾の空行(`unformatted_stdout_lines`)を標準出力へ出して
+#   1 で終わるもの(`place_wrapper_copy_over_stdout_fake_detector`)。V3〜V7 は `cases-fixtures.sh` の
+#   `stream_lines_summary_of` で照らす
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -51,6 +52,9 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 mistyped_label='F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない'
 formatting_label='H1 環境変数も設定ファイルも無ければ、整形されていない src/lib.rs で fmt が落ちる'
 locked_test_label='R6 lock が依存と合っていれば、test は lock を書き換えず通る'
+
+# 包む検査の根からのパス。包みを置く・偽の検査を置く呼び出しが使う(包みの中身と report の行は、パスを直に書いたまま)。
+rust_checks_path=harness/githooks/lib/rust-checks.sh
 
 # 偽の検査(V2〜V4・V7)が標準エラーへ出す、型エラーの抜粋と末尾の空行。
 mistyped_stderr_lines=(
@@ -72,8 +76,8 @@ unformatted_stdout_lines=(
 )
 
 # `<ツリー>` に、判定表と検査と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形に壊す。`clippy の起動が無い`
-# なら写しの `isolated-clippy.sh` を消し、ほかは `place_checks_wrapper` で、改名した検査を受け取った引数のまま走らせる包みを
-# 置く。写せない・壊せなければ 1 を返す。
+# なら写しの `isolated-clippy.sh` を消し、ほかは `cases-fixtures.sh` の `place_renamed_wrapper` で、改名した検査を受け取った
+# 引数のまま走らせる包みを置く。写せない・壊せなければ 1 を返す。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`clippy の起動が無い` / `標準エラーの行の前に文字を付ける` / `終了コードを 1 にまとめる` /
@@ -90,75 +94,51 @@ place_copy() {
       printf '%s\n' 'exec 3>&1' \
         'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" 2>&1 >&3 3>&- | sed '"'"'s/^/! /'"'"' >&2 3>&-' \
         'exit "${PIPESTATUS[0]}"' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     '終了コードを 1 にまとめる')
       printf '%s\n' 'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" && exit 0' 'exit 1' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     標準出力の行の前に文字を付ける)
       printf '%s\n' 'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" | sed '"'"'s/^/! /'"'"'' \
         'exit "${PIPESTATUS[0]}"' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     '終了コードを 2 にまとめる')
       printf '%s\n' 'bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" && exit 0' 'exit 2' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     標準出力を標準エラーへ回す)
       printf '%s\n' 'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" 1>&2' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     標準エラーを標準出力へ回す)
       printf '%s\n' 'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks.sh" "$@" 2>&1' |
-        place_checks_wrapper "$tree"
+        place_renamed_wrapper "$tree" "$rust_checks_path"
       ;;
     *) return 1 ;;
   esac
 }
 
-# 写しの `rust-checks.sh` を同じディレクトリの `wrapped-rust-checks.sh` に改名し、`rust-checks.sh` の位置に、標準入力から
-# 読んだ中身の包みを置く。改名できない・置けなければ 1 を返す。
-#
-# $1 写したツリー
-place_checks_wrapper() {
-  mv -- "$1/harness/githooks/lib/rust-checks.sh" "$1/harness/githooks/lib/wrapped-rust-checks.sh" || return 1
-  place_program "$1/harness/githooks/lib/rust-checks.sh"
-}
-
-# 包みを置いたツリーの `harness/githooks/lib/rust-checks.sh`(包み)を、写す先のツリーの同じパスへ写し、写す先のツリーの
-# `harness/githooks/lib/wrapped-rust-checks.sh`(包みが走らせる位置)に、渡した行を標準エラーへ出して渡した終了コードで終わる
-# 偽の検査を `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。写せない・置けなければ 1 を返す。
-#
-# $1   包みを置いたツリー
-# $2   写す先のツリー
-# $3   偽の検査の終了コード
-# $4.. 偽の検査が標準エラーへ出す行
-place_wrapper_over_fake_checks() {
-  local from="$1" to="$2" status="$3" lib=harness/githooks/lib
-  shift 3
-  mkdir -p "$to/$lib" || return 1
-  cp -- "$from/$lib/rust-checks.sh" "$to/$lib/rust-checks.sh" || return 1
-  place_program_with_stderr_lines "$to/$lib/wrapped-rust-checks.sh" "$status" "$@"
-}
-
-# `place_wrapper_over_fake_checks` で包みを写す先のツリーへ写し、写す先のツリーの `harness/githooks/lib/wrapped-rust-checks.sh` を、
-# 渡した行を 1 行ずつ(最後の行も改行で終えて)標準出力へ出し、標準エラーへは何も出さずに渡した終了コードで終わる偽の検査に
-# 置き換える。行を渡さなければ標準出力へ何も出さない。写せない・置けなければ 1 を返す。
+# `cases-fixtures.sh` の `place_wrapper_copy_over_fake_detector` で包みを写す先のツリーへ写し、写す先のツリーの
+# `harness/githooks/lib/wrapped-rust-checks.sh` を、渡した行を 1 行ずつ(最後の行も改行で終えて)標準出力へ出し、標準エラーへは
+# 何も出さずに渡した終了コードで終わる偽の検査に置き換える。行を渡さなければ標準出力へ何も出さない。写せない・置けなければ
+# 1 を返す。
 #
 # $1   包みを置いたツリー
 # $2   写す先のツリー
 # $3   偽の検査の終了コード
 # $4.. 偽の検査が標準出力へ出す行
-place_wrapper_over_stdout_fake_checks() {
+place_wrapper_copy_over_stdout_fake_detector() {
   local to="$2" status="$3" text=""
-  place_wrapper_over_fake_checks "$1" "$to" "$status" || return 1
+  place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$1" "$to" "$rust_checks_path" "$status" || return 1
   shift 3
   [ "$#" -eq 0 ] || text="$(printf '%s\n' "$@"; printf x)"
   {
     printf 'printf %%s %q\n' "${text%x}"
     printf 'exit %s\n' "$status"
-  } | place_program "$to/harness/githooks/lib/wrapped-rust-checks.sh"
+  } | place_program "$to/$(renamed_wrap_target_of "$rust_checks_path")"
 }
 
 # 表 BROKEN_COPIES・RERUN_COPIES のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、
@@ -205,7 +185,8 @@ report 'exit=2 prefixed=yes' \
   "$(rewritten_stderr_summary_of prefixed "$work/E1/harness/githooks/lib/rust-checks.sh" "$work/E1/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
   "V1 標準エラーの行の前に文字を付ける写しの包みは、改名した検査の使い方の経路の標準エラーの行の前に ! を付けて出し、2 で終わる"
 
-place_wrapper_over_fake_checks "$work/E1" "$work/fake-checks-exit-101" 101 "${mistyped_stderr_lines[@]}" || exit 1
+place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/E1" "$work/fake-checks-exit-101" "$rust_checks_path" 101 \
+  "${mistyped_stderr_lines[@]}" || exit 1
 report 'exit=101 prefixed=yes' \
   "$(rewritten_stderr_summary_of prefixed "$work/fake-checks-exit-101/harness/githooks/lib/rust-checks.sh" "$work/fake-checks-exit-101/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
   "V2 標準エラーの行の前に文字を付ける写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を出して 101 で終わるとき、空行を含む各行の前に ! を付けて出し、101 で終わる"
@@ -220,24 +201,27 @@ OE1|標準出力を標準エラーへ回す|標準出力を標準エラーへ回
 EO1|標準エラーを標準出力へ回す|標準エラーを標準出力へ回し、標準エラーに出る見出しの行と test の失敗の行を崩す
 RERUN_COPIES
 
-place_wrapper_over_fake_checks "$work/O1" "$work/fake-checks-under-O1-exit-101" 101 "${mistyped_stderr_lines[@]}" || exit 1
+place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/O1" "$work/fake-checks-under-O1-exit-101" "$rust_checks_path" 101 \
+  "${mistyped_stderr_lines[@]}" || exit 1
 report 'exit=101 same=yes' \
   "$(stream_lines_summary_of stderr "$work/fake-checks-under-O1-exit-101/harness/githooks/lib/rust-checks.sh" "${mistyped_stderr_lines[@]}")" \
   "V3 標準出力の行の前に文字を付ける写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を標準エラーへ出して 101 で終わるとき、標準エラーを書き換えずに出し、101 で終わる"
-place_wrapper_over_fake_checks "$work/D1" "$work/fake-checks-under-D1-exit-101" 101 "${mistyped_stderr_lines[@]}" || exit 1
+place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/D1" "$work/fake-checks-under-D1-exit-101" "$rust_checks_path" 101 \
+  "${mistyped_stderr_lines[@]}" || exit 1
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stderr "$work/fake-checks-under-D1-exit-101/harness/githooks/lib/rust-checks.sh" "${mistyped_stderr_lines[@]}")" \
   "V4 終了コードを 2 にまとめる写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を標準エラーへ出して 101 で終わるとき、標準エラーを書き換えずに出し、2 で終わる"
-place_wrapper_over_stdout_fake_checks "$work/O1" "$work/stdout-fake-checks-under-O1-exit-1" 1 "${unformatted_stdout_lines[@]}" || exit 1
+place_wrapper_copy_over_stdout_fake_detector "$work/O1" "$work/stdout-fake-checks-under-O1-exit-1" 1 "${unformatted_stdout_lines[@]}" || exit 1
 prefixed_unformatted_stdout_lines=("${unformatted_stdout_lines[@]/#/! }")
 report 'exit=1 same=yes' \
   "$(stream_lines_summary_of stdout "$work/stdout-fake-checks-under-O1-exit-1/harness/githooks/lib/rust-checks.sh" "${prefixed_unformatted_stdout_lines[@]}")" \
   "V5 標準出力の行の前に文字を付ける写しの包みは、偽の検査が rustfmt の差分の抜粋と末尾の空行を標準出力へ出して 1 で終わるとき、空行を含む各行の前に ! を付けて出し、1 で終わる"
-place_wrapper_over_stdout_fake_checks "$work/OE1" "$work/stdout-fake-checks-under-OE1-exit-1" 1 "${unformatted_stdout_lines[@]}" || exit 1
+place_wrapper_copy_over_stdout_fake_detector "$work/OE1" "$work/stdout-fake-checks-under-OE1-exit-1" 1 "${unformatted_stdout_lines[@]}" || exit 1
 report 'exit=1 same=yes' \
   "$(stream_lines_summary_of stderr "$work/stdout-fake-checks-under-OE1-exit-1/harness/githooks/lib/rust-checks.sh" "${unformatted_stdout_lines[@]}")" \
   "V6 標準出力を標準エラーへ回す写しの包みは、偽の検査が rustfmt の差分の抜粋と末尾の空行を標準出力へ出して 1 で終わるとき、空行を含む各行を書き換えずに標準エラーへ出し、1 で終わる"
-place_wrapper_over_fake_checks "$work/EO1" "$work/fake-checks-under-EO1-exit-101" 101 "${mistyped_stderr_lines[@]}" || exit 1
+place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/EO1" "$work/fake-checks-under-EO1-exit-101" "$rust_checks_path" 101 \
+  "${mistyped_stderr_lines[@]}" || exit 1
 report 'exit=101 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-checks-under-EO1-exit-101/harness/githooks/lib/rust-checks.sh" "${mistyped_stderr_lines[@]}")" \
   "V7 標準エラーを標準出力へ回す写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を標準エラーへ出して 101 で終わるとき、空行を含む各行を書き換えずに標準出力へ出し、101 で終わる"
