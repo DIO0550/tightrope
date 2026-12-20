@@ -66,7 +66,7 @@ case "$check" in
 esac
 
 stderr_log="$(mktemp)" || exit 2
-trap 'rm -f "$stderr_log"' EXIT
+trap 'trap "" INT; rm -f "$stderr_log"' EXIT
 
 # 標準出力はそのまま流し、標準エラーは流しながら写しを取る(案内を足すかを、写しから決める)。
 # pipefail なので、cargo が落ちればその終了コードが残る。
