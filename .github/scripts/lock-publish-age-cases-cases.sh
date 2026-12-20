@@ -34,9 +34,9 @@
 # どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーをそのまま流す写しで `ok` になること。P の前提の
 # 対照は I と表の外の V1・V4 の組で、I は包むだけでは理由の行の綴りが変わらないことを、V1・V4 は P の包みが理由の行の前後に
 # 文字を付けていることを確かめる(I と V1・V4 で、P が落ちるのは前後の文字のためであることになる)。
-# 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかに curl・bash の行も出るケースが、自分の理由の行だけを
-# 落とす写しで `ok` にならないこと(N)。N の包みが自分の理由の行だけを落として curl・bash の行を残し 2 で終わることは、表の外の
-# V3 が見る。
+# 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかの行(curl・bash・jq の行や、判定表が置く偽物の行)も出る
+# ケースが、自分の理由の行だけを落とす写しで `ok` にならないこと(N)。N の包みが自分の理由の行だけを落としてほかの行を残し 2 で
+# 終わることは、表の外の V3 が curl・bash の行で見る。
 # X・P・M・N が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE・NOISY の
 # 行を `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す XS・PS・MS と NS で、対象のケースごとに、写しの出力から
 # `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)が、XS(理由を差し替える写し)・
@@ -285,6 +285,20 @@ done <<'UNDECIDABLE'
 20|G14 [[package]] の中の 'source' のような引用符付きのキーも exit 2
 21|G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする
 22|R26 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2
+23|G22 浅いクローンかを git から読めなければ、そのことを出して exit 2
+24|G23 解決できない base の rev は exit 2
+25|G24 設定ファイルを読めなければ exit 2
+26|G25 範囲のコミットを git から辿れなければ exit 2
+27|G26 コミットで変えたファイルを git から読めなければ exit 2
+28|G27 範囲の外にある base でない親の Cargo.lock を読めなければ exit 2
+29|G28 コミットの committer の時刻を git から読めなければ exit 2
+30|G29 コミットで足した [[package]] を比べられなければ exit 2
+31|G30 足した版を足した時刻の順に並べられなければ exit 2
+32|G31 head の Cargo.lock が範囲の外から受け継いだまま読めなければ exit 2
+33|G32 base の Cargo.lock を読めなければ exit 2
+34|G33 base と head の [[package]] を比べられなければ exit 2
+35|G34 確かめる版を絞れなければ exit 2
+36|G35 index の版の一覧を JSON として読めなければ exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -301,6 +315,14 @@ done <<'NOISY'
 1|R11 R10 と同じ読めない index で lock を変えれば exit 2(R10 の対照)
 2|R20 index に crate のファイルが無ければ exit 2
 3|G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする
+4|G22 浅いクローンかを git から読めなければ、そのことを出して exit 2
+5|G25 範囲のコミットを git から辿れなければ exit 2
+6|G26 コミットで変えたファイルを git から読めなければ exit 2
+7|G28 コミットの committer の時刻を git から読めなければ exit 2
+8|G29 コミットで足した [[package]] を比べられなければ exit 2
+9|G30 足した版を足した時刻の順に並べられなければ exit 2
+10|G34 確かめる版を絞れなければ exit 2
+11|G35 index の版の一覧を JSON として読めなければ exit 2
 NOISY
 report_cases_ran NOISY "$cases_before"
 
