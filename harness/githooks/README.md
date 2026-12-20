@@ -86,9 +86,10 @@ pre-push: 結果 失敗(失敗 1 / 通過 18 / 飛ばした 1)
   CI の `harness` ジョブだけがこのモードで走らせ、検査が 0 で終わっても飛ばしたケースの行を出した判定表を失敗に数える
   （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_skipped_cases`）。手元の push 前手順（`PRE_PUSH_REQUIRE_ALL=1`）では
   飛ばしたケースの行を残したまま通す
-- **行頭が `NG` の行を出した検査は、終了コードによらず失敗に数える。** 判定表が食い違ったケースの行を出したまま
-  （`EXIT` の trap や最後の文で）0 で終わっても通さない。`PRE_PUSH_REQUIRE_ALL`・`PRE_PUSH_REQUIRE_ALL_CASES` によらず、手元の pre-push でも数える
-  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases`）
+- **行頭が `NG` の行（判定表）か `FAIL` で始まる行（テストのスクリプト `*-test.sh`）を出した検査は、終了コードによらず失敗に数える。**
+  判定表・テストのスクリプトが食い違ったケースの行を出したまま（`EXIT` の trap や最後の文で）0 で終わっても通さない。
+  `PRE_PUSH_REQUIRE_ALL`・`PRE_PUSH_REQUIRE_ALL_CASES` によらず、手元の pre-push でも数える
+  （数える行は [`lib/check-tally.sh`](lib/check-tally.sh) の `relay_rejecting_failed_cases` と `relay_rejecting_failed_tests`）
 - **検査を走らせる前に止まることがある。** [`pre-push`](pre-push) は最初の文で、受け継いだ関数を消し、`set -o` のオプションを既定へ戻し、
   `SHELLOPTS`・`BASHOPTS` の export を外し、`BASH_ENV`・`FUNCNEST`・`TMOUT`・`IFS` を消す。そこで環境を空にして起こした bash から既定の `set -o` の
   オプションを読めないときと、根へ移った直後に既定のシェルオプションへ戻す lib（[`lib/inherited-shell-state.sh`](lib/inherited-shell-state.sh)）を
