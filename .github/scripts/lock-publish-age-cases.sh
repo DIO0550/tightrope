@@ -29,6 +29,12 @@
 # R26 は、公開から 4 日経って足した `four@1.0.0` を、設定の日数を大文字の `"3 DAYS"` で書いた設定で、`run_detector` と同じ設定と
 # index に環境の `BASHOPTS=nocasematch` を足して検出器を呼んで照らす。そうして起こした bash が nocasematch を立てて走ること
 # (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+#
+# G22〜G35 は、検出器と、それが読み込む lib が決められないとして止める枝のうち、ケースの無かった枝ごとに、その枝の理由の行の全体を
+# 照らす。コミットで足した [[package]] の一覧・確かめる crates.io の版の一覧を 1 行も読めない枝は、作れないので置かない。
+# git・comm・sort・awk の呼び出しを落とすケースは `cases-fixtures.sh` の `failing_program_path_prefix` の偽物を、G33 は
+# `comm_failing_after_first_path_prefix_of` の偽物を PATH の先頭に足して検出器を走らせる(`run_detector_with_path_prefix`)。
+# G26・G28・G29 は、落とすコミットの後に lock を変えるコミットをもう 1 つ積み、理由の行が head でなく落としたコミットを指すかを見る。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -235,6 +241,32 @@ undecidable_summary_of() {
   local reason_line="$1"
   shift
   undecidable_summary_of_command "$reason_line" run_detector "$@"
+}
+
+# PATH の先頭に値を足して検出器を走らせる(`run_detector`)。
+#
+# $1   PATH の先頭に足す値(`failing_program_path_prefix` などが出すもの)
+# $2.. `run_detector` へ渡す引数
+run_detector_with_path_prefix() {
+  local path_prefix="$1"
+  shift
+  PATH="$path_prefix$PATH" run_detector "$@"
+}
+
+# 1 回目だけを置いた時点の PATH で見つかる本物の `comm` へ受け取った引数のまま渡し、2 回目からは何も出さずに 1 で終わる偽の
+# `comm` を、`<置き場>/comm-failing-after-first-bin/` に置き、PATH の先頭に足す値を出す。1 回目かは置き場の `comm-called-once` の
+# 印で見る。置いた時点の PATH に `comm` が無い・置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+comm_failing_after_first_path_prefix_of() {
+  local directory="$1/comm-failing-after-first-bin" called_once="$1/comm-called-once" real_comm
+  real_comm="$(command -v comm)" || return 1
+  place_program "$directory/comm" <<SH || return 1
+[ ! -e $(printf '%q' "$called_once") ] || exit 1
+: >$(printf '%q' "$called_once")
+exec $(printf '%q' "$real_comm") "\$@"
+SH
+  printf '%s:' "$directory"
 }
 
 # --- 足した時刻で見る ---
@@ -645,5 +677,144 @@ write_lock base@1.0.0
 commit_at "$added_at" "removes young"
 report "pass commits=2 checked=0 denied=" "$(summary_of "$missing_index" "$fourteen_days" main pr)" \
   "G21 範囲の中で足して消した版は、確かめる版 0 件として index を読めなくても通す"
+
+# --- 決められない側の出どころごとのケース ---
+
+start_repo g22
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+shallow_failing_path="$(failing_program_path_prefix "$work/fakes/g22" git --is-shallow-repository)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 浅いクローンかを git から読めないので止める(足した版 を取りこぼしうるかを決められない)" \
+  run_detector_with_path_prefix "$shallow_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G22 浅いクローンかを git から読めなければ、そのことを出して exit 2"
+
+start_repo g23
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: <base> の 'no-such-revision' をコミットへ解決できない" \
+  "$index" "$fourteen_days" no-such-revision pr)" \
+  "G23 解決できない base の rev は exit 2"
+
+start_repo g24
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $work/no-such-config.toml を読めない" \
+  "$index" "$work/no-such-config.toml" main pr)" \
+  "G24 設定ファイルを読めなければ exit 2"
+
+start_repo g25
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+rev_list_failing_path="$(failing_program_path_prefix "$work/fakes/g25" git rev-list)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse main)..$(git rev-parse pr) のコミットを辿れない" \
+  run_detector_with_path_prefix "$rev_list_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G25 範囲のコミットを git から辿れなければ exit 2"
+
+start_repo g26
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+write_lock base@1.0.0 old@1.0.0 second@1.0.0
+commit_at "$next_day" "adds second"
+diff_tree_failing_path="$(failing_program_path_prefix "$work/fakes/g26" git diff-tree)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse pr~1) で変えたファイルを読めない" \
+  run_detector_with_path_prefix "$diff_tree_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G26 コミットで変えたファイルを git から読めなければ exit 2"
+
+# 壊れた lock のコミットは範囲の外で base でもないので、範囲のコミットの親としてだけ読まれる。
+start_repo g27
+write_lock base@1.0.0 noversion@
+commit_at "$added_at" "breaks the lock"
+git checkout -q main || exit 1
+git merge -q --ff-only pr || exit 1
+write_lock base@1.0.0
+commit_at "$next_day" "mends the lock on main"
+git checkout -q pr || exit 1
+write_lock base@1.0.0 old@1.0.0
+commit_at "$later" "adds old"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr~1) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G27 範囲の外にある base でない親の Cargo.lock を読めなければ exit 2"
+
+start_repo g28
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+write_lock base@1.0.0 old@1.0.0 second@1.0.0
+commit_at "$next_day" "adds second"
+committer_time_failing_path="$(failing_program_path_prefix "$work/fakes/g28" git '-s --format=%ct')" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse pr~1) の committer の時刻を読めない" \
+  run_detector_with_path_prefix "$committer_time_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G28 コミットの committer の時刻を git から読めなければ exit 2"
+
+start_repo g29
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+write_lock base@1.0.0 old@1.0.0 second@1.0.0
+commit_at "$next_day" "adds second"
+comm_failing_path="$(failing_program_path_prefix "$work/fakes/g29" comm)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse pr~1) で足した [[package]] を比べられない" \
+  run_detector_with_path_prefix "$comm_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G29 コミットで足した [[package]] を比べられなければ exit 2"
+
+start_repo g30
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+time_sort_failing_path="$(failing_program_path_prefix "$work/fakes/g30" sort -k4,4n)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 足した版を、足した時刻の早い順に並べられない" \
+  run_detector_with_path_prefix "$time_sort_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G30 足した版を足した時刻の順に並べられなければ exit 2"
+
+# head はマージで、壊れた lock を範囲の外の 1 つ目の親と同じまま持つので、head としてだけ読まれる。
+start_repo g31
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh"
+git checkout -q -b broken-lock main || exit 1
+write_lock base@1.0.0 noversion@
+commit_at "$added_at" "breaks the lock outside the range"
+git checkout -q main || exit 1
+git merge -q --ff-only broken-lock || exit 1
+write_lock base@1.0.0
+commit_at "$next_day" "mends the lock on main"
+git checkout -q broken-lock || exit 1
+merge_at "$later" pr base@1.0.0 noversion@
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse broken-lock) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main broken-lock)" \
+  "G31 head の Cargo.lock が範囲の外から受け継いだまま読めなければ exit 2"
+
+# pr は base の親から分けたので、壊れた lock は base としてだけ読まれる。
+start_repo g32
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh"
+git checkout -q main || exit 1
+write_lock base@1.0.0 noversion@
+commit_at "$added_at" "breaks the lock on main"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse main) の Cargo.lock の [[package]] を読めない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G32 base の Cargo.lock を読めなければ exit 2"
+
+# 範囲で lock を変えるコミットは 1 つなので、1 回目の comm はそのコミットで足した版を、2 回目は base と head を比べる。
+start_repo g33
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+second_comm_failing_path="$(comm_failing_after_first_path_prefix_of "$work/fakes/g33")" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse main) と $(git rev-parse pr) の Cargo.lock の [[package]] を比べられない" \
+  run_detector_with_path_prefix "$second_comm_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G33 base と head の [[package]] を比べられなければ exit 2"
+
+start_repo g34
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+narrowing_awk_failing_path="$(failing_program_path_prefix "$work/fakes/g34" awk 'NR == FNR')" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 確かめる版を絞れない" \
+  run_detector_with_path_prefix "$narrowing_awk_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G34 確かめる版を絞れなければ exit 2"
+
+put_index_line "$index" ga/rb/garbled 'not json'
+
+start_repo g35
+write_lock base@1.0.0 garbled@1.0.0
+commit_at "$added_at" "adds garbled"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: garbled の版の一覧を JSON として読めない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G35 index の版の一覧を JSON として読めなければ exit 2"
 
 exit "$cases_failed"
