@@ -4,23 +4,28 @@
 #
 # ケースごとに path 依存を持つ使い捨てのクレートを組み(ネットワークは使わない)、そのディレクトリを
 # カレントにして検査を呼ぶ。1 ケースの結果は次の 4 つを `:` でつないだ要約にして照らす。
-#   pass / fail       検査の終了コードが 0 か
+#   pass / exit=<n>   検査の終了コードが 0 なら `pass`、0 以外ならその終了コード
 #   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
 #   hint / -          標準エラーに、そのクレートの Cargo.toml を名指しして `harness/deps/resolve.sh update --workspace`
 #                     を案内する行があるか(置き場はリポジトリの根ではないので `--manifest-path` が付く)
-# 例外は 7 つ。G2〜G6 は path 依存を持たないクレートで組む。G1 は置き場の根で(クレートを組まずに)走らせ、終了コードを照らす。
-# G5 は終了コードと、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。R8 は path 依存も
-# Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる
-# (判定表は手元の toolchain でしか走らないので、旧版の文言は偽の cargo でしか出せない)。R9b は R9 の標準エラーに、偽の
-# cargo が出した文言があるかを照らす。F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
+# 例外は 8 つ。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
+# 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
+# 診断の見出し、G5 は標準出力の rustfmt の差分の見出し、G6 は標準出力の落ちたテストの結果の行。G6 はさらに後ろに
+# ` failure=<標準エラーに test の失敗の行があるか(同じ綴り)>` を足す。G6b は G6 のクレートを、呼び出し側から
+# `CARGO_TERM_QUIET=true` を受け継いだ形で走らせ、要約の後ろに G6 と同じ ` heading=` を足して照らす。G1 は置き場の根で
+# (クレートを組まずに)走らせ、終了コードを照らす。G5 は要約の最初の欄(`pass / exit=<n>`)と、src/lib.rs が検査の前と同じ中身のまま残ったか
+# (`kept / changed`)を照らす。R8 は path 依存も Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、
+# cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる(判定表は手元の toolchain でしか走らないので、旧版の文言は偽の
+# cargo でしか出せない)。R9b は R9 の標準エラーに、偽の cargo が出した文言があるかを照らす。
+# F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
 # 走らせ、検査が見出しの行を出して落ちたか(`pass / deny / broken exit=<終了コード>`、クレートが無ければ `broken`)を照らす。F12
 # は、判定が `broken` で始まれば後ろに ` heading=<標準エラーに型エラーの見出し `error[E0308]: mismatched types` の行が
-# あるか(yes / no)>` を足して照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を workspace の lints で deny に
-# したクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止したクレートで clippy を
-# 走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、H1〜H5・M5・M7 は
-# 整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16 は落ちる doctest を
+# あるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。F1〜F25・M1・M2 は本番コードの `unwrap()` を
+# workspace の lints で deny にしたクレート、F26〜F28・M3・M4 は crate の clippy.toml で `std::fs::metadata` を禁止した
+# クレートで clippy を走らせ、G7〜G19・M6 は公開項目の doc から非公開項目へ intra-doc link を張ったクレートで doc を、
+# H1〜H5・M5・M7 は整形されていない src/lib.rs を置いたクレートで fmt を、T1〜T12・T15・T16 は落ちる doctest を
 # 持つクレートで、T13・T14・M13・M14 は rustflags で cfg を渡さなければ落ちる単体テストを持ち、その cfg を Cargo.toml の
 # check-cfg に登録したクレートで test を走らせる。M2 は先に同じ target で rustc のラッパを挟んだ `cargo clippy` を、M6 は先に
 # 同じ target で G17 のプログラムを `RUSTDOC` に渡した `cargo doc` を、T5 は先に同じ target で何もせずに通る rustdoc を
@@ -44,6 +49,7 @@ script="$here/rust-checks.sh"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
+source "$here/cases-allowlist.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
@@ -58,7 +64,21 @@ crate_with_unlocked_dep_of() {
   echo "$root/app"
 }
 
-# クレートのディレクトリをカレントにして検査を走らせ、冒頭の要約を出す。
+# クレートのディレクトリをカレントにして検査を走らせ、検査の終了コードを返す。検査の標準出力・標準エラーは、クレートの親の
+# `stdout`・`stderr` に残す。出力の形は `CARGO_TERM_COLOR=never` と `CARGO_TERM_QUIET=false` で固定する(呼び出し側から
+# 受け継いだ値には勝ち、`env` に渡した `<名前>=<値>` には負ける)。
+#
+# $1 クレートのディレクトリ
+# $2 検査の名前(`rust-checks.sh` の第 1 引数)
+# $3 以降 検査の前に `env` に渡すもの(外す環境変数の `-u <名前>` と、付ける環境変数の `<名前>=<値>`。省くと何も渡さない)
+run_check_in_crate() {
+  local crate="$1" check="$2"
+  shift 2
+  (cd "$crate" && CARGO_TERM_COLOR=never CARGO_TERM_QUIET=false env "$@" bash "$script" "$check") \
+    >"$crate/../stdout" 2>"$crate/../stderr"
+}
+
+# クレートのディレクトリで検査を走らせ(`run_check_in_crate`)、冒頭の要約を出す。
 #
 # $1 クレートのディレクトリ
 # $2 検査の名前(`rust-checks.sh` の第 1 引数)
@@ -68,9 +88,9 @@ outcome_of() {
   if [ "$had_lock" = yes ]; then
     cp "$crate/Cargo.lock" "$crate/../Cargo.lock.before" || exit 1
   fi
-  (cd "$crate" && bash "$script" "$check") >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
+  run_check_in_crate "$crate" "$check" || status=$?
   result=pass
-  [ "$status" -eq 0 ] || result=fail
+  [ "$status" -eq 0 ] || result="exit=$status"
   if [ "$had_lock" = yes ]; then
     cmp -s "$crate/../Cargo.lock.before" "$crate/Cargo.lock" && lock_state=kept
   else
@@ -147,17 +167,28 @@ fn hidden() {}
 '
 }
 
-# クレートのディレクトリをカレントにして検査を走らせ、`pass / fail` と、src/lib.rs が検査の前と同じ中身のまま
-# 残ったか(`kept / changed`)を `:` でつないで出す。
+# クレートのディレクトリで検査を走らせ(`run_check_in_crate`)、終了コード(0 なら `pass`、0 以外なら `exit=<終了コード>`)と、
+# src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を `:` でつないで出す。
 #
 # $1 クレートのディレクトリ
 # $2 検査の名前(`rust-checks.sh` の第 1 引数)
 source_outcome_of() {
-  local crate="$1" check="$2" result=pass source_state=changed
+  local crate="$1" check="$2" status=0 result=pass source_state=changed
   cp "$crate/src/lib.rs" "$crate/../lib.rs.before" || exit 1
-  (cd "$crate" && bash "$script" "$check") >/dev/null 2>&1 || result=fail
+  run_check_in_crate "$crate" "$check" || status=$?
+  [ "$status" -eq 0 ] || result="exit=$status"
   cmp -s "$crate/../lib.rs.before" "$crate/src/lib.rs" && source_state=kept
   printf '%s:%s' "$result" "$source_state"
+}
+
+# `run_check_in_crate` がクレートの親に残した検査の出力に、渡した行の全体に当たる行があるかを、`cases-allowlist.sh` の
+# `reason_line_presence_of` で出す(`yes` / `no` / `unverifiable`)。
+#
+# $1 クレートのディレクトリ
+# $2 照らす出力(`stdout` / `stderr`)
+# $3 照らす行の全体(改行を含まない)
+output_line_presence_of() {
+  reason_line_presence_of "$1/../$2" "$3"
 }
 
 # 置き場の根をカレントにして検査を引数のまま走らせ、終了コードを出す。
@@ -179,11 +210,11 @@ formatted_source='pub fn one() -> i32 {
 unformatted_source='pub fn one()->i32{1}
 '
 
-report fail:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r1)" clippy)" \
+report exit=101:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r1)" clippy)" \
   "R1 lock に無い依存があると、clippy は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる"
-report fail:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r2)" doc)" \
+report exit=101:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r2)" doc)" \
   "R2 lock に無い依存があると、doc は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる"
-report fail:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r3)" test)" \
+report exit=101:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of r3)" test)" \
   "R3 lock に無い依存があると、test は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる"
 report pass:kept:-:- "$(outcome_of "$(crate_with_locked_dep_of r4)" clippy)" \
   "R4 lock が依存と合っていれば、clippy は lock を書き換えず通る"
@@ -195,11 +226,11 @@ r7="$(crate_with_unlocked_dep_of r7)"
 printf '%s' "$formatted_source" >"$r7/src/lib.rs"
 report pass:kept:-:- "$(outcome_of "$r7" fmt)" \
   "R7 lock に無い依存があっても、fmt は lock を書き換えず通る"
-report fail:kept:locked:hint "$(outcome_of "$(crate_without_lock_of r8)" clippy)" \
+report exit=101:kept:locked:hint "$(outcome_of "$(crate_without_lock_of r8)" clippy)" \
   "R8 lock が無ければ、clippy は lock を作らず --locked で止まり、resolve.sh を案内して落ちる"
 r9="$(crate_with_unlocked_dep_of r9)"
 r9_path_prefix="$(old_cargo_path_prefix "$work/r9")"
-report fail:kept:locked:hint "$(PATH="$r9_path_prefix$PATH" outcome_of "$r9" clippy)" \
+report exit=101:kept:locked:hint "$(PATH="$r9_path_prefix$PATH" outcome_of "$r9" clippy)" \
   "R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる"
 r9_wording=無い
 grep -qF 'needs to be updated but --locked was passed to prevent this' "$r9/../stderr" && r9_wording=旧い文言
@@ -207,14 +238,33 @@ report 旧い文言 "$r9_wording" "R9b R9 の標準エラーに、偽の cargo �
 
 report 2 "$(exit_status_of)" "G1 検査の名前が無ければ exit 2"
 report 2 "$(exit_status_of lint)" "G1 知らない検査の名前なら exit 2"
-report fail:kept:-:- "$(outcome_of "$(crate_with_private_link_of g2)" doc)" \
+
+# rustdoc が非公開項目への intra-doc link に出す診断の見出しの行の全体(標準エラーに出る)。
+private_link_heading='error: public documentation for `shown` links to private item `hidden`'
+
+# `private_link_heading` の行の全体に当たる基本正規表現(`check_decision_of` に渡す。綴りのまま `^…$` で囲む)。綴りに正規表現の
+# 特別な字があれば、綴りのままでは組めないので止める。
+if [ "$(literal_ere_of "$private_link_heading")" != "$private_link_heading" ]; then
+  echo 'NG   private_link_heading に正規表現の特別な字がある(綴りのまま基本正規表現に組めないので、残りのケースを走らせずに止める)'
+  exit 1
+fi
+private_link_diagnostic_pattern="^$private_link_heading\$"
+
+# clippy の `needless_return` が出す診断の見出しの行の全体(標準エラーに出る)。
+needless_return_heading='error: unneeded `return` statement'
+
+g2="$(crate_with_private_link_of g2)" || exit 1
+g2_outcome="$(outcome_of "$g2" doc)"
+report "exit=101:kept:-:- heading=yes" "$g2_outcome heading=$(output_line_presence_of "$g2" stderr "$private_link_heading")" \
   "G2 公開項目の doc から非公開項目へ intra-doc link を張ると、doc は落ちる"
-report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g3 'pub fn one() -> i32 {
+g3="$(crate_with_source_of g3 'pub fn one() -> i32 {
     return 1;
 }
-')" clippy)" \
+')" || exit 1
+g3_outcome="$(outcome_of "$g3" clippy)"
+report "exit=101:kept:-:- heading=yes" "$g3_outcome heading=$(output_line_presence_of "$g3" stderr "$needless_return_heading")" \
   "G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない"
-report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g4 'pub fn one() -> i32 {
+g4="$(crate_with_source_of g4 'pub fn one() -> i32 {
     1
 }
 
@@ -226,19 +276,33 @@ mod tests {
         return;
     }
 }
-')" clippy)" \
+')" || exit 1
+g4_outcome="$(outcome_of "$g4" clippy)"
+report "exit=101:kept:-:- heading=yes" "$g4_outcome heading=$(output_line_presence_of "$g4" stderr "$needless_return_heading")" \
   "G4 テストにだけ clippy の警告があっても clippy は落ちる"
-report fail:kept "$(source_outcome_of "$(crate_with_source_of g5 "$unformatted_source")" fmt)" \
+g5="$(crate_with_source_of g5 "$unformatted_source")" || exit 1
+g5_outcome="$(source_outcome_of "$g5" fmt)"
+report "exit=1:kept heading=yes" "$g5_outcome heading=$(output_line_presence_of "$g5" stdout "Diff in $g5/src/lib.rs:1:")" \
   "G5 整形されていなければ fmt は落ち、ファイルを書き換えない"
-report fail:kept:-:- "$(outcome_of "$(crate_with_source_of g6 '#[cfg(test)]
+g6="$(crate_with_source_of g6 '#[cfg(test)]
 mod tests {
     #[test]
     fn one_is_two() {
         assert_eq!(1, 2);
     }
 }
-')" test)" \
+')" || exit 1
+# G6 のクレートの落ちるテストの結果の行の全体(標準出力に出る)。
+failed_test_line='test tests::one_is_two ... FAILED'
+
+g6_outcome="$(outcome_of "$g6" test)"
+g6_outcome+=" heading=$(output_line_presence_of "$g6" stdout "$failed_test_line")"
+g6_outcome+=" failure=$(output_line_presence_of "$g6" stderr 'error: test failed, to rerun pass `--lib`')"
+report "exit=101:kept:-:- heading=yes failure=yes" "$g6_outcome" \
   "G6 落ちるテストがあれば test は落ちる"
+g6b_outcome="$(CARGO_TERM_QUIET=true outcome_of "$g6" test)"
+report "exit=101:kept:-:- heading=yes" "$g6b_outcome heading=$(output_line_presence_of "$g6" stdout "$failed_test_line")" \
+  "G6b CARGO_TERM_QUIET=true を受け継いで走らせても、落ちるテストの結果の行を出して test は落ちる"
 
 host="$(rustc -vV | sed -n 's/^host: //p')"
 if [ -z "$host" ]; then
@@ -281,8 +345,8 @@ for variable in "${inherited_build_variables[@]}"; do
   unset_inherited_build_variables+=(-u "$variable")
 done
 
-# 呼び出し側から受け継いだ `inherited_build_variables` を外し、出力の形を `CARGO_TERM_COLOR=never` と `CARGO_TERM_QUIET=false` で固定し、
-# 渡した環境変数を付けて(渡した値のほうが勝つ)、クレートのディレクトリをカレントにして検査を走らせ、判定を出す。
+# 呼び出し側から受け継いだ `inherited_build_variables` を外し、渡した環境変数を付けて、クレートのディレクトリで検査を走らせ
+# (`run_check_in_crate`)、判定を出す。
 #   pass    検査が exit 0
 #   deny    検査が落ち、標準出力か標準エラーに見出しの行($2)がある
 #   broken exit=<検査の終了コード>  検査が見出しの行を出さずに落ちた(型エラーなど別の理由で落ちたときを含む)
@@ -299,8 +363,7 @@ check_decision_of() {
     echo broken
     return 0
   fi
-  (cd "$crate" && env "${unset_inherited_build_variables[@]}" CARGO_TERM_COLOR=never CARGO_TERM_QUIET=false "$@" bash "$script" "$check") \
-    >"$crate/../stdout" 2>"$crate/../stderr" || status=$?
+  run_check_in_crate "$crate" "$check" "${unset_inherited_build_variables[@]}" "$@" || status=$?
   if [ "$status" -eq 0 ]; then
     echo pass
     return 0
@@ -382,8 +445,7 @@ mistyped_source='pub fn lint_name() -> i32 {
 '
 f12="$(crate_with_denied_unwrap_of f12 "$mistyped_source")" || exit 1
 f12_decision="$(unwrap_decision_of "$f12")"
-mismatched_types_heading=no
-grep -qxF 'error[E0308]: mismatched types' "$f12/../stderr" && mismatched_types_heading=yes
+mismatched_types_heading="$(output_line_presence_of "$f12" stderr 'error[E0308]: mismatched types')"
 [[ "$f12_decision" == broken* ]] && f12_decision+=" heading=$mismatched_types_heading"
 report "broken exit=101 heading=yes" "$f12_decision" \
   "F12 型エラーで落ちれば、エラーの抜粋に unwrap_used の語があっても deny と数えない"
@@ -577,9 +639,6 @@ m4="$(crate_with_disallowed_method_of m4)" || exit 1
 place_cargo_config "$m4" <<<"$(printf '[env]\nCLIPPY_CONF_DIR = "%s"' "$empty_config_dir")" || exit 1
 report pass "$(disallowed_method_decision_of "$m4")" \
   "M4 (見ない形).cargo/config.toml の [env] の CLIPPY_CONF_DIR は force が無くても、禁止した std::fs::metadata があっても clippy は通る"
-
-# 公開項目の doc から非公開項目へ張った intra-doc link に rustdoc が出す診断の見出しの行。
-private_link_diagnostic_pattern='^error: public documentation for `shown` links to private item `hidden`$'
 
 # doc の検査を走らせ、非公開項目への intra-doc link の診断(`private_link_diagnostic_pattern`)で判定を出す
 # (`check_decision_of`)。
