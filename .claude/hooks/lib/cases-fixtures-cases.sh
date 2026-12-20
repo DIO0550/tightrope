@@ -12,7 +12,8 @@
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
-# `place_stderr_text_program` がそのまま委ねる)と、ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
+# `place_stderr_text_program` がそのまま委ねる)と、プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
+# ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
@@ -88,6 +89,16 @@
 # - W18: `place_program_with_stderr_text`(`place_stderr_text_program` が委ねる)で置いたプログラムは、`$HOME`・`"`・`` ` ``・`\`・
 #   `'` を含む文字列を、展開も引用符の解釈もせずにバイト単位で同じまま標準エラーへ出し、渡した終了コード 3 で終わる
 #   (`stderr_text_result_of`)
+# - W19〜W28: `stream_lines_summary_of` に、標準出力へ `出力` と空行を、標準エラーへ `エラー` を出して 4 で終わるプログラム
+#   (`both-streams.sh`)などを渡す。`stdout` を照らすと、末尾の空行まで渡した行と同じなら `same=yes` で、プログラムの標準エラーは
+#   照らさず補助の標準エラーにも出さない(W19)。標準エラーと同じ行を渡しても標準出力と違えば `same=no`(W20)。`stderr` を照らすと
+#   標準出力は照らさず補助の標準エラーにも出さない(W21)。末尾の空行を渡さなければ `same=no`(W22)。照らす出力の名前が `stdout`・
+#   `stderr` のどちらでもなければ、プログラム(走れば印のファイルを置く `marking.sh`)を走らせず、標準出力へ何も出さずに、標準エラーへ
+#   1 行出して 2 を返す(W23)。行を渡さずに `stdout` を照らすと、標準エラーにだけ出すプログラム(W18 の `quoted-text.sh`)は
+#   `same=yes`(W24)、標準出力に出すプログラムは `same=no`(W25)。プログラムには、照らす行を渡しても引数を渡さない(W26。引数の数を
+#   出す `argument-count.sh` は `0` の 1 行を出す)。プログラムの標準入力は /dev/null にする(W27。標準入力を標準出力へ写す
+#   `stdin-copying.sh` は、補助に中身のある標準入力を渡しても何も出さない)。渡した行は字として比べ、`*` をパターンとして読まない
+#   (W28。`*` と空行を渡すと、`出力` と空行を出す `both-streams.sh` は `same=no`)。`exit=` はプログラムの終了コード
 # - J1〜J5: `run_in_parallel_per_tree` に、`$work/parallel` の下のツリーと組み方の組を渡す。組ごとにコマンドへツリーと組み方を
 #   この順に渡し、標準出力だけを `<ツリー>.out`、標準エラーだけを `<ツリー>.err` に書く(J1)。組は同時に走る(J2。互いの印を上限
 #   10 秒で待ち合わせる)。標準エラーは、後から終わった組の分も組を渡した順に出し、標準出力へは何も出さない(J3)。最後に渡した組が
@@ -597,6 +608,54 @@ quoted_stderr_text='$HOME "二重" `逆` \ '"'"'単'"'"' 終わり'
 place_stderr_text_program quoted-text 3 "$quoted_stderr_text" || exit 1
 report 'exit=3 same=yes' "$(stderr_text_result_of "$work/framing/quoted-text.sh" "$quoted_stderr_text")" \
   "W18 place_program_with_stderr_text で置いたプログラムは、\$HOME・二重引用符・逆引用符・バックスラッシュ・単引用符を含む文字列を、そのまま標準エラーへ出して渡した 3 で終わる"
+
+
+# プログラムの標準出力か標準エラーを行の並びと照らす
+
+place_program "$work/framing/both-streams.sh" <<'SH' || exit 1
+printf '出力\n\n'
+printf 'エラー\n' >&2
+exit 4
+SH
+place_program "$work/framing/marking.sh" <<SH || exit 1
+: >$(printf '%q' "$work/framing/marking-ran")
+SH
+place_program "$work/framing/argument-count.sh" <<'SH' || exit 1
+printf '%s\n' "$#"
+SH
+place_program "$work/framing/stdin-copying.sh" <<'SH' || exit 1
+cat
+SH
+
+stream_lines_stderr_file="$work/framing/stream-lines-summary.err"
+both_streams_stdout_summary="$(stream_lines_summary_of stdout "$work/framing/both-streams.sh" 出力 '' 2>"$stream_lines_stderr_file")"
+report 'exit=4 same=yes 補助の標準エラー=' "$both_streams_stdout_summary 補助の標準エラー=$(<"$stream_lines_stderr_file")" \
+  "W19 stdout を照らすと、末尾の空行まで渡した行と同じ標準出力は same=yes で、プログラムの標準エラーは照らさず補助の標準エラーにも出さない"
+report 'exit=4 same=no' "$(stream_lines_summary_of stdout "$work/framing/both-streams.sh" エラー)" \
+  "W20 stdout を照らすと、標準エラーと同じ行を渡しても、標準出力と違えば same=no"
+both_streams_stderr_summary="$(stream_lines_summary_of stderr "$work/framing/both-streams.sh" エラー 2>"$stream_lines_stderr_file")"
+report 'exit=4 same=yes 補助の標準エラー=' "$both_streams_stderr_summary 補助の標準エラー=$(<"$stream_lines_stderr_file")" \
+  "W21 stderr を照らすと、標準エラーと同じ行を渡せば、標準出力は照らさず補助の標準エラーにも出さずに same=yes"
+report 'exit=4 same=no' "$(stream_lines_summary_of stdout "$work/framing/both-streams.sh" 出力)" \
+  "W22 stdout を照らすと、標準出力の末尾の空行を渡さなければ same=no"
+unknown_stream_status=0
+unknown_stream_stdout="$(stream_lines_summary_of both "$work/framing/marking.sh" 2>"$stream_lines_stderr_file")" ||
+  unknown_stream_status=$?
+unknown_stream_ran=no
+[ -e "$work/framing/marking-ran" ] && unknown_stream_ran=yes
+report 'exit=2 stdout= stderr_lines=1 ran=no' \
+  "exit=$unknown_stream_status stdout=$unknown_stream_stdout stderr_lines=$(($(wc -l <"$stream_lines_stderr_file"))) ran=$unknown_stream_ran" \
+  "W23 照らす出力の名前が stdout・stderr のどちらでもなければ、プログラムを走らせず、標準出力へ何も出さずに、標準エラーへ 1 行出して 2 を返す"
+report 'exit=3 same=yes' "$(stream_lines_summary_of stdout "$work/framing/quoted-text.sh")" \
+  "W24 行を渡さずに stdout を照らすと、標準エラーにだけ出すプログラムは same=yes"
+report 'exit=4 same=no' "$(stream_lines_summary_of stdout "$work/framing/both-streams.sh")" \
+  "W25 行を渡さずに stdout を照らすと、標準出力に出すプログラムは same=no"
+report 'exit=0 same=yes' "$(stream_lines_summary_of stdout "$work/framing/argument-count.sh" 0)" \
+  "W26 照らす行を渡しても、プログラムには引数を渡さない(引数の数を出すプログラムは 0 を出す)"
+report 'exit=0 same=yes' "$(stream_lines_summary_of stdout "$work/framing/stdin-copying.sh" <<<'入力')" \
+  "W27 補助に中身のある標準入力を渡しても、プログラムの標準入力は /dev/null で、標準入力を写すプログラムは何も出さない"
+report 'exit=4 same=no' "$(stream_lines_summary_of stdout "$work/framing/both-streams.sh" '*' '')" \
+  "W28 渡した行は字として比べ、* と空行を渡すと、出力 と空行を出すプログラムは same=no"
 
 
 # SHELLOPTS に並べるオプションの並びを組む

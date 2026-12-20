@@ -31,16 +31,29 @@
 # 終わる写し)・SS(決められないとき理由を標準出力にも出す写し)では `broken`、MS(検出器が無い写し)では `broken(理由が無い)`、
 # LS(publish-age.sh が無い写し)では `unavailable(理由が無い)` になること。HS・MS・LS・SS の期待は組み方ごとの定数で書く。
 # 壊さない写しでは、UNDECIDABLE の対象のケースはどれも `unavailable` と照らされる(K1 が数える)。
-# HS と SS はどちらも `broken` を期待するので、包みが返す終了コードを `broken` に照らされる別の値に変えた写しも、HS と SS が読む
-# 写しの出力の取り違えも見分けない。
+# HS と SS はどちらも `broken` を期待するので、HS と SS が読む写しの出力の取り違えは見分けない。包みが返す終了コードを `broken` に
+# 照らされる別の値に変えた写しも HS・SS は見分けず、表の外の V1〜V8 が見分ける。
 #
 # 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(UNDECIDABLE の 11。前提を確かめて飛ばしうるもの)を飛ばした(その
 # ケースの飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする H・M・L・S・U・
 # HS・MS・LS・SS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
-# 表の外の 1 件(K1)は、壊さない写しの出力のうち、`ok broken` で始まる行が 0 行で、`ok unavailable` で始まる行が
+# 表の外のうち K1 は、壊さない写しの出力のうち、`ok broken` で始まる行が 0 行で、`ok unavailable` で始まる行が
 # UNDECIDABLE の行の数(11 を飛ばしたときはそれを除いた数)とちょうど同じであることを照らす。決められない側のケースを、終了コードと標準出力だけで判定を
 # 決める `decide` の経路で足すと、`ok broken` の行が出て気づける。
+#
+# 表の外の V1〜V8 は、H・S の写しの包みを別のツリーへ写して `harness/deps/wrapped-tool-cooldown.sh` に偽の検出器を置き
+# (`place_wrapper_over_fake_detector`)、直に走らせて `cases-fixtures.sh` の `stream_lines_summary_of` で照らす(照らす理由と
+# 見分けない壊し方はその doc)。
+# - V1・V2 は、H の包みが、偽の検出器が 2 で終わるとき標準エラーをそのまま流して 1 で終わること(`exit=1 same=yes`)、3 で終わるとき
+#   標準エラーをそのまま流して 3 で終わること(`exit=3 same=yes`)。V7・V8 は、同じ包みがそれぞれのとき標準出力へ何も出さないこと
+#   (`exit=1 same=yes`・`exit=3 same=yes`)
+# - V3・V4 は、S の包みが、偽の検出器が 2 で終わるとき、標準エラーをそのまま流し(V3)、標準エラーの行を末尾の空行まで標準出力にも
+#   出して(V4)、2 で終わること(どちらも `exit=2 same=yes`)
+# - V5・V6 は、S の包みが、偽の検出器が 1 で終わるとき、標準出力へ何も出さず(V5)、標準エラーをそのまま流して(V6)、1 で終わること
+#   (どちらも `exit=1 same=yes`)
+# 行を渡さない V5・V7・V8 で偽の検出器を 127 で終わらせないのは、偽の検出器が置かれずに包みが 127 で終わったときと見分けられなく
+# なるため
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -89,6 +102,30 @@ place_copy() {
 place_detector_wrapper() {
   mv -- "$1/harness/deps/tool-cooldown.sh" "$1/harness/deps/wrapped-tool-cooldown.sh" || return 1
   place_program "$1/harness/deps/tool-cooldown.sh"
+}
+
+# 偽の検出器(V1〜V8)が標準エラーへ出す行。理由の行と curl の行を並べ、末尾を空行にする。
+fake_detector_lines=(
+  'tool-cooldown: cargo-mutants 9.9.9 が index に無い'
+  "curl: (37) Couldn't open file /index/ca/rg/cargo-mutants"
+  ''
+)
+
+# 包みを置いたツリーの `harness/deps/<ファイル名>`(包み)を、写す先のツリーの同じパスへ写し、写す先のツリーの
+# `harness/deps/wrapped-<ファイル名>`(包みが走らせる位置)に、渡した行を標準エラーへ出して渡した終了コードで終わる偽の検出器を
+# `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。写せない・置けなければ 1 を返す。
+#
+# $1   包みを置いたツリー
+# $2   写す先のツリー
+# $3   包みのファイル名
+# $4   偽の検出器の終了コード
+# $5.. 偽の検出器が標準エラーへ出す行
+place_wrapper_over_fake_detector() {
+  local from="$1" to="$2" name="$3" status="$4"
+  shift 4
+  mkdir -p "$to/harness/deps" || return 1
+  cp -- "$from/harness/deps/$name" "$to/harness/deps/$name" || return 1
+  place_program_with_stderr_lines "$to/harness/deps/wrapped-$name" "$status" "$@"
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `tool-cooldown-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
@@ -203,5 +240,39 @@ ok_broken_lines="$(selected_line_count_of -E '^ok +broken ' <<<"$intact_output")
 ok_unavailable_lines="$(selected_line_count_of -E '^ok +unavailable ' <<<"$intact_output")" || ok_unavailable_lines=数えられない
 report "0 $undecidable_rows" "$ok_broken_lines $ok_unavailable_lines" \
   "K1 壊さない写しの出力では、ok broken で始まる行が 0 行で、ok unavailable で始まる行がちょうど $undecidable_rows 行(UNDECIDABLE の行のうち飛ばさなかったものの数)"
+
+place_wrapper_over_fake_detector "$no_heading_tree" "$work/fake-under-no-heading-exit-2" tool-cooldown.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$no_heading_tree" "$work/fake-under-no-heading-exit-3" tool-cooldown.sh 3 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$stdout_reason_tree" "$work/fake-under-stdout-reason-exit-2" tool-cooldown.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$stdout_reason_tree" "$work/fake-under-stdout-reason-exit-1" tool-cooldown.sh 1 \
+  "${fake_detector_lines[@]}" || exit 1
+
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-no-heading-exit-2/harness/deps/tool-cooldown.sh" "${fake_detector_lines[@]}")" \
+  "V1 見出しを出さずに 1 で終わる写しの包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 1 で終わる"
+report 'exit=3 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-no-heading-exit-3/harness/deps/tool-cooldown.sh" "${fake_detector_lines[@]}")" \
+  "V2 見出しを出さずに 1 で終わる写しの包みは、偽の検出器が 3 で終わるとき、標準エラーをそのまま流して 3 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-stdout-reason-exit-2/harness/deps/tool-cooldown.sh" "${fake_detector_lines[@]}")" \
+  "V3 決められないとき理由を標準出力にも出す写しの包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-stdout-reason-exit-2/harness/deps/tool-cooldown.sh" "${fake_detector_lines[@]}")" \
+  "V4 決められないとき理由を標準出力にも出す写しの包みは、偽の検出器が 2 で終わるとき、標準エラーの行を末尾の空行まで標準出力にも出して 2 で終わる"
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-stdout-reason-exit-1/harness/deps/tool-cooldown.sh")" \
+  "V5 決められないとき理由を標準出力にも出す写しの包みは、偽の検出器が 1 で終わるとき、標準出力へ何も出さずに 1 で終わる"
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-stdout-reason-exit-1/harness/deps/tool-cooldown.sh" "${fake_detector_lines[@]}")" \
+  "V6 決められないとき理由を標準出力にも出す写しの包みは、偽の検出器が 1 で終わるとき、標準エラーをそのまま流して 1 で終わる"
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-no-heading-exit-2/harness/deps/tool-cooldown.sh")" \
+  "V7 見出しを出さずに 1 で終わる写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 1 で終わる"
+report 'exit=3 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-no-heading-exit-3/harness/deps/tool-cooldown.sh")" \
+  "V8 見出しを出さずに 1 で終わる写しの包みは、偽の検出器が 3 で終わるとき、標準出力へ何も出さずに 3 で終わる"
 
 exit "$cases_failed"

@@ -56,7 +56,7 @@
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
 #
 # 表の外の V1〜V6 は、写しの包み(`.github/scripts/lock-publish-age.sh`)を写しの判定表を通さずに直に走らせて照らす。そう照らす
-# 理由は `cases-fixtures.sh` の `rewritten_stderr_summary_of` の doc が持つ。
+# 理由は `cases-fixtures.sh` の `stream_lines_summary_of` の doc が持つ。
 # - V1・V2 は、写しの包みと、同じ写しの移した先の検出器(`.github/wrapped/lock-publish-age.sh`)を照らす。V1 は理由の行の前後に
 #   文字を付ける写しを `cases-fixtures.sh` の `framed_stderr_summary_of` で照らして `exit=2 framed=yes` になること、V2 は自分の理由の
 #   行だけを落とす写しを `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `line_unless_starting_with` で、
@@ -80,6 +80,13 @@
 #   書き換えるコマンド `printf '%s\n'` を渡した `rewritten_stderr_summary_of` で照らし、`exit=1 passed_through=yes`・
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
+#
+# 表の外の V7〜V10 は、X・I の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
+# `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
+# - V7 は、理由を差し替える写しの包みが、標準エラーを `lock-publish-age: 決められない` の 1 行だけにして 2 で終わること
+#   (`exit=2 same=yes`)
+# - V8 は、標準エラーをそのまま流す写しの包みが、標準エラーをそのまま流して 2 で終わること(`exit=2 same=yes`)
+# - V9・V10 は、V7・V8 と同じ包みが、同じ偽の検出器の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -103,8 +110,9 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V6)が標準エラーへ出す行。自分の理由の行と、包みが残す curl の行・bash の行を交互に並べ、その後ろに、
-# 包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に頭が続く)を並べる。
+# 偽の検出器(V3〜V10)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
+# 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
+# 頭が続く)を並べる。
 fake_detector_lines=(
   'lock-publish-age: 版の一覧を index から読めない'
   "curl: (37) Couldn't open file /index/3/o/old"
@@ -382,5 +390,23 @@ report 'exit=1 passed_through=yes' \
 report 'exit=127 passed_through=yes' \
   "$(rewritten_stderr_summary_of passed_through "$work/fake-under-dropped-exit-127/.github/scripts/lock-publish-age.sh" "$work/fake-under-dropped-exit-127/.github/wrapped/lock-publish-age.sh" printf '%s\n')" \
   "V6 自分の理由の行だけを落とす写しの包みは、偽の検出器が 127 で終わるとき、標準エラーをそのまま流して 127 で終わる"
+
+place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-under-replaced-exit-2" lock-publish-age.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$passed_through_tree" "$work/fake-under-passed-through-exit-2" lock-publish-age.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-replaced-exit-2/.github/scripts/lock-publish-age.sh" 'lock-publish-age: 決められない')" \
+  "V7 理由を差し替える写しの包みは、偽の検出器が 2 で終わるとき、標準エラーを lock-publish-age: 決められない の 1 行だけにして 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-passed-through-exit-2/.github/scripts/lock-publish-age.sh" "${fake_detector_lines[@]}")" \
+  "V8 標準エラーをそのまま流す写しの包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-replaced-exit-2/.github/scripts/lock-publish-age.sh")" \
+  "V9 理由を差し替える写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-passed-through-exit-2/.github/scripts/lock-publish-age.sh")" \
+  "V10 標準エラーをそのまま流す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
 
 exit "$cases_failed"

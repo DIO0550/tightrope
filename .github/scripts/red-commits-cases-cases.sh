@@ -74,7 +74,7 @@
 #   引かずに `数えられない` と照らす
 #
 # 表の外の V1〜V6 は、理由の行の前後に文字を付ける写しの包みを、写しの判定表を通さずに直に走らせて照らす。そう照らす理由は
-# `cases-fixtures.sh` の `rewritten_stderr_summary_of` の doc が持つ。
+# `cases-fixtures.sh` の `stream_lines_summary_of` の doc が持つ。
 # - V1・V2 は、包みと、同じ写しの移した先の検出器(`.github/wrapped/` の下の同じ名前)を `cases-fixtures.sh` の `framed_stderr_summary_of` で
 #   照らし、`exit=2 framed=yes` になること(V1 は `red-commits.sh`、V2 は `check-red-commits.sh`)。V1・V2 が走らせるのは包みと
 #   検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、その経路の標準エラーには理由の行も git の行も無い。V3〜V6 も包みを
@@ -91,6 +91,19 @@
 #   `printf '%s\n'` を渡した `cases-fixtures.sh` の `rewritten_stderr_summary_of` で照らし、`exit=1 passed_through=yes`・
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
+#
+# 表の外の V7〜V18 は、X・E・Q・I の写しと引数が 3 つのとき黙って 2 で終わる写しの包みを、V3〜V6 と同じく偽の検出器(ここでは
+# 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
+# - V7(`red-commits.sh`)・V8(`check-red-commits.sh`)は、理由を差し替える写しの包みが、標準エラーを
+#   `<包みのファイル名から .sh を除いたもの>: 決められない` の 1 行だけにして 2 で終わること(`exit=2 same=yes`)
+# - V9・V10 は、決められないとき 1 で終わる写し・127 で終わる写しの `red-commits.sh` の包みが、標準エラーをそのまま流して 1・127 で
+#   終わること(`exit=1 same=yes`・`exit=127 same=yes`)
+# - V11 は、標準エラーをそのまま流す写しの `red-commits.sh` の包みが、標準エラーをそのまま流して 2 で終わること(`exit=2 same=yes`)
+# - V12 は、引数が 3 つのとき黙って 2 で終わる写しの `red-commits.sh` の包みが、引数が 3 つでないとき、標準エラーをそのまま流して
+#   2 で終わること(`exit=2 same=yes`)。引数が 3 つのときの経路は SV1 が見る
+# - V13〜V18 は、V7〜V12 と同じ包みが、同じ偽の検出器の上で、標準出力へ何も出さずに V7〜V12 と同じ終了コードで終わること
+#   (`exit=<同じ> same=yes`)。V16(決められないとき 127 で終わる写し)は偽の検出器が置かれずに包みが 127 で終わったときも同じ答えに
+#   なるが、そのときは同じ包みの標準エラーを照らす V10 が落ちる
 #
 # 写しの判定表の拾い方・確かめ方・使い方の欠けの要約(`pick_summary_of`・`check_summary_of`・`usage_missing_summary_of`)は、
 # 標準エラーをそれぞれ決まった 1 つのファイルに書き、ケースはそのファイルの行で標準エラーを照らす。後に走るケースの経路だけを
@@ -131,7 +144,7 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V6)が標準エラーへ出す行。`check-red-commits: ` で始まる理由の行と、ほかの行を交互に並べる。
+# 偽の検出器(V3〜V18)が標準エラーへ出す行。`check-red-commits: ` で始まる理由の行と、ほかの行を交互に並べる。
 fake_detector_lines=(
   'check-red-commits: 拾い方が決められずに止まった'
   "red-commits: head の 'nowhere' をコミットへ解決できない"
@@ -395,6 +408,56 @@ report 'exit=1 passed_through=yes' \
 report 'exit=127 passed_through=yes' \
   "$(rewritten_stderr_summary_of passed_through "$work/fake-pick-exit-127/.github/scripts/red-commits.sh" "$work/fake-pick-exit-127/.github/wrapped/red-commits.sh" printf '%s\n')" \
   "V6 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、偽の検出器が 127 で終わるとき、標準エラーをそのまま流して 127 で終わる"
+
+place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-pick-under-replaced-exit-2" red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-check-under-replaced-exit-2" check-red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$exit_one_tree" "$work/fake-pick-under-exit-one-exit-2" red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$exit_127_tree" "$work/fake-pick-under-exit-127-exit-2" red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$passed_through_tree" "$work/fake-pick-under-passed-through-exit-2" red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+place_wrapper_over_fake_detector "$silent_on_three_args_tree" "$work/fake-pick-under-silent-on-three-args-exit-2" red-commits.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-pick-under-replaced-exit-2/.github/scripts/red-commits.sh" 'red-commits: 決められない')" \
+  "V7 理由を差し替える写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準エラーを red-commits: 決められない の 1 行だけにして 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-check-under-replaced-exit-2/.github/scripts/check-red-commits.sh" 'check-red-commits: 決められない')" \
+  "V8 理由を差し替える写しの check-red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準エラーを check-red-commits: 決められない の 1 行だけにして 2 で終わる"
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-pick-under-exit-one-exit-2/.github/scripts/red-commits.sh" "${fake_detector_lines[@]}")" \
+  "V9 決められないとき 1 で終わる写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 1 で終わる"
+report 'exit=127 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-pick-under-exit-127-exit-2/.github/scripts/red-commits.sh" "${fake_detector_lines[@]}")" \
+  "V10 決められないとき 127 で終わる写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 127 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-pick-under-passed-through-exit-2/.github/scripts/red-commits.sh" "${fake_detector_lines[@]}")" \
+  "V11 標準エラーをそのまま流す写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-pick-under-silent-on-three-args-exit-2/.github/scripts/red-commits.sh" "${fake_detector_lines[@]}")" \
+  "V12 引数が 3 つのとき黙って 2 で終わる写しの red-commits.sh の包みは、引数が 3 つでなく偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-under-replaced-exit-2/.github/scripts/red-commits.sh")" \
+  "V13 理由を差し替える写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-check-under-replaced-exit-2/.github/scripts/check-red-commits.sh")" \
+  "V14 理由を差し替える写しの check-red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=1 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-under-exit-one-exit-2/.github/scripts/red-commits.sh")" \
+  "V15 決められないとき 1 で終わる写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 1 で終わる"
+report 'exit=127 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-under-exit-127-exit-2/.github/scripts/red-commits.sh")" \
+  "V16 決められないとき 127 で終わる写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 127 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-under-passed-through-exit-2/.github/scripts/red-commits.sh")" \
+  "V17 標準エラーをそのまま流す写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-under-silent-on-three-args-exit-2/.github/scripts/red-commits.sh")" \
+  "V18 引数が 3 つのとき黙って 2 で終わる写しの red-commits.sh の包みは、引数が 3 つでなく偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
 
 cases_before=$cases_reported
 while IFS='|' read -r number target preceding_target; do
