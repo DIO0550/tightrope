@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(終了コードは cargo のもの・cargo の
-# 標準エラーをそのまま流す)を崩した写しで、型エラーで落ちるケース(F12)が ok にならないかを確かめる。
+# 標準エラーをそのまま流す)を崩した写しで、型エラーで落ちるケース(F12)が ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
 #
 # 使い方: bash harness/githooks/lib/rust-checks-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -22,6 +22,13 @@
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ判定を 2 つ照らす。F12 を照らすケース(I1・E1・W1)は、F12 が `ok` にならない
 # (`NG`)こと。対照のケース(C1〜C3)は、検査の判定を F12 と同じ `check_decision_of` で出す H1 と、要約で照らす R6 が、どちらも
 # `ok` になること(写しが走り、包みが F12 の外を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
+# I1・E1・W1 が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、BROKEN_COPIES の行を
+# `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す IS1・ES1・WS1(F12 を照らすケースの番号の英字の後ろに `S` を付けた
+# もの)で、表のループが置いた写しの判定表(表のループはその出力を残さない)を、`cases-fixtures.sh` の `run_in_parallel_per_tree`
+# で写しごとに同時に走らせ直し、その出力から `cases-fixtures.sh` の `reported_decision_of_case` で読んだ F12 の照らした判定
+# (`NG` の行の `got=` の値)が、IS1(clippy の起動が無い写し)では `broken exit=127 heading=no`、ES1(標準エラーの行の前に文字を
+# 付ける写し)では `broken exit=101 heading=no`、WS1(終了コードを 1 にまとめる写し)では `broken exit=1 heading=yes` になること。
+# 期待は F12 を照らすケースの番号ごとに定数で書き、期待を書いていない番号の行は、照らした判定によらず `NG` にする。
 #
 # 表の外の V1・V2 は、標準エラーの行の前に文字を付ける写し(E1)の包み(`rust-checks.sh`)を、写しの判定表を通さずに直に走らせ、
 # `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `printf '! %s\n'`)で照らす。そう照らす理由は
@@ -108,6 +115,14 @@ place_wrapper_over_fake_checks() {
   place_program_with_stderr_lines "$to/$lib/wrapped-rust-checks.sh" "$status" "$@"
 }
 
+# 表のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、標準出力を出す
+# (`run_in_parallel_per_tree` が渡す組み方は読まない)。
+#
+# $1 写したツリー
+output_of_placed_copy() {
+  bash "$1/harness/githooks/lib/rust-checks-cases.sh" </dev/null 2>/dev/null
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r mistyped_case control_case kind description; do
   [ -n "$description" ] || continue
@@ -133,5 +148,29 @@ place_wrapper_over_fake_checks "$work/E1" "$work/fake-checks-exit-101" 101 "${mi
 report 'exit=101 prefixed=yes' \
   "$(rewritten_stderr_summary_of prefixed "$work/fake-checks-exit-101/harness/githooks/lib/rust-checks.sh" "$work/fake-checks-exit-101/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
   "V2 標準エラーの行の前に文字を付ける写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を出して 101 で終わるとき、空行を含む各行の前に ! を付けて出し、101 で終わる"
+
+broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"
+placed_copies=()
+while IFS='|' read -r mistyped_case control_case kind description; do
+  [ -n "$description" ] || continue
+  placed_copies+=("$work/$mistyped_case" "$kind")
+done <<<"$broken_copies_table"
+run_in_parallel_per_tree output_of_placed_copy "${placed_copies[@]}" || exit 1
+
+cases_before=$cases_reported
+while IFS='|' read -r mistyped_case control_case kind description; do
+  [ -n "$description" ] || continue
+  mistyped_copy_output="$(<"$work/$mistyped_case.out")"
+  case "$mistyped_case" in
+    I1) expected_decision='broken exit=127 heading=no' ;;
+    E1) expected_decision='broken exit=101 heading=no' ;;
+    W1) expected_decision='broken exit=1 heading=yes' ;;
+    *) expected_decision="$mistyped_case の照らした判定の期待が無い" ;;
+  esac
+  case_letter="${mistyped_case%%[0-9]*}"
+  report "$expected_decision" "$(reported_decision_of_case "$mistyped_copy_output" "$mistyped_label")" \
+    "${case_letter}S${mistyped_case#"$case_letter"} $description写しでは、「$mistyped_label」は $expected_decision と照らされる"
+done <<<"$broken_copies_table"
+report_cases_ran broken_copies_table "$cases_before"
 
 exit "$cases_failed"

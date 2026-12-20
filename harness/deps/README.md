@@ -94,7 +94,7 @@ curl -s https://index.crates.io/cl/ap/clap | tail -1 | grep -o '"pubtime":"[^"]*
 ```bash
 bash harness/deps/tool-cooldown.sh cargo-mutants <版> && cargo install cargo-mutants --locked --version <版>
 bash harness/deps/tool-cooldown-cases.sh   # 判定表
-bash harness/deps/tool-cooldown-cases-cases.sh   # 判定表の判定表(決められないときの exit 2 と理由を崩した写しで、上の判定表が ok にしないか)
+bash harness/deps/tool-cooldown-cases-cases.sh   # 判定表の判定表(決められないときの exit 2 と理由を崩した写しで、上の判定表が ok にせず、崩した形のとおりの判定で落とすか)
 ```
 
 - **`.crate` に `Cargo.lock` を同梱している版を選ぶ。** `--locked` が公開時の lock で入れ、依存の版の

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # `count.sh` の判定表(`count-cases.sh`)の判定表。`count.sh` が何も出さずに 0 以外で終わるとき・grep が
-# 件数を確かめられないとき、`count-cases.sh` の「出ない」を確かめるケースが ok にならないかを確かめる。
+# 件数を確かめられないとき、`count-cases.sh` の「出ない」を確かめるケースが ok にならず、崩した形のとおりの判定で落ちるかを
+# 確かめる。
 #
 # 使い方: bash harness/records/count-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -16,6 +17,13 @@
 #
 # 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `count-cases.sh` の出力から `cases-fixtures.sh` の
 # `verdict_of_case` で読んだ、対象のケースの判定。
+# 期待が `NG` の行(F1〜F3・G1〜G3)が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、
+# 表を `cases-fixtures.sh` の `loop_heredoc_of` で読み直し、期待が `NG` の行だけを回す FS1〜FS3・GS1〜GS3(ケース名の番号の英字の
+# 後ろに `S` を付けたもの)で、同じ写しの出力から `cases-fixtures.sh` の `reported_decision_of_case` で読んだ対象のケースの照らした
+# 判定(`NG` の行の `got=` の値)が、ケース名の番号ごとに定数で書いた期待(FS1 は `終了コード 3`、GS1 は `確かめられない`。FS2・FS3
+# は `終了コード 3` を、GS2・GS3 は `確かめられない` を含む値の全体を書く)と一致すること。期待を書いていない番号の行は、照らした
+# 判定によらず `NG` にする。
+# 写しの組み方が表に無い行は、`該当 0 行` と照らされて `NG` になる。
 # 表の前の 1 件は、本物の `count.sh` を写したときの写しの `count-cases.sh` の終了コードを見る。
 set -uo pipefail
 
@@ -92,5 +100,32 @@ NG|G2 grep が件数を確かめられないなら レビュー（人） を数�
 NG|G3 grep が件数を確かめられないなら レビュー（alpha-reviewer の 2 巡目） を数えないケースは ok にならない|grep -c が件数 0 で落ちる|括弧の中に名前以外の語を持つ レビュー（alpha-reviewer の 2 巡目） はどの装置にも「定義の無い名前」にも数えない
 CASES
 report_cases_ran CASES "$cases_before"
+
+cases_table="$(loop_heredoc_of "$records_dir/$(basename -- "$0")" CASES)"
+cases_before=$cases_reported
+while IFS='|' read -r expected label kind target; do
+  [ -n "$label" ] || continue
+  [ "$expected" = NG ] || continue
+  case_id="${label%% *}"
+  case "$kind" in
+    本物) output="$real_output" ;;
+    落ちる) output="$failing_output" ;;
+    'grep -c が件数 0 で落ちる') output="$zero_count_grep_output" ;;
+    *) output="" ;;
+  esac
+  case "$case_id" in
+    F1) expected_decision='終了コード 3' ;;
+    F2) expected_decision='alpha-reviewer= 定義の無い名前=終了コード 3' ;;
+    F3) expected_decision='終了コード 3 行=' ;;
+    G1) expected_decision='確かめられない' ;;
+    G2) expected_decision='alpha-reviewer= 定義の無い名前=確かめられない' ;;
+    G3) expected_decision='alpha-reviewer=1 本 1 件 最後=pr-2 以降=8 1.0 件/本 定義の無い名前=確かめられない' ;;
+    *) expected_decision="$case_id の照らした判定の期待が無い" ;;
+  esac
+  case_letter="${case_id%%[0-9]*}"
+  report "$expected_decision" "$(reported_decision_of_case "$output" "$target")" \
+    "${case_letter}S${case_id#"$case_letter"} 写しの組み方が $kind なら、「$target」は $expected_decision と照らされる"
+done <<<"$cases_table"
+report_cases_ran cases_table "$cases_before"
 
 exit "$cases_failed"

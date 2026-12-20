@@ -2,7 +2,8 @@
 #
 # 判定の読み取りと報告と照合の判定表(`cases-report-cases.sh`)の判定表。`cases-report.sh` を source する判定表を並べた
 # 一覧がパイプの容量を超えても、`cases-report-cases.sh` が本物のルートで集めた判定表に相手役の
-# `harness/githooks/lib/check-tally-cases.sh` が入っているかの照合を取り違えないかを確かめる。
+# `harness/githooks/lib/check-tally-cases.sh` が入っているかの照合を取り違えないか、崩した写しでその照合が ok にならず、崩した形の
+# とおりの判定で落ちるかを確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -23,6 +24,12 @@
 #
 # 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `cases-report-cases.sh` の出力から
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ、対象のケースの判定。写しのほかのケースと写しの終了コードは見ない。
+# 期待が `NG` の行(N1・F1)が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、
+# 表を `cases-fixtures.sh` の `loop_heredoc_of` で読み直し、期待が `NG` の行だけを回す NS1・FS1(ケース名の番号の英字の後ろに
+# `S` を付けたもの)で、同じ写しの出力から `cases-fixtures.sh` の `reported_decision_of_case` で読んだ対象のケースの照らした判定
+# (`NG` の行の `got=` の値)が、ケース名の番号ごとに定数で書いた期待(NS1 は `範囲に無い`、FS1 は `一覧を出せなかった`)になること。
+# 期待を書いていない番号の行は、照らした判定によらず `NG` にする。写しの組み方が表に無い行は、`該当 0 行` と
+# 照らされて `NG` になる。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -115,5 +122,28 @@ NG|N1 判定表を並べた一覧がパイプの容量を何倍も超えても�
 NG|F1 一覧を出す grep が相手役を出してから 0 以外で終われば、写しの相手役の照合は ok にならない|一覧を出す grep が相手役を出してから 2 で終わる|本物のルートで集めた判定表に harness/githooks/lib/check-tally-cases.sh が入っている
 CASES
 report_cases_ran CASES "$cases_before"
+
+cases_table="$(loop_heredoc_of "$lib_dir/$(basename -- "$0")" CASES)"
+cases_before=$cases_reported
+while IFS='|' read -r expected label kind target; do
+  [ -n "$label" ] || continue
+  [ "$expected" = NG ] || continue
+  case_id="${label%% *}"
+  case "$kind" in
+    大きな一覧で相手役を置く) output="$with_partner_output" ;;
+    大きな一覧で相手役を置かない) output="$no_partner_output" ;;
+    '一覧を出す grep が相手役を出してから 2 で終わる') output="$failing_grep_output" ;;
+    *) output="" ;;
+  esac
+  case "$case_id" in
+    N1) expected_decision=範囲に無い ;;
+    F1) expected_decision=一覧を出せなかった ;;
+    *) expected_decision="$case_id の照らした判定の期待が無い" ;;
+  esac
+  case_letter="${case_id%%[0-9]*}"
+  report "$expected_decision" "$(reported_decision_of_case "$output" "$target")" \
+    "${case_letter}S${case_id#"$case_letter"} 写しの組み方が $kind なら、「$target」は $expected_decision と照らされる"
+done <<<"$cases_table"
+report_cases_ran cases_table "$cases_before"
 
 exit "$cases_failed"
