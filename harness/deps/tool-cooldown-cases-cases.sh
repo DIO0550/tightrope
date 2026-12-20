@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 道具の cooldown の判定表(`tool-cooldown-cases.sh`)の判定表。検出器(`tool-cooldown.sh`)が経っているかを決められないときの
-# 約束(exit 2 で、理由を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが ok にならないかを確かめる。
+# 約束(exit 2 で、理由を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが ok にならず、崩した形のとおりの判定で
+# 落ちるかを確かめる。
 #
 # 使い方: bash harness/deps/tool-cooldown-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -24,10 +25,18 @@
 # S は決められないとき理由を標準出力にも出す写しで、どれも `ok` にならない(`NG`)こと。U は壊さない写しで `ok` になること。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、見出しを出さずに 1 で終わる写し(C)でも、決められない
 # とき理由を標準出力にも出す写し(D)でも `ok` になること。写しのほかのケースと写しの終了コードは見ない。
+# H・M・L・S が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE の行を
+# `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す HS・MS・LS・SS で、対象のケースごとに、写しの出力から
+# `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)が、HS(見出しを出さずに 1 で
+# 終わる写し)・SS(決められないとき理由を標準出力にも出す写し)では `broken`、MS(検出器が無い写し)では `broken(理由が無い)`、
+# LS(publish-age.sh が無い写し)では `unavailable(理由が無い)` になること。HS・MS・LS・SS の期待は組み方ごとの定数で書く。
+# 壊さない写しでは、UNDECIDABLE の対象のケースはどれも `unavailable` と照らされる(K1 が数える)。
+# HS と SS はどちらも `broken` を期待するので、包みが返す終了コードを `broken` に照らされる別の値に変えた写しも、HS と SS が読む
+# 写しの出力の取り違えも見分けない。
 #
 # 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(UNDECIDABLE の 11。前提を確かめて飛ばしうるもの)を飛ばした(その
-# ケースの飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする H・M・L・S・U の
-# 行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
+# ケースの飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする H・M・L・S・U・
+# HS・MS・LS・SS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 表の外の 1 件(K1)は、壊さない写しの出力のうち、`ok broken` で始まる行が 0 行で、`ok unavailable` で始まる行が
 # UNDECIDABLE の行の数(11 を飛ばしたときはそれを除いた数)とちょうど同じであることを照らす。決められない側のケースを、終了コードと標準出力だけで判定を
@@ -166,6 +175,29 @@ done <<'DECIDABLE'
 2|公開から期間が経っていない版は落とす
 DECIDABLE
 report_cases_ran DECIDABLE "$cases_before"
+
+undecidable_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" UNDECIDABLE)"
+cases_before=$cases_reported
+while IFS='|' read -r number target; do
+  [ -n "$target" ] || continue
+  if is_skipped_case_in_output "$intact_output" "$labels_skippable_in_intact_copy" "$target"; then
+    report_skipped_cases '壊さない写しの判定表がこのケースを飛ばした' \
+      "HS$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は broken と照らされる" \
+      "MS$number 検出器が無く 127 で終わる写しでは、「$target」は理由の行が無い broken(理由が無い)と照らされる" \
+      "LS$number publish-age.sh が無く別の理由を出して exit 2 で終わる写しでは、「$target」は理由の行が無い unavailable(理由が無い)と照らされる" \
+      "SS$number 決められないとき理由を標準出力にも出す写しでは、「$target」は broken と照らされる"
+    continue
+  fi
+  report broken "$(reported_decision_of_case "$no_heading_output" "$target")" \
+    "HS$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は broken と照らされる"
+  report 'broken(理由が無い)' "$(reported_decision_of_case "$no_detector_output" "$target")" \
+    "MS$number 検出器が無く 127 で終わる写しでは、「$target」は理由の行が無い broken(理由が無い)と照らされる"
+  report 'unavailable(理由が無い)' "$(reported_decision_of_case "$no_publish_age_output" "$target")" \
+    "LS$number publish-age.sh が無く別の理由を出して exit 2 で終わる写しでは、「$target」は理由の行が無い unavailable(理由が無い)と照らされる"
+  report broken "$(reported_decision_of_case "$stdout_reason_output" "$target")" \
+    "SS$number 決められないとき理由を標準出力にも出す写しでは、「$target」は broken と照らされる"
+done <<<"$undecidable_table"
+report_cases_ran undecidable_table "$cases_before"
 
 ok_broken_lines="$(selected_line_count_of -E '^ok +broken ' <<<"$intact_output")" || ok_broken_lines=数えられない
 ok_unavailable_lines="$(selected_line_count_of -E '^ok +unavailable ' <<<"$intact_output")" || ok_unavailable_lines=数えられない
