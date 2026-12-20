@@ -2,14 +2,15 @@
 #
 # Red のコミットの検査の判定表(`red-commits-cases.sh`)の判定表。拾い方(`red-commits.sh`)と確かめ方(`check-red-commits.sh`)が
 # 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが
-# ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
+# ok にならず、崩した形のとおりの判定で落ちるかを確かめる。あわせて、判定表が標準エラーを書くファイルを通して、後に走るケースが
+# 前に走ったケースの行を読まないかを確かめる。
 #
 # 使い方: bash .github/scripts/red-commits-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
 # (`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる(拾い方と
-# 確かめ方のケースをどちらも走らせる)。写しの組み方は 6 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
+# 確かめ方のケースをどちらも走らせる)。写しの組み方は 8 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `.github/wrapped/` へ移し
 #   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、移す前のどちらの位置にも同じ包みを置く。包みは、
@@ -24,6 +25,10 @@
 #   2 のときだけ 1 で終わる(標準エラーをそのまま流す写しとは、最後に返す終了コードだけが違う)
 # - 決められないとき 127 で終わる: 決められないとき 1 で終わる写しと同じで、終了コードが 2 のときだけ 127 で終わる(拾い方と
 #   確かめ方の約束の終了コードのうち、2 のほかの失敗の 127)
+# - 引数が 3 つのとき黙って 2 で終わる: 理由を差し替える写しと同じく移して包みを置く。包みは、受け取った引数が 3 つなら移した先の
+#   スクリプトを走らせずに、標準出力にも標準エラーにも何も出さずに 2 で終わり、ほかの数なら移した先のスクリプトを走らせる
+# - 確かめ方が黙って 127 で終わる: 写しの `check-red-commits.sh` を、標準出力にも標準エラーにも何も出さずに 127 で終わる
+#   スクリプトに差し替える。拾い方は写したまま
 #
 # 移した先のファイル名を元のまま保つのは、包みが自分のファイル名で包む先を選ぶ(同じ包みを 2 つの位置に置ける)から。拾い方の
 # 理由の行の頭も、走っているスクリプトのファイル名から `.sh` を除いたもの(`lib/commit-range.sh` が `$0` から作る)なので、
@@ -46,8 +51,10 @@
 # ES(決められないとき 1 で終わる写し)・QS(決められないとき 127 で終わる写し)では、I の判定の頭の `exit=2 ` を `exit=1 `・
 # `exit=127 ` にしたもの(標準エラーは I と同じ)になること。E・Q の包みは返す終了コードのほかは I と同じなので、ES・QS で、
 # E・Q が落ちるのは終了コードのためであることを確かめる。
-# XS・PS・ES・QS の対照は I で、期待を I の判定から組むので、I の写しが壊れると期待も一緒にずれる(たとえば I の包みが標準エラーを
-# 捨てると、XS・PS は通ったまま、壊していない E・Q の写しの ES・QS が落ちる)。そのときは I1〜I8 も落ちるので、先にそちらを見る。
+# XS・PS・ES・QS と S1・S2 の対照は I で、期待を I の判定から組むので、I の写しが壊れると期待も一緒にずれる(たとえば I の包みが
+# 標準エラーを捨てると、XS・PS は通ったまま、壊していない E・Q の写しの ES・QS が落ちる)。そのときは I1〜I8 も落ちるので、先に
+# そちらを見る。M1 は期待を U(壊さない写し)の判定から組む。M1 が見る C19 は UNDECIDABLE に無いので、U の写しの C19 の判定が
+# 崩れても U1〜U8 は落ちない。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(R)でも、理由の行の前後に文字を
 # 付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること(写しが走り、包みが決められる側を壊していないことの
 # 対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
@@ -84,6 +91,23 @@
 #   `printf '%s\n'` を渡した `cases-fixtures.sh` の `rewritten_stderr_summary_of` で照らし、`exit=1 passed_through=yes`・
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
+#
+# 写しの判定表の拾い方・確かめ方・使い方の欠けの要約(`pick_summary_of`・`check_summary_of`・`usage_missing_summary_of`)は、
+# 標準エラーをそれぞれ決まった 1 つのファイルに書き、ケースはそのファイルの行で標準エラーを照らす。後に走るケースの経路だけを
+# 黙らせ、先に走って同じ理由・使い方の行を照らすケースはそのまま通す写しで、後のケースが前のケースの行を読まないことを照らす。
+# - 表 SAME_REASON(`番号|後に走るケース名|先に走って同じ理由の行を照らすケース名`)は、行ごとに、引数が 3 つのとき黙って 2 で
+#   終わる写しの出力から `reported_decision_of_case` で読んだ後のケースの判定が、標準エラーをそのまま流す写しの出力から同じく
+#   読んだ判定の `_on_stderr=yes` をすべて `_on_stderr=no` にしたものになること(S)、同じ写しで先のケースが `ok` になること(SC)、
+#   壊さない写しの出力で先のケースの行が後のケースの行より前にあること(O)を照らす
+# - SV1 は、引数が 3 つのとき黙って 2 で終わる写しの `red-commits.sh` の包みを引数 3 つで直に走らせると、標準出力にも標準エラーにも
+#   何も出さずに 2 で終わること
+# - M1 は、確かめ方が黙って 127 で終わる写しの出力から読んだ C19 の判定が、壊さない写しの出力から読んだ判定の `usage_missing=yes` を
+#   すべて `usage_missing=no` にしたものになること。MC1 は、同じ写しで L19 が `ok` になること。
+#   MV1 は、同じ写しの `check-red-commits.sh` を直に走らせると、標準エラーに何も出さずに 127 で終わること。O3 は、壊さない写しの
+#   出力で L19 の行が C19 の行より前にあること
+# - OV1〜OV4 は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
+#   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
+#   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -120,7 +144,8 @@ fake_detector_lines=(
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` /
-#    `決められないとき 1 で終わる` / `決められないとき 127 で終わる`。それ以外なら 1 を返す)
+#    `決められないとき 1 で終わる` / `決められないとき 127 で終わる` / `引数が 3 つのとき黙って 2 で終わる` /
+#    `確かめ方が黙って 127 で終わる`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib .claude/hooks/lib harness/githooks/lib; do
@@ -149,6 +174,14 @@ place_copy() {
     '決められないとき 127 で終わる')
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 127' |
         place_detector_wrapper "$tree"
+      ;;
+    '引数が 3 つのとき黙って 2 で終わる')
+      printf '%s\n' '[ "$#" -ne 3 ] || exit 2' \
+        'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/$(basename -- "${BASH_SOURCE[0]}")" "$@"' |
+        place_detector_wrapper "$tree"
+      ;;
+    '確かめ方が黙って 127 で終わる')
+      place_program "$tree/.github/scripts/check-red-commits.sh" <<<'exit 127'
       ;;
     *) return 1 ;;
   esac
@@ -196,14 +229,44 @@ output_of_copy() {
   bash "$1/.github/scripts/red-commits-cases.sh" 2>/dev/null
 }
 
+# 写しの判定表の出力で、先のケースを報告した行が後のケースを報告した行より前にあれば `yes`、後ろにあれば `no` を出す。
+# ケースを報告した行は `cases-fixtures.sh` の `is_report_line_of_case` が選ぶ行で、どちらかのケースを報告した行がちょうど 1 行で
+# なければ `<ケース名>: 該当 <選んだ行数> 行` を出す(先のケースから見る)。
+#
+# $1 写しの判定表の出力
+# $2 先のケース名
+# $3 後のケース名
+reported_before_of() {
+  local output="$1" earlier="$2" later="$3" line number=0 earlier_numbers=() later_numbers=()
+  while IFS= read -r line; do
+    number=$((number + 1))
+    is_report_line_of_case "$line" "$earlier" && earlier_numbers+=("$number")
+    is_report_line_of_case "$line" "$later" && later_numbers+=("$number")
+  done <<<"$output"
+  if [ "${#earlier_numbers[@]}" -ne 1 ]; then
+    printf '%s: 該当 %s 行\n' "$earlier" "${#earlier_numbers[@]}"
+    return 0
+  fi
+  if [ "${#later_numbers[@]}" -ne 1 ]; then
+    printf '%s: 該当 %s 行\n' "$later" "${#later_numbers[@]}"
+    return 0
+  fi
+  [ "${earlier_numbers[0]}" -lt "${later_numbers[0]}" ] || { echo no; return 0; }
+  echo yes
+}
+
 intact_tree="$work/intact"
 replaced_reason_tree="$work/replaced-reason"
 framed_reason_tree="$work/framed-reason"
 passed_through_tree="$work/passed-through"
 exit_one_tree="$work/exit-one"
 exit_127_tree="$work/exit-127"
+silent_on_three_args_tree="$work/silent-on-three-args"
+silent_check_tree="$work/silent-check"
 run_in_parallel_per_tree output_of_copy \
   "$intact_tree" 壊さない \
+  "$silent_on_three_args_tree" '引数が 3 つのとき黙って 2 で終わる' \
+  "$silent_check_tree" '確かめ方が黙って 127 で終わる' \
   "$replaced_reason_tree" 理由を差し替える \
   "$framed_reason_tree" 理由の行の前後に文字を付ける \
   "$passed_through_tree" 標準エラーをそのまま流す \
@@ -215,6 +278,8 @@ framed_reason_output="$(<"$framed_reason_tree.out")"
 passed_through_output="$(<"$passed_through_tree.out")"
 exit_one_output="$(<"$exit_one_tree.out")"
 exit_127_output="$(<"$exit_127_tree.out")"
+silent_on_three_args_output="$(<"$silent_on_three_args_tree.out")"
+silent_check_output="$(<"$silent_check_tree.out")"
 
 pick_case_name='L[0-9]+ '
 check_case_name='C[0-9]+ '
@@ -330,5 +395,56 @@ report 'exit=1 passed_through=yes' \
 report 'exit=127 passed_through=yes' \
   "$(rewritten_stderr_summary_of passed_through "$work/fake-pick-exit-127/.github/scripts/red-commits.sh" "$work/fake-pick-exit-127/.github/wrapped/red-commits.sh" printf '%s\n')" \
   "V6 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、偽の検出器が 127 で終わるとき、標準エラーをそのまま流して 127 で終わる"
+
+cases_before=$cases_reported
+while IFS='|' read -r number target preceding_target; do
+  [ -n "$preceding_target" ] || continue
+  passed_through_decision="$(reported_decision_of_case "$passed_through_output" "$target")"
+  report "${passed_through_decision//_on_stderr=yes/_on_stderr=no}" \
+    "$(reported_decision_of_case "$silent_on_three_args_output" "$target")" \
+    "S$number 引数が 3 つのとき黙って 2 で終わる写しでは、「$target」は、標準エラーをそのまま流す写しでの判定の _on_stderr=yes を _on_stderr=no にしたものと照らされる"
+  report ok "$(verdict_of_case "$silent_on_three_args_output" "$preceding_target")" \
+    "SC$number 引数が 3 つのとき黙って 2 で終わる写しでも、「$preceding_target」は ok"
+  report yes "$(reported_before_of "$intact_output" "$preceding_target" "$target")" \
+    "O$number 壊さない写しの出力では、「$preceding_target」の行が「$target」の行より前にある"
+done <<'SAME_REASON'
+1|L15 引数が 3 つなら、標準エラーに使い方を出して止まる|L9 引数が 2 つでなければ使い方を出す
+2|C16 引数が 3 つなら、標準エラーに使い方を出して、pre-push を走らせずに止まる|C10 引数が 2 つでなければ使い方を出す
+SAME_REASON
+report_cases_ran SAME_REASON "$cases_before"
+
+silent_wrapper_status=0
+silent_wrapper_output="$(bash "$silent_on_three_args_tree/.github/scripts/red-commits.sh" main pr extra </dev/null 2>&1)" ||
+  silent_wrapper_status=$?
+report 'exit=2 output=' "exit=$silent_wrapper_status output=$silent_wrapper_output" \
+  "SV1 引数が 3 つのとき黙って 2 で終わる写しの red-commits.sh の包みは、引数 3 つで走らせると標準出力にも標準エラーにも何も出さずに 2 で終わる"
+
+pick_without_usage_case='L19 SHELLOPTS=posix を受け継いでも、lib/usage.sh を読み込めない拾い方は受け継がないときと同じ 127 で終わる'
+check_without_usage_case='C19 SHELLOPTS=posix を受け継いでも、lib/usage.sh を読み込めない確かめ方は受け継がないときと同じ 127 で終わる'
+intact_without_usage_decision="$(reported_decision_of_case "$intact_output" "$check_without_usage_case")"
+report "${intact_without_usage_decision//usage_missing=yes/usage_missing=no}" \
+  "$(reported_decision_of_case "$silent_check_output" "$check_without_usage_case")" \
+  "M1 確かめ方が黙って 127 で終わる写しでは、「$check_without_usage_case」は、壊さない写しでの判定の usage_missing=yes を usage_missing=no にしたものと照らされる"
+report ok "$(verdict_of_case "$silent_check_output" "$pick_without_usage_case")" \
+  "MC1 確かめ方が黙って 127 で終わる写しでも、「$pick_without_usage_case」は ok"
+silent_check_status=0
+silent_check_stderr="$(bash "$silent_check_tree/.github/scripts/check-red-commits.sh" main pr </dev/null 2>&1 >/dev/null)" ||
+  silent_check_status=$?
+report 'exit=127 stderr=' "exit=$silent_check_status stderr=$silent_check_stderr" \
+  "MV1 確かめ方が黙って 127 で終わる写しの check-red-commits.sh は、標準エラーに何も出さずに 127 で終わる"
+report yes "$(reported_before_of "$intact_output" "$pick_without_usage_case" "$check_without_usage_case")" \
+  "O3 壊さない写しの出力では、「$pick_without_usage_case」の行が「$check_without_usage_case」の行より前にある"
+
+earlier_report_line='ok   yes  先のケース'
+later_report_line='ok   yes  後のケース'
+report yes "$(reported_before_of "$earlier_report_line"$'\n'"$later_report_line" 先のケース 後のケース)" \
+  "OV1 reported_before_of は、先のケースの行が後のケースの行より前にある出力では yes を出す"
+report no "$(reported_before_of "$later_report_line"$'\n'"$earlier_report_line" 先のケース 後のケース)" \
+  "OV2 reported_before_of は、先のケースの行が後のケースの行より後ろにある出力では no を出す"
+report '先のケース: 該当 0 行' "$(reported_before_of "$later_report_line" 先のケース 後のケース)" \
+  "OV3 reported_before_of は、先のケースの行が無い出力では、先のケースの該当が 0 行だと出す"
+report '後のケース: 該当 2 行' \
+  "$(reported_before_of "$earlier_report_line"$'\n'"$later_report_line"$'\n'"$later_report_line" 先のケース 後のケース)" \
+  "OV4 reported_before_of は、後のケースの行が 2 行ある出力では、後のケースの該当が 2 行だと出す"
 
 exit "$cases_failed"
