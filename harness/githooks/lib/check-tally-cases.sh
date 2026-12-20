@@ -25,6 +25,10 @@
 # サブシェルで呼ぶので、この表の `cases_failed`・`cases_reported` は変わらない。この表の標準出力に行頭が `NG` の行が出ると、
 # この表自身の食い違いと見分けられないので、その行を期待に含めて照らすときは行を `|` でつなぐ。
 #
+# テストのスクリプト(`*-test.sh`)が食い違ったケースに出す行(行頭が `FAIL`)は、共有の作る側が無く各スクリプトが自前で
+# 出すので、その綴りを写したスタブで流す。この表の標準出力に行頭が `FAIL` の行が出ると pre-push がこの表を失敗に数えるので、
+# その行を期待に含めて照らすときも行を `|` でつなぐ。
+#
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 
@@ -111,6 +115,27 @@ stub_skip_and_failed_case() { printf '%s\n%s\n' "$skipped_case_line" "$failed_ca
 # 行頭の空白・バックスラッシュ・`-n` と、食い違ったケースの行を含む、検査が出す行。既定でも流した後にこのまま残るかを見る。
 literal_lines_with_failed_case="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_case_line")"
 stub_literal_lines_with_failed_case() { printf '%s\n' "$literal_lines_with_failed_case"; }
+
+# テストのスクリプトがケースの期待と実際が食い違ったときに出す行と、それを 1 件数えたときに出す行。
+failed_test_line='FAIL T2: 終了コードが 0 ではなく 1'
+failed_test_message='pre-push: テスト は行頭が FAIL の行が 1 件あるため、終了コードによらず失敗に数えます'
+
+stub_failed_test_then_pass() { printf '%s\n' 'ok   T1' "$failed_test_line" '     | stderr の行'; }
+stub_failed_test_on_stderr() { printf '%s\n' "$failed_test_line" >&2; }
+stub_failed_test_without_newline() { printf 'ok   T1\n%s' "$failed_test_line"; }
+stub_bare_fail_and_tab_fail() { printf 'FAIL\nFAIL\tT3: 終了コードが 0 ではなく 1\n'; }
+stub_fail_inside_other_words() {
+  printf '%s\n' 'ok   FAIL: 対照の理由 L1' 'ok   T6 got=FAIL' 'FAILED' 'FAIL: T4' " $failed_test_line" 'fail T5' \
+    'test result: FAILED. 0 passed; 1 failed' 'FAIL 整形した結果がファイルに書き戻されている' "$failed_test_line"
+}
+stub_fail_in_mixed_case_then_pass() { printf '%s\n' 'fail T5' 'Fail T6' 'ok   T1'; }
+stub_failed_test_then_fail() { printf '%s\n' "$failed_test_line"; return 1; }
+stub_failed_case_and_failed_test() { printf '%s\n%s\n' "$failed_case_line" "$failed_test_line"; }
+
+# 行頭の空白・バックスラッシュ・`-n` と、テストのスクリプトが食い違ったケースに出す行を含む、検査が出す行。流した後も
+# このまま残るかを見る。
+literal_lines_with_failed_test="$(printf '  ok   T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_test_line")"
+stub_literal_lines_with_failed_test() { printf '%s\n' "$literal_lines_with_failed_test"; }
 
 # bash が nocasematch を受け継いで起動したときと同じく、lib を読む前に nocasematch を立てて `tally` で走らせる。
 #
@@ -299,6 +324,70 @@ report 'pre-push: 判定表 は行頭が NG の行が 1 件あるため、終了
 tally_inheriting_nocasematch 'run_check "NG を出す" stub_failed_case_then_pass; run_check "小文字を含む ng・Ng を出す" stub_ng_in_mixed_case_then_pass'
 report "NG を出す|pre-push: 結果 失敗(失敗 1 / 通過 1 / 飛ばした 0)" "$(breakdown 失敗した検査)|$(last_line)" \
   "N15 nocasematch を受け継いでも、ng・Ng だけを出して 0 で終わった検査は通過に数える"
+
+tally 'run_check "テスト" stub_failed_test_then_pass'
+report 1 "$(status)" "F1 PRE_PUSH_REQUIRE_ALL_CASES が無くても、0 で終わった検査の出力に行頭が FAIL の行があれば exit 1"
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "F2 PRE_PUSH_REQUIRE_ALL_CASES が無くても、FAIL の行を出して 0 で終わった検査は、最後の行で失敗に数える"
+report "テスト" "$(breakdown 失敗した検査)" "F3 FAIL の行を出して 0 で終わった検査の名前が、失敗の内訳に出る"
+report yes "$(grep -qxF "$failed_test_message" "$work/out" && echo yes || echo no)" \
+  "F4 FAIL の行を出して 0 で終わった検査は、FAIL の行の件数と失敗に数える理由を言う"
+
+tally 'PRE_PUSH_REQUIRE_ALL_CASES=1; run_check "テスト" stub_failed_test_then_pass'
+report 1 "$(status)" "F5 PRE_PUSH_REQUIRE_ALL_CASES=1 でも、0 で終わった検査の出力に行頭が FAIL の行があれば exit 1"
+
+tally 'run_check "テスト" stub_failed_test_on_stderr'
+report 1 "$(status)" "F6 標準エラーに出た FAIL の行も数えて exit 1"
+
+tally 'run_check "テスト" stub_failed_test_without_newline'
+report 1 "$(status)" "F7 末尾に改行の無い FAIL の行も数えて exit 1"
+
+tally 'run_check "テスト" stub_bare_fail_and_tab_fail'
+report yes "$(grep -qxF 'pre-push: テスト は行頭が FAIL の行が 2 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "F8 FAIL だけの行と、FAIL の後ろがタブの行も数える"
+
+tally 'run_check "テスト" stub_fail_inside_other_words'
+report yes "$(grep -qxF 'pre-push: テスト は行頭が FAIL の行が 4 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "F9 行頭の FAIL で始まる行(FAIL の後ろが空白と日本語の行・FAILED・FAIL: を含む 4 件)は数え、行の途中の FAIL・ok の行の中の FAIL・行頭に空白のある FAIL・小文字の fail は数えない"
+
+tally 'run_check "テスト" stub_failed_test_then_fail'
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "F10 FAIL の行を出して落ちた検査は、失敗を 1 つだけ数える"
+
+tally 'run_check "テスト" stub_failed_case_and_failed_test'
+report "pre-push: 結果 失敗(失敗 1 / 通過 0 / 飛ばした 0)" "$(last_line)" \
+  "F11 NG の行と FAIL の行を出して 0 で終わった検査は、失敗を 1 つだけ数える"
+report "yes|yes" \
+  "$(grep -qxF 'pre-push: テスト は行頭が NG の行が 1 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)|$(grep -qxF "$failed_test_message" "$work/out" && echo yes || echo no)" \
+  "F12 NG の行と FAIL の行を出して 0 で終わった検査は、NG の行と FAIL の行のそれぞれの件数と失敗に数える理由を言う"
+
+tally 'PRE_PUSH_REQUIRE_ALL=1; run_check "テスト" stub_failed_test_then_pass'
+report 1 "$(status)" \
+  "F13 PRE_PUSH_REQUIRE_ALL=1 だけでも、0 で終わった検査の出力に行頭が FAIL の行があれば exit 1(手元の push 前手順)"
+
+tally 'run_check "テスト" stub_literal_lines_with_failed_test'
+report "$(printf '%s\n' "$literal_lines_with_failed_test" | tr '\n' '|')" "$(sed -n '2,5p' "$work/out" | tr '\n' '|')" \
+  "F14 PRE_PUSH_REQUIRE_ALL_CASES が無くても、検査の出力の行は行頭の空白・バックスラッシュ・-n・FAIL の行を含めてそのまま残る"
+
+tally_inheriting_nocasematch 'run_check "テスト" stub_fail_inside_other_words'
+report 'pre-push: テスト は行頭が FAIL の行が 4 件あるため、終了コードによらず失敗に数えます' \
+  "$(sed -n '/^pre-push: テスト は/p' "$work/out")" \
+  "F15 nocasematch を受け継いでも、F9 の数えない綴り(小文字の fail など)は数えず、F9 と同じ 4 件と言う"
+
+tally_inheriting_nocasematch 'run_check "FAIL を出す" stub_failed_test_then_pass; run_check "小文字を含む fail・Fail を出す" stub_fail_in_mixed_case_then_pass'
+report "FAIL を出す|pre-push: 結果 失敗(失敗 1 / 通過 1 / 飛ばした 0)|yes" \
+  "$(breakdown 失敗した検査)|$(last_line)|$(grep -qxF 'pre-push: FAIL を出す は行頭が FAIL の行が 1 件あるため、終了コードによらず失敗に数えます' "$work/out" && echo yes || echo no)" \
+  "F16 nocasematch を受け継いでも、fail・Fail だけを出して 0 で終わった検査は通過に数え、FAIL の行を出した検査はその名前で失敗に数える理由を言う"
+
+tally "set -e; run_check \"テスト\" stub_failed_test_then_pass; touch \"$work/ran-after-failed-test-under-errexit\""
+report "yes|no" \
+  "$(grep -qxF "$failed_test_message" "$work/out" && echo yes || echo no)|$([ -f "$work/ran-after-failed-test-under-errexit" ] && echo yes || echo no)" \
+  "F17 PRE_PUSH_REQUIRE_ALL_CASES が無いとき、set -e を立てて check-tally.sh を読んだ呼び側は、行頭が FAIL の行を出して 0 で終わった検査の run_check で止まる"
+
+tally_inheriting_nocasematch "shopt -s lastpipe; run_check \"テスト\" stub_failed_test_then_pass; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-failed-test\"; run_check \"型\" true; shopt -q nocasematch && touch \"$work/nocasematch-kept-after-pass-following-failed-test\""
+report "yes|yes" \
+  "$([ -f "$work/nocasematch-kept-after-failed-test" ] && echo yes || echo no)|$([ -f "$work/nocasematch-kept-after-pass-following-failed-test" ] && echo yes || echo no)" \
+  "S3 bash が nocasematch を受け継ぎ lastpipe を立てていても、FAIL の行を出した検査の後で、run_check は呼んだシェルの nocasematch を外さない(中継が 1 を返しても 0 を返しても)"
 
 # pre-push の終了コードは最後の文の終了コードなので、`finish_checks` の後ろに文があると
 # 集計が失敗を返しても push が通る。上のケースは lib だけを見るので、ここで配線を見る。
