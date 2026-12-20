@@ -224,7 +224,7 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 ## 終了コードまで見る
 
 層 1（CI の `harness` ジョブの `run:` は `pre-push` そのものを走らせる）も層 2（`pre-push`）も検査を `run_check` に
-通すので、**判定は終了コードと、行頭が `NG` の行**（`PRE_PUSH_REQUIRE_ALL_CASES=1` なら飛ばしたケースの行も）で決まり、
+通すので、**判定は終了コードと、行頭が `NG` か `FAIL` の行**（`PRE_PUSH_REQUIRE_ALL_CASES=1` なら飛ばしたケースの行も）で決まり、
 ほかの出力は読まない。判定表・検査を手で確かめるときは標準出力の文字列だけで済ませず、`; echo "exit=$?"` を付ける。
 
 **PreToolUse の deny だけは例外で、判定は出力に出る。** `permissionDecision` の JSON を返して

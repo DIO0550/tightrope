@@ -77,8 +77,9 @@ relay_rejecting_skipped_cases() {
 
 # 検査の出力を `relay_rejecting_matching_lines` で流し、判定表がケースの期待と実際が食い違ったときに出す行(行頭が `NG` で、
 # 次が空白か行の終わり)を数える。数えるのは、`.claude/hooks/lib/cases-report.sh` の `report` などが出す行と、判定表が自分で
-# 出す同じ綴りの行。別の綴り(小文字の `ng`・`NG:`・`NGINX`・行頭に空白のある `NG`・`*-test.sh` が出す行頭の `FAIL`)は
-# 数えない。数え漏らした行は、終了コードだけで成否が決まる側へ倒れる。
+# 出す同じ綴りの行。別の綴り(小文字の `ng`・`NG:`・`NGINX`・行頭に空白のある `NG`)は数えない。数え漏らした行は、終了
+# コードだけで成否が決まる側へ倒れる。テストのスクリプト(`*-test.sh`)が出す行頭の `FAIL` は `relay_rejecting_failed_tests` が
+# 数える。
 #
 # $1 検査の名前(数えた行があるときに出す行に入る)
 # 標準入力: 検査の出力
@@ -88,20 +89,33 @@ relay_rejecting_failed_cases() {
   relay_rejecting_matching_lines "$1" "$failed_case_pattern" '行頭が NG の行' '終了コードによらず失敗に数えます'
 }
 
+# 検査の出力を `relay_rejecting_matching_lines` で流し、テストのスクリプト(`*-test.sh`)がケースの期待と実際が食い違ったときに
+# 自分で出す行(行頭が `FAIL` で始まる行。`FAIL:`・`FAILED` も含む)を数える。別の綴り(行頭に空白のある `FAIL`・小文字の
+# `fail`・大文字と小文字の混じった `Fail`)は数えない。
+#
+# $1 検査の名前(数えた行があるときに出す行に入る)
+# 標準入力: 検査の出力
+# 戻り値: 数えた行が無ければ 0。1 行以上あれば、件数と失敗に数える理由を言う行を出して 1
+relay_rejecting_failed_tests() {
+  local failed_test_pattern='^FAIL'
+  relay_rejecting_matching_lines "$1" "$failed_test_pattern" '行頭が FAIL の行' '終了コードによらず失敗に数えます'
+}
+
 # 検査を 1 つ走らせ、成否を数える。落ちても止めない。飛ばしている区間なら走らせずに数える。
 #
-# 検査の標準出力と標準エラーを 1 本にまとめて `relay_rejecting_failed_cases` に通し、`PRE_PUSH_REQUIRE_ALL_CASES=1` なら
-# 続けて `relay_rejecting_skipped_cases` にも通す。検査と中継のすべての段が 0 で終わったときだけ通過に数え、どれかが 0 以外
-# なら失敗を 1 つだけ数える。検査はいつもパイプラインの中(サブシェル)で走るので、検査のコマンドが変えたシェルの変数は
-# 呼んだ側へ戻らない。また、検査が起こした子が標準出力か標準エラーを開いたまま居残ると、その子が閉じるまで待つ。
+# 検査の標準出力と標準エラーを 1 本にまとめて `relay_rejecting_failed_cases`・`relay_rejecting_failed_tests` の順に通し、
+# `PRE_PUSH_REQUIRE_ALL_CASES=1` なら続けて `relay_rejecting_skipped_cases` にも通す。検査と中継のすべての段が 0 で終わった
+# ときだけ通過に数え、どれかが 0 以外なら失敗を 1 つだけ数える。検査はいつもパイプラインの中(サブシェル)で走るので、
+# 検査のコマンドが変えたシェルの変数は呼んだ側へ戻らない。また、検査が起こした子が標準出力か標準エラーを開いたまま
+# 居残ると、その子が閉じるまで待つ。
 # 検査の標準出力と標準エラーは端末ではなくパイプになるので、端末かどうかで出力を変える検査は端末向けの出力(色・
 # 進捗表示など)を出さない。パイプラインは条件の外で走るので、`set -e` を立てて source すると、最後の中継の段が 1 を
-# 返したとき(既定では行頭が NG の行を、`PRE_PUSH_REQUIRE_ALL_CASES=1` では飛ばしたケースの行を数えたとき。`pipefail` も
+# 返したとき(既定では行頭が FAIL の行を、`PRE_PUSH_REQUIRE_ALL_CASES=1` では飛ばしたケースの行を数えたとき。`pipefail` も
 # 立てていれば、どれかの段が 0 以外で終わったときも)呼んだ側のシェルが止まる。
 #
 # $1 検査の名前(見出しと内訳に出る)
 # $2... 走らせるコマンド。終了コード 0 だけを通過とし、それ以外(違反ありの 1・検査できなかった 2 を含む)はすべて失敗に
-#       数える。0 で終わっても、行頭が NG の行を出した検査と、`PRE_PUSH_REQUIRE_ALL_CASES=1` なら飛ばしたケースの行を
+#       数える。0 で終わっても、行頭が NG か FAIL の行を出した検査と、`PRE_PUSH_REQUIRE_ALL_CASES=1` なら飛ばしたケースの行を
 #       出した検査は失敗に数える
 run_check() {
   local name="$1"
@@ -115,10 +129,10 @@ run_check() {
   echo "pre-push: ${name}"
   local statuses status every_stage_passed=yes
   if [ "${PRE_PUSH_REQUIRE_ALL_CASES:-}" = "1" ]; then
-    "$@" 2>&1 | relay_rejecting_failed_cases "$name" | relay_rejecting_skipped_cases "$name"
+    "$@" 2>&1 | relay_rejecting_failed_cases "$name" | relay_rejecting_failed_tests "$name" | relay_rejecting_skipped_cases "$name"
     statuses=("${PIPESTATUS[@]}")
   else
-    "$@" 2>&1 | relay_rejecting_failed_cases "$name"
+    "$@" 2>&1 | relay_rejecting_failed_cases "$name" | relay_rejecting_failed_tests "$name"
     statuses=("${PIPESTATUS[@]}")
   fi
   for status in "${statuses[@]}"; do
