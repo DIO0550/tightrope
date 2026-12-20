@@ -9,7 +9,7 @@
 ## 書き換えない範囲
 
 **書き換えない範囲**はテストとその共有物・判定表・テストの配線。下のコマンドの pathspec
-(単体テスト・統合テスト・判定表とその共有物)は、ファイルごと書き換えない範囲。Rust の単体テストは
+(単体テスト・統合テスト・判定表・テストのスクリプトとその共有物)は、ファイルごと書き換えない範囲。Rust の単体テストは
 `mod tests;` が指す `tests.rs` とその下の `tests/` に置く(`rules/testing.md`。`test-placement.sh` が
 それ以外を落とす)ので、パスで切り出せる。複数の `tests.rs` が共有するテスト専用モジュールを
 その外に置いたなら、そのパスを計画に書いて下のコマンドに足す。
@@ -19,7 +19,7 @@
 
 ```bash
 git diff <第 1 工程のコミット> HEAD -- ':(glob)crates/*/tests/**' ':(glob)crates/*/src/**/tests.rs' ':(glob)crates/*/src/**/tests/**' \
-  ':(glob)**/*-cases.sh' ':(glob)**/cases-*.sh'
+  ':(glob)**/*-cases.sh' ':(glob)**/cases-*.sh' ':(glob)**/*-test.sh'
 ```
 
 書き換えない範囲で**しないこと**:
