@@ -2759,6 +2759,178 @@ run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: �
   "R221 ABI の位置が文字列の綴りと同じライフタイムの extern(unsafe extern 'STR { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)・(項目でない字句 {)を出す" \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf '#[allow(unused)]\n#![allow(dead_code)]\nfn f() {}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R222 外側の属性の後ろの、後ろに項目が続く内側の属性(#[allow(unused)]<改行>#![allow(dead_code)]<改行>fn f() {})は、並びの先頭から並ぶ内側の属性とは読まずに、内側の属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/// d\n#![allow(dead_code)]\nfn f() {}\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R223 doc コメントの後ろの、後ろに項目が続く内側の属性(/// d<改行>#![allow(dead_code)]<改行>fn f() {})は、並びの先頭から並ぶ内側の属性とは読まずに、内側の属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n#![allow(dead_code)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R224 項目の後ろの、後ろに項目が続く内側の属性(fn f() {}<改行>#![allow(dead_code)])は、内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//! d\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R225 項目の後ろの、後ろに項目が続く内側の doc コメント(fn f() {}<改行>//! d)は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//! d\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R226 項目の後ろの内側の doc コメント(fn f() {}<改行>//! d)で終わるファイルは、内側の doc コメントの行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\nfn f() {}\n#![allow(dead_code)]\nfn h() {}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R227 inline の mod の本体の項目の後ろの、後ろに項目が続く内側の属性(mod m {<改行>fn f() {}<改行>#![allow(dead_code)]<改行>fn h() {}<改行>})は、内側の属性の行に 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl X {\n#[allow(unused)]\n#![allow(dead_code)]\nfn f() {}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R228 impl の本体の外側の属性の後ろの、後ろに項目が続く内側の属性(impl X {<改行>#[allow(unused)]<改行>#![allow(dead_code)]<改行>fn f() {}<改行>})は、self の型 X と、内側の属性の行の 読めない形(項目でない字句 )を出し、impl の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait T {\n/// d\n#![allow(dead_code)]\nfn f();\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R229 trait の本体の doc コメントの後ろの、後ろに項目が続く内側の属性(trait T {<改行>/// d<改行>#![allow(dead_code)]<改行>fn f();<改行>})は、内側の属性の行に 読めない形(項目でない字句 )を出し、trait の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'unsafe extern "C" {\nfn f();\n//! d\nfn h();\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R230 extern のブロックの項目の後ろの、後ろに項目が続く内側の doc コメント(unsafe extern "C" {<改行>fn f();<改行>//! d<改行>fn h();<改行>})は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、ブロックの外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\nfn f() {}\n//! d\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:5: std::fs::File" \
+  'R231 項目の後ろの内側の doc コメントで終わる inline の mod の本体(mod m {<改行>fn f() {}<改行>//! d<改行>})は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/// a\n//! d\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R232 doc コメントの後ろの、後ろに項目が続く内側の doc コメント(/// a<改行>//! d)は、並びの先頭から並ぶ内側の doc コメントとは読まずに、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/** a */ /*! b */ pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'R233 同じ行のブロックの doc コメントの後ろの、後ろに項目が続く内側のブロックの doc コメント(/** a */ /*! b */)は、並びの先頭から並ぶ内側の doc コメントとは読まずに 読めない形(項目でない字句 )を出し、同じ行の後ろの -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[allow(unused)]\n//! d\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R234 外側の属性の後ろの、後ろに項目が続く内側の doc コメント(#[allow(unused)]<改行>//! d)は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n/*! d */\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R235 項目の後ろの、後ろに項目が続く内側のブロックの doc コメント(fn f() {}<改行>/*! d */)は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n/*!*/\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R236 項目の後ろの、後ろに項目が続く中身の無い内側のブロックの doc コメント(fn f() {}<改行>/*!*/)は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//!! d\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: std::fs::File" \
+  'R237 項目の後ろの、後ろに項目が続く ! を 2 つ並べた内側の doc コメント(fn f() {}<改行>//!! d)は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/// a\n//! b\n#[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R238 doc コメントの後ろの、後ろに外側の属性と項目が続く内側の doc コメント(/// a<改行>//! b<改行>#[allow(unused)])は、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n#![allow(\ndead_code)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R239 項目の後ろの、行をまたぐ、後ろに項目が続く内側の属性(fn f() {}<改行>#![allow(<改行>dead_code)])は、属性の終わりの行ではなく # の行に 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n#![allow(dead_code)]\npub struct S\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R240 項目の後ろの内側の属性(fn f() {}<改行>#![allow(dead_code)])の次の行に本体の無い struct(pub struct S)が続くと、内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の 読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\nfn f() {}\n//! d\n}\npub fn g()\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )" \
+  'R241 項目の後ろの内側の doc コメントで終わる inline の mod の本体(mod m {<改行>fn f() {}<改行>//! d<改行>})の次の行に終わらない fn(pub fn g())が続くと、内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の 読めない形(終わらない項目)を重ねない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n#![allow(dead_code)]\n#![allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R242 項目の後ろに 2 つ続く、後ろに項目が続く内側の属性(fn f() {}<改行>#![allow(dead_code)]<改行>#![allow(unused)])は、最初の内側の属性の行にだけ 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//! d\n#![allow(dead_code)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R243 項目の後ろの内側の doc コメントと内側の属性の後ろに項目が続く形(fn f() {}<改行>//! d<改行>#![allow(dead_code)])は、内側の属性の行ではなく、先に来た内側の doc コメントの行にだけ 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//! a\n//! b\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R244 項目の後ろに 2 行続く、後ろに項目が続く内側の doc コメント(fn f() {}<改行>//! a<改行>//! b)は、最初の内側の doc コメントの行ではなく最後の内側の doc コメントの行に 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/// a\n//! b\nmod m { fn f() {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'use a;\n/// x\n//! y\nfn h() {}\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r2:3: 読めない形(項目でない字句 )" \
+  'R245 2 つのファイルの doc コメントの後ろの、後ろに項目が続く内側の doc コメント(r1 の /// a<改行>//! b<改行>mod m { fn f() {} } と r2 の use a;<改行>/// x<改行>//! y<改行>fn h() {})は、どちらのファイルでも内側の doc コメントの行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n//! d\n/// a\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R247 項目の後ろの内側の doc コメントと doc コメント(fn f() {}<改行>//! d<改行>/// a)で終わるファイルは、先に来た内側の doc コメントの行にだけ 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '/// a\n//! b\nfn f() {}\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf '//! c\nfn g() {}\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R249 前のファイルの doc コメントの後ろの内側の doc コメントの印を次のファイルへ持ち越さず、r1 の /// a<改行>//! b<改行>fn f() {} の内側の doc コメントの行にだけ 読めない形(項目でない字句 )を出し、r2 の並びの先頭の内側の doc コメント(//! c<改行>fn g() {})には出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '//! a\n/// b\n//! c\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R250 並びの先頭の内側の doc コメントの後ろに doc コメントと内側の doc コメントが続く形(//! a<改行>/// b<改行>//! c)は、後ろの内側の doc コメントの行に 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n/*! d\n e */\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:4: std::fs::File" \
+  'R251 項目の後ろの、行をまたぐ内側のブロックの doc コメント(fn f() {}<改行>/*! d<改行> e */)は、閉じた行ではなく /*! の行に 読めない形(項目でない字句 )を出し、項目の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -2899,11 +3071,6 @@ run_case miss '' 'M3 pub extern crate std as stdlib; は見ない(folder-deps.sh
 place_tree || exit 1
 place_case <<<"pub fn f<'a 'b>() {}" || exit 1
 run_case miss '' "M4 型引数の並びの名前の位置の後ろの、名前でない字句の並び(pub fn f<'a 'b>() {})は見ない" run_with_root "$tree"
-
-place_tree || exit 1
-printf '/// d\n#![allow(dead_code)]\nfn f() {}\n' | place_case || exit 1
-run_case miss '' 'M5 doc コメントの後ろの、後ろに項目が続く内側の属性(/// d<改行>#![allow(dead_code)]<改行>fn f() {})は見ない' \
-  run_with_root "$tree"
 
 place_tree || exit 1
 printf 'pub /// d\nfn f() {}\n' | place_case || exit 1
