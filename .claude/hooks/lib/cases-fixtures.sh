@@ -680,19 +680,36 @@ place_tables_past_pipe_capacity() {
   done
 }
 
-# 出力のうち、当てる関数が選ぶ行がちょうど 1 行なら、その行を出して 0 を返す。そうでなければ `該当 <選んだ行数> 行` を
-# 出して 1 を返す。当てる関数は出力の行ごとに、その行と対象のケース名を渡して呼ぶ。
+# 出力のうち、当てる関数が選ぶ行がちょうど 1 行なら、その行を出して 0 を返す。選んだ行が 0 行・2 行以上なら
+# `該当 <選んだ行数> 行` を出して 1 を返す。出力を読めなければ `出力を読めない` を出して 2 を返し、当てる関数が 0・1 以外で
+# 終わる行があれば、選ぶ行があっても `当てる関数が <終了コード> で終わった`(終了コードは、最初に 0・1 以外で終わった行のもの)
+# を出して 2 を返す。当てる関数は出力の行を先頭から順に、その行と対象のケース名を渡して呼び、0・1 以外で終わった行でやめる。
 #
 # $1 判定表・テストのスクリプトの出力
 # $2 対象のケース名
-# $3 当てる関数(行と対象のケース名を受け、その行を選ぶなら 0 を返す)
+# $3 当てる関数(行と対象のケース名を受け、その行を選ぶなら 0、選ばないなら 1 を返し、失敗したら 2 以上を返す。標準出力には
+#    書かない)
 case_line_of() {
-  local output="$1" target="$2" matcher="$3" line matched="" hits=0
+  local output="$1" target="$2" matcher="$3" line matched="" hits=0 matcher_status=0
   while IFS= read -r line; do
-    "$matcher" "$line" "$target" || continue
-    hits=$((hits + 1))
-    matched="$line"
-  done <<<"$output"
+    matcher_status=0
+    "$matcher" "$line" "$target" || matcher_status=$?
+    case "$matcher_status" in
+      0)
+        hits=$((hits + 1))
+        matched="$line"
+        ;;
+      1) continue ;;
+      *) break ;;
+    esac
+  done <<<"$output" || {
+    echo 出力を読めない
+    return 2
+  }
+  if [ "$matcher_status" -gt 1 ]; then
+    echo "当てる関数が $matcher_status で終わった"
+    return 2
+  fi
   if [ "$hits" -ne 1 ]; then
     echo "該当 $hits 行"
     return 1
@@ -700,7 +717,7 @@ case_line_of() {
   printf '%s\n' "$matched"
 }
 
-# 行末が「空白 1 つと対象のケース名」なら 0 を返す。
+# 行末が「空白 1 つと対象のケース名」なら 0、そうでなければ 1 を返す。
 #
 # $1 行
 # $2 対象のケース名
