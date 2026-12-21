@@ -20,8 +20,11 @@
 #
 # 結果(字句の列。添字 k は 1 から `ntok` まで、読んだ順)
 # - `ntok`: 字句の数
-# - `tok[k]`: 字句の綴り。文字列(下の S のうち文字でないもの)は `STR`、文字は `CHAR`。綴りの `STR`・`CHAR` は識別子(`STR`・
-#   `r#STR`)やライフタイム(`'STR`)にも出るので、文字列・文字かは種類 S と合わせて見る
+# - `tok[k]`: 字句の綴り。種類 S の字句のうち文字列の綴りは、内部の関数 `string_spelling_of` が接頭辞から決める。接頭辞の
+#   無いもの・r は `STR`(`"…"`・`r"…"`・`r#"…"#`)、b で始まるもの(b・br)は `BSTR`(`b"…"`・`br"…"`)、それ以外(c・cr)は
+#   `CSTR`(`c"…"`・`cr"…"`)。文字・バイト文字(`'…'`・`b'…'`)は `CHAR`。綴りの `STR`・`BSTR`・`CSTR`・`CHAR` は識別子
+#   (`STR`・`BSTR`・`CSTR`・`CHAR`・`r#STR`)やライフタイム(`'STR`・`'BSTR`・`'CSTR`・`'CHAR`)にも出るので、文字列・文字かは
+#   種類 S と合わせて見る
 # - `tkind[k]`: 字句の種類(下)
 # - `tline[k]`: 字句が始まった行(`FNR`)
 # - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
@@ -70,9 +73,9 @@
 #   `lex_whitespace_pattern`
 # - 使う側が定義しない関数名: 上の「使える関数」と、内部の関数 `emit` `string_end` `string_token_end` `raw_closer_of`
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
-#   `opens_raw_string` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char` `word_end` `token_end`
-#   `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc` `mark_inner_doc`
-#   `line_comment_token_end`
+#   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
+#   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
+#   `mark_inner_doc` `line_comment_token_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
@@ -120,7 +123,8 @@
 #   属性を飛ばした後ろの最初の字句の次から項目のキーワードの位置まで(`pub(…)` の括弧の中を含む)に外側の doc コメントが
 #   あるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・属性を飛ばした後ろの最初の字句の次から
 #   項目のキーワードの位置まで・項目の並びの終わりの位置に内側の doc コメントがあるかと、それを同じ位置の外側の doc コメントの
-#   後に読んだかを見る。`extern` の後ろの字句が種類 S・綴り STR のときだけ ABI の文字列として飛ばす(文字の CHAR は飛ばさない)
+#   後に読んだかを見る。extern のブロックを読むときは、`extern` の後ろの字句が種類 S・綴り STR のときだけ ABI の文字列として
+#   飛ばす(driver-public-api.sh の `is_abi_string`)
 # - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
 #   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり
 #   - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
@@ -255,10 +259,16 @@ function opens_raw_string(line, w, j,   raw_prefix) {
   if (!raw_prefix) return 0
   return substr(line, hashes_end(line, j), 1) == "\""
 }
-function raw_string_end(line, j,   h, i) {
+function string_spelling_of(prefix,   str_prefix) {
+  str_prefix = prefix == "" || prefix == "r"
+  if (str_prefix) return "STR"
+  if (substr(prefix, 1, 1) == "b") return "BSTR"
+  return "CSTR"
+}
+function raw_string_end(line, w, j,   h, i) {
   h = hashes_end(line, j)
   lex_raw_closer = raw_closer_of(h - j)
-  emit("STR", "S")
+  emit(string_spelling_of(w), "S")
   i = raw_end(line, h + 1)
   if (i) return i
   lex_in_raw = 1
@@ -281,9 +291,9 @@ function opens_byte_char(line, w, j) {
 function word_end(line, i,   j, w) {
   j = ident_end(line, i)
   w = substr(line, i, j - i)
-  if (opens_raw_string(line, w, j)) return raw_string_end(line, j)
+  if (opens_raw_string(line, w, j)) return raw_string_end(line, w, j)
   if (opens_raw_ident(line, w, j)) return raw_ident_end(line, j, "I")
-  if (opens_prefixed_string(line, w, j)) { emit("STR", "S"); return string_token_end(line, j + 1) }
+  if (opens_prefixed_string(line, w, j)) { emit(string_spelling_of(w), "S"); return string_token_end(line, j + 1) }
   if (opens_byte_char(line, w, j)) return quote_end(line, j)
   emit(w, "I")
   return j
@@ -293,7 +303,7 @@ function token_end(line, i,   c, two, joined_punctuation, j) {
   two = substr(line, i, 2)
   if (two == "//") return line_comment_token_end(line, i)
   if (two == "/*") return block_comment_token_end(line, i)
-  if (c == "\"") { emit("STR", "S"); return string_token_end(line, i + 1) }
+  if (c == "\"") { emit(string_spelling_of(""), "S"); return string_token_end(line, i + 1) }
   if (c == "\047") return quote_end(line, i)
   if (c ~ /[0-9]/) { j = ident_end(line, i); emit(substr(line, i, j - i), "N"); return j }
   if (is_ident_char(c)) return word_end(line, i)

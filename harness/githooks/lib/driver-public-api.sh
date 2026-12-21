@@ -90,9 +90,10 @@
 #   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`。対の `>` が無い `<` なら `<` だけ)の後ろに `for` があれば
 #   trait の impl で、trait のパスは `<…>` の中だけを照らし、`for` の後ろから `{` までを、
 #   self の型と `where` 節を分けない 1 つの範囲として照らす。`for` が無ければ、型引数の後ろから `{` までを丸ごと照らす
-# - extern のブロック(`extern` の直後か、ABI の文字列(`rust-tokens.sh` の字句の種類が S で綴りが STR のもの。文字・バイト文字の
-#   CHAR と、識別子・ライフタイムの `STR`(`r#STR`・`'STR`)は含まない)1 つを挟んだ後ろが `{` のもの)の中の項目は、ブロックの
-#   外と同じ規則で照らす。ブロックが pub / pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
+# - extern のブロックの中の項目は、ブロックの外と同じ規則で照らす。extern のブロックは、`extern` の直後か、ABI の文字列 1 つを
+#   挟んだ後ろが `{` のもの。ABI の文字列は、`rust-tokens.sh` の字句の種類が S で綴りが STR のもの(文字・バイト文字の CHAR、
+#   バイト文字列の BSTR、C 文字列の CSTR と、識別子の `STR`・`r#STR`、ライフタイムの `'STR` は含まない)。ブロックが pub /
+#   pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
@@ -219,9 +220,8 @@
 #   rustc が受け付けない形)
 # - 可視性の `pub(…)` の括弧の中の、doc コメントでない字句(内側・外側の属性を含む。`pub(in #![a] crate) fn f() {}`・
 #   `pub(in #[a] crate) fn f() {}`。rustc が受け付けない形)
-# - ABI の位置のバイト文字列・C 文字列で後ろが `{` のもの(`unsafe extern b"C" { fn f(); }`)と、後ろが `fn` の文字・バイト文字・
-#   バイト文字列・C 文字列(`extern 'C' fn f() {}`。rustc が ABI に受け付けるのは文字列・raw 文字列だけ)。前者は extern の
-#   ブロックと読み、後者は extern の修飾子の ABI と読む
+# - ABI の位置の、後ろが `fn` の文字・バイト文字・バイト文字列・C 文字列(`extern 'C' fn f() {}`。rustc が ABI に受け付けるのは
+#   文字列・raw 文字列だけ)は、extern の修飾子の ABI と読む
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
