@@ -70,8 +70,9 @@
 #   trait のパス(任意の `!`、下の「パス」、その直後の `<…>`。対の `>` が無い `<` なら `<` だけ)の後ろに `for` があれば
 #   trait の impl で、trait のパスは `<…>` の中だけを照らし、`for` の後ろから `{` までを、
 #   self の型と `where` 節を分けない 1 つの範囲として照らす。`for` が無ければ、型引数の後ろから `{` までを丸ごと照らす
-# - extern のブロック(`extern` の直後か、ABI の文字列 1 つを挟んだ後ろが `{` のもの)の中の項目は、ブロックの外と同じ規則で
-#   照らす。ブロックが pub / pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
+# - extern のブロック(`extern` の直後か、ABI の文字列(`rust-tokens.sh` の字句の種類が S で綴りが STR のもの。文字・バイト文字の
+#   CHAR と、識別子・ライフタイムの `STR`(`r#STR`・`'STR`)は含まない)1 つを挟んだ後ろが `{` のもの)の中の項目は、ブロックの
+#   外と同じ規則で照らす。ブロックが pub / pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
@@ -193,6 +194,9 @@
 # - 項目の並びの途中の内側の属性のうち、外側の属性か外側の doc コメントか項目の後ろにあり、後ろに項目が続くもの(`/// d` の
 #   次の行に `#![a]`、その次の行に `fn f() {}` を置いたもの。rustc が受け付けない形)
 # - 可視性・修飾子の後ろの外側の doc コメント(`pub /// d` の次の行に `fn f() {}` を置いたもの。rustc が受け付けない形)
+# - ABI の位置のバイト文字列・C 文字列で後ろが `{` のもの(`unsafe extern b"C" { fn f(); }`)と、後ろが `fn` の文字・バイト文字・
+#   バイト文字列・C 文字列(`extern 'C' fn f() {}`。rustc が ABI に受け付けるのは文字列・raw 文字列だけ)。前者は extern の
+#   ブロックと読み、後者は extern の修飾子の ABI と読む
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -375,6 +379,9 @@ done <<<"$exposable_spellings"
 #   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
+# - `is_abi_string(k)`: 字句の列の k の字句が、ABI の文字列として飛ばす字句か(字句の種類 `tkind` が S で綴り `tok` が STR)。
+#   `extern_block_body_at` が `extern` の次の字句に使う。extern の修飾子の ABI を見る側(`is_extern_qualifier` が `extern` の
+#   次の字句を見るところと、`skip_qualifiers` が飛ばすところ)は種類 S だけを見て、これを使わない
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -571,10 +578,13 @@ function is_const_qualifier(k,   next_word) {
   next_word = tok[k + 1]
   return next_word == "fn" || next_word == "unsafe" || next_word == "async" || next_word == "extern"
 }
+function is_abi_string(k) {
+  return tkind[k] == "S" && tok[k] == "STR"
+}
 function extern_block_body_at(k,   b) {
   if (tok[k] != "extern") return 0
   b = k + 1
-  if (tkind[b] == "S") b++
+  if (is_abi_string(b)) b++
   if (tok[b] != "{") return 0
   return b
 }
