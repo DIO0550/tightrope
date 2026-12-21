@@ -1564,6 +1564,24 @@ else
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 fi
 
+place_tree || exit 1
+place_case <<<'pub extern "C" fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D137 ABI が文字列の、可視性の付いた extern の fn(pub extern "C" fn f() -> std::fs::File { loop {} })は ABI を飛ばして pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern r#"C"# fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D138 ABI が # を挟む raw 文字列の、可視性の付いた extern の fn(pub extern r#"C"# fn f() -> std::fs::File { loop {} })は ABI を飛ばして pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D139 ABI の無い、可視性の付いた extern の fn(pub extern fn f() -> std::fs::File { loop {} })は extern を修飾子と読んで pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -3436,6 +3454,24 @@ place_tree || exit 1
 place_case <<<"pub extern 'C' fn f() -> std::fs::File { loop {} }" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
   "R308 可視性の付いた、ABI の位置が文字の extern の fn(pub extern 'C' fn f() -> std::fs::File { loop {} })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)の 2 行だけを出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern STR fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R309 ABI の位置が文字列の綴りと同じ識別子の extern の fn(unsafe extern STR fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"unsafe extern 'STR fn f() {}" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R310 ABI の位置が文字列の綴りと同じライフタイムの extern の fn(unsafe extern 'STR fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern C fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 C)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R311 可視性の付いた、ABI の位置が識別子の extern の fn(pub extern C fn f() -> std::fs::File { loop {} })は extern の修飾子と読まず、読めない形(項目でない字句 C)・(項目でない字句 extern)の 2 行だけを出す' \
   run_with_root "$tree"
 
 place_tree || exit 1

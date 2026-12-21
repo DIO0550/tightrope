@@ -123,8 +123,8 @@
 #   属性を飛ばした後ろの最初の字句の次から項目のキーワードの位置まで(`pub(…)` の括弧の中を含む)に外側の doc コメントが
 #   あるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・属性を飛ばした後ろの最初の字句の次から
 #   項目のキーワードの位置まで・項目の並びの終わりの位置に内側の doc コメントがあるかと、それを同じ位置の外側の doc コメントの
-#   後に読んだかを見る。extern のブロックを読むときは、`extern` の後ろの字句が種類 S・綴り STR のときだけ ABI の文字列として
-#   飛ばす(driver-public-api.sh の `is_abi_string`)
+#   後に読んだかを見る。extern のブロックと extern の修飾子(`extern "C" fn`)を読むときは、`extern` の後ろの字句のうち
+#   ABI の文字列(driver-public-api.sh の `is_abi_string`)だけを飛ばす
 # - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
 #   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり
 #   - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
