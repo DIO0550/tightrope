@@ -6,7 +6,8 @@
 # 使える関数
 # - `lex_line(line)`: ファイルの 1 行 line を字句に分け、字句の列の後ろへ足す。行をまたぐ文字列・raw 文字列・ブロック
 #   コメントは、開いたまま次の `lex_line` へ持ち越す
-# - `reset_lexing()`: 字句の列と `outer_doc_line` を空にし、持ち越していた文字列・raw 文字列・ブロックコメントを閉じた状態に戻す
+# - `reset_lexing()`: 字句の列と `outer_doc_line`・`inner_doc_line`・`inner_doc_after_outer` を空にし、持ち越していた文字列・
+#   raw 文字列・ブロックコメントを閉じた状態に戻す
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
 # - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
 # - `is_callable_name(k)`: 字句の列の k の字句が、呼べる名前(識別子のうち `rust-lexical.sh` の `rust_keyword` に無い語。`Self`
@@ -26,6 +27,12 @@
 # - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
 #   doc コメントは k を `ntok + 1` にして入れる。同じ k に外側の doc コメントが 2 つ以上あれば、最後のものの行。外側の doc
 #   コメントの無い k は表に無い
+# - `inner_doc_line[k]`: k の字句の直前にある内側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い内側の
+#   doc コメントは k を `ntok + 1` にして入れる。同じ k に内側の doc コメントが 2 つ以上あれば、最後のものの行。内側の doc
+#   コメントの無い k は表に無い
+# - `inner_doc_after_outer[k]`: k の字句の直前の内側の doc コメントのどれかを、同じ k の外側の doc コメントを読んだ後に
+#   読んだなら 1。そうでない k は表に無い。同じ k の外側と内側の doc コメントの前後はこれで見る(1 行に `/** a */ /*! b */` と
+#   並べたものは、`outer_doc_line` と `inner_doc_line` の行では決まらない)
 #
 # 字句の種類
 # - I: 識別子とキーワード。生の識別子 `r#<語>` は `rust-lexical.sh` の `raw_ident_token` で読んだ綴り
@@ -40,8 +47,10 @@
 # 入れ子の `/* */` は読み飛ばす。読み飛ばすもののうち外側の doc コメントは字句にせず、位置と行だけを `outer_doc_line` に
 # 入れる。外側の doc コメントは、`//` の後ろが `/` でその次が `/` でないもの(行末の `///` を含み、`////` は含まない)と、
 # `/*` の後ろが `*` でその次が `*` でも `/` でもないもの(行末の `/**` と閉じないものを含み、`/**/`・`/***/` は含まない)。
-# ブロックコメントの中の `/**` と、内側の doc コメント(`//!`・`/*!`)は数えない。文字にもライフタイムにも読めない `'` は
-# 読めない形として、その行の残りを読まない。
+# ブロックコメントの中の `/**` は数えない。内側の doc コメントは外側の doc コメントとしては数えず、これも字句にせず、位置と
+# 行だけを `inner_doc_line` に入れる。内側の doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` の
+# もの(`/*!*/` を含む)。ブロックコメントの中の `/*!` は数えない。文字にもライフタイムにも読めない `'` は読めない形として、
+# その行の残りを読まない。
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
@@ -56,13 +65,14 @@
 #   ことの 3 つはそれが受け持つ(使う側は `report_unreadable` を定義しない)
 #
 # 大域の名前
-# - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `outer_doc_line`
+# - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `outer_doc_line` `inner_doc_line` `inner_doc_after_outer`
 # - 使う側が使わないもの(読む途中の状態): `lex_in_string` `lex_in_raw` `lex_block_depth` `lex_raw_closer`
 #   `lex_whitespace_pattern`
 # - 使う側が定義しない関数名: 上の「使える関数」と、内部の関数 `emit` `string_end` `string_token_end` `raw_closer_of`
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
 #   `opens_raw_string` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char` `word_end` `token_end`
-#   `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `line_comment_token_end`
+#   `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc` `mark_inner_doc`
+#   `line_comment_token_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
@@ -107,8 +117,9 @@
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
 #   その前のパスを名前として照らさない。`unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
 #   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置と属性の前に
-#   外側の doc コメントがあるかを見る。`extern` の後ろの字句が種類 S・綴り STR のときだけ ABI の文字列として飛ばす(文字の
-#   CHAR は飛ばさない)
+#   外側の doc コメントがあるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・項目の並びの終わりの
+#   位置に内側の doc コメントがあるかと、それを同じ位置の外側の doc コメントの後に読んだかを見る。`extern` の後ろの字句が
+#   種類 S・綴り STR のときだけ ABI の文字列として飛ばす(文字の CHAR は飛ばさない)
 # - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
 #   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり
 #   - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
@@ -151,6 +162,11 @@ BEGIN {
 }
 function emit(t, kind) { ntok++; tok[ntok] = t; tkind[ntok] = kind; tline[ntok] = FNR }
 function mark_outer_doc() { outer_doc_line[ntok + 1] = FNR }
+function mark_inner_doc() {
+  inner_doc_line[ntok + 1] = FNR
+  if ((ntok + 1) in outer_doc_line) inner_doc_after_outer[ntok + 1] = 1
+}
+function opens_inner_doc(line, i) { return substr(line, i + 2, 1) == "!" }
 function opens_outer_line_doc(line, i) { return substr(line, i + 2, 1) == "/" && substr(line, i + 3, 1) != "/" }
 function opens_outer_block_doc(line, i,   c) {
   if (substr(line, i + 2, 1) != "*") return 0
@@ -196,10 +212,12 @@ function block_comment_end(line, i,   n, two) {
 }
 function line_comment_token_end(line, i) {
   if (opens_outer_line_doc(line, i)) mark_outer_doc()
+  if (opens_inner_doc(line, i)) mark_inner_doc()
   return length(line) + 1
 }
 function block_comment_token_end(line, i) {
   if (opens_outer_block_doc(line, i)) mark_outer_doc()
+  if (opens_inner_doc(line, i)) mark_inner_doc()
   lex_block_depth = 1
   i = block_comment_end(line, i + 2)
   if (i) return i
@@ -313,6 +331,7 @@ function opens_macro_call(k) {
 function reset_lexing() {
   ntok = 0
   split("", tok); split("", tkind); split("", tline); split("", outer_doc_line)
+  split("", inner_doc_line); split("", inner_doc_after_outer)
   lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0
 }
 function has_unclosed_string_or_comment() { return lex_in_string || lex_in_raw || lex_block_depth > 0 }

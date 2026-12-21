@@ -13,6 +13,9 @@
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
+# P58〜P66・P70 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
+# 報告されるかで照らす。
 # `driver/r2.rs` は、2 つ目のファイルが要るケース(前のファイルで読んだ状態を次のファイルへ持ち越さないかを照らすものなど)が
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
@@ -590,6 +593,102 @@ place_tree && place_control || exit 1
 printf 'pub fn f() { m! {\n/// d\n} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
   'P56 fn の本体のマクロの括弧の中の doc コメント(pub fn f() { m! {<改行>/// d<改行>} })は、項目の並びの終わりと読まず、読めない形(項目でない字句 )を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'mod m {\n//! d\nfn f() {}\n}\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'use a;\nfn b() {}\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$control_line" \
+  'P57 前のファイルの内側の doc コメントの位置を次のファイルへ持ち越さず、inline の mod の本体の先頭の内側の doc コメント(r1 の mod m {<改行>//! d<改行>fn f() {}<改行>})にも、r2 の項目の後ろの項目(use a;<改行>fn b() {})にも 読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '//! m\n/// d\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
+  'P58 並びの先頭の内側の doc コメントの後ろの doc コメント(//! m<改行>/// d)は、内側の doc コメントを並びの先頭から並ぶものと読み、読めない形(項目でない字句 )を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '/*! b */ /** a */ pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:1: std::fs::File" \
+  'P59 同じ行の並びの先頭の内側のブロックの doc コメントの後ろのブロックの doc コメント(/*! b */ /** a */)は、内側の doc コメントを並びの先頭から並ぶものと読み、読めない形(項目でない字句 )を出さず、同じ行の後ろの -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#![allow(dead_code)]\n//! d\n#![allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  'P60 並びの先頭から内側の属性と内側の doc コメントだけが並ぶ形(#![allow(dead_code)]<改行>//! d<改行>#![allow(unused)])は、読めない形(項目でない字句 )を出さず、項目の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'mod m {\n//! d\nfn f() {}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P61 inline の mod の本体の先頭の内側の doc コメント(mod m {<改行>//! d<改行>fn f() {}<改行>})は、読めない形(項目でない字句 )を出さず、mod の外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'unsafe extern "C" {\n#![allow(dead_code)]\nfn f();\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P62 extern のブロックの本体の先頭の内側の属性(unsafe extern "C" {<改行>#![allow(dead_code)]<改行>fn f();<改行>})は、読めない形(項目でない字句 )を出さず、ブロックの外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn f() {\n//! d\n#![allow(dead_code)]\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P63 fn の本体の先頭の内側の doc コメントと内側の属性(fn f() {<改行>//! d<改行>#![allow(dead_code)]<改行>})は、項目の並びと読まず、読めない形(項目でない字句 )を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#![allow(dead_code)]\n#[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
+  'P64 並びの先頭の内側の属性の後ろの外側の属性(#![allow(dead_code)]<改行>#[allow(unused)])は、読めない形(項目でない字句 )を出さず、項目の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn f() {}\nconst S: &str = r"\n//! d\n";\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P65 項目の後ろの raw 文字列の中の行(fn f() {}<改行>const S: &str = r"<改行>//! d<改行>";)は、内側の doc コメントと読まず、読めない形(項目でない字句 )を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'mod m {\n//! d\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  'P66 内側の doc コメントだけを持つ inline の mod の本体(mod m {<改行>//! d<改行>})は、読めない形(項目でない字句 )を出さず、mod の外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '//! d\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'P67 内側の doc コメントだけのファイル(//! d)は、読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '/*! d */\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'P68 内側のブロックの doc コメントだけのファイル(/*! d */)は、読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'mod m {\n/// a\n//! b\n}\nuse y;\nmod p {\n//! e\nuse z;\n}\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'mod n {\n//! c\nuse x;\n}\nmod q {\n/// f\n//! g\n}\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r2:6: 読めない形(項目でない字句 )" \
+  'P69 前のファイルの、doc コメントの後ろの内側の doc コメントの印を、どちらの順に読んでも次のファイルへ持ち越さず、inline の mod の本体の終わりの doc コメントと内側の doc コメント(r1 の mod m {<改行>/// a<改行>//! b<改行>} と r2 の mod q {<改行>/// f<改行>//! g<改行>})の doc コメントの行にだけ 読めない形(項目でない字句 )を出し、inline の mod の本体の先頭の内側の doc コメント(r1 の mod p {<改行>//! e<改行>use z;<改行>} と r2 の mod n {<改行>//! c<改行>use x;<改行>})には出さない' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn f() {}\n/* /*! d */ */\n/* x\n/*! e */ */\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P70 項目の後ろのブロックコメントの中の内側のブロックの doc コメントの開き(fn f() {}<改行>/* /*! d */ */<改行>/* x<改行>/*! e */ */)は、同じ行の入れ子も続きの行の入れ子も内側の doc コメントと読まず、読めない形(項目でない字句 )を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn b() {}\nmod m {\n//! d\nuse c;\n}\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'use a;\nmod n {\n//! e\nuse x;\nuse y;\n}\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$control_line" \
+  'P71 前のファイルの内側の doc コメントの位置を、どちらの順に読んでも次のファイルへ持ち越さず、inline の mod の本体の先頭の内側の doc コメントと同じ字句の位置に来る相手のファイルの項目(r1 の fn b() {}<改行>mod m {<改行>//! d<改行>use c;<改行>} の mod と、r2 の use a;<改行>mod n {<改行>//! e<改行>use x;<改行>use y;<改行>} の use y)に 読めない形(項目でない字句 )を出さない' \
   run_with_root "$tree"
 
 # 落とす
@@ -2906,9 +3005,21 @@ run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r2:3: 読�
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'fn f() {}\n/// a\n//! d\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )" \
+  'R246 項目の後ろの doc コメントと内側の doc コメント(fn f() {}<改行>/// a<改行>//! d)で終わるファイルは、先に来た doc コメントの行にだけ 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 printf 'fn f() {}\n//! d\n/// a\n' | place_case || exit 1
 run_case deny "$r1:2: 読めない形(項目でない字句 )" \
   'R247 項目の後ろの内側の doc コメントと doc コメント(fn f() {}<改行>//! d<改行>/// a)で終わるファイルは、先に来た内側の doc コメントの行にだけ 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\nfn f() {}\n/// a\n//! d\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R248 項目の後ろの doc コメントと内側の doc コメントで終わる inline の mod の本体(mod m {<改行>fn f() {}<改行>/// a<改行>//! d<改行>})は、先に来た doc コメントの行にだけ 読めない形(項目でない字句 )を出し、mod の外の次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -3075,6 +3186,14 @@ run_case miss '' "M4 型引数の並びの名前の位置の後ろの、名前�
 place_tree || exit 1
 printf 'pub /// d\nfn f() {}\n' | place_case || exit 1
 run_case miss '' 'M6 可視性の後ろの doc コメント(pub /// d<改行>fn f() {})は見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S {\n//! d\na: u8,\n}\n' | place_case || exit 1
+run_case miss '' 'M7 項目の並びの外の内側の doc コメント(pub struct S {<改行>//! d<改行>a: u8,<改行>} のフィールドの前)は見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub //! d\nfn f() {}\n' | place_case || exit 1
+run_case miss '' 'M8 可視性の後ろの内側の doc コメント(pub //! d<改行>fn f() {})は見ない' run_with_root "$tree"
 
 # 許可表の照合
 
