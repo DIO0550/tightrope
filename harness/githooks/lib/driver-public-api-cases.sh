@@ -2489,6 +2489,12 @@ run_case deny "$r1:1: X"$'\n'"$r1:2: std::fs::File" \
   'R192 extern のブロックの中の impl(unsafe extern "C" { impl X {} })は項目の並びの中の impl と読み、読めない形(項目の並びの外の impl)を出さずに self の型 X を出し、ブロックの外の次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf 'pub extern "C" fn a() {}\n{ pub fn f() -> std::fs::File; }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 {)" \
+  'R193 extern "C" の fn の項目(pub extern "C" fn a() {})の後ろの行の { pub fn f() -> std::fs::File; } は extern のブロックと読まず、読めない形(項目でない字句 {)だけを出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
