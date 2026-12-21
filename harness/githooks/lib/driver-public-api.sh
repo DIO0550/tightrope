@@ -38,6 +38,13 @@
 #     `#[a]`・`/// d`・`fn f() {}` のどれかの次の行に `#![b]` か `//! e`、その次の行に `fn g() {}` を置いたもの・1 行の
 #     `/** a */ /*! b */ fn g() {}` は出し、`#![a]` の次の行に `//! d`、その次の行に `#[b]`、その次の行に `fn f() {}` を
 #     置いたもの・`//! d` の次の行に `/// a`、その次の行に `fn f() {}` を置いたものは出さない
+#     属性を飛ばした後ろの最初の字句の次から項目のキーワードの位置まで(`pub(…)` の括弧の中を含む)の外側の doc コメントと
+#     内側の doc コメントも、属性・可視性・修飾子を飛ばした後ろで項目の並びが終わらなければ、項目でない字句の <字句> を空に
+#     して出す。上の区間より後ろの内側の属性・内側の doc コメントと合わせて、項目ごとに最初のもの 1 つの行に出し、行は
+#     その位置の doc コメントの始まりの行(同じ位置に 2 つ以上あるときにどれの行にするかは、下の項目の後ろに doc コメントを
+#     置いたまま項目の並びが終わるときの行の決まりと同じ)。たとえば、`pub /// d`・`unsafe //! d` の次の行に `fn f() {}`、
+#     `pub(in /// d` の次の行に `crate) fn f() {}` を置いたものは出し、`#[a]` の次の行に `/// d`、その次の行に `pub fn f() {}` を
+#     置いたものは出さない
 #     属性・可視性・修飾子を飛ばした後ろで項目の並びが終わる(ファイルなら字句の列が終わる、inline の mod・impl・trait・
 #     extern のブロックの本体なら閉じ括弧に着く。下の終わらない項目の「項目の並びが終わる」も同じ)か、項目の後ろか並びの
 #     始まりの直後に外側の doc コメントを置いたまま項目の並びが終わるか、項目の後ろに内側の doc コメントを置いたまま項目の
@@ -205,10 +212,13 @@
 #   見出しの終わりの字句を同じ並びの後ろの項目の中に探し、それより前の後ろの項目の字句を見出しとして照らす(`pub struct S<X>` の
 #   次の行が `pub fn g() …` なら、`fn` と `g` を名前として出す)。見出しの名前と型引数は照らす。並びの終わりまで見出しの
 #   終わりの字句が無い項目は、見出しを照らし、上の読めない形(終わらない項目)に当たる
-# - 可視性・修飾子の後ろの外側の doc コメントと内側の doc コメント(`pub /// d` か `pub //! d` の次の行に `fn f() {}` を置いた
-#   もの。rustc が受け付けない形)
-# - 項目の並びの外と項目の見出しの中の内側の属性・内側の doc コメント(struct のフィールド・enum のバリアントの前、fn の本体の
-#   文の後ろなど。rustc が受け付けない形。fn の本体の先頭のものは rustc が受け付ける)
+# - 項目の並びの外と項目の見出しの中(キーワードより後ろ)の内側の属性・内側の doc コメント(struct のフィールド・enum の
+#   バリアントの前、fn の本体の文の後ろなど。rustc が受け付けない形。fn の本体の先頭のものは rustc が受け付ける)
+# - 項目の見出しの中(キーワードより後ろ)と構造体のフィールドの可視性の後ろの外側の doc コメント(`fn /// d` の次の行に
+#   `f() {}` を置いたもの・`pub struct S {` の次の行に `pub /// d`、その次の行に `a: String,`、その次の行に `}` を置いたもの。
+#   rustc が受け付けない形)
+# - 可視性の `pub(…)` の括弧の中の、doc コメントでない字句(内側・外側の属性を含む。`pub(in #![a] crate) fn f() {}`・
+#   `pub(in #[a] crate) fn f() {}`。rustc が受け付けない形)
 # - ABI の位置のバイト文字列・C 文字列で後ろが `{` のもの(`unsafe extern b"C" { fn f(); }`)と、後ろが `fn` の文字・バイト文字・
 #   バイト文字列・C 文字列(`extern 'C' fn f() {}`。rustc が ABI に受け付けるのは文字列・raw 文字列だけ)。前者は extern の
 #   ブロックと読み、後者は extern の修飾子の ABI と読む
@@ -381,21 +391,27 @@ done <<<"$exposable_spellings"
 # - `line_before_list_end()`: 項目の並びの終わりの手前の最後のもの(最後の字句か、並びの終わりの直前の外側の doc コメント)の
 #   行。`item_list_end` の位置に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)、無ければ `item_list_end`
 #   の 1 つ前の字句の行
+# - `doc_line_at(k)`: 字句の列の k の直前の doc コメントのうち、出すものの行。内側の doc コメント(`inner_doc_line`)があり、
+#   そのどれも外側の doc コメントより後ろでなければ(`inner_doc_after_outer` が無ければ)内側の doc コメントの行、それ以外は
+#   外側の doc コメント(`outer_doc_line`)の行。k に doc コメントが無ければ 0
 # - `list_end_doc_line(k)`: 項目の並びの終わりの位置 k の直前の doc コメントのうち、出すものの行。k が並びの先頭
-#   (`is_item_list_head_at`)なら外側の doc コメント(`outer_doc_line`)の行だけを見る。そうでなければ、内側の doc コメント
-#   (`inner_doc_line`)があり、そのどれも外側の doc コメントより後ろでなければ(`inner_doc_after_outer` が無ければ)内側の
-#   doc コメントの行、それ以外は外側の doc コメントの行。出す doc コメントが無ければ 0
+#   (`is_item_list_head_at`)なら外側の doc コメントの行だけを見て、無ければ 0。そうでなければ `doc_line_at(k)`
 # - `report_doc_at_list_end(k)`: `list_end_doc_line(k)` が 0 でなければ、その行に「項目でない字句 」を出す
 # - `is_item_list_head_at(k)`: 字句の列の k が項目の並びの先頭(ファイルの最初の字句か、`item_list` の印の次)か
 # - `inner_doc_out_of_place_line(k, leading)`: 字句の列の k の直前に内側の doc コメントがあり、それが並びの先頭の区間(冒頭の
 #   違反の行の決まり)より後ろなら、その行(`inner_doc_line`)。leading は、k の手前までが区間の中か。leading でも、同じ位置の
 #   外側の doc コメントより後ろ(`inner_doc_after_outer`)なら区間より後ろと読む。k に内側の doc コメントが無いか、区間の中なら 0
-# - `inner_out_of_place_line(a)`: 項目の前の内側の属性と内側の doc コメントのうち、区間より後ろの最初のものの行(内側の
-#   属性なら `#` の行)。a は項目の、属性・可視性・修飾子を飛ばす前の位置で、a から属性を順に飛ばし、a と各属性の後ろの
-#   位置(属性でない最初の字句の位置を含む)の内側の doc コメント(`inner_doc_out_of_place_line`)と、飛ばす内側の属性を
-#   見る。a が並びの先頭(`is_item_list_head_at`)でなければ、a から区間より後ろと読む。無ければ 0
-# - `report_inner_out_of_place(a)`: `inner_out_of_place_line(a)` が 0 でなければ、その行に「項目でない字句 」を出す。
-#   `parse_item_body` が、属性・可視性・修飾子を飛ばした後ろで項目の並びが終わらなかった項目に、項目のキーワードを読む前に呼ぶ
+# - `first_doc_line_between(a, k)`: 字句の列の a の次から k までの位置を順に見て、最初に `doc_line_at` が 0 でない位置の
+#   その行。どの位置にも doc コメントが無ければ 0
+# - `out_of_place_line_before_keyword(a, k)`: 項目の前の内側の属性と内側の doc コメントのうち区間より後ろのものと、
+#   属性を飛ばした後ろの最初の字句の次から項目のキーワードまでの doc コメントを合わせた、最初のものの行(内側の属性なら `#`
+#   の行)。a は項目の、属性・可視性・修飾子を飛ばす前の位置で、k は飛ばした後ろの項目のキーワードの位置。a から属性を順に
+#   飛ばし、a と各属性の後ろの位置(属性でない最初の字句の位置を含む)の内側の doc コメント(`inner_doc_out_of_place_line`)と、
+#   飛ばす内側の属性を見て、どれも無ければ属性でない最初の字句の次から k までを `first_doc_line_between` で見る。a が並びの
+#   先頭(`is_item_list_head_at`)でなければ、a から区間より後ろと読む。無ければ 0
+# - `report_out_of_place_before_keyword(a, k)`: `out_of_place_line_before_keyword(a, k)` が 0 でなければ、その行に
+#   「項目でない字句 」を出す。`parse_item_body` が、属性・可視性・修飾子を飛ばした後ろで項目の並びが終わらなかった項目に、
+#   項目のキーワードを読む前に呼ぶ
 # - `report_list_end_without_item()`: 属性・可視性・修飾子を飛ばした後ろで項目の並びが終わったときに、
 #   `line_before_list_end()` の行に「項目でない字句 」を出す。出すかは冒頭の違反の行の決まりで決め、`item_start` が並びの先頭
 #   (`is_item_list_head_at`)で、そこから `item_list_end` までが閉じた内側の属性だけでちょうど埋まり、
@@ -857,19 +873,32 @@ function inner_doc_out_of_place_line(k, leading) {
   if (k in inner_doc_after_outer) return inner_doc_line[k]
   return 0
 }
-function inner_out_of_place_line(a,   leading, ln) {
+function doc_line_at(k,   inner_first) {
+  inner_first = (k in inner_doc_line) && !(k in inner_doc_after_outer)
+  if (inner_first) return inner_doc_line[k]
+  if (k in outer_doc_line) return outer_doc_line[k]
+  return 0
+}
+function first_doc_line_between(a, k,   ln) {
+  for (a++; a <= k; a++) {
+    ln = doc_line_at(a)
+    if (ln) return ln
+  }
+  return 0
+}
+function out_of_place_line_before_keyword(a, k,   leading, ln) {
   leading = is_item_list_head_at(a)
   for (;; a = attribute_end(a) + 1) {
     ln = inner_doc_out_of_place_line(a, leading)
     if (ln) return ln
     if (a in outer_doc_line) leading = 0
-    if (!opens_attribute(a)) return 0
+    if (!opens_attribute(a)) return first_doc_line_between(a, k)
     if (!opens_inner_attribute(a)) { leading = 0; continue }
     if (!leading) return tline[a]
   }
 }
-function report_inner_out_of_place(a,   ln) {
-  ln = inner_out_of_place_line(a)
+function report_out_of_place_before_keyword(a, k,   ln) {
+  ln = out_of_place_line_before_keyword(a, k)
   if (ln) report_unreadable(ln, "項目でない字句 ")
 }
 function is_inner_attribute_run(a, b) {
@@ -884,12 +913,9 @@ function line_before_list_end() {
   if (item_list_end in outer_doc_line) return outer_doc_line[item_list_end]
   return tline[item_list_end - 1]
 }
-function list_end_doc_line(k,   inner_first) {
+function list_end_doc_line(k) {
   if (is_item_list_head_at(k)) return (k in outer_doc_line) ? outer_doc_line[k] : 0
-  inner_first = (k in inner_doc_line) && !(k in inner_doc_after_outer)
-  if (inner_first) return inner_doc_line[k]
-  if (k in outer_doc_line) return outer_doc_line[k]
-  return 0
+  return doc_line_at(k)
 }
 function report_doc_at_list_end(k,   ln) {
   ln = list_end_doc_line(k)
@@ -910,7 +936,7 @@ function parse_item_body(k, inside_checked,   checked, last) {
   k = skip_visibility(k)
   k = skip_qualifiers(k)
   if (k >= item_list_end) { report_list_end_without_item(); return k }
-  report_inner_out_of_place(item_start)
+  report_out_of_place_before_keyword(item_start, k)
   checked = is_pub || inside_checked
   last = parse_keyword_item(k, checked)
   if (last >= item_list_end) report_unended_item(k)
