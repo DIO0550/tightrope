@@ -3336,6 +3336,54 @@ run_case deny "$r1:2: 読めない形(項目でない字句 )" \
   'R291 内側の doc コメントの次の行の外側の doc コメントだけのファイル(//! b<改行>/// a)は、内側の doc コメントには出さず、外側の doc コメントの行に 読めない形(項目でない字句 )を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'unsafe extern b"C" { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R292 ABI の位置がバイト文字列の extern(unsafe extern b"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern c"C" { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R293 ABI の位置が C 文字列の extern(unsafe extern c"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern br"C" { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R294 ABI の位置が raw のバイト文字列の extern(unsafe extern br"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern cr"C" { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R295 ABI の位置が raw の C 文字列の extern(unsafe extern cr"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern br#"C"# { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R296 ABI の位置が # を挟む raw のバイト文字列の extern(unsafe extern br#"C"# { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern cr#"C"# { fn f(); }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
+  'R297 ABI の位置が # を挟む raw の C 文字列の extern(unsafe extern cr#"C"# { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'b"x";\nc"x";\nbr"x";\ncr#"x"#;\nbr##"x"#"##;\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:4: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 BSTR)" \
+  'R298 項目の位置のバイト文字列・C 文字列(b"x";<改行>c"x";<改行>br"x";<改行>cr#"x"#;<改行>br##"x"#"##;)は、バイト文字列の行に 読めない形(項目でない字句 BSTR)を、C 文字列の行に 読めない形(項目でない字句 CSTR)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl b"x" { loop {} }\npub fn g() -> dyn c"x" { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: impl BSTR"$'\n'"$r1:2: dyn CSTR" \
+  'R299 impl・dyn の後ろのバイト文字列・C 文字列(pub fn f() -> impl b"x" { loop {} }<改行>pub fn g() -> dyn c"x" { loop {} })は、impl BSTR と dyn CSTR を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
