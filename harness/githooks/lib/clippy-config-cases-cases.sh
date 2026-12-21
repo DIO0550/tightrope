@@ -117,10 +117,12 @@
 # 落ちるように置いた grep を、PATH から引かずに置いたパスで直に走らせ、`<標準出力の行数> 行 <標準出力> 終了コード <終了コード>`
 # を見る(`placed_program_result_of`)。入力は `probe` の 1 行だけのファイル。
 #
-# 最後の 4 件のうち L12・L13 は表の外で、表の `domain の禁止の一覧が 1 項目欠けた`・`domain の禁止の一覧に余分がある` の
+# 最後の 5 件のうち L12・L13 は表の外で、表の `domain の禁止の一覧が 1 項目欠けた`・`domain の禁止の一覧に余分がある` の
 # 組の写しの出力から、domain の T10 の行のすぐ後ろに続く詳細の行を `details_of_case` で読み、印と項目を照らす。
-# D2・D3 は、写しを走らせずに組んだ出力を `details_of_case` に直に渡す。D2 は対象のケースの報告の行に続く詳細だけを
-# 読むか、D3 は対象のケースの報告の行が 2 行ある出力で詳細を読まずに `case_line_of` の出力を出すかを見る。
+# D2〜D4 は、写しを走らせずに組んだ出力を `details_of_case` に直に渡す。D2 は対象のケースの報告の行に続く詳細だけを
+# 読むか、D3 は対象のケースの報告の行が 2 行ある出力で詳細を読まずに `case_line_of` の出力を出すかを見る。D4 は、対象の
+# ケースの報告の行と詳細の行に続けてパイプの容量を超える行を並べた出力を、here-string の一時ファイルを書けなくして
+# (`with_unwritable_here_string`)渡し、詳細を読まずに `出力を読めない` を出すかを見る。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -468,5 +470,8 @@ report "欠け a; 余分 a2" "$(details_of_case "$decoy_details_output" D2対象
 duplicated_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  D3対象' '       欠け a' 'ok   一致 D3対象')"
 report "該当 2 行" "$(details_of_case "$duplicated_details_output" D3対象)" \
   "D3 details_of_case は、対象のケースの報告の行が 2 行あれば詳細を読まず、該当 2 行 を出す"
+unreadable_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  D4対象' '       欠け a'; lines_past_pipe_capacity '埋め草の行')"
+report 出力を読めない "$(with_unwritable_here_string details_of_case "$unreadable_details_output" D4対象)" \
+  "D4 details_of_case は、here-string の一時ファイルを書けず出力を読めなければ、詳細を読まずに 出力を読めない を出す"
 
 exit "$cases_failed"

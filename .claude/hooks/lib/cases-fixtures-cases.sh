@@ -22,7 +22,8 @@
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
-# `reported_decision_of_case` は組んだ出力を直に渡し、出したものを照らす。`loop_heredoc_of` は一時ディレクトリに置いたスクリプトを
+# `reported_decision_of_case` は組んだ出力を直に渡し、出したものを照らす。K7・K10 は、パイプの容量を超える出力を here-string の
+# 一時ファイルを書けなくして(`with_unwritable_here_string`)渡す。`loop_heredoc_of` は一時ディレクトリに置いたスクリプトを
 # 渡し、出したものを照らす。
 #
 # ケース
@@ -39,6 +40,12 @@
 #   出して 1 を返す。行末の当て方(`is_report_line_of_case`)は、名前を行の途中に含む行・空白でない字の直後に名前が続く行を
 #   選ばず、名前の `*` を字として当てる。当てる関数を渡し替えれば、選ぶ行も変わる
 # - K6: `verdict_of_case` は、空白でない字の直後に名前が続く行と、行末が空白と名前の行を並べた出力から、後者の判定を読む
+# - K7〜K9: `case_line_of` は、出力を読めなければ当たる行があっても `出力を読めない` を出して 2 を返し(K7)、当てる関数が 0・1 以外で
+#   終われば `当てる関数が <終了コード> で終わった` を出して 2 を返す。見つからない当てる関数(K8。127 で終わる)も、0・1 以外で
+#   終わる行の後ろに選ぶ行がある当てる関数(K9。`fails_unless_ok_line`)もそうする
+# - K10: `verdict_of_case` は、出力を読めなければ `出力を読めない` を出す
+# - K11: `case_line_of` は、選ぶ行・3 で終わる行・選ばない行をこの順に並べた出力と当てる関数(`fails_on_ng_line`)を渡すと、
+#   選んだ行が 1 行でもその行を出さずに、`当てる関数が 3 で終わった` を出して 2 を返す
 # - G1〜G9: `reported_decision_of_case` に、`cases-report.sh` の `report` をコマンド置換の中で呼んで組んだ行(呼んだ側の件数は
 #   変わらない)と、`report` の形でない行を渡す。ok の行からは期待を、空白を含むもの(G1)も 4 字に満たないもの(G2。`report` が
 #   後ろに詰めた空白は除く)も読み、NG の行からは期待でなく got= の値を、空白を含むもの(G3)も空のもの(G4)も読む。ケース名の
@@ -320,6 +327,53 @@ report 'K5対象: 先頭・終了コード 0' "$(case_line_result_of "$starting_
 decoy_verdict_output="$(printf '%s\n' 'ok   前K6対象' 'NG   K6対象')"
 report NG "$(verdict_of_case "$decoy_verdict_output" K6対象)" \
   "K6 verdict_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の判定を読む"
+
+
+# 出力を読めない・当てる関数が 0・1 以外で終わったときを、当たる行の数で答えない
+
+# 行が `ok` と空白 3 つで始まれば 0 を、そうでなければ 2 を返す。
+#
+# $1 行
+# $2 対象のケース名(見ない)
+fails_unless_ok_line() {
+  [[ "$1" == 'ok   '* ]] && return 0
+  return 2
+}
+
+# 行が `ok` と空白 3 つで始まれば 0 を、`NG` と空白 3 つで始まれば 3 を、そうでなければ 1 を返す。
+#
+# $1 行
+# $2 対象のケース名(見ない)
+fails_on_ng_line() {
+  [[ "$1" == 'ok   '* ]] && return 0
+  [[ "$1" == 'NG   '* ]] && return 3
+  return 1
+}
+
+filler_past_pipe_capacity="$(lines_past_pipe_capacity '埋め草の行')"
+
+unreadable_output="$(printf '%s\n' 'ok   K7対象' "$filler_past_pipe_capacity")"
+report '出力を読めない・終了コード 2' \
+  "$(with_unwritable_here_string case_line_result_of "$unreadable_output" K7対象 is_report_line_of_case)" \
+  "K7 here-string の一時ファイルを書けず出力を読めなければ、当たる行があっても 出力を読めない を出して 2 を返す"
+
+report '当てる関数が 127 で終わった・終了コード 2' \
+  "$(case_line_result_of "$(printf '%s\n' 'ok   K8対象' 'NG   K8対象')" K8対象 undefined_matcher 2>/dev/null)" \
+  "K8 当てる関数が見つからなければ、当てる関数が 127 で終わった を出して 2 を返す"
+
+failing_first_output="$(printf '%s\n' 'NG   K9対象' 'ok   K9対象')"
+report '当てる関数が 2 で終わった・終了コード 2' \
+  "$(case_line_result_of "$failing_first_output" K9対象 fails_unless_ok_line)" \
+  "K9 当てる関数が 0・1 以外で終わる行があれば、その後ろに選ぶ行があっても 当てる関数が 2 で終わった を出して 2 を返す"
+
+unreadable_verdict_output="$(printf '%s\n' 'NG   K10対象' "$filler_past_pipe_capacity")"
+report 出力を読めない "$(with_unwritable_here_string verdict_of_case "$unreadable_verdict_output" K10対象)" \
+  "K10 verdict_of_case は、here-string の一時ファイルを書けず出力を読めなければ、出力を読めない を出す"
+
+failing_after_selected_output="$(printf '%s\n' 'ok   K11対象' 'NG   K11対象' '--   K11対象')"
+report '当てる関数が 3 で終わった・終了コード 2' \
+  "$(case_line_result_of "$failing_after_selected_output" K11対象 fails_on_ng_line)" \
+  "K11 選ぶ行の後ろで当てる関数が 0・1 以外で終われば、選んだ行が 1 行でもその行を出さずに 当てる関数が 3 で終わった を出して 2 を返す"
 
 
 # 写しの判定表の出力から 1 つのケースの行が照らした判定を読む
