@@ -27,12 +27,16 @@
 #     閉じない < は、下の「照らす範囲」の終わりを探す走査と、impl の trait のパスの後ろの `<…>` を探す走査で括弧の外に
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
 #     名前の無い const 引数・名前の無い型引数は、下の「型引数」の名前の位置の字句の読み方のとおりに出す
-#     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む
+#     属性は `#[` か `#![` で始まるものだけを飛ばし、後ろが `[` でない `#`(`#!x` を含む)は項目でない字句と読む。外側の doc
+#     コメント(綴りの決まりは `rust-tokens.sh` の冒頭の読み方)は字句でなく、外側の属性と同じく後ろの項目に付くものと読む
 #     属性・可視性・修飾子を飛ばした後ろで項目の並びが終わる(ファイルなら字句の列が終わる、inline の mod・impl・trait・
-#     extern のブロックの本体なら閉じ括弧に着く。下の終わらない項目の「項目の並びが終わる」も同じ)と、項目でない字句の
-#     <字句> を空にして、並びの最後の字句の行に出す。ただし飛ばしたものが、並びの先頭から並ぶ内側の属性(`#![…]`。閉じない
-#     ものは数えない)だけなら出さない(`#![a]` だけのファイル・`mod m { #![a] }` は出さず、`fn f() {} #![a]`・
-#     `mod m { #![a] #[b] }` は出す)
+#     extern のブロックの本体なら閉じ括弧に着く。下の終わらない項目の「項目の並びが終わる」も同じ)か、項目の後ろか並びの
+#     始まりの直後に外側の doc コメントを置いたまま項目の並びが終わると、項目でない字句の <字句> を空にして出す。行は並びの
+#     最後の字句の行で、並びの終わりの直前に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)。ただし
+#     属性・可視性・修飾子を飛ばした後ろで終わり、飛ばしたものが並びの先頭から並ぶ内側の属性(`#![…]`。閉じないものは数えない)
+#     だけで、どの属性の前にも並びの終わりの直前にも外側の doc コメントが無ければ出さない(`#![a]` だけのファイル・
+#     `mod m { #![a] }`・内側の doc コメントの後ろの `#![a]` だけのファイルは出さず、`fn f() {} #![a]`・`mod m { #![a] #[b] }`・
+#     外側の doc コメントの前か後ろに `#![a]` だけを置いたファイルは出す)
 #     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わると、属性・
 #     可視性・修飾子を飛ばした後ろの項目のキーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に
 #     出す。項目の終わりの字句は、その項目を囲む並びの終わりより先では探さない。
@@ -142,6 +146,7 @@
 # 「型の位置のマクロ」)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
+# 外側の doc コメントは字句でなく、その位置と行を `rust-tokens.sh` の `outer_doc_line` で受け取る。
 #
 # 落とす側へ倒した代償と、避け方
 # - impl の中の pub でない fn・引数のパターン(`(a, b): (T, U)` の `a`)・`pub use` の葉・境界の trait の名前(`T: Read`)・
@@ -185,6 +190,9 @@
 #   見出しの終わりの字句を同じ並びの後ろの項目の中に探し、それより前の後ろの項目の字句を見出しとして照らす(`pub struct S<X>` の
 #   次の行が `pub fn g() …` なら、`fn` と `g` を名前として出す)。見出しの名前と型引数は照らす。並びの終わりまで見出しの
 #   終わりの字句が無い項目は、見出しを照らし、上の読めない形(終わらない項目)に当たる
+# - 項目の並びの途中の内側の属性のうち、外側の属性か外側の doc コメントか項目の後ろにあり、後ろに項目が続くもの(`/// d` の
+#   次の行に `#![a]`、その次の行に `fn f() {}` を置いたもの。rustc が受け付けない形)
+# - 可視性・修飾子の後ろの外側の doc コメント(`pub /// d` の次の行に `fn f() {}` を置いたもの。rustc が受け付けない形)
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -347,13 +355,22 @@ done <<<"$exposable_spellings"
 #   指すのは、`parse_item_body` がそれを置いてから項目のキーワードを読みに進む(`parse_keyword_item`)までのあいだだけ。
 #   その後は、`parse_keyword_item` が読む mod・impl・trait・extern のブロックの本体の項目を `parse_items_in` から入れ子の
 #   `parse_item_body` が読むたびに、その項目の位置へ置き直される
-# - `report_list_end_without_item()`: 属性・可視性・修飾子を飛ばした後ろで項目の並びが終わったときに、`item_list_end` の 1 つ
-#   前の字句の行に「項目でない字句 」を出す。出すかは冒頭の違反の行の決まりで決め、`item_start` が並びの先頭(ファイルの最初の
-#   字句か、`item_list` の印の次)で、そこから `item_list_end` までが閉じた内側の属性だけ(`is_inner_attribute_run`)なら出さない
+# - `parse_item_list(k, checked)`: 字句の列の k から `item_list_end` の手前までを項目の並びとして順に読む。最後の項目がちょうど
+#   `item_list_end` の手前で終わり(項目が無ければ k が `item_list_end`)、`item_list_end` の位置に外側の doc コメント
+#   (`outer_doc_line`)があれば、`line_before_list_end()` の行に「項目でない字句 」を出す。checked は、並びを本体に持つ項目が
+#   pub か、照らす項目の中にあるか(ファイルの並びなら 0)で、並びの各項目を読む `parse_item` に、その項目が照らす項目の中に
+#   あるかとして渡す
+# - `line_before_list_end()`: 項目の並びの終わりの手前の最後のもの(最後の字句か、並びの終わりの直前の外側の doc コメント)の
+#   行。`item_list_end` の位置に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)、無ければ `item_list_end`
+#   の 1 つ前の字句の行
+# - `report_list_end_without_item()`: 属性・可視性・修飾子を飛ばした後ろで項目の並びが終わったときに、
+#   `line_before_list_end()` の行に「項目でない字句 」を出す。出すかは冒頭の違反の行の決まりで決め、`item_start` が並びの先頭
+#   (ファイルの最初の字句か、`item_list` の印の次)で、そこから `item_list_end` までが閉じた内側の属性だけでちょうど埋まり、
+#   どの属性の前にも `item_list_end` の位置にも外側の doc コメントが無い(`is_inner_attribute_run`)なら出さない
 # - `attribute_end(k)`: k から始まる属性(`#[` か `#![`。`opens_attribute`)の `[` と対の閉じ括弧の位置。対が無ければ
 #   `ntok + 1`(`rust-tokens.sh` の `group_end`)
 # - `is_inner_attribute_run(a, b)`: 字句の列の a から b の手前までが、閉じた内側の属性(`opens_inner_attribute`)だけで
-#   ちょうど埋まるか
+#   ちょうど埋まり、どの属性の前にも b の位置にも外側の doc コメント(`outer_doc_line`)が無いか
 # - `enclosing_list_end`: 項目の並びの閉じ括弧の位置 → その並びを読み始める前の `item_list_end`(`parse_items_in` が退避し、
 #   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
@@ -639,7 +656,7 @@ function parse_items_in(k, checked, scope,   b, saved_scope) {
   b = group_end(k)
   enclosing_list_end[b] = item_list_end
   item_list_end = b
-  for (k = k + 1; k < b; k++) k = parse_item(k, checked)
+  parse_item_list(k + 1, checked)
   item_list_end = enclosing_list_end[b]
   delete enclosing_list_end[b]
   definition_scope = saved_scope
@@ -795,15 +812,22 @@ function parse_keyword_item(k, checked,   t) {
 }
 function opens_inner_attribute(k) { return opens_attribute(k) && tok[k + 1] == "!" }
 function is_inner_attribute_run(a, b) {
-  for (; a < b; a = attribute_end(a) + 1)
+  for (; a < b; a = attribute_end(a) + 1) {
+    if (a in outer_doc_line) return 0
     if (!opens_inner_attribute(a)) return 0
+  }
+  if (b in outer_doc_line) return 0
   return a == b
+}
+function line_before_list_end() {
+  if (item_list_end in outer_doc_line) return outer_doc_line[item_list_end]
+  return tline[item_list_end - 1]
 }
 function report_list_end_without_item(   opens_item_list, inner_attributes_only) {
   opens_item_list = item_start == 1 || ((item_start - 1) in item_list)
   inner_attributes_only = opens_item_list && is_inner_attribute_run(item_start, item_list_end)
   if (inner_attributes_only) return
-  report_unreadable(tline[item_list_end - 1], "項目でない字句 ")
+  report_unreadable(line_before_list_end(), "項目でない字句 ")
 }
 function parse_item_body(k, inside_checked,   checked, last) {
   has_cfg_test = 0
@@ -826,6 +850,11 @@ function parse_item(k, inside_checked,   saved, last) {
   for (; generic_count > saved; generic_count--) forget_generic(generic_stack[generic_count])
   return last
 }
+function parse_item_list(k, checked) {
+  for (; k < item_list_end; k++) k = parse_item(k, checked)
+  if (k != item_list_end) return
+  if (k in outer_doc_line) report_unreadable(line_before_list_end(), "項目でない字句 ")
+}
 function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) {
   depth = 0
   sp = 0
@@ -838,7 +867,7 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
   }
 }
 function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
-function check_tokens(   k) {
+function check_tokens() {
   split("", item_list); split("", generic)
   generic_count = 0
   unpaired_angle_reported = 0
@@ -850,7 +879,7 @@ function check_tokens(   k) {
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
   definition_scope = 1
   item_list_end = ntok + 1
-  for (k = 1; k <= ntok; k++) k = parse_item(k, 0)
+  parse_item_list(1, 0)
   report_nested_impls()
 }
 '

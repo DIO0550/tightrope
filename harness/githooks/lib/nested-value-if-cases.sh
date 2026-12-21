@@ -464,6 +464,7 @@ run_case deny "$control_line" \
 place_tree && place_control || exit 1
 place_case <<'RS' || exit 1
 /// let x = if a { if b { 1 } else { 2 } } else { 3 };
+/** let x = if a { if b { 1 } else { 2 } } else { 3 }; */
 fn p() -> u8 {
     // let x = if a { if b { 1 } else { 2 } } else { 3 };
     let s = "if b { 1 } else { 2 }";

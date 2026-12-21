@@ -273,6 +273,7 @@ place_case <<'RS' || exit 1
 // a && b && c
 /* a && b && c */
 /// a && b && c
+/** a && b && c */
 const S: &str = "a && b && c";
 const R: &str = r#"a && b && c"#;
 RS
