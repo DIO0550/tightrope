@@ -116,10 +116,11 @@
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
 #   その前のパスを名前として照らさない。`unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
-#   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置と属性の前に
-#   外側の doc コメントがあるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・項目の並びの終わりの
-#   位置に内側の doc コメントがあるかと、それを同じ位置の外側の doc コメントの後に読んだかを見る。`extern` の後ろの字句が
-#   種類 S・綴り STR のときだけ ABI の文字列として飛ばす(文字の CHAR は飛ばさない)
+#   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置・属性の前・
+#   属性を飛ばした後ろの最初の字句の次から項目のキーワードの位置まで(`pub(…)` の括弧の中を含む)に外側の doc コメントが
+#   あるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・属性を飛ばした後ろの最初の字句の次から
+#   項目のキーワードの位置まで・項目の並びの終わりの位置に内側の doc コメントがあるかと、それを同じ位置の外側の doc コメントの
+#   後に読んだかを見る。`extern` の後ろの字句が種類 S・綴り STR のときだけ ABI の文字列として飛ばす(文字の CHAR は飛ばさない)
 # - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
 #   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり
 #   - chained-conditions.sh: 照らすファイルの字句の列で、論理演算子 `&&` / `||` がつなぐ条件を数える。`group_end` で、
