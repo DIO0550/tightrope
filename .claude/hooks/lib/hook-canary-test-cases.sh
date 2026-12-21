@@ -84,7 +84,8 @@ file_against_pipe_capacity_of() {
   bytes_against_pipe_capacity_of "$bytes"
 }
 
-# 行が `*-test.sh` の 1 つのケースの結果の行か。`ok   <ケース名>` と一致するか、`FAIL <ケース名>: ` で始まるなら 0 を返す。
+# 行が `*-test.sh` の 1 つのケースの結果の行か。`ok   <ケース名>` と一致するか、`FAIL <ケース名>: ` で始まるなら 0、
+# そうでなければ 1 を返す。
 #
 # $1 行
 # $2 対象のケース名
