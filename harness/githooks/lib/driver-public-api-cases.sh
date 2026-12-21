@@ -6,8 +6,9 @@
 # が置く基準の木(今の driver の公開面と、そこに出る名前を結ぶ use を 1 つにまとめた `crates/infrastructure/src/driver.rs`、
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
 # `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
-# `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。P35・P36 は
-# 対照に加えて、`driver/r1.rs` の 2 行目に置いた対照(`-> std::fs::File`)の行も報告されるかで照らす。
+# `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。P35・P36・
+# P38〜P41 は対照に加えて、`driver/r1.rs` の 2 行目に置いた対照(`-> std::fs::File`)の行も、P42 は 1 行目に置いた同じ対照の行も
+# 報告されるかで照らす。
 # `driver/r2.rs` は、2 つ目のファイルが要るケース(前のファイルで読んだ状態を次のファイルへ持ち越さないかを照らすものなど)が
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
@@ -469,6 +470,37 @@ place_tree && place_control || exit 1
 run_case deny "$control_line" \
   'P37 隣の io-places.sh の io_places の中身をパイプの容量を超えるまで繰り返しても、照らす場所を読めて、対照の 1 行だけを出す' \
   bash "$past_capacity_places_script" "$tree"
+
+place_tree && place_control || exit 1
+printf 'unsafe extern "C" { fn f(); }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P38 extern のブロック(unsafe extern "C" { fn f(); })は項目の並びと読み、読めない形(項目でない字句 {)を出さず、ブロックの外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'unsafe extern "C" { fn f() -> std::fs::File; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P39 extern のブロックの中の pub でない fn(unsafe extern "C" { fn f() -> std::fs::File; })は照らさず、ブロックの外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'unsafe extern { fn f(); }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P40 ABI の無い extern のブロック(unsafe extern { fn f(); })も項目の並びと読み、読めない形(項目でない字句 extern・項目でない字句 {)を出さず、ブロックの外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[link(name = "c")] unsafe extern "C" { #![allow(dead_code)] }\npub fn g() -> std::fs::File { loop {} }\n' |
+  place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
+  'P41 外側の属性を付けた、内側の属性だけを持つ extern のブロック(#[link(name = "c")] unsafe extern "C" { #![allow(dead_code)] })は、読めない形(項目でない字句 {・項目でない字句 )を出さず、ブロックの外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'pub fn g() -> std::fs::File { loop {} }\nunsafe extern "C" { fn f(); }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:1: std::fs::File" \
+  'P42 項目の後ろの行の extern のブロック(pub fn g() -> std::fs::File { loop {} }<改行>unsafe extern "C" { fn f(); })も項目の並びと読み、読めない形(項目でない字句 {)を出さず、前の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
 
 # 落とす
 
@@ -1237,6 +1269,50 @@ place_tree || exit 1
 place_case <<<'impl X for dyn where T: Y {}' || exit 1
 run_case deny "$r1:1: dyn where"$'\n'"$r1:1: Y" \
   'D126 trait の impl の dyn の後ろが where(impl X for dyn where T: Y {})のときは、where を self の型と同じ範囲の字句と読み、where を綴りに入れた dyn where と、where の後ろの Y を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern "C" { pub fn f() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D127 extern のブロックの中の pub な fn(unsafe extern "C" { pub fn f() -> std::fs::File; })は、シグネチャの std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern r"C" { pub static S: std::fs::File; }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D128 ABI が raw 文字列の extern のブロックの中の pub な static(unsafe extern r"C" { pub static S: std::fs::File; })は、型の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '%s\n' 'unsafe extern "C" {' '    pub safe fn a() -> std::fs::File;' '    pub unsafe fn b() -> std::fs::File;' \
+  '    pub safe static C: std::fs::File;' '    pub static mut D: std::fs::File;' '}' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File" \
+  'D129 extern のブロックの中の pub safe fn・pub unsafe fn・pub safe static・pub static mut(1 行ずつ)は、それぞれの行の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern "C" { pub(crate) fn f() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D130 extern のブロックの中の範囲付きの可視性の fn(unsafe extern "C" { pub(crate) fn f() -> std::fs::File; })は、シグネチャの std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { unsafe extern "C" { pub fn f() -> std::fs::File; } }\npub fn g() -> std::fs::File { loop {} }\n' |
+  place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: std::fs::File" \
+  'D131 inline の mod の中の extern のブロックの pub な fn(mod m { unsafe extern "C" { pub fn f() -> std::fs::File; } })は std::fs::File を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern "C" { pub fn f() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D132 unsafe の付かない extern のブロック(extern "C" { pub fn f() -> std::fs::File; })も項目の並びと読み、中の pub な fn のシグネチャの std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub unsafe extern "C" { fn f() -> std::fs::File; }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D133 pub の付いた extern のブロック(pub unsafe extern "C" { fn f() -> std::fs::File; })は、中の pub でない fn のシグネチャの std::fs::File も出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -2393,6 +2469,30 @@ place_tree || exit 1
 place_case <<<'mod m { #![allow(dead_code)]' || exit 1
 run_case deny "$r1:1: 読めない形(閉じない括弧)" \
   'R189 閉じない inline の mod の本体が内側の属性だけ(mod m { #![allow(dead_code)])なら、読めない形(閉じない括弧)だけを出し、読めない形(項目でない字句 )を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern "C" {' || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)" \
+  'R190 閉じない extern のブロック(unsafe extern "C" {)は、読めない形(閉じない括弧)だけを出し、読めない形(項目でない字句 {)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'unsafe extern "C" { pub fn f() }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R191 extern のブロックの閉じ括弧で終わる fn(unsafe extern "C" { pub fn f() })は、閉じ括弧より後ろで ; を探さずに 読めない形(終わらない項目)を出し、ブロックの外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'unsafe extern "C" { impl X {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:2: std::fs::File" \
+  'R192 extern のブロックの中の impl(unsafe extern "C" { impl X {} })は項目の並びの中の impl と読み、読めない形(項目の並びの外の impl)を出さずに self の型 X を出し、ブロックの外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub extern "C" fn a() {}\n{ pub fn f() -> std::fs::File; }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 {)" \
+  'R193 extern "C" の fn の項目(pub extern "C" fn a() {})の後ろの行の { pub fn f() -> std::fs::File; } は extern のブロックと読まず、読めない形(項目でない字句 {)だけを出す' \
   run_with_root "$tree"
 
 # 検査できない
