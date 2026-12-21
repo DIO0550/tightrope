@@ -69,6 +69,18 @@ report pass "$(verdict_of not-rust a.sh $'# 理由\n// これは Rust ではな�
   ".rs 以外のファイルは見ない"
 report deny "$(verdict_of support-beside-fixtures crate/tests/fixtures/x.rs $'// 解析対象のサンプル\n' crate/tests/support/h.rs $'// 補助\n')" \
   "根より深い階層の fixtures/ と同じ深さの、fixtures/ でないディレクトリは見る"
+report deny "$(verdict_of four-slashes a.rs $'//// 理由\nfn f() {}\n')" \
+  "/ を 4 本並べた行は doc ではなく通常のコメントとして落とす"
+report deny "$(verdict_of four-slashes-indented a.rs $'fn f() {\n    //// 理由\n}\n')" \
+  "字下げした //// も通常のコメントとして落とす"
+report deny "$(verdict_of five-slashes a.rs $'///// 理由\nfn f() {}\n')" \
+  "/ を 5 本以上並べた行も通常のコメントとして落とす"
+report deny "$(verdict_of four-slashes-empty a.rs $'////\nfn f() {}\n')" \
+  "中身の無い //// も通常のコメントとして落とす"
+report deny "$(verdict_of four-slashes-no-space a.rs $'////理由\nfn f() {}\n')" \
+  "//// の直後に空白が無くても通常のコメントとして落とす"
+report deny "$(verdict_of four-slashes-bang a.rs $'////! 理由\nfn f() {}\n')" \
+  "//// の後ろが ! でも通常のコメントとして落とす"
 
 mkdir -p "$work/scan-fails"
 printf 'fn f() {}\n' >"$work/scan-fails/a.rs"
