@@ -13,9 +13,10 @@
 # `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
-#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、`lock-publish-age.sh` の位置に、
-#   `.github/wrapped/lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。包みは標準出力と終了コードを
-#   変えず、終了コードが 2 のときだけ標準エラーを `lock-publish-age: 決められない` の 1 行に差し替える
+#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す。`cases-fixtures.sh` の `place_moved_wrappers`)、
+#   `lock-publish-age.sh` の位置に、`.github/wrapped/lock-publish-age.sh` を受け取った引数のまま走らせる包みを置く。
+#   包みは標準出力と終了コードを変えず、終了コードが 2 のときだけ標準エラーを `lock-publish-age: 決められない` の 1 行に
+#   差し替える
 # - 自分の理由の行だけを落とす: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーから `lock-publish-age: ` で始まる行を落とす(curl・bash が出した行は残る)
 # - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
@@ -24,10 +25,9 @@
 # - 標準エラーをそのまま流す: 理由を差し替える写しと同じ形で包みを置く。包みは標準出力・標準エラー・終了コードを変えない
 # - 検出器が無い: 写しの `lock-publish-age.sh` を消す(判定表が走らせる bash が 127 で終わる)
 #
-# 移した先のファイル名を `lock-publish-age.sh` のまま保つのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から
-# 作られるため(`lib/commit-range.sh` の冒頭)。移した先を `.github/scripts` と同じ深さの `.github/wrapped` にするのは、
-# 検出器が自分のディレクトリから `../../` で `harness/deps/lib/publish-age.sh` と `.cargo/config.toml` を読むため。
-# `.github/wrapped/lib` に写すのは、移した先の検出器が隣の `lib/` を読み込むため。
+# 改名せずに同じ名前で移すのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から作られ(`lib/commit-range.sh` の冒頭)、
+# 改名すると理由の行の綴りが変わるため。検出器が自分のディレクトリから `../../` で読む `harness/deps/lib/publish-age.sh` と
+# `.cargo/config.toml` が移した先でも同じファイルになることは、`cases-fixtures.sh` の `place_moved_wrappers` の doc が持つ。
 #
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
 # 読んだ判定を 5 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、M は検出器が無い写しで、
@@ -65,7 +65,8 @@
 #   呼ぶので、引数のある経路だけ終了コードを変えた P・N の包みは V1〜V6 では見分けられず、写しの判定表を通す PS・NS が終了コードの
 #   違いとして見分ける。PS・NS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P・N の包みは、理由の行の
 #   前後に文字を付けたとき・自分の理由の行だけを落としたときと同じ `broken reason=no` に照らされるので、PS・NS でも見分けられない
-# - V3〜V6 は、写しの包みを別のツリーへ写し、移した先の位置に偽の検出器を置いて(`place_wrapper_over_fake_detector`)照らす。
+# - V3〜V6 は、写しの包みを別のツリーへ写し、移した先の位置に偽の検出器を置いて(`cases-fixtures.sh` の
+#   `place_wrapper_copy_over_fake_detector`)照らす。
 #   偽の検出器は、自分の理由の行(`lock-publish-age: ` で始まる行)と残す行(curl の行・bash の行)を交互に並べ、その後ろに
 #   頭と惜しく外れる残す行(頭の `:` の後に空白が無い行・頭を行の途中に含む curl の行・字下げの後に頭が続く行)を並べた
 #   `fake_detector_lines` を標準エラーへ出し、決まった終了コードで終わる。bash の行は、bash が出す形のとおり検出器のパス
@@ -100,13 +101,11 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 写しの組み方が `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
 # `標準エラーをそのまま流す` の包みに共通の前半。
-# 包んだ検出器の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け、終了コードが 2 でなければ
-# 標準エラーをそのまま出してその終了コードで終わる。
+# 包んだ検出器の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け
+# (`cases-fixtures.sh` の `stderr_capturing_head_lines_of`)、終了コードが 2 でなければ標準エラーをそのまま出して
+# その終了コードで終わる。
 wrapper_capture_lines=(
-  'exec 3>&1'
-  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/lock-publish-age.sh" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
-  'status=$?'
-  'errors="${errors%x}"'
+  "$(stderr_capturing_head_lines_of ../wrapped/lock-publish-age.sh)"
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
@@ -142,54 +141,24 @@ place_copy() {
     検出器が無い) rm -- "$tree/.github/scripts/lock-publish-age.sh" ;;
     理由を差し替える)
       printf '%s\n' "${wrapper_capture_lines[@]}" "echo 'lock-publish-age: 決められない' >&2" 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
     自分の理由の行だけを落とす)
       printf '%s\n' "${wrapper_capture_lines[@]}" \
         'printf '"'"'%s'"'"' "$errors" | grep -v -- '"'"'^lock-publish-age: '"'"' >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
     理由の行の前後に文字を付ける)
       printf '%s\n' "${wrapper_capture_lines[@]}" \
         'printf '"'"'%s'"'"' "$errors" | awk '"'"'{ print "! " $0; print $0 " !" }'"'"' >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
     標準エラーをそのまま流す)
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
     *) return 1 ;;
   esac
-}
-
-# 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し、`.github/wrapped/lib` に
-# `.github/scripts/lib` の `*.sh` を写し、`lock-publish-age.sh` の位置に、標準入力から読んだ中身の包みを置く。移せない・
-# 写せない・置けなければ 1 を返す。
-#
-# $1 写したツリー
-place_detector_wrapper() {
-  local scripts="$1/.github/scripts" wrapped="$1/.github/wrapped"
-  mkdir -p "$wrapped" || return 1
-  mv -- "$scripts/lock-publish-age.sh" "$wrapped/lock-publish-age.sh" || return 1
-  place_script_copies "$repo_root/.github/scripts/lib" "$wrapped/lib" || return 1
-  place_program "$scripts/lock-publish-age.sh"
-}
-
-# 包みを置いたツリーの `.github/scripts/<ファイル名>`(包み)を、写す先のツリーの同じパスへ写し、写す先のツリーの
-# `.github/wrapped/<ファイル名>`(包みが走らせる位置)に、渡した行を標準エラーへ出して渡した終了コードで終わる偽の検出器を
-# `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。写せない・置けなければ 1 を返す。
-#
-# $1   包みを置いたツリー
-# $2   写す先のツリー
-# $3   包みと偽の検出器のファイル名
-# $4   偽の検出器の終了コード
-# $5.. 偽の検出器が標準エラーへ出す行
-place_wrapper_over_fake_detector() {
-  local from="$1" to="$2" name="$3" status="$4"
-  shift 4
-  mkdir -p "$to/.github/scripts" || return 1
-  cp -- "$from/.github/scripts/$name" "$to/.github/scripts/$name" || return 1
-  place_program_with_stderr_lines "$to/.github/wrapped/$name" "$status" "$@"
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
@@ -391,13 +360,13 @@ report 'exit=2 dropped=yes' \
   "$(rewritten_stderr_summary_of dropped "$work/dropped-reason/.github/scripts/lock-publish-age.sh" "$work/dropped-reason/.github/wrapped/lock-publish-age.sh" line_unless_starting_with 'lock-publish-age: ')" \
   "V2 自分の理由の行だけを落とす写しの包みは、移した先の検出器の使い方の経路の標準エラーを書き換えずに出し、2 で終わる"
 
-place_wrapper_over_fake_detector "$work/dropped-reason" "$work/fake-under-dropped-exit-2" lock-publish-age.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/dropped-reason" "$work/fake-under-dropped-exit-2" .github/scripts/lock-publish-age.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$work/framed-reason" "$work/fake-under-framed-exit-2" lock-publish-age.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/framed-reason" "$work/fake-under-framed-exit-2" .github/scripts/lock-publish-age.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$work/dropped-reason" "$work/fake-under-dropped-exit-1" lock-publish-age.sh 1 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/dropped-reason" "$work/fake-under-dropped-exit-1" .github/scripts/lock-publish-age.sh 1 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$work/dropped-reason" "$work/fake-under-dropped-exit-127" lock-publish-age.sh 127 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/dropped-reason" "$work/fake-under-dropped-exit-127" .github/scripts/lock-publish-age.sh 127 \
   "${fake_detector_lines[@]}" || exit 1
 
 report 'exit=2 dropped=yes' \
@@ -413,9 +382,9 @@ report 'exit=127 passed_through=yes' \
   "$(rewritten_stderr_summary_of passed_through "$work/fake-under-dropped-exit-127/.github/scripts/lock-publish-age.sh" "$work/fake-under-dropped-exit-127/.github/wrapped/lock-publish-age.sh" printf '%s\n')" \
   "V6 自分の理由の行だけを落とす写しの包みは、偽の検出器が 127 で終わるとき、標準エラーをそのまま流して 127 で終わる"
 
-place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-under-replaced-exit-2" lock-publish-age.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$replaced_reason_tree" "$work/fake-under-replaced-exit-2" .github/scripts/lock-publish-age.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$passed_through_tree" "$work/fake-under-passed-through-exit-2" lock-publish-age.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$passed_through_tree" "$work/fake-under-passed-through-exit-2" .github/scripts/lock-publish-age.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
 
 report 'exit=2 same=yes' \

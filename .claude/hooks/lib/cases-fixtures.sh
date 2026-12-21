@@ -30,6 +30,8 @@
 # 1 行から前後に文字を付けた行の対を出すもの、行が渡した頭で始まらなければその行を出すもの、標準エラーの行を書き換える包みの
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、プログラムの標準出力か標準エラーを渡した行の並びと照らすもの、
+# 写したツリーの検出器を改名するか兄弟のディレクトリへ移して包みを置くものと、改名した・移した検出器の位置(包みが走らせる位置)を
+# 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くもの、包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
 # 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばした
 # ケースの行を出すものと、判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
@@ -856,7 +858,8 @@ place_program_with_stderr_lines() {
 # 出る照らした判定だけ。写しのケースが照らすのは包みの出力の一部(終了コードの別・標準エラーに理由の行があるかなど)なので、
 # 包みが約束と違う終了コードを返しても、標準エラー・標準出力に行を足しても、壊さない包みと同じ判定に照らされることがあり、
 # そのときは写しの判定表の判定からは包みが壊れたことを見分けられない。判定表の判定表は、包みをこの補助か `rewritten_stderr_summary_of`
-# で直に走らせて照らす(包みが走らせる検出器を偽物にするときは、包みを別のツリーへ写し、包みが走らせる位置に偽物を置く)。
+# で直に走らせて照らす(包みが走らせる検出器を偽物にするときは、`place_wrapper_copy_over_fake_detector` で包みを別のツリーへ写し、
+# 包みが走らせる位置に偽物を置く)。
 # どちらの補助も包みを引数無しで走らせるので、引数のある経路でだけ壊した包みは見分けない。
 #
 # $1   照らす出力の名前(`stdout` / `stderr`)
@@ -877,6 +880,87 @@ stream_lines_summary_of() {
   [ "$#" -eq 0 ] || expected="$(printf '%s\n' "$@"; printf x)"
   [ "${output%x}" = "${expected%x}" ] && answer=yes
   printf 'exit=%s same=%s\n' "$status" "$answer"
+}
+
+# 検出器を改名して包む形(`place_renamed_wrapper`)で、包みが走らせる位置(検出器と同じディレクトリの `wrapped-<ファイル名>`)の
+# 根からのパスを出す。
+#
+# $1 検出器の根からのパス
+renamed_wrap_target_of() {
+  printf '%s/wrapped-%s\n' "$(dirname -- "$1")" "$(basename -- "$1")"
+}
+
+# 検出器を同じ名前で移して包む形(`place_moved_wrappers`)で、包みが走らせる位置(検出器のディレクトリの親の下の
+# `wrapped/<ファイル名>`)の根からのパスを出す。
+#
+# $1 検出器の根からのパス
+moved_wrap_target_of() {
+  printf '%s/wrapped/%s\n' "$(dirname -- "$(dirname -- "$1")")" "$(basename -- "$1")"
+}
+
+# 写したツリーの検出器を `renamed_wrap_target_of` の位置へ改名し、元の位置に、標準入力から読んだ中身の包みを `place_program` で
+# 置く。改名できない(検出器が無いなど)・置けなければ 1 を返す。検出器と、それが読み込む lib のどれかが、理由の行の頭を `$0`
+# から組むなら使わない(改名で理由の行の綴りが変わる。そのときは `place_moved_wrappers`)。
+#
+# $1 写したツリー
+# $2 検出器の根からのパス
+place_renamed_wrapper() {
+  mv -- "$1/$2" "$1/$(renamed_wrap_target_of "$2")" || return 1
+  place_program "$1/$2"
+}
+
+# 写したツリーの、同じディレクトリにある検出器を、それぞれ同じ名前のまま `moved_wrap_target_of` の位置(兄弟の `wrapped/`)へ
+# 移し、検出器のディレクトリの `lib/` の `*.sh` を、移した先の隣の `lib/` へ `place_script_copies` で写す(写す元は写したツリーの
+# 中)。最初に渡した検出器の元の位置に、標準入力から読んだ中身の包みを `place_program` で置き、残りの検出器の元の位置へ同じ包みを
+# 写す。兄弟の `wrapped/` へ同じ名前で移すので、移した先の検出器が `../..` で読むファイルと、`$0` から組む名前は包む前と同じに
+# なる。移せない(検出器が無いときを含む)・写せない(検出器のディレクトリに `lib/` が無いときを含む)・置けなければ 1 を返す。
+#
+# $1   写したツリー
+# $2.. 同じディレクトリにある検出器の根からのパス(1 つ以上)
+place_moved_wrappers() {
+  local tree="$1" first="$2" detector target first_target
+  shift
+  for detector in "$@"; do
+    target="$tree/$(moved_wrap_target_of "$detector")"
+    mkdir -p "$(dirname -- "$target")" || return 1
+    mv -- "$tree/$detector" "$target" || return 1
+  done
+  first_target="$(moved_wrap_target_of "$first")"
+  place_script_copies "$tree/$(dirname -- "$first")/lib" "$tree/$(dirname -- "$first_target")/lib" || return 1
+  place_program "$tree/$first" || return 1
+  for detector in "${@:2}"; do
+    cp -- "$tree/$first" "$tree/$detector" || return 1
+  done
+}
+
+# 包みを置いたツリーの包みを、写す先のツリーの同じパスへ写し、写す先のツリーの包みが走らせる位置(包む先のパスを出すコマンドに
+# 包みの根からのパスを渡して出したもの)に、渡した行を標準エラーへ出して渡した終了コードで終わる偽の検出器を
+# `place_program_with_stderr_lines` で置く。包みを置いたツリーは変えない。写せない(包みを置いたツリーに包みが無いときを含む)・
+# 置けなければ 1 を返す。
+#
+# $1   包む先のパスを出すコマンド(`renamed_wrap_target_of` / `moved_wrap_target_of`)
+# $2   包みを置いたツリー
+# $3   写す先のツリー
+# $4   包みの根からのパス
+# $5   偽の検出器の終了コード
+# $6.. 偽の検出器が標準エラーへ出す行
+place_wrapper_copy_over_fake_detector() {
+  local target_of="$1" from="$2" to="$3" wrapper="$4" status="$5" target
+  shift 5
+  target="$("$target_of" "$wrapper")" || return 1
+  mkdir -p "$(dirname -- "$to/$wrapper")" || return 1
+  cp -- "$from/$wrapper" "$to/$wrapper" || return 1
+  place_program_with_stderr_lines "$to/$target" "$status" "$@"
+}
+
+# 包みの中身の前半の 4 行を出す。4 行は、包む先を受け取った引数のまま走らせ、その標準出力はそのまま流し、標準エラーを `errors` に、
+# 終了コードを `status` に受ける(標準エラーの末尾の改行も落とさない)。後半(`errors` と `status` で何をするか)は呼ぶ側が続ける。
+#
+# $1 包む先を包みのディレクトリから指すパス(bash の式を含んでよい。引用せずにそのまま埋める)
+stderr_capturing_head_lines_of() {
+  printf '%s\n' 'exec 3>&1' \
+    'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/'"$1"'" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"' \
+    'status=$?' 'errors="${errors%x}"'
 }
 
 # パイプの容量を超える here-string を bash が書く一時ファイルを書けなくしたうえで、渡したコマンドをサブシェルで

@@ -14,6 +14,10 @@
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
 # `place_stderr_text_program` がそのまま委ねる)と、プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
+# 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
+# 移動して包みを置く `place_renamed_wrapper`・`place_moved_wrappers` と、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を
+# 置く `place_wrapper_copy_over_fake_detector` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
+# `stderr_capturing_head_lines_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
@@ -122,6 +126,24 @@
 #   直下を消そうとしたのは 1 回。台本とケース名の trap は `@trap@` と書いて `spelled_out` で戻す。この判定表が SIGINT を
 #   無視したまま起こされた(`is_started_ignoring_interrupts`)なら、偽の `rm` の SIGINT が届かないので飛ばす。偽の `rm` が
 #   SIGINT を届けていることは `exit-trap-cases.sh` の C1 が見る
+# - Y1・Y2: `renamed_wrap_target_of` は同じディレクトリの `wrapped-<ファイル名>` を、`moved_wrap_target_of` は検出器の
+#   ディレクトリの親の下の `wrapped/<ファイル名>` を、根からのパスで出す
+# - Y3・Y4: `place_renamed_wrapper` は、検出器を中身のまま `wrapped-<ファイル名>` へ改名し、元の位置に `#!/usr/bin/env bash` と
+#   標準入力の中身の包みを置いて 0 で終わる(Y3)。検出器が無ければ包みを置かずに 1 を返す(Y4)
+# - Y5・Y6: `place_moved_wrappers` に同じディレクトリの 2 つの検出器を渡すと、2 つとも中身のまま兄弟の `wrapped/` へ同じ名前で
+#   移し、写したツリーの `lib/` の `*.sh`(実物の `.github/scripts/lib` に無い名前)を `wrapped/lib` へ写し、元の 2 つの位置に
+#   同じ包みを置いて 0 で終わる(Y5)。検出器のディレクトリに `lib/` が無ければ 1 を返す(Y6)。検出器のディレクトリに `lib/` が
+#   あっても検出器が無ければ、元の位置に包みを置かずに 1 を返す(Y13)
+# - Y7〜Y9: `place_wrapper_copy_over_fake_detector` に `moved_wrap_target_of`(Y7)・`renamed_wrap_target_of`(Y8)を渡すと、
+#   0 で終わり、包みを写す先の同じパスへバイト単位で同じまま写し、ケースに書いた包む先のパスに、渡した行(末尾が空行)を
+#   標準エラーへ出して 3 で終わる偽の検出器を置き(`stream_lines_summary_of` で照らす)、包みを置いたツリーの包む先には何も
+#   置かない(`fake_detector_placement_answer_of`)。包みを置いたツリーに包みが無ければ 1 を返す(Y9)
+# - Y10〜Y12: `stderr_capturing_head_lines_of` の行に、区切りの行と `errors` を標準出力へ出して `status` で終わる 3 行を続けた
+#   包み(`place_errors_after_separator_wrapper`)を、標準出力へ 1 行出してから Y7 と同じ行を標準エラーへ出して 3 で終わる偽の
+#   検出器(`place_wrapper_copy_over_stdout_line_fake_detector`)の上で走らせると、包みは偽の検出器の標準出力の行を区切りの行より
+#   前にそのまま流し、区切りの行の後に偽の検出器の標準エラーを末尾の空行まで出して 3 で終わり(Y10)、標準エラーへは何も出さない
+#   (Y11)。包む先のパスに `$(basename -- "${BASH_SOURCE[0]}")` を含む式を渡しても、引用せずに埋めるので、包みは走るときに
+#   展開した位置の偽の検出器を走らせる(Y12)
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -1039,5 +1061,143 @@ SCRIPT
   report "終了コード=3 残り=0 片付けの rm=1" \
     "$(interrupted_cleanup_answer_of "$work/exit-trap/exits-3.sh" "$work/exit-trap/h3" "$here/cases-fixtures.sh")" "$h3_label"
 fi
+
+
+# 検出器を包む・包みが走らせる位置に偽の検出器を置く
+
+wrapping="$work/wrapping"
+wrapper_body_joined='#!/usr/bin/env bash|包み'
+
+report harness/deps/wrapped-tool-cooldown.sh "$(renamed_wrap_target_of harness/deps/tool-cooldown.sh)" \
+  "Y1 renamed_wrap_target_of は、検出器と同じディレクトリの wrapped-<ファイル名> の根からのパスを出す"
+report .github/wrapped/lock-publish-age.sh "$(moved_wrap_target_of .github/scripts/lock-publish-age.sh)" \
+  "Y2 moved_wrap_target_of は、検出器のディレクトリの親の下の wrapped/<ファイル名> の根からのパスを出す"
+
+place_file_under "$wrapping/renamed" harness/deps/tool-cooldown.sh <<<'検出器' || exit 1
+renamed_status=0
+place_renamed_wrapper "$wrapping/renamed" harness/deps/tool-cooldown.sh <<<'包み' || renamed_status=$?
+report "終了コード 0・包む先 検出器・元の位置 $wrapper_body_joined" \
+  "終了コード $renamed_status・包む先 $(lines_joined_of "$wrapping/renamed/harness/deps/wrapped-tool-cooldown.sh")・元の位置 $(lines_joined_of "$wrapping/renamed/harness/deps/tool-cooldown.sh")" \
+  "Y3 place_renamed_wrapper は、検出器を中身のまま wrapped-<ファイル名> へ改名し、元の位置に #!/usr/bin/env bash と標準入力の中身の包みを置いて 0 で終わる"
+
+mkdir -p "$wrapping/renamed-missing" || exit 1
+renamed_missing_status=0
+place_renamed_wrapper "$wrapping/renamed-missing" harness/deps/tool-cooldown.sh <<<'包み' 2>/dev/null || renamed_missing_status=$?
+report "終了コード 1・元の位置 無い" \
+  "終了コード $renamed_missing_status・元の位置 $(lines_joined_of "$wrapping/renamed-missing/harness/deps/tool-cooldown.sh")" \
+  "Y4 place_renamed_wrapper は、検出器が無ければ包みを置かずに 1 を返す(Y3 が対照)"
+
+place_file_under "$wrapping/moved" .github/scripts/first.sh <<<'一つ目' || exit 1
+place_file_under "$wrapping/moved" .github/scripts/second.sh <<<'二つ目' || exit 1
+place_file_under "$wrapping/moved" .github/scripts/lib/only-in-tree.sh <<<'写しの lib' || exit 1
+moved_status=0
+place_moved_wrappers "$wrapping/moved" .github/scripts/first.sh .github/scripts/second.sh <<<'包み' || moved_status=$?
+moved_answer="終了コード $moved_status"
+moved_answer+="・移した先 $(lines_joined_of "$wrapping/moved/.github/wrapped/first.sh")/$(lines_joined_of "$wrapping/moved/.github/wrapped/second.sh")"
+moved_answer+="・隣の lib $(lines_joined_of "$wrapping/moved/.github/wrapped/lib/only-in-tree.sh")"
+moved_answer+="・元の位置 $(lines_joined_of "$wrapping/moved/.github/scripts/first.sh")/$(lines_joined_of "$wrapping/moved/.github/scripts/second.sh")"
+report "終了コード 0・移した先 一つ目/二つ目・隣の lib 写しの lib・元の位置 $wrapper_body_joined/$wrapper_body_joined" "$moved_answer" \
+  "Y5 place_moved_wrappers は、2 つの検出器を中身のまま兄弟の wrapped/ へ同じ名前で移し、写したツリーの lib/ の .sh を wrapped/lib へ写し、元の 2 つの位置に同じ包みを置いて 0 で終わる(/ 区切り)"
+
+place_file_under "$wrapping/moved-without-lib" .github/scripts/first.sh <<<'一つ目' || exit 1
+moved_without_lib_status=0
+place_moved_wrappers "$wrapping/moved-without-lib" .github/scripts/first.sh <<<'包み' 2>/dev/null || moved_without_lib_status=$?
+report 1 "$moved_without_lib_status" \
+  "Y6 place_moved_wrappers は、検出器のディレクトリに lib/ が無ければ 1 を返す(Y5 が対照)"
+
+# 偽の検出器(Y7・Y8・Y10〜Y12)が標準エラーへ出す行。末尾を空行にする。
+fake_detector_lines=(
+  '偽の検出器: 決められない'
+  '  字下げした行'
+  ''
+)
+
+# 偽の検出器(Y10〜Y12)が、`fake_detector_lines` を標準エラーへ出す前に標準出力へ出す行。
+fake_detector_stdout_line='偽の検出器の標準出力'
+
+# 包み(Y10〜Y12)が `errors` の前に標準出力へ出す区切りの行。
+errors_separator_line='---'
+
+# 包む先の標準エラーと終了コードを `stderr_capturing_head_lines_of` の行で受け、包む先が終わってから、区切りの行
+# (`errors_separator_line`)と受けた標準エラーを標準出力へ出して同じ終了コードで終わる包みを置く。包む先の標準出力は区切りの
+# 行より前に出る。
+#
+# $1 置くパス
+# $2 包む先を包みのディレクトリから指すパス(`stderr_capturing_head_lines_of` の $1)
+place_errors_after_separator_wrapper() {
+  printf '%s\n' "$(stderr_capturing_head_lines_of "$2")" "printf '%s\\n' '$errors_separator_line'" \
+    'printf '"'"'%s'"'"' "$errors"' 'exit "$status"' | place_program "$1"
+}
+
+# 包みを置いたツリーから写す先のツリーへ、`moved_wrap_target_of` を渡した `place_wrapper_copy_over_fake_detector` で包みを写して
+# 偽の検出器を置き、その偽の検出器を、`fake_detector_stdout_line` を標準出力へ出してから `fake_detector_lines` を標準エラーへ
+# 出して 3 で終わるものに置き換える。写せない・置けなければ 1 を返す。
+#
+# $1 包みを置いたツリー
+# $2 写す先のツリー
+# $3 包みの根からのパス
+place_wrapper_copy_over_stdout_line_fake_detector() {
+  local fake stderr_program
+  place_wrapper_copy_over_fake_detector moved_wrap_target_of "$1" "$2" "$3" 3 "${fake_detector_lines[@]}" || return 1
+  fake="$2/$(moved_wrap_target_of "$3")"
+  stderr_program="$(tail -n +2 -- "$fake")" || return 1
+  printf 'printf '"'"'%%s\\n'"'"' %q\n%s\n' "$fake_detector_stdout_line" "$stderr_program" | place_program "$fake"
+}
+
+# 包みを置いたツリーから写す先のツリーへ `place_wrapper_copy_over_fake_detector` で包みを写して 3 で終わる偽の検出器を置き、
+# `終了コード <n>・偽の検出器 <stream_lines_summary_of の答え>・包み <同じ / 違う>・元のツリーの包む先 <lines_joined_of の答え>` を出す。
+# 偽の検出器は呼ぶ側が書いたパスで走らせる。
+#
+# $1 包む先のパスを出すコマンド
+# $2 包みを置いたツリー
+# $3 写す先のツリー
+# $4 包みの根からのパス
+# $5 偽の検出器の根からのパス
+fake_detector_placement_answer_of() {
+  local status=0 same=違う
+  place_wrapper_copy_over_fake_detector "$1" "$2" "$3" "$4" 3 "${fake_detector_lines[@]}" || status=$?
+  cmp -s -- "$2/$4" "$3/$4" && same=同じ
+  printf '終了コード %s・偽の検出器 %s・包み %s・元のツリーの包む先 %s\n' "$status" \
+    "$(stream_lines_summary_of stderr "$3/$5" "${fake_detector_lines[@]}")" "$same" "$(lines_joined_of "$2/$5")"
+}
+
+place_errors_after_separator_wrapper "$wrapping/capturing/.github/scripts/wrapper.sh" ../wrapped/wrapper.sh || exit 1
+report '終了コード 0・偽の検出器 exit=3 same=yes・包み 同じ・元のツリーの包む先 無い' \
+  "$(fake_detector_placement_answer_of moved_wrap_target_of "$wrapping/capturing" "$wrapping/moved-fake" .github/scripts/wrapper.sh .github/wrapped/wrapper.sh)" \
+  "Y7 place_wrapper_copy_over_fake_detector に moved_wrap_target_of を渡すと、包みを同じパスへバイト単位で同じまま写し、写す先の .github/wrapped/<ファイル名> に渡した行を標準エラーへ出して 3 で終わる偽の検出器を置き、包みを置いたツリーに偽の検出器を置かない"
+place_errors_after_separator_wrapper "$wrapping/renamed-capturing/harness/deps/wrapper.sh" wrapped-wrapper.sh || exit 1
+report '終了コード 0・偽の検出器 exit=3 same=yes・包み 同じ・元のツリーの包む先 無い' \
+  "$(fake_detector_placement_answer_of renamed_wrap_target_of "$wrapping/renamed-capturing" "$wrapping/renamed-fake" harness/deps/wrapper.sh harness/deps/wrapped-wrapper.sh)" \
+  "Y8 place_wrapper_copy_over_fake_detector に renamed_wrap_target_of を渡すと、包みを同じパスへバイト単位で同じまま写し、写す先の wrapped-<ファイル名> に渡した行を標準エラーへ出して 3 で終わる偽の検出器を置き、包みを置いたツリーに偽の検出器を置かない"
+
+missing_wrapper_status=0
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$wrapping/capturing" "$wrapping/missing-wrapper-fake" \
+  .github/scripts/absent.sh 3 "${fake_detector_lines[@]}" 2>/dev/null || missing_wrapper_status=$?
+report 1 "$missing_wrapper_status" \
+  "Y9 place_wrapper_copy_over_fake_detector は、包みを置いたツリーに包みが無ければ 1 を返す(Y7 が対照)"
+
+place_wrapper_copy_over_stdout_line_fake_detector "$wrapping/capturing" "$wrapping/stdout-line-fake" .github/scripts/wrapper.sh ||
+  exit 1
+report 'exit=3 same=yes' \
+  "$(stream_lines_summary_of stdout "$wrapping/stdout-line-fake/.github/scripts/wrapper.sh" "$fake_detector_stdout_line" "$errors_separator_line" "${fake_detector_lines[@]}")" \
+  "Y10 stderr_capturing_head_lines_of の行に続けて区切りの行と errors を標準出力へ出す包みは、偽の検出器の標準出力を区切りの行より前にそのまま流し、区切りの行の後に偽の検出器の標準エラーを末尾の空行まで出し、偽の検出器の終了コード 3 で終わる"
+report 'exit=3 same=yes' "$(stream_lines_summary_of stderr "$wrapping/stdout-line-fake/.github/scripts/wrapper.sh")" \
+  "Y11 stderr_capturing_head_lines_of の行に続けて区切りの行と errors を標準出力へ出す包みは、偽の検出器の標準エラーを包みの標準エラーへは流さない"
+
+place_errors_after_separator_wrapper "$wrapping/capturing-by-name/.github/scripts/wrapper.sh" \
+  '../wrapped/$(basename -- "${BASH_SOURCE[0]}")' || exit 1
+place_wrapper_copy_over_stdout_line_fake_detector "$wrapping/capturing-by-name" "$wrapping/by-name-fake" .github/scripts/wrapper.sh ||
+  exit 1
+report 'exit=3 same=yes' \
+  "$(stream_lines_summary_of stdout "$wrapping/by-name-fake/.github/scripts/wrapper.sh" "$fake_detector_stdout_line" "$errors_separator_line" "${fake_detector_lines[@]}")" \
+  "Y12 stderr_capturing_head_lines_of は、包む先のパスに渡した bash の式を引用せずに埋め、包みが走るときに展開した位置の包む先を走らせる"
+
+place_file_under "$wrapping/moved-without-detector" .github/scripts/lib/only-in-tree.sh <<<'写しの lib' || exit 1
+moved_without_detector_status=0
+place_moved_wrappers "$wrapping/moved-without-detector" .github/scripts/first.sh <<<'包み' 2>/dev/null ||
+  moved_without_detector_status=$?
+report "終了コード 1・元の位置 無い" \
+  "終了コード $moved_without_detector_status・元の位置 $(lines_joined_of "$wrapping/moved-without-detector/.github/scripts/first.sh")" \
+  "Y13 place_moved_wrappers は、検出器のディレクトリに lib/ があっても検出器が無ければ、元の位置に包みを置かずに 1 を返す(Y5 が対照)"
 
 exit "$cases_failed"

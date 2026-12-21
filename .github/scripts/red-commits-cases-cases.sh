@@ -13,9 +13,10 @@
 # 確かめ方のケースをどちらも走らせる)。写しの組み方は 8 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `.github/wrapped/` へ移し
-#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す)、移す前のどちらの位置にも同じ包みを置く。包みは、
-#   `.github/wrapped/` の下の自分と同じファイル名のスクリプトを受け取った引数のまま走らせる。包みは標準出力と終了コードを
-#   変えず、終了コードが 2 のときだけ標準エラーを `<包みのファイル名から .sh を除いたもの>: 決められない`
+#   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す。`cases-fixtures.sh` の `place_moved_wrappers`)、
+#   移す前のどちらの位置にも同じ包みを置く。包みは、`.github/wrapped/` の下の自分と同じファイル名のスクリプトを受け取った
+#   引数のまま走らせる。包みは標準出力と終了コードを変えず、終了コードが 2 のときだけ標準エラーを
+#   `<包みのファイル名から .sh を除いたもの>: 決められない`
 #   (`red-commits: 決められない` / `check-red-commits: 決められない`)の 1 行に差し替える
 # - 理由の行の前後に文字を付ける: 理由を差し替える写しと同じく移して包みを置く。包みは標準出力と終了コードを変えず、
 #   終了コードが 2 のときだけ標準エラーの各行を、前に `! ` を付けた行と後ろに ` !` を付けた行の 2 行にする(どちらの行も
@@ -30,12 +31,11 @@
 # - 確かめ方が黙って 127 で終わる: 写しの `check-red-commits.sh` を、標準出力にも標準エラーにも何も出さずに 127 で終わる
 #   スクリプトに差し替える。拾い方は写したまま
 #
-# 移した先のファイル名を元のまま保つのは、包みが自分のファイル名で包む先を選ぶ(同じ包みを 2 つの位置に置ける)から。拾い方の
-# 理由の行の頭も、走っているスクリプトのファイル名から `.sh` を除いたもの(`lib/commit-range.sh` が `$0` から作る)なので、
-# ファイル名を変えると、包むだけで写しの理由の行の綴りが変わる。移した先を `.github/scripts` と同じ深さの `.github/wrapped` に
-# するのは、拾い方と確かめ方が自分のディレクトリから `../../` で `harness/githooks/lib/inherited-shell-state.sh` を読むため。
-# `.github/wrapped/lib` に写すのは、移した先の拾い方と確かめ方が隣の `lib/` を読み込むため。移した先の確かめ方は隣の
-# `red-commits.sh`(移した拾い方)を走らせるので、確かめ方のケースに拾い方の包みは挟まらない。
+# 改名せずに同じ名前で移すのは、包みが自分のファイル名で包む先を選ぶ(同じ包みを 2 つの位置に置ける)から。拾い方の理由の行の
+# 頭も、走っているスクリプトのファイル名から `.sh` を除いたもの(`lib/commit-range.sh` が `$0` から作る)なので、改名すると
+# 理由の行の綴りが変わる。拾い方と確かめ方が自分のディレクトリから `../../` で読む `harness/githooks/lib/inherited-shell-state.sh`
+# が移した先でも同じファイルになることは、`cases-fixtures.sh` の `place_moved_wrappers` の doc が持つ。移した先の確かめ方は
+# 隣の `red-commits.sh`(移した拾い方)を走らせるので、確かめ方のケースに拾い方の包みは挟まらない。
 #
 # 表 UNDECIDABLE(`番号|対象のケース名`)は、対象のケースごとに、写しの出力から `cases-fixtures.sh` の `verdict_of_case` で
 # 読んだ判定を 6 つ照らす。X は理由を差し替える写し、P は理由の行の前後に文字を付ける写し、E は決められないとき 1 で終わる
@@ -82,9 +82,9 @@
 #   違いとして見分ける。PS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P の包みは、理由の行の前後に
 #   文字を付けたときと同じ判定(`_on_stderr=no`)に照らされるので、PS でも見分けられない
 # - V3〜V6 は、包みを別のツリーへ写し、写す先のツリーの `.github/wrapped/` の下の同じ名前に偽の検出器を置いて
-#   (`place_wrapper_over_fake_detector`)照らす。偽の検出器は、`check-red-commits: ` で始まる理由の行と、ほかの行
-#   (`red-commits: ` で始まる理由の行・git の `fatal: ` の行)を交互に並べた `fake_detector_lines` を標準エラーへ出し、決まった
-#   終了コードで終わる
+#   (`cases-fixtures.sh` の `place_wrapper_copy_over_fake_detector`)照らす。偽の検出器は、`check-red-commits: ` で始まる
+#   理由の行と、ほかの行(`red-commits: ` で始まる理由の行・git の `fatal: ` の行)を交互に並べた `fake_detector_lines` を
+#   標準エラーへ出し、決まった終了コードで終わる
 # - V3(`red-commits.sh`)・V4(`check-red-commits.sh`)は、偽の検出器が 2 で終わるとき `framed_stderr_summary_of` で照らし、
 #   `exit=2 framed=yes` になること。包みのファイル名から `.sh` を除いた頭で始まる理由の行も前後に文字を付けることを見分ける
 # - V5・V6 は、`red-commits.sh` の包みを、偽の検出器が 1・127 で終わるとき、答えの名前 `passed_through` と書き換えるコマンド
@@ -134,13 +134,11 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 写しの組み方が `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` /
 # `決められないとき 1 で終わる` / `決められないとき 127 で終わる` の包みに共通の前半。
-# 包んだスクリプト(拾い方か確かめ方)の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け、
-# 終了コードが 2 でなければ標準エラーをそのまま出してその終了コードで終わる。
+# 包んだスクリプト(拾い方か確かめ方)の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け
+# (`cases-fixtures.sh` の `stderr_capturing_head_lines_of`)、終了コードが 2 でなければ標準エラーをそのまま出して
+# その終了コードで終わる。
 wrapper_capture_lines=(
-  'exec 3>&1'
-  'errors="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/$(basename -- "${BASH_SOURCE[0]}")" "$@" 2>&1 >&3 3>&-; status=$?; printf x; exit "$status")"'
-  'status=$?'
-  'errors="${errors%x}"'
+  "$(stderr_capturing_head_lines_of '../wrapped/$(basename -- "${BASH_SOURCE[0]}")')"
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
@@ -169,67 +167,35 @@ place_copy() {
     理由を差し替える)
       printf '%s\n' "${wrapper_capture_lines[@]}" \
         'echo "$(basename -- "${BASH_SOURCE[0]}" .sh): 決められない" >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     理由の行の前後に文字を付ける)
       printf '%s\n' "${wrapper_capture_lines[@]}" \
         'printf '"'"'%s'"'"' "$errors" | awk '"'"'{ print "! " $0; print $0 " !" }'"'"' >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     標準エラーをそのまま流す)
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     '決められないとき 1 で終わる')
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 1' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     '決められないとき 127 で終わる')
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 127' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     '引数が 3 つのとき黙って 2 で終わる')
       printf '%s\n' '[ "$#" -ne 3 ] || exit 2' \
         'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/$(basename -- "${BASH_SOURCE[0]}")" "$@"' |
-        place_detector_wrapper "$tree"
+        place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
       ;;
     '確かめ方が黙って 127 で終わる')
       place_program "$tree/.github/scripts/check-red-commits.sh" <<<'exit 127'
       ;;
     *) return 1 ;;
   esac
-}
-
-# 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `.github/wrapped/` へ移し、`.github/wrapped/lib` に
-# `.github/scripts/lib` の `*.sh` を写し、移す前のどちらの位置にも、標準入力から読んだ同じ中身の包みを置く。移せない・写せない・置けなければ 1 を返す。
-#
-# $1 写したツリー
-place_detector_wrapper() {
-  local scripts="$1/.github/scripts" wrapped="$1/.github/wrapped" name
-  mkdir -p "$wrapped" || return 1
-  for name in red-commits.sh check-red-commits.sh; do
-    mv -- "$scripts/$name" "$wrapped/$name" || return 1
-  done
-  place_script_copies "$repo_root/.github/scripts/lib" "$wrapped/lib" || return 1
-  place_program "$scripts/red-commits.sh" || return 1
-  cp -- "$scripts/red-commits.sh" "$scripts/check-red-commits.sh"
-}
-
-# 包みを置いたツリーの `.github/scripts/<ファイル名>`(包み)を、写す先のツリーの同じパスへ写し、写す先のツリーの
-# `.github/wrapped/<ファイル名>`(包みが走らせる位置)に、渡した行を標準エラーへ出して渡した終了コードで終わる偽の検出器を
-# `cases-fixtures.sh` の `place_program_with_stderr_lines` で置く。写せない・置けなければ 1 を返す。
-#
-# $1   包みを置いたツリー
-# $2   写す先のツリー
-# $3   包みと偽の検出器のファイル名
-# $4   偽の検出器の終了コード
-# $5.. 偽の検出器が標準エラーへ出す行
-place_wrapper_over_fake_detector() {
-  local from="$1" to="$2" name="$3" status="$4"
-  shift 4
-  mkdir -p "$to/.github/scripts" || return 1
-  cp -- "$from/.github/scripts/$name" "$to/.github/scripts/$name" || return 1
-  place_program_with_stderr_lines "$to/.github/wrapped/$name" "$status" "$@"
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `red-commits-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
@@ -387,13 +353,13 @@ report 'exit=2 framed=yes' \
   "$(framed_stderr_summary_of "$work/framed-reason/.github/scripts/check-red-commits.sh" "$work/framed-reason/.github/wrapped/check-red-commits.sh")" \
   "V2 理由の行の前後に文字を付ける写しの check-red-commits.sh の包みは、移した先の確かめ方の標準エラーの各行を、前に ! を付けた行と後ろに ! を付けた行の順に出して 2 で終わる"
 
-place_wrapper_over_fake_detector "$work/framed-reason" "$work/fake-pick-exit-2" red-commits.sh 2 "${fake_detector_lines[@]}" ||
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/framed-reason" "$work/fake-pick-exit-2" .github/scripts/red-commits.sh 2 "${fake_detector_lines[@]}" ||
   exit 1
-place_wrapper_over_fake_detector "$work/framed-reason" "$work/fake-check-exit-2" check-red-commits.sh 2 "${fake_detector_lines[@]}" ||
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/framed-reason" "$work/fake-check-exit-2" .github/scripts/check-red-commits.sh 2 "${fake_detector_lines[@]}" ||
   exit 1
-place_wrapper_over_fake_detector "$work/framed-reason" "$work/fake-pick-exit-1" red-commits.sh 1 "${fake_detector_lines[@]}" ||
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/framed-reason" "$work/fake-pick-exit-1" .github/scripts/red-commits.sh 1 "${fake_detector_lines[@]}" ||
   exit 1
-place_wrapper_over_fake_detector "$work/framed-reason" "$work/fake-pick-exit-127" red-commits.sh 127 "${fake_detector_lines[@]}" ||
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$work/framed-reason" "$work/fake-pick-exit-127" .github/scripts/red-commits.sh 127 "${fake_detector_lines[@]}" ||
   exit 1
 
 report 'exit=2 framed=yes' \
@@ -409,17 +375,17 @@ report 'exit=127 passed_through=yes' \
   "$(rewritten_stderr_summary_of passed_through "$work/fake-pick-exit-127/.github/scripts/red-commits.sh" "$work/fake-pick-exit-127/.github/wrapped/red-commits.sh" printf '%s\n')" \
   "V6 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、偽の検出器が 127 で終わるとき、標準エラーをそのまま流して 127 で終わる"
 
-place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-pick-under-replaced-exit-2" red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$replaced_reason_tree" "$work/fake-pick-under-replaced-exit-2" .github/scripts/red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$replaced_reason_tree" "$work/fake-check-under-replaced-exit-2" check-red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$replaced_reason_tree" "$work/fake-check-under-replaced-exit-2" .github/scripts/check-red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$exit_one_tree" "$work/fake-pick-under-exit-one-exit-2" red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$exit_one_tree" "$work/fake-pick-under-exit-one-exit-2" .github/scripts/red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$exit_127_tree" "$work/fake-pick-under-exit-127-exit-2" red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$exit_127_tree" "$work/fake-pick-under-exit-127-exit-2" .github/scripts/red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$passed_through_tree" "$work/fake-pick-under-passed-through-exit-2" red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$passed_through_tree" "$work/fake-pick-under-passed-through-exit-2" .github/scripts/red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
-place_wrapper_over_fake_detector "$silent_on_three_args_tree" "$work/fake-pick-under-silent-on-three-args-exit-2" red-commits.sh 2 \
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$silent_on_three_args_tree" "$work/fake-pick-under-silent-on-three-args-exit-2" .github/scripts/red-commits.sh 2 \
   "${fake_detector_lines[@]}" || exit 1
 
 report 'exit=2 same=yes' \
