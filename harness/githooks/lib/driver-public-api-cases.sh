@@ -42,6 +42,9 @@
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
 # ケースに置く ASCII 以外の字は `printf` の 8 進のエスケープで書く。
 #
+# D135・D136 は inline の pub mod を入れ子にした中身(`nested_pub_mods_of`)を置き、mawk を awk の名前で PATH の先頭に置いて呼ぶ。
+# PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
+#
 # 使い方: bash harness/githooks/lib/driver-public-api-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 
@@ -155,6 +158,18 @@ place_control() {
 place_case() {
   place_file_under "$infrastructure/src/driver" r1.rs || return 1
   printf 'pub mod r1;\n' >>"$infrastructure/src/driver.rs"
+}
+
+# inline の pub mod を入れ子にした中身(`pub mod m {` を $1 行、$2 が空でなければその 1 行、`}` を $1 行)を出す。
+#
+# $1 入れ子の段の数
+# $2 最も内側に置く行。空なら何も置かない
+nested_pub_mods_of() {
+  repeated_lines_of "$1" 'pub mod m {' || return 1
+  if [ -n "$2" ]; then
+    printf '%s\n' "$2" || return 1
+  fi
+  repeated_lines_of "$1" '}'
 }
 
 # `driver/r1.rs` と `driver/r2.rs` に、1 行目が `std::fs::ReadDir` を返す pub な fn、2 行目が開いたままの字句で終わる
@@ -1522,6 +1537,32 @@ place_case <<<'unsafe extern r#"C"# { pub fn f() -> std::fs::File; }' || exit 1
 run_case deny "$r1:1: std::fs::File" \
   'D134 ABI が # を挟む raw 文字列の extern のブロック(unsafe extern r#"C"# { pub fn f() -> std::fs::File; })も項目の並びと読み、中の pub な fn のシグネチャの std::fs::File を出す' \
   run_with_root "$tree"
+
+deep_nesting_labels=(
+  'D135 空の inline の pub mod を 33 段に入れ子にしたファイルも、mawk で走らせて検査できなくならずに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
+  'D136 inline の pub mod を 32 段に入れ子にした最も内側の pub な fn も、mawk で走らせて検査できなくならずに読み、その std::fs::File を出す'
+)
+mawk_path="$(command -v mawk)"
+if [ -z "$mawk_path" ]; then
+  report_skipped_cases 'PATH に mawk が無い' "${deep_nesting_labels[@]}"
+else
+  case "$mawk_path" in
+    /*) ;;
+    *) mawk_path="$PWD/$mawk_path" ;;
+  esac
+  mkdir -p "$work/mawk-as-awk-bin" && ln -s "$mawk_path" "$work/mawk-as-awk-bin/awk" || exit 1
+  [ -x "$work/mawk-as-awk-bin/awk" ] || exit 1
+
+  place_tree || exit 1
+  { nested_pub_mods_of 33 '' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:67: std::fs::File" "${deep_nesting_labels[0]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  place_tree || exit 1
+  nested_pub_mods_of 32 'pub fn g() -> std::fs::File { loop {} }' | place_case || exit 1
+  run_case deny "$r1:33: std::fs::File" "${deep_nesting_labels[1]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+fi
 
 # 読めない形
 
