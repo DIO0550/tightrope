@@ -384,10 +384,12 @@ done <<<"$exposable_spellings"
 #   指すのは、`parse_item_body` がそれを置いてから項目のキーワードを読みに進む(`parse_keyword_item`)までのあいだだけ。
 #   その後は、`parse_keyword_item` が読む mod・impl・trait・extern のブロックの本体の項目を `parse_items_in` から入れ子の
 #   `parse_item_body` が読むたびに、その項目の位置へ置き直される
-# - `parse_item_list(k, checked)`: 字句の列の k から `item_list_end` の手前までを項目の並びとして順に読む。最後の項目がちょうど
-#   `item_list_end` の手前で終われば(項目が無ければ k が `item_list_end`)、`report_doc_at_list_end(item_list_end)` を呼ぶ。
-#   checked は、並びを本体に持つ項目が pub か、照らす項目の中にあるか(ファイルの並びなら 0)で、並びの各項目を読む
-#   `parse_item` に、その項目が照らす項目の中にあるかとして渡す
+# - `parse_items_in(k, checked, scope)`: 字句の列の k(inline の mod・impl・trait・extern のブロックの本体の開き括弧)の次から
+#   その閉じ括弧の手前までを項目の並びとして順に読み、読み終えた位置で `report_doc_at_list_end` を呼び、閉じ括弧の位置を返す。checked は、
+#   並びを本体に持つ項目が pub か、照らす項目の中にあるかで、並びの各項目を読む `parse_item` に、その項目が照らす項目の中にあるかとして渡す。
+#   scope は、並びを読むあいだの `definition_scope`。ファイルの並びは `check_tokens` が、checked を 0 にして同じ順に読む
+# Why not(`parse_items_in` の並びを読むループを関数にまとめる・`parse_items_in` から `parse_item` を経て戻る再帰の経路の関数に引数か
+# ローカル変数を足す): mawk は入れ子 1 段ごとにそのぶん eval stack を多く使い、深い inline の入れ子で検査できなくなる(判定表の D135・D136)。
 # - `line_before_list_end()`: 項目の並びの終わりの手前の最後のもの(最後の字句か、並びの終わりの直前の外側の doc コメント)の
 #   行。`item_list_end` の位置に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)、無ければ `item_list_end`
 #   の 1 つ前の字句の行
@@ -396,7 +398,8 @@ done <<<"$exposable_spellings"
 #   外側の doc コメント(`outer_doc_line`)の行。k に doc コメントが無ければ 0
 # - `list_end_doc_line(k)`: 項目の並びの終わりの位置 k の直前の doc コメントのうち、出すものの行。k が並びの先頭
 #   (`is_item_list_head_at`)なら外側の doc コメントの行だけを見て、無ければ 0。そうでなければ `doc_line_at(k)`
-# - `report_doc_at_list_end(k)`: `list_end_doc_line(k)` が 0 でなければ、その行に「項目でない字句 」を出す
+# - `report_doc_at_list_end(k)`: 項目の並びを読み終えた位置 k が `item_list_end` のときだけ、
+#   `list_end_doc_line(k)` が 0 でなければ、その行に「項目でない字句 」を出す
 # - `is_item_list_head_at(k)`: 字句の列の k が項目の並びの先頭(ファイルの最初の字句か、`item_list` の印の次)か
 # - `inner_doc_out_of_place_line(k, leading)`: 字句の列の k の直前に内側の doc コメントがあり、それが並びの先頭の区間(冒頭の
 #   違反の行の決まり)より後ろなら、その行(`inner_doc_line`)。leading は、k の手前までが区間の中か。leading でも、同じ位置の
@@ -711,7 +714,8 @@ function parse_items_in(k, checked, scope,   b, saved_scope) {
   b = group_end(k)
   enclosing_list_end[b] = item_list_end
   item_list_end = b
-  parse_item_list(k + 1, checked)
+  for (k = k + 1; k < b; k++) k = parse_item(k, checked)
+  report_doc_at_list_end(k)
   item_list_end = enclosing_list_end[b]
   delete enclosing_list_end[b]
   definition_scope = saved_scope
@@ -918,6 +922,7 @@ function list_end_doc_line(k) {
   return doc_line_at(k)
 }
 function report_doc_at_list_end(k,   ln) {
+  if (k != item_list_end) return
   ln = list_end_doc_line(k)
   if (ln) report_unreadable(ln, "項目でない字句 ")
 }
@@ -948,11 +953,6 @@ function parse_item(k, inside_checked,   saved, last) {
   for (; generic_count > saved; generic_count--) forget_generic(generic_stack[generic_count])
   return last
 }
-function parse_item_list(k, checked) {
-  for (; k < item_list_end; k++) k = parse_item(k, checked)
-  if (k != item_list_end) return
-  report_doc_at_list_end(k)
-}
 function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) {
   depth = 0
   sp = 0
@@ -965,7 +965,7 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
   }
 }
 function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
-function check_tokens() {
+function check_tokens(   k) {
   split("", item_list); split("", generic)
   generic_count = 0
   unpaired_angle_reported = 0
@@ -977,7 +977,8 @@ function check_tokens() {
   if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
   definition_scope = 1
   item_list_end = ntok + 1
-  parse_item_list(1, 0)
+  for (k = 1; k < item_list_end; k++) k = parse_item(k, 0)
+  report_doc_at_list_end(k)
   report_nested_impls()
 }
 '
