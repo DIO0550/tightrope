@@ -81,6 +81,16 @@ report deny "$(verdict_of four-slashes-no-space a.rs $'////理由\nfn f() {}\n')
   "//// の直後に空白が無くても通常のコメントとして落とす"
 report deny "$(verdict_of four-slashes-bang a.rs $'////! 理由\nfn f() {}\n')" \
   "//// の後ろが ! でも通常のコメントとして落とす"
+report pass "$(verdict_of outer-doc-no-space a.rs $'///距離。\nfn f() {}\n')" \
+  "/// の直後に空白が無くても doc として通す"
+report pass "$(verdict_of outer-doc-bang a.rs $'///! 距離。\nfn f() {}\n')" \
+  "///! は外側の doc として通す"
+report pass "$(verdict_of inner-doc-slash a.rs $'//!/ 語彙。\n')" \
+  "//!/ は内側の doc として通す"
+report pass "$(verdict_of inner-doc-bang a.rs $'//!! 語彙。\n')" \
+  "//!! は内側の doc として通す"
+report deny "$(verdict_of tab-indented a.rs $'fn f() {\n\t// 理由\n}\n')" \
+  "タブで字下げした通常のコメントも落とす"
 
 mkdir -p "$work/scan-fails"
 printf 'fn f() {}\n' >"$work/scan-fails/a.rs"
