@@ -18,9 +18,9 @@
 # - R1: 本物の根で `report_bare_cd_self_location` を呼ぶ
 # - R2: 本物の根で集めた `*.sh` の一覧に、`range_samples` に並べたパス(`harness`・`.claude` の `hooks` と `skills`・
 #   `.github/scripts` の下のスクリプトと、この判定表)がすべて入っている
-# - R3: 作業ツリーの `harness` と `.claude` を写した根をカレントにして、写しの
-#   `harness/githooks/lib/comment-style-cases.sh` を `CDPATH=.` を付けて `./` の無い相対パスで走らせ、0 で終わる
-# - R4: R3 の写しの `comment-style-cases.sh` の置き場の行を素の `cd` に書き戻し、R3 と同じ走らせ方で 0 以外で終わる
+# - R3・R4: `comment-style-cases.sh` の置き場の行(`here=` で始まる行)だけを取り出し、P1・P2 と同じ呼び方で解決した置き場が、
+#   そのままなら 1 行(R3)、`CDPATH= cd` を素の `cd` に書き戻すと 2 行(R4)になる。`comment-style-cases.sh` のケースは
+#   走らせないので、その成否には左右されない。置き場の行が無ければ 0 行になり、どちらも NG になる
 # - P1・P2: `CDPATH=.` を付けて `./` の無い相対パスで呼んだスクリプトが、素の `cd` で解決した置き場は 2 行、
 #   `CDPATH= cd --` で解決した置き場は 1 行になる
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_bare_cd_self_location` を呼ぶ。
@@ -146,52 +146,11 @@ real_root_range_of() {
 report "範囲にある" "$(real_root_range_of)" \
   "R2 本物の根で集めた .sh に、harness・.claude の hooks と skills・.github/scripts の下のスクリプトとこの判定表が入っている"
 
-# 写しの根をカレントにして、写しの `harness/githooks/lib/comment-style-cases.sh` を `CDPATH=.` を付けて `./` の無い
-# 相対パスで走らせ、終了コードを出す。
-#
-# $1 写しの根
-relative_comment_style_status_of() {
-  (cd "$1" && CDPATH=. bash harness/githooks/lib/comment-style-cases.sh >/dev/null 2>&1)
-  echo "$?"
-}
-
-# 写しの `comment-style-cases.sh` の置き場の行の `CDPATH= cd --` を素の `cd --` に書き戻す(素の `cd` ならそのまま)。
-# 書き戻した後の写しに素の `cd` で置き場を解決する行が無い・読み書きできなければ 1 を返す。
-#
-# $1 写しの根
-rewrite_comment_style_self_location_to_bare_cd() {
-  local copy="$1/harness/githooks/lib/comment-style-cases.sh" rewritten bare_lines
-  rewritten="$(LC_ALL=C sed "$(spelled_out 's/^here="$(CDPATH= cd -- /here="$(@cd@ -- /')" "$copy")" || return 1
-  printf '%s\n' "$rewritten" >"$copy" || return 1
-  bare_lines="$(bare_cd_self_location_lines_of "$copy")" || return 1
-  [ -n "$bare_lines" ]
-}
-
-real_tree="$work/real"
-real_copied=no
-if mkdir -p "$real_tree" && cp -R "$repo_root/harness" "$repo_root/.claude" "$real_tree/"; then
-  real_copied=yes
-fi
-real_decision="写しを置けなかった"
-[ "$real_copied" = yes ] && real_decision="$(relative_comment_style_status_of "$real_tree")"
-report 0 "$real_decision" "R3 harness と .claude を写した根で、comment-style-cases.sh を CDPATH=. を付けて ./ の無い相対パスで走らせると 0 で終わる"
-
-bare_decision="写しを置けなかった"
-if [ "$real_copied" = yes ]; then
-  bare_decision="置き場の行を素の cd に書き戻せなかった"
-  if rewrite_comment_style_self_location_to_bare_cd "$real_tree"; then
-    bare_decision="0 以外で終わる"
-    [ "$(relative_comment_style_status_of "$real_tree")" = 0 ] && bare_decision="0 で終わる"
-  fi
-fi
-report "0 以外で終わる" "$bare_decision" \
-  "R4 R3 の写しの comment-style-cases.sh の置き場の行を素の cd に書き戻すと、R3 と同じ走らせ方で 0 以外で終わる"
-
 # 置き場を出すスクリプトを `<root>/d/s.sh` に置き、`<root>` をカレントにして `CDPATH=.` を付けて `./` の無い相対パスで
-# 走らせ、出た行の数を出す。数えられなければ `数えられない` を出す。
+# 走らせ、出た行のうち空でないものの数を出す(置き場が空なら 0)。数えられなければ `数えられない` を出す。
 #
 # $1 置くルート
-# $2 置き場を解決する行(`@cd@` の綴りのまま)
+# $2 置き場を解決する行(`@cd@` の綴りのままか、スクリプトから取り出した実物の行)
 self_location_line_count_of() {
   local root="$1" resolving="$2" output
   {
@@ -202,9 +161,15 @@ self_location_line_count_of() {
     return 0
   }
   output="$(cd "$root" && CDPATH=. bash d/s.sh)"
-  selected_line_count_of '' <<<"$output" || echo "数えられない"
+  selected_line_count_of . <<<"$output" || echo "数えられない"
 }
 
+# `comment-style-cases.sh` の置き場の行。無ければ空。
+comment_style_self_location_line="$(grep '^here=' "$here/comment-style-cases.sh")"
+report 1 "$(self_location_line_count_of "$work/r3" "$comment_style_self_location_line")" \
+  "R3 CDPATH=. を付けて ./ の無い相対パスで呼んでも、comment-style-cases.sh の置き場の行で解決した置き場は 1 行になる"
+report 2 "$(self_location_line_count_of "$work/r4" "${comment_style_self_location_line/CDPATH= cd/cd}")" \
+  "R4 comment-style-cases.sh の置き場の行を素の cd に書き戻すと、R3 と同じ呼び方で 2 行になる"
 report 2 "$(self_location_line_count_of "$work/p1" 'here="$(@cd@ "$(dirname "${BASH_SOURCE[0]}")" && pwd)"')" \
   "P1 CDPATH=. を付けて ./ の無い相対パスで呼ぶと、素の cd で解決した置き場は 2 行になる"
 report 1 "$(self_location_line_count_of "$work/p2" 'here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"')" \
