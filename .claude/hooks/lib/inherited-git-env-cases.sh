@@ -19,11 +19,13 @@
 #   `pre-push-check-test.sh`。C1 は G1 から `cases-fixtures.sh` を読む行を除いたスクリプトで、外のリポジトリが変わる(変わったことを
 #   見分けられることの対照)
 # - G3 は、`pre-push-check-test.sh` が jq を使うので、jq が無ければ飛ばす
+# - G1〜G3・C1 で受け継がせるのは `GIT_DIR` だけで、`isolate_git_env` が消すほかの変数(`GIT_WORK_TREE` など)は見ない
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_scripts_not_sourcing_fixtures_first` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `git_env_fixture_line_of` の case)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
 #   空白区切りで並べたもの
 # - D1: awk が読めないスクリプトは、読む行があっても NG にする
+# - D2: find が一覧を出してから落ちたら、一覧に出たスクリプトが読む行を持っていても NG にする
 # - R1: 本物の根で `report_scripts_not_sourcing_fixtures_first` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
 #
 # 字句で照らす規則は 1 つで、`cases-fixtures.sh` を行頭の `source` / `.` で読む行(パスは二重引用符で囲み、後ろは何も無いか
@@ -220,6 +222,7 @@ git_env_fixture_line_of() {
     fixtures-copied) printf '%s\n' 'cp "$here/cases-fixtures.sh" "$copy"' ;;
     report-only) printf '%s\n' 'source "$here/cases-report.sh" || exit 1' ;;
     fixtures-cases) printf '%s\n' 'source "$here/cases-fixtures-cases.sh" || exit 1' ;;
+    fixtures-prefixed) printf '%s\n' 'source "$here/x-cases-fixtures.sh" || exit 1' ;;
     mktemp) printf '%s\n' 'work="$(mktemp -d)" || exit 1' ;;
     *) return 1 ;;
   esac
@@ -272,6 +275,9 @@ NG a-cases.sh:2|L13 判定表・テストのスクリプトでない .sh は照�
 ok|L14 discord-notify の send-test.sh は照らさない|a-cases.sh=fixtures .claude/skills/discord-notify/send-test.sh=mktemp
 NG other/send-test.sh:2|L15 別の場所の send-test.sh は照らす|a-cases.sh=fixtures other/send-test.sh=mktemp
 NG|L16 判定表・テストのスクリプトが 1 本も無い根は NG|lib/detector.sh=mktemp
+NG a-cases.sh:2|L17 mktemp も cases-fixtures.sh を読む行も無ければ、最後の行で NG|a-cases.sh=report-only
+NG a-cases.sh:3|L18 名前が cases-fixtures.sh で終わる別の lib を読むだけなら NG|a-cases.sh=fixtures-prefixed,mktemp
+NG .claude/skills/other/send-test.sh:2|L19 .claude/skills の下の別の send-test.sh は照らす|a-cases.sh=fixtures .claude/skills/other/send-test.sh=mktemp
 FIXTURES_SOURCING_CASES
 report_cases_ran FIXTURES_SOURCING_CASES "$cases_before"
 
@@ -281,6 +287,13 @@ if place_fixtures_sourcing_scripts a-cases.sh=fixtures "$work/unreadable" &&
   decision="$(PATH="$awk_prefix$PATH" reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$work/unreadable" D 2>/dev/null)"
 fi
 report NG "$decision" "D1 読めないスクリプトは、cases-fixtures.sh を読む行があっても NG"
+
+decision='スクリプトか、一覧を出してから落ちる find を置けなかった'
+if place_fixtures_sourcing_scripts a-cases.sh=fixtures "$work/half-listed" &&
+  find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  decision="$(PATH="$find_prefix$PATH" reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$work/half-listed" D)"
+fi
+report NG "$decision" "D2 一覧を出してから find が落ちれば、一覧に出たスクリプトが cases-fixtures.sh を読んでいても NG"
 
 report_scripts_not_sourcing_fixtures_first "$repo_root" R1
 
