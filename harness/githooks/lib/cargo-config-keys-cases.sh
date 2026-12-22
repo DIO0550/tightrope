@@ -22,6 +22,7 @@
 # `test-file-path.sh` の末尾に、`test_file_path_awk` の頭へ `{}` を含む awk のコメント行を足す代入を書き足して呼ぶ。
 # C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
 # (`status_with_mention_count_of`)。
+# E6 は、E2 が置く失敗する awk を PATH の先頭に足した環境で、`run_with_root` で呼ぶ。
 # 見出し「落とす形: 出す理由と、行の中身」の下の C67〜C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
@@ -601,6 +602,10 @@ printf '[alias]\nb = "build"\n' >"$work/outer/.cargo/config.toml" || exit 1
 ln -s ../outer "$tree/linked" || exit 1
 run_case miss '' 'M2 .cargo 以外の名前のディレクトリへのリンクは辿らない' run_with_root "$tree"
 
+place_tree || exit 1
+mkdir "$config_toml" || exit 1
+run_case miss '' 'M3 .cargo/config.toml がディレクトリなら見ない' run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -613,6 +618,12 @@ cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+rm -r "$tree/.cargo" || exit 1
+ln -s ../missing "$tree/.cargo" || exit 1
+PATH="$failing_awk_prefix$PATH" run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
+  'E6 設定ファイルが無く .cargo のリンクだけがある木でも、awk が落ちれば、走査に失敗したことを出して検査できない' run_with_root "$tree"
 
 place_tree || exit 1
 run_without_neighbor_case test-file-path.sh \
