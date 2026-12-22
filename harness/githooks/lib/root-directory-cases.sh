@@ -16,7 +16,7 @@
 
 set -uo pipefail
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/root-directory.sh" || exit 1

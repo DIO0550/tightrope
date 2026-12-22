@@ -3,9 +3,9 @@
 # 決まった名前のものが根の下に無いかを、中身を読まずに名前だけで照らす検査が共有する本体 `show_files_by_name`。何を・なぜ
 # 落とすか・避け方・置き場所は、呼ぶ検査の冒頭が持つ。
 #
-# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを `<パス> を読み込めません` で
-# 標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて
-# 出す)。
+# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。この lib の置き場への `cd` に失敗したら、読み込まずに 1 を返す。
+# 読み込めなければ、そのパスを `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は
+# `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて出す)。
 #
 # 使う側(どれも source し、標準エラーの理由の頭・見出し・根・名前の一覧を渡して `show_files_by_name` を呼ぶ)
 # - toolchain-files.sh: rustup の toolchain ファイルの名前を渡す
@@ -20,7 +20,7 @@
 #   2 つをまとめて直す)
 # - 名前の違うディレクトリへのシンボリックリンクの下(`find` は辿らない)
 
-files_by_name_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+files_by_name_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
 . "$files_by_name_dir/root-directory.sh" ||
   { printf '%s を読み込めません\n' "$files_by_name_dir/root-directory.sh" >&2; return 1; }
 

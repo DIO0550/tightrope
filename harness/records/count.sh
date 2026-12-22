@@ -39,7 +39,7 @@
 # 標準エラーへ出して exit 2。
 # 記録(`pr-*.md`)が 1 本も無いときは、--ratchet のほかは awk が記録を開けずに exit 2。
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "count: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/../githooks/lib/inherited-shell-state.sh" || { echo "count: $here/../githooks/lib/inherited-shell-state.sh を読み込めない" >&2; exit 2; }
 reset_inherited_shell_state count || exit 2
 set -euo pipefail

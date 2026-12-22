@@ -9,7 +9,7 @@
 # 読まれない実行環境があり、タイムアウトしても通る。ゲートは層 2 と層 1 にある。
 #
 # 終了コード: 検査が落ちたら 2（コマンドを止め、stderr を Claude に返す）。それ以外は 0。
-hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 0
 command . "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
 reset_inherited_shell_settings || exit 0
 set -uo pipefail

@@ -51,7 +51,7 @@
 
 set -uo pipefail
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 repo_root="$(cd "$here/../../.." && pwd)"
 script="$here/driver-public-api.sh"
 
@@ -1677,6 +1677,143 @@ place_tree || exit 1
 printf 'impl!();\nfn x() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:2: fn"$'\n'"$r1:2: x"$'\n'"$r1:3: std::fs::File" \
   'D148 impl の後ろに ! の続く形(impl!();<改行>fn x() {})は、! が続いても impl の項目と読み、読めない形(項目の位置のマクロ)を出さず、見出しを次の行の { まで読んで、その fn と x を impl の見出しとして照らして出し、その後ろの行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir" \
+  'D149 impl の本体の pub でない trait(impl CodebaseError { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } })は照らす項目の中にある trait と読み、見出しの std::fs::File と、中の fn の戻り値の std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait Outer { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir" \
+  'D150 pub な trait の中の pub でない trait(pub trait Outer { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } })は照らす項目の中にある trait と読み、見出しの std::fs::File と、中の fn の戻り値の std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub unsafe extern "C" { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir" \
+  'D151 pub な extern のブロックの中の pub でない trait(pub unsafe extern "C" { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } })は照らす項目の中にある trait と読み、見出しの std::fs::File と、中の fn の戻り値の std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { trait Outer { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir" \
+  'D152 impl の本体の pub でない trait の中の pub でない trait(impl CodebaseError { trait Outer { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } } })は、照らす項目の中にある trait の中にあるので照らす項目の中にある trait と読み、見出しの std::fs::File と、中の fn の戻り値の std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { unsafe extern "C" { fn f() -> std::fs::File; } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D153 impl の本体の pub でない extern のブロック(impl CodebaseError { unsafe extern "C" { fn f() -> std::fs::File; } })は照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub trait Outer { unsafe extern "C" { fn f() -> std::fs::File; } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D154 pub な trait の中の pub でない extern のブロック(pub trait Outer { unsafe extern "C" { fn f() -> std::fs::File; } })は照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub unsafe extern "C" { unsafe extern "C" { fn f() -> std::fs::File; } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D155 pub な extern のブロックの中の pub でない extern のブロック(pub unsafe extern "C" { unsafe extern "C" { fn f() -> std::fs::File; } })は照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { trait Outer { unsafe extern "C" { fn f() -> std::fs::File; } } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D156 impl の本体の pub でない trait の中の pub でない extern のブロック(impl CodebaseError { trait Outer { unsafe extern "C" { fn f() -> std::fs::File; } } })は、照らす項目の中にある trait の中にあるので照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { unsafe extern "C" { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::ReadDir" \
+  'D157 impl の本体の pub でない extern のブロックの中の pub でない trait(impl CodebaseError { unsafe extern "C" { trait Tr: std::fs::File { fn f() -> std::fs::ReadDir; } } })は、照らす項目の中にある extern のブロックの中にあるので照らす項目の中にある trait と読み、見出しの std::fs::File と、中の fn の戻り値の std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { unsafe extern "C" { unsafe extern "C" { fn f() -> std::fs::File; } } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D158 impl の本体の pub でない extern のブロックの中の pub でない extern のブロック(impl CodebaseError { unsafe extern "C" { unsafe extern "C" { fn f() -> std::fs::File; } } })は、照らす項目の中にある extern のブロックの中にあるので照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { trait Tr<T> { async fn f(); fn g<U>(); } }' || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: impl Future"$'\n'"$r1:1: 型引数 U" \
+  'D159 impl の本体の pub でない trait(impl CodebaseError { trait Tr<T> { async fn f(); fn g<U>(); } })は照らす項目の中にある trait と読み、見出しの 型引数 T と、中の async の fn の impl Future と、中の fn の 型引数 U を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait Tr {
+const A: std::fs::File;
+type T: std::fs::Metadata = std::fs::ReadDir;
+}
+unsafe extern "C" {
+static B: std::fs::File;
+}
+}
+RS
+run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::Metadata"$'\n'"$r1:4: std::fs::ReadDir"$'\n'"$r1:7: std::fs::File" \
+  'D160 impl の本体の pub でない trait の中の関連 const と関連型と、impl の本体の pub でない extern のブロックの中の static(impl CodebaseError {<改行>trait Tr {<改行>const A: std::fs::File;<改行>type T: std::fs::Metadata = std::fs::ReadDir;<改行>}<改行>unsafe extern "C" {<改行>static B: std::fs::File;<改行>}<改行>})は、照らす項目の中にある trait・extern のブロックの中の pub でない項目として照らし、関連 const の型の std::fs::File と、関連型の境界の std::fs::Metadata と右辺の std::fs::ReadDir と、static の型の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait A { trait B { trait C: std::fs::File { fn f() -> std::fs::ReadDir; } } }
+trait D { trait E { unsafe extern "C" { fn g() -> std::fs::File; } } }
+unsafe extern "C" { unsafe extern "C" { unsafe extern "C" { fn h() -> std::fs::File; } } }
+}
+RS
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:2: std::fs::ReadDir"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File" \
+  'D161 impl の本体に 3 段に入れ子にした pub でない trait・extern のブロック(impl CodebaseError {<改行>trait A { trait B { trait C: std::fs::File { fn f() -> std::fs::ReadDir; } } }<改行>trait D { trait E { unsafe extern "C" { fn g() -> std::fs::File; } } }<改行>unsafe extern "C" { unsafe extern "C" { unsafe extern "C" { fn h() -> std::fs::File; } } }<改行>})は、どの段も照らす項目の中にある trait・extern のブロックの中にあるので、最も内側の trait・extern のブロックも照らす項目の中にあると読み、2 行目の見出しの std::fs::File と中の fn の戻り値の std::fs::ReadDir と、3 行目・4 行目の中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { unsafe extern "C" { async fn f(); fn g<U>(); } }' || exit 1
+run_case deny "$r1:1: impl Future"$'\n'"$r1:1: 型引数 U" \
+  'D162 impl の本体の pub でない extern のブロックの中の、async の fn と型引数を宣言した fn(impl CodebaseError { unsafe extern "C" { async fn f(); fn g<U>(); } })は、照らす項目の中にある extern のブロックの中の fn として照らし、async の fn の impl Future と、型引数 U を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern { fn f() -> std::fs::File; }
+unsafe extern { fn g() -> std::fs::File; }
+}
+pub trait Tr {
+extern { fn h() -> std::fs::File; }
+unsafe extern { fn i() -> std::fs::File; }
+}
+RS
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: std::fs::File" \
+  'D163 impl の本体と pub な trait の中の、ABI の文字列の無い extern のブロック(impl CodebaseError {<改行>extern { fn f() -> std::fs::File; }<改行>unsafe extern { fn g() -> std::fs::File; }<改行>}<改行>pub trait Tr {<改行>extern { fn h() -> std::fs::File; }<改行>unsafe extern { fn i() -> std::fs::File; }<改行>})は照らす項目の中にある extern のブロックと読み、中の pub でない fn の戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Outer {
+trait Tr: std::fs::File { fn f() -> std::fs::File; }
+unsafe extern "C" { fn g() -> std::fs::File; }
+}
+unsafe extern "C" {
+trait Tr: std::fs::File { fn h() -> std::fs::File; }
+unsafe extern "C" { fn i() -> std::fs::File; }
+}
+pub fn j() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:9: std::fs::File" \
+  'D164 pub でない trait と pub でない extern のブロックの中の、pub でない trait・extern のブロック(trait Outer {<改行>trait Tr: std::fs::File { fn f() -> std::fs::File; }<改行>unsafe extern "C" { fn g() -> std::fs::File; }<改行>}<改行>unsafe extern "C" {<改行>trait Tr: std::fs::File { fn h() -> std::fs::File; }<改行>unsafe extern "C" { fn i() -> std::fs::File; }<改行>}<改行>pub fn j() -> std::fs::File { loop {} })は照らす項目の中にあると読まず、見出しの std::fs::File も中の fn の戻り値の std::fs::File も出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { trait Tr where Self: std::fs::File { fn f(); } }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D165 impl の本体の pub でない trait の見出しの where 節(impl CodebaseError { trait Tr where Self: std::fs::File { fn f(); } })は、照らす項目の中にある trait の見出しとして照らし、where 節の std::fs::File を出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -3828,6 +3965,332 @@ printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 printf 'a::b::c\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
 run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(項目でない字句 a)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 b)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 c)" \
   'R351 r2 を r1 より先に読んだときも(r1 を先に読んだときは R348 が受け持つ)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r2 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r1 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub unsafe extern "C" {
+extern 'C' const A: std::fs::File = loop {};
+extern 'C' static B: std::fs::File;
+extern 'C' struct S(pub std::fs::File);
+extern 'C' union U { pub f: std::fs::File }
+extern 'C' enum E { V(std::fs::File) }
+extern 'C' trait Tr { fn f() -> std::fs::File; }
+extern 'C' use std::fs::File;
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:8: 読めない形(項目でない字句 extern)"$'\n'"$r1:8: File" \
+  "R352 pub な extern のブロックの中の、ABI の位置が文字で後ろが fn でない項目のキーワード(const・static・struct・union・enum・trait・use)の extern(pub unsafe extern \"C\" {<改行>extern 'C' const A: std::fs::File = loop {};<改行>extern 'C' static B: std::fs::File;<改行>extern 'C' struct S(pub std::fs::File);<改行>extern 'C' union U { pub f: std::fs::File }<改行>extern 'C' enum E { V(std::fs::File) }<改行>extern 'C' trait Tr { fn f() -> std::fs::File; }<改行>extern 'C' use std::fs::File;<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から次の項目として読んで pub な extern のブロックの中の項目として照らし、const・static の型と、struct・union・enum のフィールドの型と、trait の中の fn の戻り値の std::fs::File と、use の葉の File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' pub const A: std::fs::File = loop {};
+extern 'C' pub static B: std::fs::File = loop {};
+extern 'C' pub struct S(pub std::fs::File);
+extern 'C' pub union U { pub f: std::fs::File }
+extern 'C' pub enum E { V(std::fs::File) }
+extern 'C' pub trait Tr { fn f() -> std::fs::File; }
+extern 'C' pub use std::fs::File;
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: File" \
+  "R353 ファイルの直下の、ABI の位置が文字で後ろに可視性と fn でない項目のキーワード(const・static・struct・union・enum・trait・use)の続く extern(extern 'C' pub const A: std::fs::File = loop {};<改行>extern 'C' pub static B: std::fs::File = loop {};<改行>extern 'C' pub struct S(pub std::fs::File);<改行>extern 'C' pub union U { pub f: std::fs::File }<改行>extern 'C' pub enum E { V(std::fs::File) }<改行>extern 'C' pub trait Tr { fn f() -> std::fs::File; }<改行>extern 'C' pub use std::fs::File;)は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、extern の後ろの可視性を次の項目に付けて pub な項目と読み、const・static の型と、struct・union・enum のフィールドの型と、trait の中の fn の戻り値の std::fs::File と、pub use の葉の File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' type T = std::fs::File;
+extern 'C' impl std::fs::File {}
+extern 'C' mod m { pub fn f() -> std::fs::File { loop {} } }
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File" \
+  "R354 ファイルの直下の、ABI の位置が文字で後ろが type・impl・mod の extern(extern 'C' type T = std::fs::File;<改行>extern 'C' impl std::fs::File {}<改行>extern 'C' mod m { pub fn f() -> std::fs::File { loop {} } })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から次の項目として読んで、type の右辺と、impl の self の型と、inline の mod の中の pub な fn の戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' mod tests {}
+extern 'C' struct Result;
+extern 'C' use std::io::Result;
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 許可表の名前を定義した項目 Result"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result" \
+  "R355 ファイルの直下の、ABI の位置が文字で後ろが mod・struct・use の extern(extern 'C' mod tests {}<改行>extern 'C' struct Result;<改行>extern 'C' use std::io::Result;)は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から次の項目として読んで、cfg(test) の無い、テストのパスに当たる mod と、許可表の名前を定義した項目 Result と、許可表と違うパスへ結んだ名前 Result も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' const A: std::fs::File = loop {};
+extern 'C' static B: std::fs::File;
+extern 'C' struct S(pub std::fs::File);
+extern 'C' union U { pub f: std::fs::File }
+extern 'C' enum E { V(std::fs::File) }
+extern 'C' trait Tr { fn f() -> std::fs::File; }
+extern 'C' use std::fs::File;
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:8: std::fs::File" \
+  "R356 ファイルの直下の、ABI の位置が文字で後ろが fn でない項目のキーワード(const・static・struct・union・enum・trait・use)の extern(extern 'C' const A: std::fs::File = loop {};<改行>extern 'C' static B: std::fs::File;<改行>extern 'C' struct S(pub std::fs::File);<改行>extern 'C' union U { pub f: std::fs::File }<改行>extern 'C' enum E { V(std::fs::File) }<改行>extern 'C' trait Tr { fn f() -> std::fs::File; }<改行>extern 'C' use std::fs::File;)は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)だけを出し、その次の字句から読んだ次の項目を pub でない項目と読んで照らさず、最後の行の pub な fn の戻り値の std::fs::File は出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern b"C" fn f() -> std::fs::File { loop {} }
+extern c"C" fn g() -> std::fs::File { loop {} }
+extern C fn h() -> std::fs::File { loop {} }
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File" \
+  'R357 impl の本体の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(impl CodebaseError {<改行>extern b"C" fn f() -> std::fs::File { loop {} }<改行>extern c"C" fn g() -> std::fs::File { loop {} }<改行>extern C fn h() -> std::fs::File { loop {} }<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn を impl の本体の項目として照らして戻り値の std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tr {
+extern b"C" fn f() -> std::fs::File;
+extern c"C" fn g() -> std::fs::File;
+extern C fn h() -> std::fs::File;
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File" \
+  'R358 pub な trait の中の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(pub trait Tr {<改行>extern b"C" fn f() -> std::fs::File;<改行>extern c"C" fn g() -> std::fs::File;<改行>extern C fn h() -> std::fs::File;<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn を pub な trait の中の項目として照らして戻り値の std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub unsafe extern "C" {
+extern b"C" fn f() -> std::fs::File;
+extern c"C" fn g() -> std::fs::File;
+extern C fn h() -> std::fs::File;
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File" \
+  'R359 pub な extern のブロックの中の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(pub unsafe extern "C" {<改行>extern b"C" fn f() -> std::fs::File;<改行>extern c"C" fn g() -> std::fs::File;<改行>extern C fn h() -> std::fs::File;<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn を pub な extern のブロックの中の項目として照らして戻り値の std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+unsafe extern "C" {
+extern b"C" fn f() -> std::fs::File;
+extern c"C" fn g() -> std::fs::File;
+extern C fn h() -> std::fs::File;
+type T = std::fs::ReadDir;
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::ReadDir" \
+  'R360 pub でない extern のブロックの中の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(unsafe extern "C" {<改行>extern b"C" fn f() -> std::fs::File;<改行>extern c"C" fn g() -> std::fs::File;<改行>extern C fn h() -> std::fs::File;<改行>type T = std::fs::ReadDir;<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn は照らさず、同じ並びの fn の後ろの type の右辺の std::fs::ReadDir は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+extern b"C" fn f() -> std::fs::File;
+extern c"C" fn g() -> std::fs::File;
+extern C fn h() -> std::fs::File;
+type T = std::fs::ReadDir;
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::ReadDir" \
+  'R361 pub でない trait の中の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(trait Tr {<改行>extern b"C" fn f() -> std::fs::File;<改行>extern c"C" fn g() -> std::fs::File;<改行>extern C fn h() -> std::fs::File;<改行>type T = std::fs::ReadDir;<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn は照らさず、同じ並びの fn の後ろの type の右辺の std::fs::ReadDir は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError { mod m {
+extern b"C" fn f() -> std::fs::File { loop {} }
+extern c"C" fn g() -> std::fs::File { loop {} }
+extern C fn h() -> std::fs::File { loop {} }
+type T = std::fs::ReadDir;
+} }
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::ReadDir" \
+  'R362 impl の中に置いた inline の mod の本体の、ABI の位置がバイト文字列・C 文字列・識別子の extern の fn(impl CodebaseError { mod m {<改行>extern b"C" fn f() -> std::fs::File { loop {} }<改行>extern c"C" fn g() -> std::fs::File { loop {} }<改行>extern C fn h() -> std::fs::File { loop {} }<改行>type T = std::fs::ReadDir;<改行>} })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn は照らさず、同じ並びの fn の後ろの type の右辺の std::fs::ReadDir は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern b"C" pub fn f() -> std::fs::File { loop {} }
+extern c"C" pub fn g() -> std::fs::File { loop {} }
+extern C pub fn h() -> std::fs::File { loop {} }
+extern b"C" pub(crate) fn i() -> std::fs::File { loop {} }
+extern c"C" pub(crate) fn j() -> std::fs::File { loop {} }
+extern C pub(crate) fn k() -> std::fs::File { loop {} }
+extern 'C' pub(crate) fn l() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 C)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 C)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: std::fs::File" \
+  "R363 ファイルの直下の、ABI の位置がバイト文字列・C 文字列・識別子で後ろに pub か pub(crate) の続く extern と、ABI の位置が文字で後ろに pub(crate) の続く extern(extern b\"C\" pub fn f() -> std::fs::File { loop {} }<改行>extern c\"C\" pub fn g() -> std::fs::File { loop {} }<改行>extern C pub fn h() -> std::fs::File { loop {} }<改行>extern b\"C\" pub(crate) fn i() -> std::fs::File { loop {} }<改行>extern c\"C\" pub(crate) fn j() -> std::fs::File { loop {} }<改行>extern C pub(crate) fn k() -> std::fs::File { loop {} }<改行>extern 'C' pub(crate) fn l() -> std::fs::File { loop {} })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)・(項目でない字句 CHAR)の 1 つと (項目でない字句 extern)を出し、extern の後ろの可視性を次の項目に付けて、次の項目を pub な fn と読んで戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern b"C" async fn f<T>(x: std::fs::File) {}
+extern c"C" async fn g<T>(x: std::fs::File) {}
+extern C async fn h<T>(x: std::fs::File) {}
+extern 'C' async fn i<T>(x: std::fs::File) {}
+extern b"C" fn j<T>(x: std::fs::File) {}
+extern b"C" unsafe fn k() -> std::fs::File { loop {} }
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: impl Future"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: impl Future"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 C)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: impl Future"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: impl Future"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 型引数 T"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: std::fs::File" \
+  "R364 impl の本体の、ABI の位置がバイト文字列・C 文字列・識別子・文字で後ろに async の続く extern と、ABI の位置がバイト文字列で後ろに fn か unsafe の続く extern(impl CodebaseError {<改行>extern b\"C\" async fn f<T>(x: std::fs::File) {}<改行>extern c\"C\" async fn g<T>(x: std::fs::File) {}<改行>extern C async fn h<T>(x: std::fs::File) {}<改行>extern 'C' async fn i<T>(x: std::fs::File) {}<改行>extern b\"C\" fn j<T>(x: std::fs::File) {}<改行>extern b\"C\" unsafe fn k() -> std::fs::File { loop {} }<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)・(項目でない字句 CHAR)の 1 つと (項目でない字句 extern)を出し、extern の後ろの async・unsafe を次の項目の修飾子として飛ばして、次の項目の fn を impl の本体の項目として照らし、async の行の impl Future と、型引数を宣言した行の 型引数 T と、それぞれの行の引数・戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub extern b"C" fn f() -> std::fs::File { loop {} }
+pub extern c"C" fn g() -> std::fs::File { loop {} }
+pub extern 'C' const A: std::fs::File = loop {};
+pub fn h() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File" \
+  "R365 可視性の付いた、ABI の位置がバイト文字列・C 文字列の extern の fn と、ABI の位置が文字の extern の const(pub extern b\"C\" fn f() -> std::fs::File { loop {} }<改行>pub extern c\"C\" fn g() -> std::fs::File { loop {} }<改行>pub extern 'C' const A: std::fs::File = loop {};)は extern の修飾子と読まず、extern の前の可視性を次の項目に付けないので、それぞれの行の 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 CHAR)の 1 つと (項目でない字句 extern)だけを出し、最後の行の pub な fn の戻り値の std::fs::File は出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait Tr {
+extern 'C' fn a() -> std::fs::File;
+extern b"C" fn b() -> std::fs::File;
+extern c"C" fn c() -> std::fs::File;
+extern C fn d() -> std::fs::File;
+}
+unsafe extern "C" {
+extern 'C' fn e() -> std::fs::File;
+extern b"C" fn f() -> std::fs::File;
+extern c"C" fn g() -> std::fs::File;
+extern C fn h() -> std::fs::File;
+}
+}
+RS
+run_case deny "$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 C)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:9: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:9: 読めない形(項目でない字句 extern)"$'\n'"$r1:9: std::fs::File"$'\n'"$r1:10: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: std::fs::File"$'\n'"$r1:11: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:11: 読めない形(項目でない字句 extern)"$'\n'"$r1:11: std::fs::File"$'\n'"$r1:12: 読めない形(項目でない字句 C)"$'\n'"$r1:12: 読めない形(項目でない字句 extern)"$'\n'"$r1:12: std::fs::File" \
+  "R366 impl の本体の pub でない trait と pub でない extern のブロックの中の、ABI の位置が文字・バイト文字列・C 文字列・識別子の extern の fn(impl CodebaseError {<改行>trait Tr {<改行>extern 'C' fn a() -> std::fs::File;<改行>extern b\"C\" fn b() -> std::fs::File;<改行>extern c\"C\" fn c() -> std::fs::File;<改行>extern C fn d() -> std::fs::File;<改行>}<改行>unsafe extern \"C\" {<改行>extern 'C' fn e() -> std::fs::File;<改行>extern b\"C\" fn f() -> std::fs::File;<改行>extern c\"C\" fn g() -> std::fs::File;<改行>extern C fn h() -> std::fs::File;<改行>}<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、次の項目の fn を照らす項目の中にある trait・extern のブロックの中の項目として照らして戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+#[cfg(test)] extern 'C' mod tests {}
+impl CodebaseError {
+async extern b"C" fn f() {}
+async extern 'C' fn g() {}
+async extern c"C" fn h() {}
+async extern C fn i() {}
+async fn j() {}
+}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 C)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: impl Future" \
+  "R367 ABI の位置が文字の extern の前の属性(#[cfg(test)] extern 'C' mod tests {})と、impl の本体の、ABI の位置がバイト文字列・文字・C 文字列・識別子の extern の前の async(impl CodebaseError {<改行>async extern b\"C\" fn f() {}<改行>async extern 'C' fn g() {}<改行>async extern c\"C\" fn h() {}<改行>async extern C fn i() {}<改行>async fn j() {}<改行>})は次の項目に付けず、1 行目に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)と cfg(test) の無い、テストのパスに当たる mod を出し、async extern の行には 読めない形(項目でない字句 BSTR)・(項目でない字句 CHAR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)だけを出して impl Future を出さず、同じ impl の本体の async の fn の行の impl Future は出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"impl CodebaseError { extern 'C' const A: std::fs::File = loop {}; }" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File" \
+  "R368 impl の本体の、ABI の位置が文字で後ろが const の extern(impl CodebaseError { extern 'C' const A: std::fs::File = loop {}; })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から読んだ次の項目の const を impl の本体の項目として照らして型の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' pub(crate) const A: std::fs::File = loop {};
+pub unsafe extern "C" {
+extern b"C" const B: std::fs::File = loop {};
+}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File" \
+  "R369 ファイルの直下の、ABI の位置が文字で後ろに pub(crate) と const の続く extern と、pub な extern のブロックの中の、ABI の位置がバイト文字列で後ろが const の extern(extern 'C' pub(crate) const A: std::fs::File = loop {};<改行>pub unsafe extern \"C\" {<改行>extern b\"C\" const B: std::fs::File = loop {};<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 BSTR)の 1 つと (項目でない字句 extern)を出し、1 行目は extern の後ろの可視性を次の項目に付けて pub な const と読み、3 行目は pub な extern のブロックの中の項目として照らして、どちらも const の型の std::fs::File を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait Tr {
+extern 'C' const A: std::fs::File;
+extern 'C' static B: std::fs::File;
+extern 'C' struct S(pub std::fs::File);
+}
+unsafe extern "C" {
+extern 'C' const C: std::fs::File;
+extern 'C' static D: std::fs::File;
+extern 'C' struct T(pub std::fs::File);
+}
+}
+RS
+run_case deny "$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:8: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:8: 読めない形(項目でない字句 extern)"$'\n'"$r1:8: std::fs::File"$'\n'"$r1:9: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:9: 読めない形(項目でない字句 extern)"$'\n'"$r1:9: std::fs::File"$'\n'"$r1:10: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: std::fs::File" \
+  "R370 impl の本体の pub でない trait と pub でない extern のブロックの中の、ABI の位置が文字で後ろが const・static・struct の extern(impl CodebaseError {<改行>trait Tr {<改行>extern 'C' const A: std::fs::File;<改行>extern 'C' static B: std::fs::File;<改行>extern 'C' struct S(pub std::fs::File);<改行>}<改行>unsafe extern \"C\" {<改行>extern 'C' const C: std::fs::File;<改行>extern 'C' static D: std::fs::File;<改行>extern 'C' struct T(pub std::fs::File);<改行>}<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から読んだ次の項目を照らす項目の中にある trait・extern のブロックの中の項目として照らして、const・static の型と、struct のフィールドの型の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern b"C" pub(self) fn f() -> std::fs::File { loop {} }
+extern c"C" pub(super) fn g() -> std::fs::File { loop {} }
+extern C pub(in crate) fn h() -> std::fs::File { loop {} }
+extern 'C' pub(in crate::x) fn i() -> std::fs::File { loop {} }
+extern 'C' pub(self) const A: std::fs::File = loop {};
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 C)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File" \
+  "R371 ファイルの直下の、ABI の位置がバイト文字列・C 文字列・識別子・文字で後ろに pub(self)・pub(super)・pub(in crate)・pub(in crate::x) の続く extern(extern b\"C\" pub(self) fn f() -> std::fs::File { loop {} }<改行>extern c\"C\" pub(super) fn g() -> std::fs::File { loop {} }<改行>extern C pub(in crate) fn h() -> std::fs::File { loop {} }<改行>extern 'C' pub(in crate::x) fn i() -> std::fs::File { loop {} }<改行>extern 'C' pub(self) const A: std::fs::File = loop {};)は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 BSTR)・(項目でない字句 CSTR)・(項目でない字句 C)・(項目でない字句 CHAR)の 1 つと (項目でない字句 extern)を出し、extern の後ろの可視性を次の項目に付けて、次の項目を pub な fn・const と読み、fn の戻り値と const の型の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' #[cfg(test)] mod tests {}
+extern 'C' mod tests {}
+extern b"C" #[a] pub fn f() -> std::fs::File { loop {} }
+impl CodebaseError {
+extern C #[a] fn g() -> std::fs::File { loop {} }
+}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 C)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File" \
+  "R372 ABI の位置が文字・バイト文字列・識別子の extern の後ろの属性(extern 'C' #[cfg(test)] mod tests {}<改行>extern 'C' mod tests {}<改行>extern b\"C\" #[a] pub fn f() -> std::fs::File { loop {} }<改行>impl CodebaseError {<改行>extern C #[a] fn g() -> std::fs::File { loop {} }<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 BSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、属性をその次の字句から読んだ次の項目に付けるので、1 行目の cfg(test) の付いた mod には cfg(test) の無い、テストのパスに当たる mod を出さず、属性の無い 2 行目の mod には出し、3 行目の pub な fn と impl の本体の fn の戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern 'C' pub unsafe extern "C" { fn f() -> std::fs::File; }
+impl CodebaseError {
+extern 'C' unsafe extern "C" { fn g() -> std::fs::File; }
+}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File" \
+  "R373 ファイルの直下と impl の本体の、ABI の位置が文字で後ろに extern のブロックの続く extern(extern 'C' pub unsafe extern \"C\" { fn f() -> std::fs::File; }<改行>impl CodebaseError {<改行>extern 'C' unsafe extern \"C\" { fn g() -> std::fs::File; }<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、その次の字句から読んだ extern のブロックを、1 行目は pub な extern のブロック、3 行目は照らす項目の中にある extern のブロックと読んで、中の pub でない fn の戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern 'C' unsafe fn a() -> std::fs::File { loop {} }
+extern 'C' safe fn b() -> std::fs::File { loop {} }
+extern 'C' const fn c() -> std::fs::File { loop {} }
+extern c"C" unsafe fn d() -> std::fs::File { loop {} }
+extern c"C" safe fn e() -> std::fs::File { loop {} }
+extern c"C" const fn f() -> std::fs::File { loop {} }
+extern C unsafe fn g() -> std::fs::File { loop {} }
+extern C safe fn h() -> std::fs::File { loop {} }
+extern C const fn i() -> std::fs::File { loop {} }
+}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: 読めない形(項目でない字句 C)"$'\n'"$r1:8: 読めない形(項目でない字句 extern)"$'\n'"$r1:8: std::fs::File"$'\n'"$r1:9: 読めない形(項目でない字句 C)"$'\n'"$r1:9: 読めない形(項目でない字句 extern)"$'\n'"$r1:9: std::fs::File"$'\n'"$r1:10: 読めない形(項目でない字句 C)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: std::fs::File" \
+  "R374 impl の本体の、ABI の位置が文字・C 文字列・識別子で後ろに unsafe・safe・const の続く extern(impl CodebaseError {<改行>extern 'C' unsafe fn a() -> std::fs::File { loop {} }<改行>extern 'C' safe fn b() -> std::fs::File { loop {} }<改行>extern 'C' const fn c() -> std::fs::File { loop {} }<改行>extern c\"C\" unsafe fn d() -> std::fs::File { loop {} }<改行>extern c\"C\" safe fn e() -> std::fs::File { loop {} }<改行>extern c\"C\" const fn f() -> std::fs::File { loop {} }<改行>extern C unsafe fn g() -> std::fs::File { loop {} }<改行>extern C safe fn h() -> std::fs::File { loop {} }<改行>extern C const fn i() -> std::fs::File { loop {} }<改行>})は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 CSTR)・(項目でない字句 C)の 1 つと (項目でない字句 extern)を出し、extern の後ろの unsafe・safe・const を次の項目の修飾子として飛ばして、次の項目の fn を impl の本体の項目として照らし、戻り値の std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+extern 'C' const A: std::fs::File = loop {};
+extern 'C' static B: std::fs::File = loop {};
+}
+trait Tr {
+extern 'C' const C: std::fs::File;
+extern 'C' static D: std::fs::File;
+}
+unsafe extern "C" {
+extern 'C' const E: std::fs::File;
+extern 'C' static F: std::fs::File;
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:11: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:11: 読めない形(項目でない字句 extern)"$'\n'"$r1:13: std::fs::File" \
+  "R375 inline の mod の本体と、pub でない trait・pub でない extern のブロックの中の、ABI の位置が文字で後ろが const・static の extern(mod m {<改行>extern 'C' const A: std::fs::File = loop {};<改行>extern 'C' static B: std::fs::File = loop {};<改行>}<改行>trait Tr {<改行>extern 'C' const C: std::fs::File;<改行>extern 'C' static D: std::fs::File;<改行>}<改行>unsafe extern \"C\" {<改行>extern 'C' const E: std::fs::File;<改行>extern 'C' static F: std::fs::File;<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)だけを出し、その次の字句から読んだ次の項目を pub でない項目と読んで照らさず、最後の行の pub な fn の戻り値の std::fs::File は出す" \
   run_with_root "$tree"
 
 # 検査できない

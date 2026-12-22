@@ -48,9 +48,10 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-report-cases-cases.sh` | `harness/githooks/pre-push` | `cases-report-cases.sh` の判定表。判定表を並べた一覧がパイプの容量を何倍も超えても、写しの相手役の照合を取り違えないか、狙った判定(got=)で落ちるかを見る |
 | `lib/table-sourcing-cases-cases.sh` | `harness/githooks/pre-push` | `table-sourcing-cases.sh` の判定表。判定表を並べた一覧と `chained-conditions-cases.sh` の出力がパイプの容量を超えても、写しの照合と走らせ方の判定を取り違えないか、狙った判定(got=)で落ちるかを見る |
 | `lib/exit-trap-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）と、4 本（`upsert-sticky-comment.sh`・`rust-checks.sh`・`check-red-commits.sh`・`disallowed-clippy.sh`）の EXIT の trap の判定表。代表の判定表と 4 本を走らせて、片付けの途中に届いた SIGINT（4 本は片付けより前の SIGINT の後も）で一時ファイル・一時ディレクトリ（作業ツリーは `check-red-commits.sh` だけ）が残らないかを見る。`crate-deps.sh` を cargo の途中の SIGINT で止めて一時ファイルが残らないかと、`harness/mutants/README.md` の「走らせる」のブロックを取り出して 4 本と同じ SIGINT で作業用の一時ディレクトリが残らないかも見る。すべての `*.sh` の EXIT の trap は字句で照らし、許す形は判定表・テストのスクリプトとそれ以外の `*.sh` で違う（許す形とケースは冒頭） |
+| `lib/inherited-git-env-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）が受け継いだ git の環境の判定表。代表のスクリプトを `GIT_DIR` 付きで走らせて、その指すリポジトリが変わらないかを見て、それらのスクリプトが `cases-fixtures.sh` を最初の `mktemp` より前に読むかを字句で照らす（ケースは冒頭。外す 1 本は `scripts_required_to_source_fixtures_of` の doc） |
 | `lib/hook-canary-test-cases.sh` | `harness/githooks/pre-push` | `hook-canary-test.sh` の判定表。フックの標準エラーがパイプの容量を超えても、写しの `hook-canary-test.sh` が出るべき文言・出てはいけない文言を取り違えないかを見る |
 | `lib/hook-test-stdin-cases.sh` | `harness/githooks/pre-push` | `session-url-notice-test.sh`・`post-merge-review-test.sh` の判定表。フックへ JSON を書く側の出力がパイプの容量を超えても、2 本がフックの結果だけで ok / FAIL を決め、書く側が落ちたこと(SIGPIPE の 141 か EPIPE の 1)で落ちないかを見る |
-| `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭）。前提が成り立たずに飛ばしたケースの行の綴りの約束は、ここの `report_skipped_cases` の doc |
+| `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭）。読まれた時点で、読んだスクリプトを受け継いだ git の環境（`GIT_DIR` など）から切り離す。前提が成り立たずに飛ばしたケースの行の綴りの約束は、ここの `report_skipped_cases` の doc |
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `lib/cases-fixtures.sh` の補助の判定表（何を見るかは `lib/cases-fixtures-cases.sh` の冒頭） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
@@ -317,6 +318,7 @@ bash .claude/hooks/lib/table-sourcing-cases.sh
 bash .claude/hooks/lib/cases-report-cases-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 bash .claude/hooks/lib/exit-trap-cases.sh
+bash .claude/hooks/lib/inherited-git-env-cases.sh
 bash .claude/hooks/lib/hook-canary-test-cases.sh
 bash .claude/hooks/lib/hook-test-stdin-cases.sh
 
