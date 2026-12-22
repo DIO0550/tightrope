@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 7 つ(D23・E9・D24 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# 走らせ方の例外は 9 つ(D23・E9・E10・E11・D24 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
 # PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。E8 は D21 と同じ workspace
 # を、一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。`cargo-metadata.sh` が cargo の
 # 標準エラーを一時ファイルで受ける形に戻ると、cargo が警告を書けずに落ちて E8 が食い違う。食い違うのは、cargo が
@@ -23,6 +23,8 @@
 # workspace B を、許可表の中身をパイプの容量を超えるまで繰り返した検査の写し(`cases-fixtures.sh` の
 # `rows_repeated_past_pipe_capacity_of`)で、一時ファイルを書けなくして呼ぶ(`cases-allowlist.sh` の
 # `run_past_capacity_rows_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
+# E10・E11 は基準の workspace B を、7 で終わる偽の cargo(`failing_cargo_path_prefix`)を PATH の先頭に置いて照らし、標準エラーの
+# 全体を、末尾の空行の有無まで照らす(`stderr_in_one_line_of`)。偽の cargo は、E10 では標準エラーに 2 行書き、E11 では何も書かない。
 # D24 は基準の workspace B の presentation に、workspace の外(`$work/outside`)に置いた crate `Clap` への path 依存を足し、
 # 環境に `BASHOPTS=nocasematch` を付けて呼ぶ。D24 は、そうして起こした bash が nocasematch を立てて走ること
 # (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
@@ -154,6 +156,31 @@ future_kind_cargo_path_prefix() {
   printf 'set -o pipefail\n%q "$@" | sed '\''s/"kind":"build"/"kind":"future"/g'\''\n' "$real_cargo" |
     place_program "$dir/cargo" || return 1
   printf '%s:' "$dir"
+}
+
+# 受け取った行を標準エラーへ出して 7 で終わる偽の cargo を置き、PATH の先頭に足す値を出す。
+#
+# $1 偽の cargo を置くディレクトリ
+# $2 以降 標準エラーへ出す行(省くと何も出さない)
+failing_cargo_path_prefix() {
+  local dir="$1" line
+  shift
+  {
+    for line in "$@"; do
+      printf 'printf "%%s\\n" %q >&2\n' "$line"
+    done
+    echo 'exit 7'
+  } | place_program "$dir/cargo" || return 1
+  printf '%s:' "$dir"
+}
+
+# PATH の先頭に値を足して検査を走らせ、標準エラーの全体を、改行を `|` に置き換えて出す。コマンド置換で受けても、末尾の空行が
+# `|` として残る。
+#
+# $1 PATH の先頭に足す値
+# $2 workspace の根
+stderr_in_one_line_of() {
+  env PATH="$1$PATH" bash "$script" "$2" 2>&1 >/dev/null | tr '\n' '|'
 }
 
 place_workspace_b || exit 1
@@ -383,5 +410,15 @@ repeated_table_script="$(script_copy_with_allowed_rows_of "$work/repeated-table-
 run_past_capacity_rows_case "$allowed_rows" "$repeated_allowed_rows" allowed_dependencies '許可表 allowed_dependencies を読めません' \
   'E9 許可表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、許可表に行が無い crate を出さず、許可表を読めないことを出して検査できない' \
   "$repeated_table_script" "$workspace" || exit 1
+
+place_workspace_b || exit 1
+failed_metadata_reason="crate-deps: $workspace/Cargo.toml の cargo metadata が落ちました(終了コード 7)"
+failing_path_prefix="$(failing_cargo_path_prefix "$work/failing-bin" 'error: fake failure' 'caused by: fake cause')" || exit 1
+report "$failed_metadata_reason|error: fake failure|caused by: fake cause|" \
+  "$(stderr_in_one_line_of "$failing_path_prefix" "$workspace")" \
+  'E10 cargo が標準エラーに 2 行書いて 7 で終わると、標準エラーには終了コード 7 の理由の行と、その後ろに続くその 2 行だけを出す'
+silent_failing_path_prefix="$(failing_cargo_path_prefix "$work/silent-failing-bin")" || exit 1
+report "$failed_metadata_reason|" "$(stderr_in_one_line_of "$silent_failing_path_prefix" "$workspace")" \
+  'E11 cargo が標準エラーに何も書かずに 7 で終わると、標準エラーには終了コード 7 の理由の行 1 行だけを出す'
 
 exit "$cases_failed"
