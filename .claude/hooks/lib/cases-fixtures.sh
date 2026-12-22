@@ -26,7 +26,7 @@
 # `cases-report.sh` を読んで `exit "$cases_failed"` で終わる判定表の中身を出すもの、判定表を並べた一覧がパイプの容量を
 # 超える数と長さの判定表を置くもの、判定表・テストのスクリプトの出力から当てる関数が選ぶ 1 行を出すもの、行末がケース名の
 # 行かを見るもの、写しの判定表の出力から 1 つのケースの判定を読むものと、その行が照らした判定(`got=` の値か、ok の行なら
-# 期待)を読むもの、行の並びの各行を渡したコマンドで書き換えた行を出すもの、
+# 期待)を読むものと、その行に続く詳細の行を読むもの、行の並びの各行を渡したコマンドで書き換えた行を出すもの、
 # 1 行から前後に文字を付けた行の対を出すもの、行が渡した頭で始まらなければその行を出すもの、標準エラーの行を書き換える包みの
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、置いてあるプログラムのシェバンの次に行を足すもの、渡した
@@ -778,6 +778,31 @@ reported_decision_of_case() {
       ;;
     *) printf '%s\n' "${line%% *}" ;;
   esac
+}
+
+# `case_line_of`(当てる関数は `is_report_line_of_case`)で対象のケースの報告の行を選び、その行に続く詳細の行(行頭が 7 字の
+# 空白の行。次の行頭が 7 字の空白でない行の手前まで)を、行頭の 7 字を除いて `; ` でつないだ 1 行で出す。詳細の行が無ければ
+# 空の 1 行を出す。選べなければ `case_line_of` の出力をそのまま出す。詳細の行そのものが `; ` を含むと、つないだ
+# 境目の `; ` と見分けられない。
+#
+# $1 写しの判定表の出力
+# $2 対象のケース名
+details_of_case() {
+  local detail_indent='       ' line selected inside=no details=""
+  if ! selected="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
+    echo "$selected"
+    return 0
+  fi
+  while IFS= read -r line; do
+    if [[ "$line" != "$detail_indent"* ]]; then
+      inside=no
+      is_report_line_of_case "$line" "$2" && inside=yes
+      continue
+    fi
+    [ "$inside" = yes ] || continue
+    details="${details:+$details; }${line#"$detail_indent"}"
+  done <<<"$1"
+  printf '%s\n' "$details"
 }
 
 # 渡した行の並びの各行を、書き換えるコマンドの最後の引数に 1 行ずつ渡して走らせる(出すものはコマンドが出すもののまま)。

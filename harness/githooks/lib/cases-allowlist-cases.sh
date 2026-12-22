@@ -9,11 +9,12 @@
 #
 # U1〜U4 は、判定表が定義した検査の代わりのコマンドを `run_unavailable_case` に渡してコマンド置換の中で呼び、
 # 出力を読む。U1 は、出力の最初の行(`report` が出した 1 行)が `ok` で始まるか `NG` で始まるかを照らし、U3・U4 は、
-# その行から読んだ判定(`ok` の行なら期待の `unavailable`、`NG` の行なら `got=` の後ろ)を照らす。U2 は、
-# `run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` はコマンド置換の外へ出ないので、U2 は
-# 同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に出させ
+# その行だけを `cases-fixtures.sh` の `reported_decision_of_case` に渡して読んだ判定(`ok` の行なら期待、`NG` の行なら
+# `got=` の値)を照らす。U2 は、`run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` は
+# コマンド置換の外へ出ないので、U2 は同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に出させ
 # (`run_unavailable_case_showing_failed`)、その行を読む。U5 は、U4 と同じ出力を読み、その最初の行が
-# `NG` で始まる(理由が無いことを食い違いとして報告する)ことを照らす。
+# `NG` で始まる(理由が無いことを食い違いとして報告する)ことを照らす。U4 は `ok` の行なら期待を読むので、期待が
+# `unavailable` でなく判定と同じ値だったことに気づけず、それは U5 が照らす。
 #
 # U1・U4 は、理由を標準エラーへ出して 2 を返すコマンドを、制限を掛けずに渡す。U2・U3 は、何も書かずに 2 を返す
 # コマンドを、照らす理由の綴りを here-string の一時ファイルに書けない状態(`cases-fixtures.sh` の
@@ -98,24 +99,6 @@ verdict_word_of() {
   esac
 }
 
-# `run_unavailable_case` の出力の最初の行から、照らした判定を出す。`ok` の行なら期待の `unavailable`、
-# `NG   expected=unavailable got=<判定>  <ケース名>` の行なら `<判定>`、それ以外は `broken`。
-#
-# $1 `run_unavailable_case` の出力
-reported_decision_of() {
-  local first="${1%%$'\n'*}" got
-  case "$first" in
-    'ok   unavailable '*)
-      echo unavailable
-      ;;
-    'NG   expected=unavailable got='*)
-      got="${first#'NG   expected=unavailable got='}"
-      echo "${got%%  *}"
-      ;;
-    *) echo broken ;;
-  esac
-}
-
 # `cases_failed` を 0 にしてから `run_unavailable_case` を走らせ、その出力に続けて、走らせた後の `cases_failed` を
 # `cases_failed=<値>` の 1 行で出す。サブシェルで走らせるので、呼んだ側の `cases_failed` は変わらない。
 #
@@ -149,14 +132,14 @@ outcome="$(with_unwritable_here_string run_unavailable_case_showing_failed "$rea
 report 1 "$(cases_failed_of "$outcome")" 'U2 照らす理由を here-string の一時ファイルに書けなければ、照らせないことを表の失敗として立てる(`cases_failed` が 1)'
 
 outcome="$(with_unwritable_here_string run_unavailable_case "$reasons_past_pipe_capacity" 'U3' unavailable_silently)"
-report 'unavailable(理由を確かめられない)' "$(reported_decision_of "$outcome")" 'U3 照らす理由を here-string の一時ファイルに書けなければ、判定を unavailable(理由を確かめられない) にする'
+report 'unavailable(理由を確かめられない)' "$(reported_decision_of_case "${outcome%%$'\n'*}" U3)" 'U3 照らす理由を here-string の一時ファイルに書けなければ、判定を unavailable(理由を確かめられない) にする'
 
 outcome="$(run_unavailable_case "$reasons_with_one_missing" 'U4' unavailable_with_reasons)"
-report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
+report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" U4)" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
 report NG "$(verdict_word_of "$outcome")" 'U5 標準エラーに無い理由があれば、ok でなく NG の行で報告する'
 
 outcome="$(run_unavailable_case "$reasons_in_stderr" 'D1' unavailable_with_reasons_after_newline)"
-report broken "$(reported_decision_of "$outcome")" \
+report broken "$(reported_decision_of_case "${outcome%%$'\n'*}" D1)" \
   'D1 理由を標準エラーへ出して 2 を返しても、標準出力へ改行だけを出していれば、判定を unavailable にせず broken にする'
 
 printf '%s\n' '検査できない: 理由 A' '検査できない: 理由 B' >"$work/reason-stderr" || exit 1
@@ -231,11 +214,11 @@ report 'ok 2:given root:second' "$(verdict_word_of "$outcome") $(cat "$work/rece
   'N2 ケース名の後ろの引数を、そのまま、それだけを写しに渡す'
 
 outcome="$(FAKE_REASON=original FAKE_ORIGINAL_DIR="$fake_lib" run_without_neighbor_case b.sh 'N3')"
-report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" N3)" \
   'N3 理由の行が写しのディレクトリでなく写す前のディレクトリの b.sh を指せば、判定を unavailable(理由が無い) にする'
 
 outcome="$(FAKE_REASON=trailing run_without_neighbor_case b.sh 'N4')"
-report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" N4)" \
   'N4 理由の行が 読み込めません の後ろに続けば、判定を unavailable(理由が無い) にする'
 
 : >"$work/without-a" || exit 1
@@ -244,11 +227,11 @@ outcome="$(run_without_neighbor_case a.sh 'N5' 2>/dev/null)" || status=$?
 report '1:' "$status:$outcome" 'N5 写しを置けなければ、ケースを報告せずに 1 を返す'
 
 outcome="$(FAKE_REASON=other-check run_without_neighbor_case b.sh 'N6')"
-report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" N6)" \
   'N6 理由の行が別の検査の名前(名前の後ろが検査の名前と同じ not-fake-check)で始まれば、判定を unavailable(理由が無い) にする'
 
 outcome="$(FAKE_REASON=other-parent run_without_neighbor_case b.sh 'N7')"
-report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" \
+report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" N7)" \
   'N7 理由の行が別の親の下の同じ名前のディレクトリ(other/without-b)の b.sh を指せば、判定を unavailable(理由が無い) にする'
 
 mkdir -p "$work/uncopyable-neighbor/without-a/b.sh" || exit 1

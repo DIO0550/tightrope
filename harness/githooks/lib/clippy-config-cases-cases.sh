@@ -110,16 +110,13 @@
 # domain の設定ファイルのパスを受ける awk は、T10 で禁止の一覧を読む `disallowed_items_of` だけ(ほかの awk が受けるのは
 # clippy の出力と見出しの一覧)。
 #
-# 表(`期待|ケース名|組|対象のケース名`)の答えは、その組の写しの出力から `answer_of_case` で読んだもの。
-# `見出しの一覧を作る awk が落ちる` の組だけは、答えの後ろに ` 終了コード <写しの終了コード>` を足す。
+# 表(`期待|ケース名|組|対象のケース名`)の答えは、その組の写しの出力から `cases-fixtures.sh` の
+# `reported_decision_of_case` で読んだもの。`見出しの一覧を作る awk が落ちる` の組だけは、答えの後ろに ` 終了コード <写しの終了コード>` を足す。
 # 偽の rust-checks.sh は I/O を持たない crate の probe のファイルを指す見出しを出さないので、基本の写しはケースを報告すれば
 # T1 が NG になって 1 で終わる。`該当 0 行 終了コード 1` は、ケースを 1 件も報告する前に 1 で止まったと読む
 # (`該当 0 行 終了コード 0` は、止まったのに成功と読める終わり方)。
 #
-# 表の後の 1 件(D1)は、写しを走らせずに組んだ出力(空白でない字の直後にケース名が続く `ok` の行と、行末が空白とケース名の
-# `NG` の行)を `answer_of_case` に直に渡し、`NG` の行の答えだけを読むかを見る。
-#
-# その後の 3 件は、`grep -c が件数 0 で落ちる` の組で置いた grep と、`failing_program_path_prefix` で `-c` を受けたら
+# 表の後の 3 件は、`grep -c が件数 0 で落ちる` の組で置いた grep と、`failing_program_path_prefix` で `-c` を受けたら
 # 落ちるように置いた grep を、PATH から引かずに置いたパスで直に走らせ、`<標準出力の行数> 行 <標準出力> 終了コード <終了コード>`
 # を見る(`placed_program_result_of`)。入力は `probe` の 1 行だけのファイル。
 #
@@ -139,15 +136,11 @@
 #   T10 の詳細(`食い違う` でないとき) T10 の報告の行より前に出す・domain 以外の crate でだけ出す・7 字の空白だけの行を出す・
 #         `listing_differences_of` が欠けを余分より先に出すように変えたうえで、`確かめられない` のときにも出す
 #
-# 最後の 8 件のうち L12〜L14・L16・L17 は表の外で、表の `domain の禁止の一覧が 1 項目欠けた`・`domain の禁止の一覧に余分がある`・
+# 最後の 5 件(L12〜L14・L16・L17)は表の外で、表の `domain の禁止の一覧が 1 項目欠けた`・`domain の禁止の一覧に余分がある`・
 # `余分のある domain で欠けを出す comm が落ちる`・`domain の設定ファイルが無い`・`wc が件数を空白で詰める` の組の写しの出力から、
-# domain の T10 の行のすぐ後ろに続く詳細の行を `details_of_case` で読む。L12・L13 は印と項目を照らし、L14・L16・L17 は詳細の
-# 行が無いことを見る(T10 の行が無ければ `該当 0 行` になり、空にならない)。L14・L16 の T10 の答えは、同じ出力を読む L9・L15 が
-# 見る。L17 の T10 の答えが `一致` であることは、この表では見ない。
-# D2〜D4 は、写しを走らせずに組んだ出力を `details_of_case` に直に渡す。D2 は対象のケースの報告の行に続く詳細だけを
-# 読むか、D3 は対象のケースの報告の行が 2 行ある出力で詳細を読まずに `case_line_of` の出力を出すかを見る。D4 は、対象の
-# ケースの報告の行と詳細の行に続けてパイプの容量を超える行を並べた出力を、here-string の一時ファイルを書けなくして
-# (`with_unwritable_here_string`)渡し、詳細を読まずに `出力を読めない` を出すかを見る。
+# domain の T10 の行のすぐ後ろに続く詳細の行を `cases-fixtures.sh` の `details_of_case` で読む。L12・L13 は印と項目を照らし、
+# L14・L16・L17 は詳細の行が無いことを見る(T10 の行が無ければ `該当 0 行` になり、空にならない)。
+# L14・L16 の T10 の答えは、同じ出力を読む L9・L15 が見る。L17 の T10 の答えが `一致` であることは、この表では見ない。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -274,60 +267,6 @@ run_copy() {
   PATH="$2$PATH" bash "$1/harness/githooks/lib/clippy-config-cases.sh" 2>/dev/null
 }
 
-# 報告の 1 行から答えを出す。`ok` の行は 2 つ目の語、`NG` の行は `got=` の値(前後の空白を除く)。
-#
-# $1 報告の行
-# $2 その行のケース名
-answer_of_line() {
-  local line="$1" target="$2" answer rest
-  if [[ "$line" == "ok "* ]]; then
-    read -r _ answer _ <<<"$line"
-    echo "$answer"
-    return 0
-  fi
-  rest="${line#*got=}"
-  read -r answer <<<"${rest%"  $target"}"
-  echo "$answer"
-}
-
-# `cases-fixtures.sh` の `case_line_of`(当てる関数は `is_report_line_of_case`)で選んだ行の答え(`answer_of_line`)を出す。
-# 選べなければ `case_line_of` の出力をそのまま出す。
-#
-# $1 写しの `clippy-config-cases.sh` の出力
-# $2 対象のケース名
-answer_of_case() {
-  local line
-  if ! line="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
-    echo "$line"
-    return 0
-  fi
-  answer_of_line "$line" "$2"
-}
-
-# `cases-fixtures.sh` の `case_line_of`(当てる関数は `is_report_line_of_case`)で対象のケースの報告の行を選び、その行に
-# 続く詳細の行(行頭が 7 字の空白の行。次の行頭が 7 字の空白でない行の手前まで)を、行頭の 7 字を除いて `; ` でつないだ
-# 1 行で出す。詳細の行が無ければ空の 1 行を出す。選べなければ `case_line_of` の出力をそのまま出す。
-#
-# $1 写しの `clippy-config-cases.sh` の出力
-# $2 対象のケース名
-details_of_case() {
-  local detail_indent='       ' line selected inside=no details=""
-  if ! selected="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
-    echo "$selected"
-    return 0
-  fi
-  while IFS= read -r line; do
-    if [[ "$line" != "$detail_indent"* ]]; then
-      inside=no
-      is_report_line_of_case "$line" "$2" && inside=yes
-      continue
-    fi
-    [ "$inside" = yes ] || continue
-    details="${details:+$details; }${line#"$detail_indent"}"
-  done <<<"$1"
-  printf '%s\n' "$details"
-}
-
 # 置き場に置いた偽のプログラムを、PATH から引かずに置いたパスで直に走らせ、
 # `<標準出力の行数> 行 <標準出力> 終了コード <終了コード>` を出す(標準出力は `printf %q` の綴り。空なら `''`。
 # 標準エラーは捨てる)。標準入力は呼んだ側のものをそのまま渡す。標準出力の行数を数えられないときは何も出さずに 1 を返す。
@@ -447,7 +386,7 @@ while IFS='|' read -r expected label kind target; do
       ;;
     *) output="" ;;
   esac
-  report "$expected" "$(answer_of_case "$output" "$target")$status_suffix" "$label"
+  report "$expected" "$(reported_decision_of_case "$output" "$target")$status_suffix" "$label"
 done <<'CASES'
 1件|C1 awk が落ちても、grep で数える domain の T5 は probe のコンパイルエラーを 1件 と読む|awk が落ちる|T5 domain の probe の run で、probe のコンパイルエラーが出ない
 確かめられない|A1 awk が落ちたら、domain の T4 は clippy.toml を指す警告を なし と読まない|awk が落ちる|T4 domain の probe の run で、clippy.toml を指す警告が出ない
@@ -482,10 +421,6 @@ done <<'CASES'
 設定ファイルが無い|L15 設定ファイルの無い domain の T10 は 設定ファイルが無い と読む|domain の設定ファイルが無い|T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ
 CASES
 report_cases_ran CASES "$cases_before"
-
-decoy_answer_output="$(printf '%s\n' 'ok   1件   前D1対象' 'NG   expected=1件 got=確かめられない  D1対象')"
-report 確かめられない "$(answer_of_case "$decoy_answer_output" D1対象)" \
-  "D1 answer_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の答えを読む"
 
 report "1 行 0 終了コード 2" "$(placed_program_result_of "$zero_count_grep_prefix" grep -c probe "$work/grep-input")" \
   "Z1 zero_count_failing_program_path_prefix で置いた grep は、-c を受けたら 0 の 1 行を出して 2 で終わる"
@@ -535,15 +470,5 @@ report "" "$(details_of_case "$no_crate_config_output" 'T10 I/O を持たない 
   "L16 設定ファイルの無い domain の T10 は、欠けを詳細に出さない"
 report "" "$(details_of_case "$padding_wc_output" 'T10 I/O を持たない domain の clippy.toml(または .clippy.toml)の disallowed-macros / disallowed-methods / disallowed-types が、probe の表の項目と過不足なく同じ')" \
   "L17 禁止の一覧が probe の表の項目と過不足なく同じ domain の T10 は、詳細の行を出さない"
-decoy_details_output="$(printf '%s\n' '       余分 y' 'ok   一致 前D2対象' '       余分 z' 'NG   expected=一致 got=食い違う  D2対象' '       欠け a' '       余分 a2' \
-  'ok   一致 後D2対象' '       余分 b' 'NG   expected=一致 got=食い違う  別のケース' '       余分 c')"
-report "欠け a; 余分 a2" "$(details_of_case "$decoy_details_output" D2対象)" \
-  "D2 details_of_case は、対象のケースの報告の行に続く詳細の行だけを読んで ; でつなぎ、どの報告の行にも続かない詳細・前のケースの詳細・名前に対象のケース名を含むケースの詳細・後ろのケースの詳細を読まない"
-duplicated_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  D3対象' '       欠け a' 'ok   一致 D3対象')"
-report "該当 2 行" "$(details_of_case "$duplicated_details_output" D3対象)" \
-  "D3 details_of_case は、対象のケースの報告の行が 2 行あれば詳細を読まず、該当 2 行 を出す"
-unreadable_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  D4対象' '       欠け a'; lines_past_pipe_capacity '埋め草の行')"
-report 出力を読めない "$(with_unwritable_here_string details_of_case "$unreadable_details_output" D4対象)" \
-  "D4 details_of_case は、here-string の一時ファイルを書けず出力を読めなければ、詳細を読まずに 出力を読めない を出す"
 
 exit "$cases_failed"

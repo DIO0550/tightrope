@@ -2,8 +2,9 @@
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
-# ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、スクリプトのループに読ませる
-# ヒアドキュメントの中身を読む `loop_heredoc_of` と、行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
+# ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、その行に続く詳細の行を
+# 読む `details_of_case` と、スクリプトのループに読ませるヒアドキュメントの中身を読む `loop_heredoc_of` と、
+# 行の並びをパイプの容量を超えるまで繰り返す `rows_repeated_past_pipe_capacity_of` と、
 # 根の下の `*.sh` を並べる `shell_scripts_of` と、既定の `set +o` の出力から `SHELLOPTS` に並べるオプションの並びを組む
 # `raised_set_options_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
 # 付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばした
@@ -26,9 +27,9 @@
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
-# `reported_decision_of_case` は組んだ出力を直に渡し、出したものを照らす。K7・K10 は、パイプの容量を超える出力を here-string の
-# 一時ファイルを書けなくして(`with_unwritable_here_string`)渡す。`loop_heredoc_of` は一時ディレクトリに置いたスクリプトを
-# 渡し、出したものを照らす。
+# `reported_decision_of_case`・`details_of_case` は組んだ出力を直に渡し、出したものを照らす。K7・K10・T3 は、パイプの容量を
+# 超える出力を here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡す。
+# `loop_heredoc_of` は一時ディレクトリに置いたスクリプトを渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
@@ -63,6 +64,11 @@
 #   オプションの綴りでも、そのまま読む
 # - G16・G17: `reported_decision_of_case` は、NG の行の got= の値の前後の空白(G16)と、ok の行の期待の前の空白(G17)を、
 #   落とさずに読む(ok の行の期待の後ろの空白を除くことは G2 が見る)
+# - G18: `reported_decision_of_case` は、空白でない字の直後にケース名が続く `ok` の行と、行末が空白とケース名の `NG` の行を
+#   並べた出力から、`NG` の行の判定だけを読む
+# - T1〜T3: `details_of_case` は、対象のケースの報告の行に続く詳細の行だけを読んで `; ` でつなぎ(T1)、対象のケースの報告の行が
+#   2 行ある出力では詳細を読まずに `該当 2 行` を出し(T2)、対象のケースの報告の行と詳細の行に続けてパイプの容量を超える行を
+#   並べた出力を読めなければ、詳細を読まずに `出力を読めない` を出す(T3)
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -464,6 +470,26 @@ report ' y ' "$(reported_decision_of_case "$padded_got_output" G16対象)" \
 leading_spaces_ok_output="$(report '  a b' '  a b' G17対象)"
 report '  a b' "$(reported_decision_of_case "$leading_spaces_ok_output" G17対象)" \
   "G17 reported_decision_of_case は、ok の行の期待の前の空白を、落とさずに読む"
+
+decoy_answer_output="$(printf '%s\n' 'ok   1件   前G18対象' 'NG   expected=1件 got=確かめられない  G18対象')"
+report 確かめられない "$(reported_decision_of_case "$decoy_answer_output" G18対象)" \
+  "G18 reported_decision_of_case は、空白でない字の直後にケース名が続く行を選ばず、行末が空白とケース名の行の判定を読む"
+
+
+# 写しの判定表の出力から 1 つのケースの行に続く詳細の行を読む
+
+decoy_details_output="$(printf '%s\n' '       余分 y' 'ok   一致 前T1対象' '       余分 z' 'NG   expected=一致 got=食い違う  T1対象' '       欠け a' '       余分 a2' \
+  'ok   一致 後T1対象' '       余分 b' 'NG   expected=一致 got=食い違う  別のケース' '       余分 c')"
+report "欠け a; 余分 a2" "$(details_of_case "$decoy_details_output" T1対象)" \
+  "T1 details_of_case は、対象のケースの報告の行に続く詳細の行だけを読んで ; でつなぎ、どの報告の行にも続かない詳細・前のケースの詳細・名前に対象のケース名を含むケースの詳細・後ろのケースの詳細を読まない"
+
+duplicated_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  T2対象' '       欠け a' 'ok   一致 T2対象')"
+report "該当 2 行" "$(details_of_case "$duplicated_details_output" T2対象)" \
+  "T2 details_of_case は、対象のケースの報告の行が 2 行あれば詳細を読まず、該当 2 行 を出す"
+
+unreadable_details_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  T3対象' '       欠け a'; lines_past_pipe_capacity '埋め草の行')"
+report 出力を読めない "$(with_unwritable_here_string details_of_case "$unreadable_details_output" T3対象)" \
+  "T3 details_of_case は、here-string の一時ファイルを書けず出力を読めなければ、詳細を読まずに 出力を読めない を出す"
 
 
 # ループに読ませるヒアドキュメントの中身を読む

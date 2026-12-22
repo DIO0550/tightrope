@@ -150,20 +150,18 @@ labels_skippable_in_intact_copy
 )"
 
 # 写しの判定表の出力から、対象のケースの照らした判定を `cases-fixtures.sh` の `reported_decision_of_case` で読んで出す。ケースを
-# 報告した行の次の行が、渡した終了コードを出す行(`cases-allowlist.sh` の `run_unavailable_case` が食い違ったときに出す
-# `終了コード: <n>`)でなければ、判定の後ろに `(次の行が終了コード: <渡した終了コード> でない)` を付ける。
+# 報告した行に続く詳細を `cases-fixtures.sh` の `details_of_case` で読み、その頭の 1 件(最初の `; ` の手前まで)が、渡した
+# 終了コードを出す行(`cases-allowlist.sh` の `run_unavailable_case` が食い違ったときに出す `終了コード: <n>`)でなければ、判定の
+# 後ろに `(次の行が終了コード: <渡した終了コード> でない)` を付ける。
 #
 # $1 次の行にあるはずの終了コード
 # $2 写しの判定表の出力
 # $3 対象のケース名
 reported_decision_of_case_exiting() {
-  local expected_status="$1" output="$2" target="$3" decision line reported=no following=""
+  local expected_status="$1" output="$2" target="$3" decision details
   decision="$(reported_decision_of_case "$output" "$target")"
-  while IFS= read -r line; do
-    [ "$reported" = yes ] && { following="$line"; break; }
-    is_report_line_of_case "$line" "$target" && reported=yes
-  done <<<"$output"
-  [ "$following" = "       終了コード: $expected_status" ] || decision+="(次の行が終了コード: $expected_status でない)"
+  details="$(details_of_case "$output" "$target")"
+  [ "${details%%; *}" = "終了コード: $expected_status" ] || decision+="(次の行が終了コード: $expected_status でない)"
   printf '%s\n' "$decision"
 }
 
