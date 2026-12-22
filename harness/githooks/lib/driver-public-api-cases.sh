@@ -2283,9 +2283,9 @@ run_case deny "$r1:1: E"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2
   run_with_root "$tree"
 
 place_tree || exit 1
-printf '#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 #)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:2: std::fs::File" \
-  'R75 ! の後ろが [ でない #(#!x)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+printf '\n#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 #)"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 x)"$'\n'"$r1:3: std::fs::File" \
+  'R75 2 行目の、! の後ろが [ でない #(#!x)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -4292,6 +4292,16 @@ RS
 run_case deny "$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:11: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:11: 読めない形(項目でない字句 extern)"$'\n'"$r1:13: std::fs::File" \
   "R375 inline の mod の本体と、pub でない trait・pub でない extern のブロックの中の、ABI の位置が文字で後ろが const・static の extern(mod m {<改行>extern 'C' const A: std::fs::File = loop {};<改行>extern 'C' static B: std::fs::File = loop {};<改行>}<改行>trait Tr {<改行>extern 'C' const C: std::fs::File;<改行>extern 'C' static D: std::fs::File;<改行>}<改行>unsafe extern \"C\" {<改行>extern 'C' const E: std::fs::File;<改行>extern 'C' static F: std::fs::File;<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)だけを出し、その次の字句から読んだ次の項目を pub でない項目と読んで照らさず、最後の行の pub な fn の戻り値の std::fs::File は出す" \
   run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/x "\npub fn g() -> std::fs::File { loop {} }\n// "\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R400 1 行目の shebang は 読めない形(shebang)だけを出し、その中の " を文字列の開きと読まずに次の行の -> std::fs::File も出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern "C"1 fn g() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 1)" \
+  'R401 文字列の直後の数字で始まる語(extern "C"1 fn)を接尾辞と読まず、1 を 読めない形(項目でない字句 1)で出す' run_with_root "$tree"
 
 # 検査できない
 

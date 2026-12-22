@@ -24,7 +24,7 @@
 #   無いもの・r は `STR`(`"…"`・`r"…"`・`r#"…"#`)、b で始まるもの(b・br)は `BSTR`(`b"…"`・`br"…"`)、それ以外(c・cr)は
 #   `CSTR`(`c"…"`・`cr"…"`)。文字・バイト文字(`'…'`・`b'…'`)は `CHAR`。綴りの `STR`・`BSTR`・`CSTR`・`CHAR` は識別子
 #   (`STR`・`BSTR`・`CSTR`・`CHAR`・`r#STR`)やライフタイム(`'STR`・`'BSTR`・`'CSTR`・`'CHAR`)にも出るので、文字列・文字かは
-#   種類 S と合わせて見る
+#   種類 S と合わせて見る。接尾辞(下の種類 S)は綴りに出ない
 # - `tkind[k]`: 字句の種類(下)
 # - `tline[k]`: 字句が始まった行(`FNR`)
 # - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
@@ -47,7 +47,9 @@
 # 字句の種類
 # - I: 識別子とキーワード。生の識別子 `r#<語>` は `rust-lexical.sh` の `raw_ident_token` で読んだ綴り
 # - P: 記号。`::`・`->`・`&&`・`||` は 2 字で 1 字句、それ以外は 1 字で 1 字句(`& &` と離した 2 つの `&` は 2 字句)
-# - S: 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字
+# - S: 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字。閉じの直後に数字でない識別子の字が続けば、そこから続く
+#   識別子の字(接尾辞)までを同じ字句と読む(`"a"r"b"` は `"a"r` と `"b"`、`"a"r#if` は `"a"r` と `#` と `if`、`"a"1` は
+#   `"a"` と `1`)
 # - N: 数字で始まり、識別子の字が続く並び。数のリテラルは小数点と指数部の符号で分かれる(`1e-3` は N `1e`・P `-`・
 #   N `3`、`0.25` は N `0`・P `.`・N `25`)
 # - L: ライフタイム(ループのラベルを含む)。綴りは `'` を除いた名前。生のライフタイム `'r#<語>` は、生の識別子と同じく
@@ -60,13 +62,15 @@
 # ブロックコメントの中の `/**` は数えない。内側の doc コメントは外側の doc コメントとしては数えず、これも字句にせず、位置と
 # 行だけを `inner_doc_line` に入れる。内側の doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` の
 # もの(`/*!*/` を含む)。ブロックコメントの中の `/*!` は数えない。文字にもライフタイムにも読めない `'` は読めない形として、
-# その行の残りを読まない。
+# その行の残りを読まない。1 行目(`FNR` が 1)が shebang(BOM を外して `#!` で始まり、その後ろの空白を飛ばした字が `[` で
+# ない行)なら、読めない形として、その行を字句に分けない。`#!` と `[` の間に改行かコメントを挟んだ内側の属性も、shebang と読む。
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
 #   `opens_raw_ident`・`raw_ident_token` を呼び、`rust_keyword` を読む
 # - 関数 `report_unreadable(ln, form)` を定義する。
-#   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`)を渡して呼ぶ
+#   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`、1 行目の shebang なら
+#   `shebang`)を渡して呼ぶ
 # - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
 #   (式を `-v` で渡すと awk がエスケープを読み替える)
 # - ファイルの 1 行目を `lex_line` へ渡す前に `reset_lexing()` を呼ぶ
@@ -83,7 +87,8 @@
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
 #   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
 #   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
-#   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end`
+#   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end` `has_shebang_spelling`
+#   `suffix_end` `char_token_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
@@ -193,12 +198,21 @@ function remember_comment(is_doc, text) {
   comment_is_doc[comment_count] = is_doc
   comment_text[comment_count] = text
 }
+function has_shebang_spelling(line) {
+  if (substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)
+  if (substr(line, 1, 2) != "#!") return 0
+  return substr(line, 3) !~ /^ *[[]/
+}
+function suffix_end(line, i) {
+  if (substr(line, i, 1) ~ /[0-9]/) return i
+  return ident_end(line, i)
+}
 function string_end(line, i,   n, c) {
   n = length(line)
   for (; i <= n; i++) {
     c = substr(line, i, 1)
     if (c == "\\") { i++; continue }
-    if (c == "\"") return i + 1
+    if (c == "\"") return suffix_end(line, i + 1)
   }
   return 0
 }
@@ -216,7 +230,7 @@ function raw_closer_of(hashes,   closer) {
 function raw_end(line, i,   at) {
   at = index(substr(line, i), lex_raw_closer)
   if (!at) return 0
-  return i + at - 1 + length(lex_raw_closer)
+  return suffix_end(line, i + at - 1 + length(lex_raw_closer))
 }
 function block_comment_end(line, i,   n, two) {
   n = length(line)
@@ -250,15 +264,18 @@ function block_comment_line_end(line, i, text_at,   next_at) {
   remember_comment(lex_block_is_doc, substr(line, text_at, next_at - text_at))
   return next_at
 }
+function char_token_end(line, i) {
+  emit("CHAR", "S")
+  return suffix_end(line, i)
+}
 function escaped_char_end(line, i,   k) {
   k = index(substr(line, i + 3), "\047")
   if (!k) { report_unreadable(FNR, "文字"); return length(line) + 1 }
-  emit("CHAR", "S")
-  return i + 3 + k
+  return char_token_end(line, i + 3 + k)
 }
 function quoted_word_end(line, i,   k, w) {
   k = ident_end(line, i + 1)
-  if (substr(line, k, 1) == "\047") { emit("CHAR", "S"); return k + 1 }
+  if (substr(line, k, 1) == "\047") return char_token_end(line, k + 1)
   w = substr(line, i + 1, k - i - 1)
   if (opens_raw_ident(line, w, k)) return raw_ident_end(line, k, "L")
   emit(w, "L")
@@ -268,7 +285,7 @@ function quote_end(line, i,   c) {
   c = substr(line, i + 1, 1)
   if (c == "\\") return escaped_char_end(line, i)
   if (is_ident_char(c)) return quoted_word_end(line, i)
-  if (substr(line, i + 2, 1) == "\047") { emit("CHAR", "S"); return i + 3 }
+  if (substr(line, i + 2, 1) == "\047") return char_token_end(line, i + 3)
   report_unreadable(FNR, "文字")
   return length(line) + 1
 }
@@ -341,9 +358,11 @@ function resume_at(line,   i) {
   if (lex_in_raw) { i = raw_end(line, 1); if (i) lex_in_raw = 0; return i }
   return 1
 }
-function lex_line(line,   n, i) {
+function lex_line(line,   n, i, is_shebang) {
   comment_count = 0
   gsub(lex_whitespace_pattern, " ", line)
+  is_shebang = FNR == 1 && has_shebang_spelling(line)
+  if (is_shebang) { report_unreadable(FNR, "shebang"); return }
   n = length(line)
   i = resume_at(line)
   if (!i) return

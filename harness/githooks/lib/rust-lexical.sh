@@ -44,8 +44,7 @@
 #     続くものが無い。never 型を戻り値の外に置く `-> &'static mut ! { … }` では、`mut` が漏れると `{ … }` を本体と読まず、
 #     見逃しへ倒れる)
 # - comment-style.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばず、`rust-tokens.sh` の
-#   `rust_tokens_awk` に連結して渡すだけ。字句の列を読まないので、一覧からキーワードが漏れても出す行は変わらない。
-#   `rustc_whitespace_pattern` は、1 行目の shebang を見分けるときに `#!` の後ろの空白を飛ばすのにも使う
+#   `rust_tokens_awk` に連結して渡すだけ。字句の列を読まないので、一覧からキーワードが漏れても出す行は変わらない
 # - lint-level-attributes.sh: `rustc_whitespace_pattern` だけ。自分の式に組み込んで、rustc が空白と読む字を照らす
 # `rust-tokens.sh` の `rust_tokens_awk` も `rust_lexical_awk` の関数を呼び、`rust_keyword` を読む関数(`is_callable_name`・
 # `opens_macro_call`)を持つ(呼ぶ関数と連結の順は `rust-tokens.sh` の冒頭の約束)。
