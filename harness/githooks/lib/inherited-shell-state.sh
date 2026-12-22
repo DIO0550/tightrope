@@ -24,7 +24,8 @@
 # - 置き場を決める行より前は、コメントと空行のほかは字下げしない代入の行だけにする(`check-shell-options-cases.sh` の G1 が照らす。
 #   `harness/githooks/pre-push` は、最初の文で消して戻した後に読むので当たらない)。関数は戻す行の後ろで定義する(前で定義した関数は、
 #   戻す行が消す)。読む行で読めなかったときは、関数を呼ばずにその行の中で理由の行を出して 2 で終わる(`.github/scripts` の使う側は、
-#   理由の行を出さずに 127 で終わる。`inherited-shell-state-cases.sh` の表 `reasonless_users`)
+#   理由の行を出さずに 127 で終わる。`inherited-shell-state-cases.sh` の表 `reasonless_users`)。置き場を決める行で置き場への
+#   `cd` に失敗したときも、その行の中で同じ終わり方をする(`self-location-cd-cases.sh` の R5 が照らす)
 # - 自分の `set`・`shopt` の行は、戻す行の後ろに置く(前に置いたものは、戻す行が既定へ戻す)
 #
 # 防げないもの(戻す行より前に効くものと、戻す行が消せないもの)

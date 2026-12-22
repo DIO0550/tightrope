@@ -10,13 +10,13 @@
 # どちらの関数も、検査できなかったとき(理由は関数ごとの doc)は `<理由の頭>: <理由>` を標準エラーへ出し、
 # 標準出力へは何も出さずに 2 を返す。呼ぶ検査は、これを受けて exit 2 で終える。
 #
-# 読み込むと、根の Cargo.toml を物理のパスで指すのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
-# `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は、上の理由の行と違って `<理由の頭>: ` を持たない(頭の
-# 付いた理由の行は、1 を受けた読み込む側が続けて出す)。
+# 読み込むと、根の Cargo.toml を物理のパスで指すのに使う隣の `root-directory.sh` も読み込む。この lib の置き場への `cd` に失敗したら、
+# 読み込まずに 1 を返す。読み込めなければ、そのパスを `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は、
+# 上の理由の行と違って `<理由の頭>: ` を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて出す)。
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
-cargo_metadata_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cargo_metadata_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
 . "$cargo_metadata_dir/root-directory.sh" ||
   { printf '%s を読み込めません\n' "$cargo_metadata_dir/root-directory.sh" >&2; return 1; }
 

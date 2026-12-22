@@ -48,7 +48,7 @@
 #   `target.<cfg>.linker`・`target.<triple>.runner` / `target.<cfg>.runner` は、リポジトリの中の設定ファイル(根の
 #   `target/` と `.git/` の下を除く)なら pre-push で `cargo-config-keys.sh` が落とす
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "rust-checks: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { echo "rust-checks: $here/inherited-shell-state.sh を読み込めません" >&2; exit 2; }
 reset_inherited_shell_state rust-checks || exit 2
 set -uo pipefail

@@ -6,7 +6,7 @@
 # と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。検査が読み込む隣のファイルの
 # ヒアドキュメントの表の中身を、パイプの容量を超えるまで繰り返した写しも置ける(`script_copy_with_neighbor_table_past_capacity_of`)。
 #
-# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of` にヒアドキュメントの名前を渡すときと、
+# 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of`・`run_without_neighbor_case`・
 # `run_past_capacity_rows_case`・`run_past_capacity_table_case`・`script_copy_with_neighbor_table_past_capacity_of` は、
 # `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
 #   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`script_copy_of`・
@@ -178,7 +178,8 @@ run_in_root() {
   (cd "$1" && bash "$script")
 }
 
-# 検査のスクリプト(`script`)の写しを、同じディレクトリの `*.sh`(検査が読み込む隣のファイルを含む)ごと置き、写しのパスを出す。
+# 検査のスクリプト(`script`)の写しを、同じディレクトリの、実体が通常のファイルの `*.sh`(検査が読み込む隣のファイルを含む)ごと置き
+# (`cases-fixtures.sh` の `place_script_copies`)、写しのパスを出す。`cases-fixtures.sh` を source した後に呼ぶ。
 # ヒアドキュメントの名前を渡せば、写しの中のそのヒアドキュメントの中身を置き換える(`place_script_with_heredoc_body`)。
 # 検査のスクリプトが無ければ写しを置かずにパスだけを出す(そのケースは写しを走らせて broken になり、続くケースも走る)。
 #
@@ -187,8 +188,7 @@ run_in_root() {
 # $3 置き換えた後の中身(1 行 1 件。空なら中身を空にする)
 script_copy_of() {
   local copy="$1/$(basename -- "$script")" has_heredoc_to_replace=no
-  mkdir -p "$1" || return 1
-  cp "$(dirname -- "$script")"/*.sh "$1/" || return 1
+  place_script_copies "$(dirname -- "$script")" "$1" || return 1
   [ -f "$script" ] && [ "$#" -ge 2 ] && has_heredoc_to_replace=yes
   if [ "$has_heredoc_to_replace" = yes ]; then
     place_script_with_heredoc_body "$script" "$2" "${3-}" "$copy" || return 1
@@ -203,14 +203,15 @@ literal_ere_of() {
   printf '%s\n' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'
 }
 
-# 検査のスクリプト(`script`)の写しを、隣の `*.sh` から 1 つを除いて `$work/without-<除くファイルの語幹>` に置いて走らせ、
-# 検査できなかったことと、理由の行が `<検査の名前>: <写しのディレクトリ>/<除くファイル> を読み込めません` という 1 行として
-# 標準エラーに出たことを照らす(`run_unavailable_case`)。行の全体を綴りのまま照らすので、行の頭・後ろに続きがあるか、
+# 検査のスクリプト(`script`)の写しを、隣の、実体が通常のファイルの `*.sh` ごと `$work/without-<除くファイルの語幹>` に置き
+# (`script_copy_of`)、そこから 1 つを除いて走らせ、検査できなかったことと、理由の行が
+# `<検査の名前>: <写しのディレクトリ>/<除くファイル> を読み込めません` という 1 行として標準エラーに出たことを照らす
+# (`run_unavailable_case`)。行の全体を綴りのまま照らすので、行の頭・後ろに続きがあるか、
 # 写しのディレクトリでない場所(写す前のディレクトリや、別の親の下の同じ名前のディレクトリ)を指せば食い違いにする。
 # 検査の名前は、`script` のファイル名から `.sh` を除いたもの。写しのディレクトリは、そのディレクトリに `cd` して `pwd` が
 # 出す綴り(`.`・`..` を畳んだ絶対パス)で照らす。
 # ケースが食い違っても 0 を返す。写しを置けない・写しのディレクトリに移れない・除くファイルを消せないときは、ケースを報告
-# せずに 1 を返す。
+# せずに 1 を返す。`cases-fixtures.sh` を source した後に呼ぶ。
 #
 # $1 除く隣のファイルの名前(`io-places.sh` など)
 # $2 ケース名
@@ -279,9 +280,9 @@ run_past_capacity_table_case() {
   run_past_capacity_rows_case "$rows" "$repeated" "$table" "$reason" "$label" "$copy" "$root" "$@"
 }
 
-# 検査のスクリプト(`script`)の写しを、同じディレクトリの `*.sh` ごと置き(`script_copy_of`)、写しの隣のファイルの
-# `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を、元の隣のファイルの表の中身(`cases-fixtures.sh` の
-# `heredoc_of`)を `cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返したものに置き換えて
+# 検査のスクリプト(`script`)の写しを、同じディレクトリの、実体が通常のファイルの `*.sh` ごと置き(`script_copy_of`)、
+# 写しの隣のファイルの `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を、元の隣のファイルの表の
+# 中身(`cases-fixtures.sh` の `heredoc_of`)を `cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返したものに置き換えて
 # (`place_script_with_heredoc_body`)、写しのパスを出す。繰り返した後の表の中身は、写しの隣のファイルから `heredoc_of` で
 # 読める。`cases-fixtures.sh` を source した後に呼ぶ。元の表の中身を読めない(空のときも)・写しを置けないときは、何も出さずに
 # 1 を返す。

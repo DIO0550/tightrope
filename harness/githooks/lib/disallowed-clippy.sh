@@ -10,9 +10,9 @@
 # - spawn-outside-thread-driver.sh: workspace のすべての crate を照らし、std のスレッドを起こしてよい場所の外を指す
 #   std のスレッドを起こす項目の報告を違反とする
 #
-# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを `<パス> を読み込めません` で
-# 標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて
-# 出す)。
+# 読み込むと、根へ移るのに使う隣の `root-directory.sh` も読み込む。この lib の置き場への `cd` に失敗したら、読み込まずに 1 を返す。
+# 読み込めなければ、そのパスを `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は
+# `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて出す)。
 #
 # 関数は、検査できないときに理由を `<検査の名前>: <理由>` で標準エラーへ出して 2 を返す。呼び手は `|| exit 2` で終える。
 # 理由は次のとおり。
@@ -46,7 +46,7 @@
 # - `isolated-clippy.sh` の見ない形。ただし設定ファイルの `[env]` で force していない `CLIPPY_CONF_DIR` は、
 #   `CLIPPY_CONF_DIR` を渡すので効かない
 
-disallowed_clippy_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+disallowed_clippy_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
 . "$disallowed_clippy_dir/root-directory.sh" ||
   { printf '%s を読み込めません\n' "$disallowed_clippy_dir/root-directory.sh" >&2; return 1; }
 

@@ -9,7 +9,7 @@
 # 使い方: bash .claude/hooks/session-url-notice-test.sh
 set -euo pipefail
 
-hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/session-url-notice.sh"
+hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/session-url-notice.sh" || exit 1
 bash_path="$(command -v bash)"
 git_path="$(command -v git)"
 source "${hook%/*}/lib/cases-fixtures.sh"
