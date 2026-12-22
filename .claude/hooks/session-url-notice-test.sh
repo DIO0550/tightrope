@@ -75,7 +75,7 @@ expect_result() {
     return 0
   fi
 
-  echo "FAIL ${name}: ${reason}"
+  failed_test_line_of "$name" "$reason"
   printf '%s\n' "$output" | sed 's/^/     | /'
   failures=$((failures + 1))
 }

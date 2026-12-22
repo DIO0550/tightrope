@@ -60,7 +60,7 @@ expect_result() {
     return 0
   fi
 
-  echo "FAIL ${name}: ${reason}"
+  failed_test_line_of "$name" "$reason"
   printf '%s\n' "$output" | sed 's/^/     | /'
   failures=$((failures + 1))
 }
@@ -74,7 +74,7 @@ report() {
     echo "ok   $1"
     return 0
   fi
-  echo "FAIL $1: $2"
+  failed_test_line_of "$1" "$2"
   failures=$((failures + 1))
 }
 
@@ -135,7 +135,7 @@ expect_result "整形されていないファイルは整形して 0 で終わ�
 if diff -q <(printf '%s' "$clean_source") "${unformatted}/src/lib.rs" >/dev/null; then
   echo "ok   整形した結果がファイルに書き戻されている"
 else
-  echo "FAIL 整形した結果がファイルに書き戻されている"
+  failed_test_line_of "整形した結果がファイルに書き戻されている"
   sed 's/^/     | /' "${unformatted}/src/lib.rs"
   failures=$((failures + 1))
 fi
