@@ -31,6 +31,9 @@ repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)" || exit 1
 failed=0
 
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+export TMPDIR="$work"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 問い合わせ結果を組み立てる。閉じる Issue・変更ファイルの総数・返ってきた 1 件目を差し替える
 result_json() {
@@ -213,7 +216,6 @@ PR_ACTION=synchronize STUB_REPLIES='empty' STUB_FILES_TOTAL=0 \
 # R23・R24 は、R10 と同じ問い合わせ結果のファイルを、受け継いだシェルの状態を `env` で足して走らせる。R23 は `FUNCNEST=1`、R24 は
 # `#9` を出すだけの関数 `jq` を export した環境で、どちらも R10 と同じ答えになるかを照らす。
 unreadable_work="$(mktemp -d)" || exit 1
-trap 'remove_ignoring_interrupts "$unreadable_work"' EXIT
 
 closing_unreadable='問い合わせ結果から「閉じる Issue」を読めないので確かめられない'
 files_unreadable='問い合わせ結果から「変更したファイル」を読めないので確かめられない'
