@@ -12,11 +12,15 @@
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
-# `place_stderr_text_program` がそのまま委ねる)と、プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
+# `place_stderr_text_program` がそのまま委ねる)と、置いてあるプログラムのシェバンの次に行を足す `add_lines_after_shebang` と、
+# 渡したプログラムを渡した引数で走らせるプログラムを置く `place_program_running` と、
+# プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
 # 移動して包みを置く `place_renamed_wrapper`・`place_moved_wrappers` と、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を
-# 置く `place_wrapper_copy_over_fake_detector` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
+# 置く `place_wrapper_copy_over_fake_detector` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
+# `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
+# `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
 # `stderr_capturing_head_lines_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
@@ -110,6 +114,8 @@
 #   出す `argument-count.sh` は `0` の 1 行を出す)。プログラムの標準入力は /dev/null にする(W27。標準入力を標準出力へ写す
 #   `stdin-copying.sh` は、補助に中身のある標準入力を渡しても何も出さない)。渡した行は字として比べ、`*` をパターンとして読まない
 #   (W28。`*` と空行を渡すと、`出力` と空行を出す `both-streams.sh` は `same=no`)。`exit=` はプログラムの終了コード
+# - W29: `place_program_running` で置いたプログラムは、空白を含む引数・空文字列・`$HOME`・`*` を、分けず・落とさず・展開せずに渡して
+#   走らせ、その終了コードで終わる(引数の数と引数を 1 行ずつ標準出力へ出して 5 で終わる `argument-printing.sh` を走らせる)
 # - J1〜J5: `run_in_parallel_per_tree` に、`$work/parallel` の下のツリーと組み方の組を渡す。組ごとにコマンドへツリーと組み方を
 #   この順に渡し、標準出力だけを `<ツリー>.out`、標準エラーだけを `<ツリー>.err` に書く(J1)。組は同時に走る(J2。互いの印を上限
 #   10 秒で待ち合わせる)。標準エラーは、後から終わった組の分も組を渡した順に出し、標準出力へは何も出さない(J3)。最後に渡した組が
@@ -151,6 +157,18 @@
 #   前にそのまま流し、区切りの行の後に偽の検出器の標準エラーを末尾の空行まで出して 3 で終わり(Y10)、標準エラーへは何も出さない
 #   (Y11)。包む先のパスに `$(basename -- "${BASH_SOURCE[0]}")` を含む式を渡しても、引用せずに埋めるので、包みは走るときに
 #   展開した位置の偽の検出器を走らせる(Y12)
+# - Y14: `add_lines_after_shebang` は、置いてあるプログラムのシェバンの次に渡した行を足し、元の行をその後ろに末尾の空行まで残して
+#   0 で終わる
+# - Y15・Y17〜Y21: `wrapper_with_arguments_summary_of` に、`printf_format_line` の後に Y7 と同じ行(末尾が空行)を並べて標準エラーへ
+#   出し 3 で終わる偽の検出器の行を渡す。Y10 と同じ包み(標準エラーの行を標準出力へ出し、標準エラーへは何も出さない)は、引数の
+#   行の後に続く分に区切りの行と渡した行を、期待の標準エラーに空文字列を渡すと、どちらも `same=yes`(Y15)。標準エラーをそのまま
+#   流す包み(`place_errors_printing_wrapper`)は、続く分に空文字列を、期待の標準エラーに渡した行を渡すと、どちらも
+#   `same=yes`(Y17)、続く分に空行を足し、期待の標準エラーから末尾の空行を除くと、どちらも `same=no`(Y18)。受けた標準エラーを
+#   `printf` の書式文字列として出す包みは、Y17 と同じ期待で標準エラーだけが `same=no`(Y19)。包みが無ければ、標準出力へ何も
+#   出さずに 1 を返す(Y20)。受け取った引数の数と引数を自分でも標準出力へ出す包みで、包みに渡す引数が `a b` と空文字列の 2 つで
+#   あることを見る(Y21)
+# - Y16: プログラムが無ければ `add_lines_after_shebang` は何も置かずに、包みを置いたツリーに包みが無ければ
+#   `place_wrapper_copy_over_argument_printing_fake_detector` は、それぞれ 1 を返す
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -733,6 +751,14 @@ report 'exit=0 same=yes' "$(stream_lines_summary_of stdout "$work/framing/stdin-
 report 'exit=4 same=no' "$(stream_lines_summary_of stdout "$work/framing/both-streams.sh" '*' '')" \
   "W28 渡した行は字として比べ、* と空行を渡すと、出力 と空行を出すプログラムは same=no"
 
+place_program "$work/framing/argument-printing.sh" <<'SH' || exit 1
+printf '%s\n' "$#" "$@"
+exit 5
+SH
+place_program_running "$work/framing/running.sh" "$work/framing/argument-printing.sh" '空 白' '' '$HOME' '*' || exit 1
+report 'exit=5 same=yes' "$(stream_lines_summary_of stdout "$work/framing/running.sh" 4 '空 白' '' '$HOME' '*')" \
+  "W29 place_program_running で置いたプログラムは、空白を含む引数・空文字列・\$HOME・* を渡したまま走らせ、その終了コード 5 で終わる"
+
 
 # SHELLOPTS に並べるオプションの並びを組む
 
@@ -1159,7 +1185,7 @@ place_moved_wrappers "$wrapping/moved-without-lib" .github/scripts/first.sh <<<'
 report 1 "$moved_without_lib_status" \
   "Y6 place_moved_wrappers は、検出器のディレクトリに lib/ が無ければ 1 を返す(Y5 が対照)"
 
-# 偽の検出器(Y7・Y8・Y10〜Y12)が標準エラーへ出す行。末尾を空行にする。
+# 偽の検出器(Y7・Y8・Y10〜Y12・Y15・Y17〜Y21)が標準エラーへ出す行。末尾を空行にする。
 fake_detector_lines=(
   '偽の検出器: 決められない'
   '  字下げした行'
@@ -1253,5 +1279,67 @@ place_moved_wrappers "$wrapping/moved-without-detector" .github/scripts/first.sh
 report "終了コード 1・元の位置 無い" \
   "終了コード $moved_without_detector_status・元の位置 $(lines_joined_of "$wrapping/moved-without-detector/.github/scripts/first.sh")" \
   "Y13 place_moved_wrappers は、検出器のディレクトリに lib/ があっても検出器が無ければ、元の位置に包みを置かずに 1 を返す(Y5 が対照)"
+
+printf '#!/usr/bin/env bash\n元の行\n\n' | place_file_under "$wrapping/added" program.sh || exit 1
+added_status=0
+printf '足した行 1\n足した行 2\n' | add_lines_after_shebang "$wrapping/added/program.sh" || added_status=$?
+report '終了コード 0・#!/usr/bin/env bash|足した行 1|足した行 2|元の行|' \
+  "終了コード $added_status・$(lines_joined_of "$wrapping/added/program.sh")" \
+  "Y14 add_lines_after_shebang は、置いてあるプログラムのシェバンの次に標準入力の行を足し、元の行を末尾の空行までその後ろに残して 0 で終わる"
+
+# 包む先を受け取った引数のまま走らせ、標準出力はそのまま流し、受けた標準エラーを渡したコマンドで標準エラーへ出して、同じ終了コードで
+# 終わる包みを `<ツリー>/.github/scripts/wrapper.sh` に置く。
+#
+# $1 置くツリー
+# $2 受けた標準エラー(`errors`)を出すコマンド
+place_errors_printing_wrapper() {
+  printf '%s\n' "$(stderr_capturing_head_lines_of ../wrapped/wrapper.sh)" "$2 >&2" 'exit "$status"' |
+    place_program "$1/.github/scripts/wrapper.sh"
+}
+
+argued_fake_lines=("$printf_format_line" "${fake_detector_lines[@]}")
+printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
+report '標準出力 exit=3 same=yes・標準エラー exit=3 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/capturing" "$wrapping/argued-capturing" .github/scripts/wrapper.sh 3 \
+    "$errors_separator_line"$'\n'"$argued_fake_text" '' "${argued_fake_lines[@]}")" \
+  "Y15 wrapper_with_arguments_summary_of は、引数の数と引数の行の後に区切りの行と偽の検出器の標準エラーを末尾の空行まで標準出力へ出し、標準エラーへ何も出さない包みを、その期待と同じとする"
+place_errors_printing_wrapper "$wrapping/passing" 'printf '"'"'%s'"'"' "$errors"' || exit 1
+report '標準出力 exit=3 same=yes・標準エラー exit=3 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/passing" "$wrapping/argued-passing" .github/scripts/wrapper.sh 3 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "Y17 wrapper_with_arguments_summary_of は、引数の数と引数の行だけを標準出力へ出し、偽の検出器の標準エラーを末尾の空行までそのまま流す包みを、その期待と同じとする"
+report '標準出力 exit=3 same=no・標準エラー exit=3 same=no' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/passing" "$wrapping/argued-passing-mismatched" .github/scripts/wrapper.sh 3 \
+    $'\n' "${argued_fake_text%$'\n'}" "${argued_fake_lines[@]}")" \
+  "Y18 wrapper_with_arguments_summary_of は、期待の標準出力の続きに空行を 1 行足し、期待の標準エラーから末尾の空行を 1 行除くと、どちらも違うとする(Y17 が対照)"
+place_errors_printing_wrapper "$wrapping/formatting" 'printf "$errors"' || exit 1
+report '標準出力 exit=3 same=yes・標準エラー exit=3 same=no' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/formatting" "$wrapping/argued-formatting" .github/scripts/wrapper.sh 3 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "Y19 偽の検出器の行に printf_format_line を混ぜると、wrapper_with_arguments_summary_of は、標準エラーを書式文字列として出す包みの標準エラーを違うとする(Y17 が対照)"
+place_program "$wrapping/argument-echoing/.github/scripts/wrapper.sh" <<'SH' || exit 1
+bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/wrapper.sh" "$@"
+status=$?
+printf '%s\n' "$#" "$@"
+exit "$status"
+SH
+report '標準出力 exit=3 same=yes・標準エラー exit=3 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/argument-echoing" "$wrapping/argued-argument-echoing" .github/scripts/wrapper.sh 3 \
+    $'2\na b\n\n' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "Y21 wrapper_with_arguments_summary_of は、包みに a b と空文字列の 2 つの引数を渡す(包みが受け取った引数の数と引数を、引数の行の後に続けて出させて見る)"
+
+missing_program_status=0
+add_lines_after_shebang "$wrapping/added/absent.sh" <<<'足した行' 2>/dev/null || missing_program_status=$?
+missing_wrapper_status=0
+place_wrapper_copy_over_argument_printing_fake_detector moved_wrap_target_of "$wrapping/capturing" "$wrapping/missing-wrapper-argument-printing-fake" \
+  .github/scripts/absent.sh 3 "${fake_detector_lines[@]}" 2>/dev/null || missing_wrapper_status=$?
+report '足す補助 1・プログラムの位置 無い・偽の検出器を置く補助 1' \
+  "足す補助 $missing_program_status・プログラムの位置 $(lines_joined_of "$wrapping/added/absent.sh")・偽の検出器を置く補助 $missing_wrapper_status" \
+  "Y16 add_lines_after_shebang はプログラムが無ければ何も置かずに、place_wrapper_copy_over_argument_printing_fake_detector は包みを置いたツリーに包みが無ければ、1 を返す(Y14・Y15 が対照)"
+argued_missing_status=0
+argued_missing_summary="$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/capturing" "$wrapping/argued-missing" \
+  .github/scripts/absent.sh 3 '' "$argued_fake_text" "${argued_fake_lines[@]}" 2>/dev/null)" || argued_missing_status=$?
+report '終了コード 1・出したもの ' "終了コード $argued_missing_status・出したもの $argued_missing_summary" \
+  "Y20 wrapper_with_arguments_summary_of は、包みを置いたツリーに包みが無ければ、標準出力へ何も出さずに 1 を返す(Y15 が対照)"
 
 exit "$cases_failed"

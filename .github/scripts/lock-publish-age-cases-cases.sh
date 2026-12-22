@@ -62,9 +62,7 @@
 #   行だけを落とす写しを `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `line_unless_starting_with` で、
 #   頭は `lock-publish-age: `)で照らして `exit=2 dropped=yes` になること。V1・V2 が走らせるのは包みと検出器を引数無しで呼ぶ経路
 #   (使い方を出す経路)だけで、その経路の標準エラー(3 行)には自分の理由の行も curl・bash の行も無い。V3〜V6 も包みを引数無しで
-#   呼ぶので、引数のある経路だけ終了コードを変えた P・N の包みは V1〜V6 では見分けられず、写しの判定表を通す PS・NS が終了コードの
-#   違いとして見分ける。PS・NS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P・N の包みは、理由の行の
-#   前後に文字を付けたとき・自分の理由の行だけを落としたときと同じ `broken reason=no` に照らされるので、PS・NS でも見分けられない
+#   呼ぶ。引数のある経路は VA が見る
 # - V3〜V6 は、写しの包みを別のツリーへ写し、移した先の位置に偽の検出器を置いて(`cases-fixtures.sh` の
 #   `place_wrapper_copy_over_fake_detector`)照らす。
 #   偽の検出器は、自分の理由の行(`lock-publish-age: ` で始まる行)と残す行(curl の行・bash の行)を交互に並べ、その後ろに
@@ -82,12 +80,23 @@
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
 #
-# 表の外の V7〜V10 は、X・I の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
+# 表の外の V7〜V12 は、X・I・P・N の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
 # `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
 # - V7 は、理由を差し替える写しの包みが、標準エラーを `lock-publish-age: 決められない` の 1 行だけにして 2 で終わること
 #   (`exit=2 same=yes`)
 # - V8 は、標準エラーをそのまま流す写しの包みが、標準エラーをそのまま流して 2 で終わること(`exit=2 same=yes`)
 # - V9・V10 は、V7・V8 と同じ包みが、同じ偽の検出器の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
+# - V11・V12 は、理由の行の前後に文字を付ける写し(V11)・自分の理由の行だけを落とす写し(V12)の包みが、V4・V3 と同じ偽の検出器(2 で
+#   終わる)の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
+#
+# 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
+# VA は、X・N・P・I の写しの包みを、`cases-fixtures.sh` の `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、
+# そこで見分けない壊し方はその doc)。偽の検出器は `argued_fake_lines` を標準エラーへ出し、2 か 4 で終わる。標準エラーの期待は、
+# 2 で終わるときは写しの組み方のとおりに書き換えたもの、4 で終わるときは `argued_fake_lines` のまま。標準出力の期待には、引数の行の
+# 後に続く行は無い。
+#
+# V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包みも見分けない(N の標準エラーと終了コードは V5・V6 が
+# 見る)。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -109,7 +118,7 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V10)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
+# 偽の検出器(V3〜V12)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
 # 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
 # 頭が続く)を並べる。
 fake_detector_lines=(
@@ -121,6 +130,10 @@ fake_detector_lines=(
   'curl: (6) Could not resolve host: lock-publish-age: x'
   '  lock-publish-age: 字下げ'
 )
+
+# 偽の検出器(VA)が標準エラーへ出す行と、それを 1 行ずつ改行で終えて並べたもの。
+argued_fake_lines=("$printf_format_line" "${fake_detector_lines[@]}")
+printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml`・ワークフローを元と同じ相対パスで写し、
 # 組み方が決める形に壊す。写せない・壊せなければ 1 を返す。
@@ -399,5 +412,39 @@ report 'exit=2 same=yes' \
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-passed-through-exit-2/.github/scripts/lock-publish-age.sh")" \
   "V10 標準エラーをそのまま流す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-framed-exit-2/.github/scripts/lock-publish-age.sh")" \
+  "V11 理由の行の前後に文字を付ける写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-dropped-exit-2/.github/scripts/lock-publish-age.sh")" \
+  "V12 自分の理由の行だけを落とす写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+
+cases_before=$cases_reported
+while IFS='|' read -r number copy fake_status expected_status stderr_change kind; do
+  [ -n "$kind" ] || continue
+  case "$stderr_change" in
+    そのまま流し) expected_stderr="$argued_fake_text" ;;
+    'lock-publish-age: 決められない の 1 行に差し替え') expected_stderr=$'lock-publish-age: 決められない\n' ;;
+    'lock-publish-age: で始まる行だけを落として出し')
+      expected_stderr="$(rewritten_lines_of "$argued_fake_text" line_unless_starting_with 'lock-publish-age: ')"$'\n'
+      ;;
+    各行の前後に文字を付けて出し) expected_stderr="$(rewritten_lines_of "$argued_fake_text" framed_pair_of)"$'\n' ;;
+    *) expected_stderr="「$stderr_change」の期待が無い"$'\n' ;;
+  esac
+  report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
+    "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" .github/scripts/lock-publish-age.sh "$fake_status" \
+      '' "$expected_stderr" "${argued_fake_lines[@]}")" \
+    "VA$number ${kind}写しの包みは、引数があり偽の検出器が $fake_status で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準エラーを$stderr_change、$expected_status で終わる"
+done <<'WRAPPERS_WITH_ARGUMENTS'
+1|replaced-reason|2|2|lock-publish-age: 決められない の 1 行に差し替え|理由を差し替える
+2|replaced-reason|4|4|そのまま流し|理由を差し替える
+3|dropped-reason|2|2|lock-publish-age: で始まる行だけを落として出し|自分の理由の行だけを落とす
+4|dropped-reason|4|4|そのまま流し|自分の理由の行だけを落とす
+5|framed-reason|2|2|各行の前後に文字を付けて出し|理由の行の前後に文字を付ける
+6|framed-reason|4|4|そのまま流し|理由の行の前後に文字を付ける
+7|passed-through|2|2|そのまま流し|標準エラーをそのまま流す
+8|passed-through|4|4|そのまま流し|標準エラーをそのまま流す
+WRAPPERS_WITH_ARGUMENTS
+report_cases_ran WRAPPERS_WITH_ARGUMENTS "$cases_before"
 
 exit "$cases_failed"
