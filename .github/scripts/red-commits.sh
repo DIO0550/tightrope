@@ -39,7 +39,10 @@ head="$(commit_of '<head>' "$2")" || exit 2
 # Why not(値を NUL で区切る): bash の変数に NUL は入らず、awk が NUL を区切りに使えるかも POSIX で決まっていない。
 # Why(`unfold`): 無いと、折り返した `TDD: red` と継続行が別の値に割れ、`red` だけの値として拾ってしまう。
 log="$(git log --reverse --format='%H%n%x09%(trailers:key=TDD,valueonly,unfold,separator=%x0a%x09)' \
-  "$base..$head" --)" || exit 2
+  "$base..$head" --)" || {
+  echo "red-commits: $base..$head のコミットを辿れない" >&2
+  exit 2
+}
 
 # Why not(1 つ目の値だけ見る): TDD のトレーラを 2 つ持つコミットの 2 つ目の `red` を取りこぼす。
 awk '
