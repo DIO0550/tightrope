@@ -17,6 +17,7 @@
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P72・P73 も対照に加えて、`driver/r1.rs` の最後の行の項目の `std::fs::File` の行も報告されるかで照らす。
+# P74 は対照に加えて、`driver/r1.rs` の 1 行目の項目の pub なフィールドの `std::fs::ReadDir` の行も報告されるかで照らす。
 # `driver/r2.rs` は、2 つ目のファイルが要るケース(前のファイルで読んだ状態を次のファイルへ持ち越さないかを照らすものなど)が
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
@@ -717,6 +718,12 @@ place_tree && place_control || exit 1
 printf '/// d\npub unsafe fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
   'P73 可視性の前の doc コメントの後ろに修飾子が続く形(/// d<改行>pub unsafe fn g() -> std::fs::File { loop {} })は、項目の doc コメントと読み、読めない形(項目でない字句 )を出さず、項目の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<<'pub struct S(std::fs::File, pub std::fs::ReadDir);' || exit 1
+run_case deny "$control_line"$'\n'"$r1:1: std::fs::ReadDir" \
+  'P74 pub なタプル struct(driver の名前でないもの。pub struct S(std::fs::File, pub std::fs::ReadDir);)の pub でないフィールドの std::fs::File は出さず、pub なフィールドの std::fs::ReadDir は出す' \
   run_with_root "$tree"
 
 # 落とす
@@ -1580,6 +1587,48 @@ place_tree || exit 1
 place_case <<<'pub extern fn f() -> std::fs::File { loop {} }' || exit 1
 run_case deny "$r1:1: std::fs::File" \
   'D139 ABI の無い、可視性の付いた extern の fn(pub extern fn f() -> std::fs::File { loop {} })は extern を修飾子と読んで pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct CodebaseError<T>(T);' || exit 1
+run_case deny "$r1:1: 型引数 T" \
+  'D140 pub でない driver の名前(CodebaseError)のタプル struct(struct CodebaseError<T>(T);)も照らす項目と読み、型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'enum ThreadError<U> { A(U), B { x: std::fs::File } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 U" \
+  'D141 pub でない driver の名前(ThreadError)の enum(enum ThreadError<U> { A(U), B { x: std::fs::File } })も照らす項目と読み、バリアントのフィールドの std::fs::File と 型引数 U を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct CodebaseError<T>(std::fs::File, T);' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
+  'D142 pub でない driver の名前(CodebaseError)のタプル struct(struct CodebaseError<T>(std::fs::File, T);)は pub でないフィールドも照らし、std::fs::File と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'union CodebaseError<T> { x: T, y: std::fs::File }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
+  'D143 pub でない driver の名前(CodebaseError)の union(union CodebaseError<T> { x: T, y: std::fs::File })も照らす項目と読み、pub でないフィールドの std::fs::File と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct CodebaseError<T> { x: T, y: std::fs::File }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
+  'D144 pub でない driver の名前(CodebaseError)の struct(struct CodebaseError<T> { x: T, y: std::fs::File })は pub でないフィールドも照らし、std::fs::File と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct CodebaseError<T>(T) where T: std::fs::File;' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
+  'D145 pub でない driver の名前(CodebaseError)のタプル struct のフィールドの後ろの where 句(struct CodebaseError<T>(T) where T: std::fs::File;)も照らし、where 句の std::fs::File と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'struct CodebaseError<T> where T: std::fs::File { x: T }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
+  'D146 pub でない driver の名前(CodebaseError)の struct のフィールドの前の where 句(struct CodebaseError<T> where T: std::fs::File { x: T })も照らし、where 句の std::fs::File と 型引数 T を出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -3484,6 +3533,81 @@ place_tree || exit 1
 place_case <<<"pub mod m { pub(crate) extern 'C' fn f() -> std::fs::File { loop {} } }" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
   "R313 inline の mod の本体の、範囲を限った可視性の付いた、ABI の位置が文字の extern の fn(pub mod m { pub(crate) extern 'C' fn f() -> std::fs::File { loop {} } })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)の 2 行だけを出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern unsafe fn f() -> std::fs::File {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)" \
+  'R314 可視性の付いた、後ろが unsafe の extern(pub extern unsafe fn f() -> std::fs::File {})は extern の修飾子と読まず、unsafe を次の項目の修飾子として飛ばし、extern の前の可視性を次の項目に付けないので、読めない形(項目でない字句 extern)の 1 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern pub fn f() -> std::fs::File {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::File" \
+  'R315 後ろに可視性の続く extern(extern pub fn f() -> std::fs::File {})は、読めない形(項目でない字句 extern)を出し、次の項目を pub な fn と読んで戻り値の std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'extern pub async fn f() {}\nasync extern pub fn g() {}\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: impl Future"$'\n'"$r1:2: 読めない形(項目でない字句 extern)" \
+  'R316 extern の後ろの async は次の項目に付け、前の async は付けない(extern pub async fn f() {}<改行>async extern pub fn g() {})ので、どちらの行にも 読めない形(項目でない字句 extern)を出し、impl Future は 1 行目にだけ出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'#[cfg(test)] extern unsafe mod tests {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: cfg(test) の無い、テストのパスに当たる mod" \
+  'R317 extern の前の属性(#[cfg(test)] extern unsafe mod tests {})は次の項目に付けず、読めない形(項目でない字句 extern)と cfg(test) の無い、テストのパスに当たる mod を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern!();' || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)" \
+  'R318 直後に ! の続く extern(extern!();)は項目の位置のマクロと読み、読めない形(項目の位置のマクロ)の 1 行だけを出し、読めない形(項目でない字句 extern)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern::m!();' || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)" \
+  'R319 extern を最初の段にしたパスの直後に ! の続く形(extern::m!();)は項目の位置のマクロと読み、読めない形(項目の位置のマクロ)の 1 行だけを出し、読めない形(項目でない字句 extern)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)" \
+  'R320 extern で終わるファイル(extern だけ)は、読めない形(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'mod m { extern }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)" \
+  'R321 extern で終わる inline の mod の本体(mod m { extern })は、読めない形(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub extern async fn a() -> std::fs::File {}
+pub extern safe fn b() -> std::fs::File {}
+pub extern const fn c() -> std::fs::File {}
+pub extern default fn d() -> std::fs::File {}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)" \
+  'R322 可視性の付いた、後ろが async・safe・const・default の extern(pub extern async fn a() -> std::fs::File {}<改行>pub extern safe fn b() -> std::fs::File {}<改行>pub extern const fn c() -> std::fs::File {}<改行>pub extern default fn d() -> std::fs::File {})は extern の修飾子と読まず、extern の前の可視性を次の項目に付けないので、それぞれの行の 読めない形(項目でない字句 extern)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub extern struct S(pub std::fs::File);
+pub extern static X: std::fs::File;
+pub extern mod m { }
+pub extern extern fn f() -> std::fs::File {}
+pub extern impl S {}
+pub extern enum E { A(std::fs::File) }
+pub extern type T = std::fs::File;
+pub extern use std::fs::File;
+pub extern trait Tr { fn f() -> std::fs::File; }
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:4: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: S"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: 読めない形(項目でない字句 extern)"$'\n'"$r1:9: 読めない形(項目でない字句 extern)" \
+  'R323 可視性の付いた、後ろが項目のキーワード(struct・static・mod・extern・impl・enum・type・use・trait)の extern(pub extern struct S(pub std::fs::File);<改行>pub extern static X: std::fs::File;<改行>pub extern mod m { }<改行>pub extern extern fn f() -> std::fs::File {}<改行>pub extern impl S {}<改行>pub extern enum E { A(std::fs::File) }<改行>pub extern type T = std::fs::File;<改行>pub extern use std::fs::File;<改行>pub extern trait Tr { fn f() -> std::fs::File; })は extern の修飾子と読まず、extern の前の可視性を次の項目に付けないので、それぞれの行の 読めない形(項目でない字句 extern)と、impl の self の型の S と、type の右辺の std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 検査できない
