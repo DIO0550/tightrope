@@ -208,6 +208,7 @@ run_check "カナリアのテスト" bash .claude/hooks/hook-canary-test.sh
 run_check "カナリアのテストの判定表" bash .claude/hooks/lib/hook-canary-test-cases.sh
 run_check "セッション URL の通知のテスト" bash .claude/hooks/session-url-notice-test.sh
 run_check "core.hooksPath の配線のテスト" bash .claude/hooks/wire-githooks-test.sh
+run_check "カナリアとセッション URL の通知が受け継いだものの下で返す答えの判定表" bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 
 # CI の Red のコミットの検査(.github/workflows/red-commits.yml)の判定表と、その判定表の判定表。どちらも git と bash だけで
 # 走るので飛ばさない。
