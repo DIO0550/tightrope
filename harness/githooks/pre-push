@@ -227,6 +227,10 @@ resume_checks
 # 依存を解決する入口(harness/deps/resolve.sh)の判定表。偽の cargo を PATH の先頭に置き、git・bash・coreutils だけで走るので飛ばさない。
 run_check "依存を解決する入口の判定表" bash harness/deps/resolve-cases.sh
 
+# Discord への通知の割り方(.claude/skills/discord-notify/send.sh)のテスト。送らずに割った結果だけを見て、bash と coreutils だけで
+# 走るので飛ばさない。
+run_check "Discord への通知の割り方のテスト" bash .claude/skills/discord-notify/send-test.sh
+
 # 道具の cooldown の判定表とその判定表の判定表、lock の公開からの期間の判定表とその判定表の判定表は偽の index を curl で読み、版の一覧を
 # jq で読むので、curl と jq の両方が要る。
 { command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; } || skip_following_checks "curl か jq が無い"
