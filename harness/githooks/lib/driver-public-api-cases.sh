@@ -13,7 +13,7 @@
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
-# P58〜P66・P70・P75 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# P58〜P66・P70・P75〜P80 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P72・P73 も対照に加えて、`driver/r1.rs` の最後の行の項目の `std::fs::File` の行も報告されるかで照らす。
@@ -730,6 +730,36 @@ place_tree && place_control || exit 1
 printf 'trait Tr { fn f() -> std::fs::File; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
   'P75 pub でない trait の中の fn(trait Tr { fn f() -> std::fs::File; })は照らさず、trait の外の次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn!();\nmod::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
+  'P76 項目のキーワードの後ろに ! か :: の続く形(fn!();<改行>mod::m!();)は、! か :: が続いてもその項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'const!();\nconst::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
+  'P77 後ろに ! か :: の続く const(const!();<改行>const::m!();)は、! か :: が続いても const の項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'trait!();\npub fn x() -> std::fs::File {}\nenum::m!();\npub fn y() -> std::fs::File {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P78 trait・enum の後ろに ! か :: の続く形(trait!();<改行>pub fn x() -> std::fs::File {}<改行>enum::m!();<改行>pub fn y() -> std::fs::File {})は、その項目と読んで見出しを次の行の { まで読み、次の行の pub fn を項目として読まないので、読めない形(項目の位置のマクロ)も 2 行目・4 行目の -> std::fs::File も出さず、最後の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'struct!();\ntype!();\nstatic!();\nuse!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
+  'P79 struct・type・static・use の後ろに ! の続く形(struct!();<改行>type!();<改行>static!();<改行>use!();)は、! が続いてもその項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'pub fn f() -> crate!() {}\npub fn h() -> Self!() {}\npub fn i() -> let!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  'P80 型の位置の、1 段のキーワードのパスの後ろの !()(pub fn f() -> crate!() {}<改行>pub fn h() -> Self!() {}<改行>pub fn i() -> let!() {})は、型の位置のマクロと読まず、キーワードを名前として照らさないので何も出さず、次の行の -> std::fs::File は出す' \
   run_with_root "$tree"
 
 # 落とす
@@ -1635,6 +1665,18 @@ place_tree || exit 1
 place_case <<<'struct CodebaseError<T> where T: std::fs::File { x: T }' || exit 1
 run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 T" \
   'D146 pub でない driver の名前(CodebaseError)の struct のフィールドの前の where 句(struct CodebaseError<T> where T: std::fs::File { x: T })も照らし、where 句の std::fs::File と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const async fn a() -> std::fs::File {}\npub const unsafe fn b() -> std::fs::File {}\npub const extern "C" fn c() -> std::fs::File {}\n' | place_case || exit 1
+run_case deny "$r1:1: impl Future"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File" \
+  'D147 後ろが async・unsafe・extern の const(pub const async fn a() -> std::fs::File {}<改行>pub const unsafe fn b() -> std::fs::File {}<改行>pub const extern "C" fn c() -> std::fs::File {})は const を修飾子として飛ばして pub な fn と読み、それぞれの行の戻り値の std::fs::File と、async の行の impl Future を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl!();\nfn x() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: fn"$'\n'"$r1:2: x"$'\n'"$r1:3: std::fs::File" \
+  'D148 impl の後ろに ! の続く形(impl!();<改行>fn x() {})は、! が続いても impl の項目と読み、読めない形(項目の位置のマクロ)を出さず、見出しを次の行の { まで読んで、その fn と x を impl の見出しとして照らして出し、その後ろの行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 # 読めない形
@@ -3668,6 +3710,124 @@ place_tree || exit 1
 place_case <<<"mod m { unsafe extern \"C\" { extern 'C' fn f() -> std::fs::File; type T = std::fs::ReadDir; } }" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: std::fs::ReadDir" \
   "R332 inline の mod の本体の pub でない extern のブロックの中の、ABI の位置が文字の extern の fn(mod m { unsafe extern \"C\" { extern 'C' fn f() -> std::fs::File; type T = std::fs::ReadDir; } })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出し、次の項目の fn は照らさず、同じ並びの fn の後ろの type の右辺の std::fs::ReadDir は出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'unsafe\n::x! {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R333 後ろに :: の続く unsafe(unsafe<改行>::x! {})は修飾子と読まずパスの最初の段とし、unsafe の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、::x の行には出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'async\n::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R334 後ろに :: の続く async(async<改行>::m!();)は修飾子として飛ばして ::m をパスと読み、async の行には出さず ::m の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm::fn!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R335 最後の段がキーワードのパスの直後に ! の続く形(m::fn!();)は項目の位置のマクロと読み、読めない形(項目の位置のマクロ)の 1 行だけを出し、m を 読めない形(項目でない字句 m)で出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'union!();\nunion::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R336 後ろが ! か :: の union(union!();<改行>union::m!();)は union の項目と読まず項目の位置のマクロと読み、それぞれの行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'crate!();\nself!();\nsuper!();\nSelf!();\nlet!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:6: std::fs::File" \
+  'R337 1 段のキーワードのパスの直後に ! の続く形(crate!();<改行>self!();<改行>super!();<改行>Self!();<改行>let!();)も項目の位置のマクロと読み、それぞれの行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '(\npub fn x() -> std::fs::File {}\n)\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:4: std::fs::File" \
+  'R338 項目でない字句の ((<改行>pub fn x() -> std::fs::File {}<改行>))は対の ) までの中を項目として読まず、読めない形(項目でない字句 ()の 1 行と、) の次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '::fn!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R339 最初の字句が :: で次が項目のキーワードの形(::fn!();)は、その項目と読まず項目の位置のマクロと読み、読めない形(項目の位置のマクロ)の 1 行だけを出し、読めない形(項目でない字句 ::)を出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'extern\n::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R340 後ろに :: の続く extern(extern<改行>::m!();)は修飾子と読まず extern を最初の段にしたパスとし、extern の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、::m の行には出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub\n::m!();\npub(crate)\n::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: std::fs::File" \
+  'R341 後ろに :: の続く pub・pub(crate)(pub<改行>::m!();<改行>pub(crate)<改行>::m!();)は可視性として飛ばして ::m をパスと読み、pub・pub(crate) の行には出さず、それぞれの ::m の行に 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'unsafe!();\nsafe!();\ndefault!();\nasync!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 !)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 !)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:5: std::fs::File" \
+  'R342 後ろに ! の続く unsafe・safe・default・async(unsafe!();<改行>safe!();<改行>default!();<改行>async!();)は修飾子として飛ばし、項目の位置のマクロと読まず、それぞれの行に 読めない形(項目でない字句 !)・(項目でない字句 ()を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'async pub fn f() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 pub)"$'\n'"$r1:2: std::fs::File" \
+  'R343 修飾子の後ろの可視性(async pub fn f() {})は、属性・可視性・修飾子をこの順にだけ飛ばすので飛ばさず、読めない形(項目でない字句 pub)を出し、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn a() -> std::fs::File {}\n(\npub fn x() -> std::fs::File {}\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(閉じない括弧)"$'\n'"$r1:2: 読めない形(項目でない字句 ()" \
+  'R344 閉じない項目でない字句の ((pub fn a() -> std::fs::File {}<改行>(<改行>pub fn x() -> std::fs::File {})は字句の列の終わりまでの中を項目として読まず、( の前の行の -> std::fs::File と、( の行の 読めない形(閉じない括弧)・(項目でない字句 ()を出し、( の後ろの行の -> std::fs::File は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn a() -> std::fs::File {}\n{\npub fn x() -> std::fs::File {}\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(閉じない括弧)"$'\n'"$r1:2: 読めない形(項目でない字句 {)" \
+  'R345 閉じない項目でない字句の {(pub fn a() -> std::fs::File {}<改行>{<改行>pub fn x() -> std::fs::File {})は字句の列の終わりまでの中を項目として読まず、{ の前の行の -> std::fs::File と、{ の行の 読めない形(閉じない括弧)・(項目でない字句 {)を出し、{ の後ろの行の -> std::fs::File は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '[ impl X {} ]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 [)"$'\n'"$r1:2: std::fs::File" \
+  'R346 項目でない字句の [ の中の impl([ impl X {} ])は、波括弧に囲まれていないので 読めない形(項目の並びの外の impl)を出さず、読めない形(項目でない字句 [)の 1 行と、次の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn a() -> std::fs::File {}\n[\npub fn x() -> std::fs::File {}\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: 読めない形(閉じない括弧)"$'\n'"$r1:2: 読めない形(項目でない字句 [)" \
+  'R347 閉じない項目でない字句の [(pub fn a() -> std::fs::File {}<改行>[<改行>pub fn x() -> std::fs::File {})は字句の列の終わりまでの中を項目として読まず、[ の前の行の -> std::fs::File と、[ の行の 読めない形(閉じない括弧)・(項目でない字句 [)を出し、[ の後ろの行の -> std::fs::File は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'a::b::c\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 b)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 c)"$'\n'"$r2:1: 読めない形(項目の位置のマクロ)"$'\n'"$r2:2: std::fs::File" \
+  'R348 前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r1 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r2 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\nunsafe\n::x! {}\nasync\n::m!();\nfn!();\nm::fn!();\nunion!();\ncrate!();\n(\npub fn x() -> std::fs::File {}\n)\n::fn!();\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:7: 読めない形(項目の位置のマクロ)"$'\n'"$r1:8: 読めない形(項目の位置のマクロ)"$'\n'"$r1:9: 読めない形(項目の位置のマクロ)"$'\n'"$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:13: 読めない形(項目の位置のマクロ)"$'\n'"$r1:15: std::fs::File" \
+  'R349 inline の mod の本体の項目の並びでも、ファイルの項目の並びと同じに修飾子・パス・項目のキーワード・項目でない字句を読み(mod m {<改行>unsafe<改行>::x! {}<改行>async<改行>::m!();<改行>fn!();<改行>m::fn!();<改行>union!();<改行>crate!();<改行>(<改行>pub fn x() -> std::fs::File {}<改行>)<改行>::fn!();<改行>})、unsafe の行・::m の行・m::fn の行・union の行・crate の行・::fn の行に 読めない形(項目の位置のマクロ)を、( の行に 読めない形(項目でない字句 ()を 1 行ずつ出し、fn!(); の行にも ( の中の -> std::fs::File にも出さず、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'async unsafe\n::x! {}\nunsafe async\n::m!();\nunsafe extern\n::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:7: std::fs::File" \
+  'R350 2 つ並んだ修飾子の 2 つ目の、後ろに :: の続く unsafe・async・extern(async unsafe<改行>::x! {}<改行>unsafe async<改行>::m!();<改行>unsafe extern<改行>::m!();)は、1 つ目のときと同じに unsafe・extern を修飾子と読まずパスの最初の段とし、async を修飾子として飛ばして ::m をパスと読み、unsafe の行・async の後ろの ::m の行・extern の行に 読めない形(項目の位置のマクロ)を 1 行ずつ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'a::b::c\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(項目でない字句 a)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 b)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 c)" \
+  'R351 r2 を r1 より先に読んだときも(r1 を先に読んだときは R348 が受け持つ)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r2 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r1 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 # 検査できない
