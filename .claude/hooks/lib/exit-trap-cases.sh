@@ -150,6 +150,27 @@ unguarded_table_exit_trap_lines_of() {
   ' "$1"
 }
 
+# ほかのスクリプト(ファイルの冒頭)のうち、語 `trap` の後に空白が続く行で、規則 3 も規則 4 も満たさない行を `<行番号>: <理由>: <行>` で出す。
+#
+# $1 ファイルのパス
+#
+# ファイルを読めなければ 0 以外を返す。
+unguarded_other_script_exit_trap_lines_of() {
+  local guarded_form
+  guarded_form="$(spelled_out '@trap@ '\''@trap@ "" INT;…'\'' EXIT')"
+  LC_ALL=C awk -v guarded_form="$guarded_form" "$non_exit_trap_awk"'
+    /^[[:space:]]*#/ { next }
+    !has_trap_word($0) { next }
+    /^[[:space:]]*trap[ ]\047trap "" INT;[^\047]*\047 EXIT$/ {
+      after_ignoring = $0
+      sub(/^[^;]*;/, "", after_ignoring)
+      if (!has_trap_word(after_ignoring)) next
+    }
+    has_only_non_exit_traps($0) { next }
+    { print FNR ": 片付けの最初で SIGINT を無視する形(" guarded_form ")でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない: " $0 }
+  ' "$1"
+}
+
 # ファイルを、名前が `*-cases.sh` / `*-test.sh` なら判定表・テストのスクリプトとして `unguarded_table_exit_trap_lines_of` で、それ以外なら
 # ほかのスクリプトとして `unguarded_other_script_exit_trap_lines_of` で照らし、その出力と終了コードをそのまま返す。
 #
