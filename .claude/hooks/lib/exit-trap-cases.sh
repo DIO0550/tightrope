@@ -5,7 +5,9 @@
 # 4 本のスクリプト(`upsert-sticky-comment.sh`・`rust-checks.sh`・`check-red-commits.sh`・`disallowed-clippy.sh`)の EXIT の片付けも、
 # 片付けの途中に届いた SIGINT と、片付けより前の SIGINT に続けて片付けの途中に届いた SIGINT で、一時ファイル・一時ディレクトリ・
 # 作業ツリーが残らないかを偽の `rm` の下で走らせて見る。`crate-deps.sh` を cargo の途中の SIGINT で止め、`cargo-metadata.sh` が
-# 一時ファイルを残さないかも見る。`harness/mutants/README.md` の「走らせる」のブロックも、取り出して偽の `rm` の下で走らせ、
+# 一時ファイルを残さないかも見る。判定表 2 本(`check-pr-closing-issue-cases.sh`・`check-duplicate-issue-pr-cases.sh`)も、jq の途中の
+# SIGINT に続けて片付けの途中に届いた SIGINT で、一時ファイルが残らないかを見る。後のほうは、関数の呼び出しだけに TMPDIR を
+# 差し替えている途中の SIGINT でも見る。`harness/mutants/README.md` の「走らせる」のブロックも、取り出して偽の `rm` の下で走らせ、
 # 4 本と同じ 2 通りの SIGINT で作業用の一時ディレクトリが残らないかを見る。
 #
 # 使い方: bash .claude/hooks/lib/exit-trap-cases.sh
@@ -44,14 +46,18 @@
 #   (偽の `rm` が SIGINT を届けていることの対照)
 # - C2: 偽の `rm` の下で、一時ディレクトリの中のディレクトリを `rm` で消す EXIT の trap を持つスクリプトを走らせると、偽の `rm` は
 #   SIGINT を送らず、0 で終わって一時ディレクトリが 1 つ残り、片付けの rm に数えない(片付けの rm の数え方の対照)
+# - C3: SIGINT を待つ偽物(`place_interrupt_waiting_program`)を、呼んだプロセスへ SIGINT を送って `interrupted` の印を置いてから
+#   0 で終わる偽の `sleep` の下で直に走らせる(`sleep_overlapping_interrupt_answer_of`)。答えは
+#   `終了コード=<n> SIGINT の後も走った=<はい/いいえ>` で、期待は 130・いいえ(K6〜K10・K12〜K15 の偽物が、SIGINT が sleep の正常終了と
+#   重なっても続きを走らないことの対照)
 # - E1〜E4:本物の `comment-style-cases.sh`(`set -uo pipefail` で、検出器を子のプロセスで走らせる判定表)・
 #   `check-roots-cases.sh`(作業ディレクトリが `$work` の中にあるまま終わる判定表)・`session-url-notice-test.sh`
 #   (`set -euo pipefail` のフックのテスト)・`root-directory-cases.sh`(`set -uo pipefail` で、照らす関数を読み込んで直に呼ぶ
 #   判定表)を、空の TMPDIR で偽の `rm` の下と無しの 2 回走らせる(TMPDIR は回ごとに別のディレクトリ、偽の `rm` は判定表を
 #   起こすコマンドの PATH にだけ足す)。答えは `終了コード=<n> 残り=<TMPDIR に残ったものの数> 片付けの rm=<偽の rm が TMPDIR の直下を消そうとした回数>` で、
-#   期待は終了コードを偽の `rm` 無しの回から取り、残りを 0、片付けの rm を 1 とする。E の 4 本とそれが走らせる検出器と、
-#   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12 のブロックが、片付けとは別に
-#   TMPDIR の直下を `rm` で消さないことを前提にする
+#   期待は終了コードを偽の `rm` 無しの回から取り、残りを 0、片付けの rm を 1 とする。E の判定表・テストのスクリプトとそれが走らせるものと、
+#   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12 のブロックと、K13・K14 の 2 本が
+#   最初の `jq` で止まるまでに、片付けとは別に TMPDIR の直下を `rm` で消さないことを前提にする
 # - K1〜K5: 4 本のスクリプトを E1〜E4 と同じく偽の `rm` の下と無しの 2 回走らせ、同じ形の答えを同じ期待と照らす。K1 は偽の
 #   `gh`(0 で終わる)の下の `upsert-sticky-comment.sh`(`--if-missing skip`)、K2 は偽の `cargo`(1 で終わる)の下の
 #   `rust-checks.sh fmt`、K3 は Red の印の無い範囲の `check-red-commits.sh`、K4 は `crates/domain/clippy.toml` だけを置いた根を
@@ -77,8 +83,16 @@
 #   続けて `差分の残り=<TMPDIR の直下のディレクトリに残った diff の数>`。期待は、K11 が 0・1・1 と差分の残り 0、K12 が
 #   130・1・1・いいえと差分の残り 0。残りが 1 なのは、ブロックが結果を読むために `-o` のディレクトリを残すためで、残ったのが
 #   作業用の一時ディレクトリかは、その中の差分ファイル `diff` で見分ける
-# - K1〜K12 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする
-# - C1・C2・E1〜E4・K1〜K12 は、この判定表が SIGINT を無視したまま起こされた(`cases-fixtures.sh` の
+# - K13・K14: `check-pr-closing-issue-cases.sh`(K13)・`check-duplicate-issue-pr-cases.sh`(K14)を、印を置いて SIGINT を待つ偽の `jq` の
+#   下で、K6〜K9 と同じく走らせて途中で SIGINT を送る。どちらも最初のケースの `mktemp` の直後に最初の `jq` を呼ぶので、
+#   一時ファイルがある時点で止まる。答えの形は K6 と同じで、期待は 130・0・1・いいえ
+# - K15: `check-duplicate-issue-pr-cases.sh` を、K14 と同じく走らせて、関数の呼び出しだけに TMPDIR を無いディレクトリへ差し替えた
+#   ケースの途中で SIGINT を送る。偽の `jq` は、TMPDIR がディレクトリを指していれば何も出さずに 0 で終わり、指していなければ印を
+#   置いて SIGINT を待つ。偽の `rm` は判定表に渡さない(ケースごとの一時ファイルを TMPDIR の直下から消す判定表だと、待つところまで
+#   進まない)。答えの形は K6 と同じで、期待は 130・0・0・いいえ
+# - C3・K1〜K15 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする(C3 は、本物の
+#   `sleep` が無いときも)
+# - C・E・K のケースは、この判定表が SIGINT を無視したまま起こされた(`cases-fixtures.sh` の
 #   `is_started_ignoring_interrupts`)なら、偽の `rm` とこの判定表が送る SIGINT が届かないので飛ばす
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_unguarded_exit_traps` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `exit_trap_fixture_line_of` の case)で、ファイルの 1 行目は
@@ -246,11 +260,13 @@ cleanup_status_of() {
 interrupt_wait_tries=100
 
 # 置き場に `started` の印を置き、置き場の `interrupted` の印を 0.1 秒ごとに `interrupt_wait_tries` 回まで見て、見えるか回数が
-# 尽きたら置き場に `after` の印を置いて 0 で終わるプログラムを置く(`first_interrupt_answer_of` が SIGINT を送る相手)。置き場の
-# ディレクトリが無ければ作る。置けなければ 0 以外を返す。
+# 尽きたら置き場に `after` の印を置いて 0 で終わるプログラムを置く。置いたプログラムを走らせて SIGINT を送るのは次の 2 つ。
+# - `first_interrupt_answer_of`: `started` の印を見てから、プロセスグループへ送る
+# - `sleep_overlapping_interrupt_answer_of`(C3): プログラムが呼ぶ偽の `sleep` が、自分を起こしたプログラムへ送る
+# 置き場のディレクトリが無ければ作る。置けなければ 0 以外を返す。
 #
 # $1 置くパス
-# $2 置き場(`first_interrupt_answer_of` に渡すもの)
+# $2 置き場(印を置く・見るディレクトリ。`first_interrupt_answer_of` で走らせるなら、それに渡すもの)
 place_interrupt_waiting_program() {
   mkdir -p "$2" || return 1
   place_program "$1" <<SH
@@ -261,6 +277,37 @@ for ((tries = 0; tries < $interrupt_wait_tries; tries++)); do
 done
 : >$(printf '%q' "$2/after")
 SH
+}
+
+# SIGINT を待つ偽物(`place_interrupt_waiting_program`)と、置いた時点の PATH で見つかる本物の `sleep` で 0.3 秒待ち、自分を起こした
+# プロセスへ SIGINT を送り、置き場に `interrupted` の印を置いてから 0 で終わる偽の `sleep` を置き、偽の `sleep` を PATH の先頭に足して
+# 偽物を直に走らせ、`終了コード=<n> SIGINT の後も走った=<置き場に after の印があれば はい、無ければ いいえ>` を出す。SIGINT を
+# 送るのは偽の `sleep` だけで、この関数は送らない。偽物か偽の `sleep` を置けなければそのことを、置いた時点の PATH に `sleep` が
+# 無ければ `本物の sleep が無い` を、走らせずに出す。
+#
+# $1 置き場(無ければ作る)
+sleep_overlapping_interrupt_answer_of() {
+  local place="$1" real_sleep status=0 ran_after=いいえ
+  place_interrupt_waiting_program "$place/waiting" "$place" || {
+    echo "SIGINT を待つ偽物を置けなかった"
+    return 0
+  }
+  real_sleep="$(command -v sleep)" || {
+    echo "本物の sleep が無い"
+    return 0
+  }
+  place_program "$place/bin/sleep" <<SH || {
+$(printf '%q' "$real_sleep") 0.3
+kill -INT "\$PPID"
+: >$(printf '%q' "$place/interrupted")
+exit 0
+SH
+    echo "偽の sleep を置けなかった"
+    return 0
+  }
+  PATH="$place/bin:$PATH" "$place/waiting" </dev/null >/dev/null 2>&1 || status=$?
+  [ -e "$place/after" ] && ran_after=はい
+  echo "終了コード=$status SIGINT の後も走った=$ran_after"
 }
 
 # 置き場の下の空の `tmp/` を TMPDIR にし、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)を PATH の
@@ -310,6 +357,24 @@ first_interrupt_answer_of() {
   remaining="$(shopt -s nullglob dotglob && set -- "$place/tmp"/* && echo "$#")"
   [ -e "$place/after" ] && ran_after=はい
   echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/} SIGINT の後も走った=$ran_after"
+}
+
+# SIGINT を待つ偽物(`place_interrupt_waiting_program`)を `<置き場>/bin/` に渡した名前で置き、それを PATH の先頭に足して、
+# `<置き場>/interrupted` を置き場に `first_interrupt_answer_of` でスクリプトを走らせた答えを出す。偽物を置けなければ、
+# 走らせずに `SIGINT を待つ偽の <名前> を置けなかった` を出す。
+#
+# $1      偽物の名前
+# $2      スクリプト
+# $3      置き場(無ければ作る)
+# $4 $5.. スクリプトに渡す引数(無くてもよい)
+first_interrupt_answer_with_waiting_program_of() {
+  local name="$1" script="$2" place="$3"
+  shift 3
+  place_interrupt_waiting_program "$place/bin/$name" "$place/interrupted" || {
+    echo "SIGINT を待つ偽の $name を置けなかった"
+    return 0
+  }
+  PATH="$place/bin:$PATH" first_interrupt_answer_of "$script" "$place/interrupted" "$@"
 }
 
 # `git worktree remove` の 1 回目だけを 1 で終わらせ、ほかは置いた時点の PATH で見つかる本物の `git` へ受け取った引数のまま渡す
@@ -436,7 +501,7 @@ answer_with_diff_count_of() {
   echo "$answer 差分の残り=$(shopt -s nullglob dotglob && set -- "$place/tmp"/*/diff && echo "$#")"
 }
 
-# 片付けの途中の SIGINT で見る本物の判定表・テストのスクリプトの、根からのパス(並びが E1〜E4)。
+# 片付けの途中の SIGINT で見る本物の判定表・テストのスクリプトの、根からのパス(並びが E のケースの番号)。
 interrupted_tables=(
   harness/githooks/lib/comment-style-cases.sh
   harness/githooks/lib/check-roots-cases.sh
@@ -446,6 +511,7 @@ interrupted_tables=(
 
 c1_label="$(spelled_out 'C1 rm を直に呼ぶ EXIT の @trap@ を持つスクリプトは、偽の rm の下で一時ディレクトリを残して 130 で終わる')"
 c2_label="$(spelled_out 'C2 一時ディレクトリの中のディレクトリを rm で消す EXIT の @trap@ を持つスクリプトは、偽の rm の下でも 0 で終わり、片付けの rm に数えない')"
+c3_label='C3 SIGINT が sleep の正常終了と重なっても、SIGINT を待つ偽物は続きを走らずに 130 で終わる'
 interrupted_labels=()
 for ((n = 0; n < ${#interrupted_tables[@]}; n++)); do
   interrupted_labels+=("E$((n + 1)) 片付けの rm に SIGINT が届いても、${interrupted_tables[n]##*/} は一時ディレクトリを残さず、終了コードは届かなかったときと同じ")
@@ -456,6 +522,8 @@ rust_checks_script="$repo_root/harness/githooks/lib/rust-checks.sh"
 red_commits_check_script="$repo_root/.github/scripts/check-red-commits.sh"
 spawn_check_script="$repo_root/harness/githooks/lib/spawn-outside-thread-driver.sh"
 crate_deps_script="$repo_root/harness/githooks/lib/crate-deps.sh"
+closing_issue_table="$repo_root/.github/scripts/check-pr-closing-issue-cases.sh"
+duplicate_issue_table="$repo_root/.github/scripts/check-duplicate-issue-pr-cases.sh"
 sticky_comment_arguments=(--marker '<!-- exit-trap-cases -->' --body-file "$work/sticky-body.md" --if-missing skip)
 
 k1_label='K1 片付けの rm に SIGINT が届いても、upsert-sticky-comment.sh は一時ファイルを残さず、終了コードは届かなかったときと同じ'
@@ -470,11 +538,14 @@ k9_label='K9 cargo-clippy の途中の SIGINT で中断した spawn-outside-thre
 k10_label='K10 cargo の途中の SIGINT で中断した crate-deps.sh は、片付ける一時ファイルを作っていないので何も残さず 130 で終わり、cargo は SIGINT の後へ進まない'
 k11_label='K11 片付けの rm に SIGINT が届いても、mutants の README のブロックは作業用の一時ディレクトリを残さず 0 で終わる'
 k12_label='K12 cargo mutants の途中の SIGINT で中断した mutants の README のブロックは、片付けの rm に 2 回目が届いても作業用の一時ディレクトリを残さず 130 で終わり、cargo は SIGINT の後へ進まない'
+k13_label='K13 jq の途中の SIGINT で中断した check-pr-closing-issue-cases.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、jq は SIGINT の後へ進まない'
+k14_label='K14 jq の途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、jq は SIGINT の後へ進まない'
+k15_label='K15 関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、何も残さず 130 で終わり、jq は SIGINT の後へ進まない'
 
 if is_started_ignoring_interrupts; then
-  report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、偽の rm とこの判定表が送る SIGINT が届かない' "$c1_label" "$c2_label" \
+  report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、偽の rm とこの判定表が送る SIGINT が届かない' "$c1_label" "$c2_label" "$c3_label" \
     "${interrupted_labels[@]}" "$k1_label" "$k2_label" "$k3_label" "$k4_label" "$k5_label" "$k6_label" "$k7_label" "$k8_label" \
-    "$k9_label" "$k10_label" "$k11_label" "$k12_label"
+    "$k9_label" "$k10_label" "$k11_label" "$k12_label" "$k13_label" "$k14_label" "$k15_label"
 else
   spelled_out '@trap@ '\''rm -rf "$work"'\'' EXIT' |
     { printf '%s\n' 'work="$(mktemp -d)" || exit 1' && cat; } |
@@ -487,6 +558,8 @@ else
     place_program "$work/nested-rm/script.sh"
   report "終了コード=0 残り=1 片付けの rm=0" \
     "$(interrupted_cleanup_answer_of "$work/nested-rm/script.sh" "$work/nested-rm/interrupted")" "$c2_label"
+
+  report "終了コード=130 SIGINT の後も走った=いいえ" "$(sleep_overlapping_interrupt_answer_of "$work/c3")" "$c3_label"
 
   for ((n = 0; n < ${#interrupted_tables[@]}; n++)); do
     table="$repo_root/${interrupted_tables[n]}"
@@ -561,11 +634,8 @@ else
   fi
   report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" "$answer" "$k6_label"
 
-  answer='SIGINT を待つ偽の cargo を置けなかった'
-  if place_interrupt_waiting_program "$work/k7/bin/cargo" "$work/k7/interrupted"; then
-    answer="$(PATH="$work/k7/bin:$PATH" first_interrupt_answer_of "$rust_checks_script" "$work/k7/interrupted" fmt)"
-  fi
-  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" "$answer" "$k7_label"
+  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" \
+    "$(first_interrupt_answer_with_waiting_program_of cargo "$rust_checks_script" "$work/k7" fmt)" "$k7_label"
 
   answer='SIGINT を待つ偽の pre-push を置けなかった'
   if place_interrupt_waiting_program "$work/k8/repo/harness/githooks/pre-push" "$work/k8/interrupted"; then
@@ -613,6 +683,24 @@ else
     fi
   fi
   report "終了コード=130 残り=1 片付けの rm=1 SIGINT の後も走った=いいえ 差分の残り=0" "$answer" "$k12_label"
+
+  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" \
+    "$(first_interrupt_answer_with_waiting_program_of jq "$closing_issue_table" "$work/k13")" "$k13_label"
+
+  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" \
+    "$(first_interrupt_answer_with_waiting_program_of jq "$duplicate_issue_table" "$work/k14")" "$k14_label"
+
+  answer='SIGINT を待つ偽の jq・偽の rm を外して走らせるスクリプトを置けなかった'
+  if place_interrupt_waiting_program "$work/k15/waiting" "$work/k15/interrupted" &&
+    place_program "$work/k15/bin/jq" <<SH && place_program "$work/k15/script.sh" <<SH; then
+[ -d "\$TMPDIR" ] && exit 0
+exec $(printf '%q' "$work/k15/waiting")
+SH
+PATH=$(printf '%q' "$work/k15/bin:$PATH") exec bash $(printf '%q' "$duplicate_issue_table")
+SH
+    answer="$(first_interrupt_answer_of "$work/k15/script.sh" "$work/k15/interrupted")"
+  fi
+  report "終了コード=130 残り=0 片付けの rm=0 SIGINT の後も走った=いいえ" "$answer" "$k15_label"
 fi
 
 # 照合の表に書いた行の綴りを、置くファイルの 1 行にする。表に知らない綴りなら 1 を返す。
