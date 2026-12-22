@@ -40,6 +40,7 @@
 # SIGINT を無視したまま起こされたかを見るもの。
 #
 # 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
+# 切り離せなければ、このファイルの残りを読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -167,18 +168,23 @@ place_duplicate_helpers() {
 }
 
 # 外から受け継いだ git の環境を消し、使い捨てのリポジトリのコミットを決まった設定と名前で作らせる。このファイルを読んだ時点で、
-# 定義のすぐ下の行が呼ぶ。
+# 定義のすぐ下の行が呼ぶ。消す変数の一覧を git から読めなければ、そのことを標準エラーへ出し、何も変えずに 1 を返す。
 #
 # Why: linked worktree から push すると pre-push に GIT_DIR が渡り、残すと使い捨てのリポジトリの代わりに
 # 外側を読み、`git init` は外側の設定を書き換える。
 isolate_git_env() {
-  unset $(git rev-parse --local-env-vars)
+  local repository_variables
+  repository_variables="$(git rev-parse --local-env-vars)" || {
+    echo 'isolate_git_env: 消す git の環境変数の一覧を git から読めません' >&2
+    return 1
+  }
+  unset $repository_variables
   unset $(compgen -e | grep -E '^GIT_TRACE')
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
   export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 }
-isolate_git_env
+isolate_git_env || return 1
 
 # ディレクトリへ cd し、git がそのリポジトリを指していることを確かめる。指していなければ表ごと止める。
 #

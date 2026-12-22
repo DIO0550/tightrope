@@ -19,6 +19,8 @@
 #   `pre-push-check-test.sh`。C1 は G1 から `cases-fixtures.sh` を読む行を除いたスクリプトで、外のリポジトリが変わる(変わったことを
 #   見分けられることの対照)
 # - G3 は、`pre-push-check-test.sh` が jq を使うので、jq が無ければ飛ばす
+# - G4: G1 のスクリプトに、`rev-parse --local-env-vars` のときだけ 1 で終わる偽の git を PATH の先頭へ置く行を足し、G1 と同じように
+#   `GIT_DIR` 無し・有りで走らせて、同じ形の答えを見る
 # - G1〜G3・C1 で受け継がせるのは `GIT_DIR` だけで、`isolate_git_env` が消すほかの変数(`GIT_WORK_TREE` など)は見ない
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_scripts_not_sourcing_fixtures_first` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `git_env_fixture_line_of` の case)で、ファイルの 1 行目は
@@ -180,6 +182,7 @@ report_scripts_not_sourcing_fixtures_first() {
 g1_label='G1 cases-fixtures.sh を読んだだけのスクリプトが git init しても、受け継いだ GIT_DIR の指すリポジトリは変わらない'
 g2_label='G2 session-url-notice-test.sh は、GIT_DIR を受け継いでも 0 で終わり、その指すリポジトリを変えない'
 g3_label='G3 pre-push-check-test.sh は、GIT_DIR を受け継いでも 0 で終わり、その指すリポジトリを変えない'
+g4_label='G4 消す変数の一覧を git から読めなければ、cases-fixtures.sh を読んだスクリプトは git init の前に 1 で終わり、受け継いだ GIT_DIR の指すリポジトリは変わらない'
 c1_label='C1 cases-fixtures.sh を読まずに git init するスクリプトは、受け継いだ GIT_DIR の指すリポジトリを変える'
 
 answer='スクリプトを置けなかった'
@@ -200,6 +203,19 @@ if command -v jq >/dev/null 2>&1; then
 else
   report_skipped_cases 'pre-push-check-test.sh が使う jq が無い' "$g3_label"
 fi
+
+answer='スクリプトか、落ちる git を置けなかった'
+if real_git="$(command -v git)" && place_program "$work/g4/bin/git" <<SH && place_program "$work/g4/script.sh" <<SCRIPT; then
+[ "\$*" = 'rev-parse --local-env-vars' ] && exit 1
+exec $(printf '%q' "$real_git") "\$@"
+SH
+PATH=$(printf '%q' "$work/g4/bin"):\$PATH
+source $(printf '%q' "$here/cases-fixtures.sh") || exit 1
+git init -q $(printf '%q' "$work/g4/repo")
+SCRIPT
+  answer="$(inherited_git_dir_answer_of "$work/g4/script.sh" "$work/g4/place")"
+fi
+report "終了コード=1/1 外のリポジトリ=変わらない" "$answer" "$g4_label"
 
 answer='スクリプトを置けなかった'
 if place_program "$work/c1/script.sh" <<<"git init -q $(printf '%q' "$work/c1/repo")"; then
