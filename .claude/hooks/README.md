@@ -82,11 +82,11 @@ G3 だけを自分で飛ばす）。
 
 **`lib/inherited-shell-settings.sh` を読むフック(上の部品の表のその行の「使う側」)は、受け継いだシェルの設定を消して既定へ戻してから
 自分の `set -uo pipefail` を立てる。** 消すもの・戻すもの、行の形は lib の冒頭が持つ。`.claude/hooks` の直下のフック(`*-test.sh` を
-除く)がすべてどちらかの形の並びを持つかを `lib/hook-inherited-shell-settings-cases.sh` が字句で照らす(読む行・戻す行の `||` の
-後ろが何かは見ない)。
+除く)がすべてどちらかの形の並びを持つかを `lib/hook-inherited-shell-settings-cases.sh` が字句で照らす(何もせずに終える形の
+読む行・戻す行の `||` の後ろが何かは見ない)。
 
-- 答えを返す形: `hook-canary.sh` と `session-url-notice.sh`。lib を読めない・戻せないときも、戻さずに答える。ここで終えると、
-  発火しているのに不発と読まれる・URL が出ない
+- 答えを返す形: `hook-canary.sh` と `session-url-notice.sh`。lib を読めない・戻せないときも、戻さずに答える(読めないときは、
+  戻す関数を呼ばない)。ここで終えると、発火しているのに不発と読まれる・URL が出ない
 - 何もせずに終える形: ほかのフック。lib を読めない・戻せないときは何もせずに 0 で終わる
 
 harness の側で同じことをするのは `harness/githooks/pre-push` の最初の文と

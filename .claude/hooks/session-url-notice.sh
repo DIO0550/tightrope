@@ -19,8 +19,7 @@ hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 
 # URL の ID は `CLAUDE_CODE_REMOTE_SESSION_ID` の `cse_<id>` から接頭辞を替えたもの。

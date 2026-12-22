@@ -24,6 +24,9 @@
 # - F1・F2: 素通しする関数 `command` と `FUNCNEST=1` を受け継いだ 2 本
 # - P1・P2・S: `SHELLOPTS=errexit` を受け継ぎ、一時ディレクトリをカレントにして走らせる 2 本の写し。隣の `lib/inherited-shell-settings.sh` は、P1 では無く、P2 では構文が
 #   壊れていて、S では既定の `set -o` を尋ねる bash を起こせない。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
+# - C1・C2: 標準入力を読み切って 1 行出し 0 で終わる `reset_inherited_shell_settings` という名前のコマンドを置いた PATH で、
+#   何も受け継がずに走らせる、P1 の 2 本の写し。C1 の PATH は、そのコマンド・偽の `jq`・`cargo`・この判定表の PATH の順、
+#   C2 の PATH は、そのコマンド・この判定表の PATH の順。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
 # - E1・E2: 何も受け継がず、標準入力を空にして走らせる、P2 の 2 本の写し。答えは、標準エラーに bash 自身が出した
 #   `lib/inherited-shell-settings.sh` のエラーの行があるか(`settings_lib_error_answer_of`)
 # - Q1〜Q3: 対照。戻す関数が何もしない lib を置いた写しで、H1・H8・U1 と同じものを受け継ぐと、答えが変わる
@@ -254,6 +257,18 @@ P2|broken|lib/inherited-shell-settings.sh の構文が壊れた
 S|unstartable|既定の set -o を尋ねる bash を起こせない
 UNRESTORABLE
 report_cases_ran UNRESTORABLE "$cases_before"
+
+same_name_path="$work/same-name-path"
+place_program "$same_name_path/reset_inherited_shell_settings" <<'SH' || exit 1
+cat >/dev/null
+echo '同じ名前のコマンドの行'
+SH
+canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$same_name_path:$canary_path:$PATH" 'echo hook-canary')"
+report "$stopped" "$(without_bash_errors_of "$canary_answer")" \
+  'C1 lib/inherited-shell-settings.sh の無い hook-canary は、戻す関数と同じ名前のコマンドが PATH にあっても、echo hook-canary を 2 で止める'
+url_answer="$(hooks_dir="$work/lib-less" && url_answer_of "$same_name_path:$PATH")"
+report "$url_with_issue" "$(without_bash_errors_of "$url_answer")" \
+  'C2 lib/inherited-shell-settings.sh の無い session-url-notice は、戻す関数と同じ名前のコマンドが PATH にあっても、URL と Issue の行だけを出す'
 
 report 'エラーの行 あり' "$(settings_lib_error_answer_of run_hook "$work/broken/hook-canary.sh" "$canary_path")" \
   'E1 lib/inherited-shell-settings.sh の構文が壊れた hook-canary は、lib のエラーの行を標準エラーに残す'

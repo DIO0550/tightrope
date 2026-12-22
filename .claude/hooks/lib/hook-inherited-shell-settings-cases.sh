@@ -82,8 +82,8 @@
 # - QFN・QFX・QB1: 対照。偽の根で、pre-push-check.sh に QU と同じものを、それぞれ `FUNCNEST=1`・FX の関数 `jq`・B1 の `BASH_ENV` を
 #   付けて流すと、付けたものが効いて検査を走らせず、`終了コード 0・標準出力 空・TMPDIR 変えない`
 # - G0・G1: 字句。下の「字句で照らすもの」
-# - KL1〜KL17: 字句の対照。一時ディレクトリの根の `.claude/hooks` に偽のフックを置く。KL8 は拾い方(`*-test.sh` と `lib/` の下を
-#   拾わない)を、ほかは G1 の答え(KL1・KL11 は形のそろったフック、残りは欠けた形ごと)を見る。KL9〜KL17 の偽のフックは、KL8 の根と
+# - KL1〜KL18: 字句の対照。一時ディレクトリの根の `.claude/hooks` に偽のフックを置く。KL8 は拾い方(`*-test.sh` と `lib/` の下を
+#   拾わない)を、ほかは G1 の答え(KL1・KL11 は形のそろったフック、残りは欠けた形ごと)を見る。KL9〜KL18 の偽のフックは、KL8 の根と
 #   別の根に置く
 #
 # 字句で照らすもの
@@ -99,11 +99,14 @@
 #     空白が続き `"…/lib/inherited-shell-settings.sh"` を読む行
 #   - 戻す行: 読む行の次の行が、字下げに続けて `reset_inherited_shell_settings` と空白・`||` が続き、その後ろに空白でも `#` でもない
 #     字がある行
-#   - 自分の set の行: 戻す行の次の行が、字下げしない `set -uo pipefail`(後ろに空白だけを続けてよい)の行
+#   - 読んで戻す行: 外部コマンドを起こさない置き場の行の形では、読む行と戻す行の代わりに、関数 `command` を消す行の次の行が、
+#     読む行の後ろに ` && reset_inherited_shell_settings || :` だけを続けた 1 行(後ろに空白だけを続けてよい)
+#   - 自分の set の行: 戻す行(読んで戻す行)の次の行が、字下げしない `set -uo pipefail`(後ろに空白だけを続けてよい)の行
 #   欠けた形は、ファイルが無い・置き場の行が無い・置き場の行より前に set の行がある(字下げしない `set` の行)・置き場の行より前に
 #   別の行がある・関数 command を消す行が置き場の行の直後に無い・読む行が command で読まない(読む行の場所の行が、`command` を付けずに
-#   `.` か `source` で `"…/lib/inherited-shell-settings.sh"` を読む)・読む行が直後に無い・戻す行が直後に無い・set -uo pipefail が
-#   戻す行の直後に無い、の最初に当たったもの
+#   `.` か `source` で `"…/lib/inherited-shell-settings.sh"` を読む)・読む行が直後に無い・読む行が読めたときだけ戻す
+#   1 行でない(読んで戻す行の場所の行が、`command` を付けて lib を読むが、読んで戻す行の形でない)・戻す行が直後に無い・
+#   set -uo pipefail が戻す行の直後に無い、の最初に当たったもの
 #
 # 使い方: bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。jq が要る。既定の `set -o` を読めない・`SHELLOPTS` に並べるものが
@@ -153,6 +156,9 @@ bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/lib/inherited-shel
 
 # 戻す行の拡張正規表現。
 restore_pattern='^[[:space:]]*reset_inherited_shell_settings[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
+
+# 読んで戻す行の、読む行より後ろの拡張正規表現。
+restore_if_read_pattern='[[:space:]]+&&[[:space:]]+reset_inherited_shell_settings[[:space:]]+\|\|[[:space:]]+:[[:space:]]*$'
 
 # U の期待。
 unrestorable_expected='終了コード 0・標準出力 空・TMPDIR 変えない'
@@ -531,7 +537,8 @@ restoration_gap_of() {
     return 0
   fi
   SHELL_SETTINGS_READ_PATTERN="$shell_settings_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" \
-    OWN_SET_PATTERN="$own_set_pattern" EXPANSION_ONLY_PLACE="$expansion_only_place" COMMAND_UNSET_LINES="$command_unset_lines" awk '
+    RESTORE_IF_READ_PATTERN="$shell_settings_read_pattern$restore_if_read_pattern" OWN_SET_PATTERN="$own_set_pattern" \
+    EXPANSION_ONLY_PLACE="$expansion_only_place" COMMAND_UNSET_LINES="$command_unset_lines" awk '
     BEGIN { unset_total = split(ENVIRON["COMMAND_UNSET_LINES"], unset_lines, "\n") }
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
@@ -562,6 +569,12 @@ restoration_gap_of() {
       if ($0 ~ ENVIRON["BARE_READ_PATTERN"]) bare_read = 1
       if ($0 !~ ENVIRON["SHELL_SETTINGS_READ_PATTERN"]) exit
       stage = 3
+      if (!is_expansion_only_place) next
+      if ($0 !~ ENVIRON["RESTORE_IF_READ_PATTERN"]) {
+        restore_regardless = 1
+        exit
+      }
+      stage = 4
       next
     }
     stage == 3 {
@@ -581,6 +594,7 @@ restoration_gap_of() {
       else if (stage == 1) print "関数 command を消す行が置き場の行の直後に無い"
       else if (read_without_command) print "読む行が command で読まない"
       else if (stage == 2) print "読む行が直後に無い"
+      else if (restore_regardless) print "読む行が読めたときだけ戻す 1 行でない"
       else if (stage == 3) print "戻す行が直後に無い"
       else if (stage == 4) print "set -uo pipefail が戻す行の直後に無い"
     }
@@ -956,7 +970,7 @@ report 1本以上 "$picked_answer" "G0 $hooks_path の直下の *.sh(*-test.sh �
 gap_answer=フックを拾えない
 [ -z "$picked" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$picked")")"
 report 欠け無し "$gap_answer" \
-  'G1 直下のフックは、すべて置き場の行より前に読み飛ばす行のほかの行を持たず、置き場の行の次の行(関数 command を消す行を挟む形ならその次の行)で command を付けて lib/inherited-shell-settings.sh を読み、その次の行で reset_inherited_shell_settings || を呼び、その次の行で set -uo pipefail を立てる'
+  'G1 直下のフックは、すべて置き場の行より前に読み飛ばす行のほかの行を持たず、置き場の行の次の行(関数 command を消す行を挟む形ならその次の行)で command を付けて lib/inherited-shell-settings.sh を読み、その次の行(関数 command を消す行を挟む形なら、読む行の && の後ろ)で reset_inherited_shell_settings || を呼び、その次の行で set -uo pipefail を立てる'
 
 
 # 字句: 偽のフック
@@ -1045,21 +1059,18 @@ hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/command-kept.sh" <<'SH' || exit 1
 hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/command-unset-without-posix.sh" <<'SH' || exit 1
 hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 unset -f command || :
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/command-unset-out-of-order.sh" <<'SH' || exit 1
@@ -1067,8 +1078,7 @@ hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 unset -f command || :
 POSIXLY_CORRECT=1
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/work-between-command-unset.sh" <<'SH' || exit 1
@@ -1077,8 +1087,7 @@ POSIXLY_CORRECT=1
 input="$(cat)"
 unset -f command || :
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/exported-place.sh" <<'SH' || exit 1
@@ -1086,12 +1095,19 @@ export hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 SH
 place_program "$ordering_control_hooks/work-after-place.sh" <<'SH' || exit 1
 hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."; umask 022
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
+set -uo pipefail
+SH
+place_program "$ordering_control_hooks/restore-on-own-line.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
 unset POSIXLY_CORRECT
@@ -1103,13 +1119,14 @@ SH
 ordering_gap_controls="$(cat <<'ordering_gap_controls'
 KL9|work-before-place.sh|置き場の行より前に別の行がある|置き場の行より前に入力を読む行を持つフックは、置き場の行より前に別の行がある
 KL10|restore-without-set.sh|set -uo pipefail が戻す行の直後に無い|戻す行の次の行で別の lib を読むフックは、set -uo pipefail が戻す行の直後に無い
-KL11|expansion-only-place.sh|欠け無し|外部コマンドを起こさない置き場の行・関数 command を消す行・読む行・戻す行・set の行の順に持つフックは、欠け無し
+KL11|expansion-only-place.sh|欠け無し|外部コマンドを起こさない置き場の行・関数 command を消す行・読めたときだけ戻す 1 行・set の行の順に持つフックは、欠け無し
 KL12|command-kept.sh|関数 command を消す行が置き場の行の直後に無い|外部コマンドを起こさない置き場の行の次に lib を読むフックは、関数 command を消す行が置き場の行の直後に無い
 KL13|command-unset-without-posix.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てずに関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
 KL14|command-unset-out-of-order.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てる前に関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
 KL15|work-between-command-unset.sh|関数 command を消す行が置き場の行の直後に無い|関数 command を消す行の間に入力を読む行を持つフックは、関数 command を消す行が置き場の行の直後に無い
 KL16|exported-place.sh|置き場の行が無い|外部コマンドを起こさない置き場の行を export で始めるフックは、置き場の行が無い
 KL17|work-after-place.sh|置き場の行が無い|外部コマンドを起こさない置き場の行の後ろに別の処理を続けるフックは、置き場の行が無い
+KL18|restore-on-own-line.sh|読む行が読めたときだけ戻す 1 行でない|外部コマンドを起こさない置き場の行の形で、読む行と戻す行を別の行に分けたフックは、読む行が読めたときだけ戻す 1 行でない
 ordering_gap_controls
 )"
 cases_before=$cases_reported

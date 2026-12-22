@@ -23,8 +23,10 @@
 #     名前なら `.`)。関数にも外部コマンドにも頼らない
 #   - 続く 3 行 `POSIXLY_CORRECT=1`・`unset -f command || :`・`unset POSIXLY_CORRECT` で、受け継いだ関数 `command` を消す。posix の
 #     間は特殊組み込みの `unset` が同じ名前の関数より先に引かれるので、関数 `unset` を受け継いでいても消せる(bash 5.2 で確かめた)
-#   - その次の行で lib を `command .` で読み、その次の行で `reset_inherited_shell_settings` を呼ぶ。どちらも `|| :` で続ける
-# - どちらの形も、自分の `set -uo pipefail` の行は、戻す行の次の行に置く
+#   - その次の行で、lib を `command .` で読み、読めたときだけ戻す。1 行の `command . "<lib>" && reset_inherited_shell_settings || :`
+#     にする。読めないのに呼ぶと、同じ名前の受け継いだ関数か PATH のコマンドが走り、フックの標準入力を読み、出力に行を足しうる
+#   - この lib の最後の文は 0 を返す(関数の定義で終える)。0 でないと、読めても戻さない
+# - どちらの形も、自分の `set -uo pipefail` の行は、戻す行(答えを返す形では、読んで戻す 1 行)の次の行に置く
 #
 # どのフックがどちらの形かと、戻さないもの・防げないものは `.claude/hooks/README.md`「受け継いだシェルの設定を戻す」。
 

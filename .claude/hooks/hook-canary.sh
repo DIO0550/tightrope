@@ -20,8 +20,7 @@ hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
 unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
 
 # Why not（`jq` が在れば `jq` で読む）: 環境によって判定の経路が変わり、同じ入力で
