@@ -58,6 +58,8 @@
 #   期待は終了コードを偽の `rm` 無しの回から取り、残りを 0、片付けの rm を 1 とする。E の判定表・テストのスクリプトとそれが走らせるものと、
 #   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12 のブロックと、K13・K14 の 2 本が
 #   最初の `jq` で止まるまでに、片付けとは別に TMPDIR の直下を `rm` で消さないことを前提にする
+# - E5: 本物の `check-pr-closing-issue-cases.sh` を、E1〜E4 と同じく走らせて同じ期待と照らす(途中で止める K13 と違い、最後まで走った
+#   後の片付けを見る)
 # - K1〜K5: 4 本のスクリプトを E1〜E4 と同じく偽の `rm` の下と無しの 2 回走らせ、同じ形の答えを同じ期待と照らす。K1 は偽の
 #   `gh`(0 で終わる)の下の `upsert-sticky-comment.sh`(`--if-missing skip`)、K2 は偽の `cargo`(1 で終わる)の下の
 #   `rust-checks.sh fmt`、K3 は Red の印の無い範囲の `check-red-commits.sh`、K4 は `crates/domain/clippy.toml` だけを置いた根を
@@ -509,6 +511,7 @@ interrupted_tables=(
   harness/githooks/lib/check-roots-cases.sh
   .claude/hooks/session-url-notice-test.sh
   harness/githooks/lib/root-directory-cases.sh
+  .github/scripts/check-pr-closing-issue-cases.sh
 )
 
 c1_label="$(spelled_out 'C1 rm を直に呼ぶ EXIT の @trap@ を持つスクリプトは、偽の rm の下で一時ディレクトリを残して 130 で終わる')"
