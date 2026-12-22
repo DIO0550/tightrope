@@ -61,6 +61,19 @@ expected_lines_of() {
   done
 }
 
+# リテラルの直後に `r"\""` を続けたマクロの呼び出しと、`"` で終わる行末の通常のコメントを置き、違反の行がコメントの行 1 件だけかを
+# 照らす。`r` までを接尾辞と読まずに raw 文字列の開きと読むと、コメントまでを文字列の中身と読む。ファイルを置けなければ 1 を返す。
+#
+# $1 根(`$work` から見たパス)
+# $2 リテラル。接尾辞を `r` の 1 字より長くするなら、`r` の前までの字を閉じの後ろに付ける(`"a"b` なら接尾辞は `br`)
+# $3 コメントの行の番号
+# $4 ケースの名前
+run_suffixed_literal_case() {
+  local source='fn f() { stringify!('"$2"'r"\""); } // 理由 "'
+  place_files "$work/$1" a.rs "$source"$'\n' || return 1
+  run_case deny "$(expected_lines_of "$work/$1" "a.rs:$3: ${source##*$'\n'}")" "$4" run_with_root "$work/$1"
+}
+
 report deny "$(verdict_of line-comment a.rs $'// 理由\nfn f() {}\n')" \
   "行頭の通常のコメントを落とす"
 report deny "$(verdict_of indented a.rs $'fn f() {\n    // 理由\n}\n')" \
@@ -213,6 +226,23 @@ place_files "$work/bom-shebang" a.rs "${bom}"$'#!/x "\n// 理由 "\nfn f() {}\n'
 run_case deny "$(expected_lines_of "$work/bom-shebang" 'a.rs:1: 読めない形(shebang)' 'a.rs:2: // 理由 "')" \
   "1 行目の BOM の後ろの shebang も読めない形として落とす" \
   run_with_root "$work/bom-shebang"
+
+run_suffixed_literal_case suffixed-string '"a"' 1 \
+  "文字列の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-string-two-letters '"a"b' 1 \
+  "文字列の直後の br を最後の字まで接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-raw-string 'r"a"' 1 \
+  "raw 文字列の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-char "'a'" 1 \
+  "識別子の字の文字の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-symbol-char "'+'" 1 \
+  "識別子の字でない文字の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-escaped-char "'\\n'" 1 \
+  "エスケープの文字の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-multiline-string $'"a\nb"' 2 \
+  "複数行の文字列の閉じの直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-multiline-raw-string $'r"a\nb"' 2 \
+  "複数行の raw 文字列の閉じの直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
 
 report deny "$(verdict_of why-indented a.rs $'fn f() {\n    /// Why: 理由\n    fn g() {}\n}\n')" \
   "字下げした doc の Why: を落とす"

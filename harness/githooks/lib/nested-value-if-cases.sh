@@ -674,6 +674,20 @@ run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:2: 値とし
   'U5 閉じない本体(fn f() -> u8 {)は字句の終わりまでを本体と読み、末尾の値として使う if の中の if と 読めない形(閉じない括弧)を出す' \
   run_with_root "$tree"
 
+# 字句の切り方
+
+place_tree || exit 1
+place_case <<<'fn r() { let x = if a { m!("a"r#if b { c }) } else { d }; }' || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'K1 文字列の直後の r を接尾辞と読み、"a"r#if の if を生の識別子 r#if でなくキーワードと読んで、値として使う if の中の if を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/x "\nfn r() { let x = if a { if b { c } else { d } } else { e }; }\n// "\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: 値として使う if の中の if" \
+  'K2 1 行目の shebang は 読めない形(shebang)を出し、その中の " を文字列の開きと読まずに次の行の値として使う if の中の if も出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 run_pair_brackets_unavailable_cases || exit 1
