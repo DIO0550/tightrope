@@ -147,7 +147,7 @@ report "範囲にある" "$(real_root_range_of)" \
   "R2 本物の根で集めた .sh に、harness・.claude の hooks と skills・.github/scripts の下のスクリプトとこの判定表が入っている"
 
 # 置き場を出すスクリプトを `<root>/d/s.sh` に置き、`<root>` をカレントにして `CDPATH=.` を付けて `./` の無い相対パスで
-# 走らせ、出た行のうち空でないものの数を出す(置き場が空なら 0)。数えられなければ `数えられない` を出す。
+# 走らせ、出た行のうち空でないものの数を出す(置き場が空なら 0)。環境の `here` は引き継がない。数えられなければ `数えられない` を出す。
 #
 # $1 置くルート
 # $2 置き場を解決する行(`@cd@` の綴りのままか、スクリプトから取り出した実物の行)
@@ -160,7 +160,7 @@ self_location_line_count_of() {
     echo "数えられない"
     return 0
   }
-  output="$(cd "$root" && CDPATH=. bash d/s.sh)"
+  output="$(cd "$root" && CDPATH=. here= bash d/s.sh)"
   selected_line_count_of . <<<"$output" || echo "数えられない"
 }
 

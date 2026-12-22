@@ -11,6 +11,7 @@
 # (`ケース名|期待|sed の編集|ケースの文`)の 3 列目で書き換え、写しの `self-location-cd-cases.sh` を 1 回走らせる(標準エラーは捨てる)。
 # 期待は、写しの出力から番号で選んだ R3 と R4 の行の先頭の語(`ok` / `NG`)を、この順に空白でつないだもの。写しのほかのケースと
 # 終了コードは見ない。
+# B5 は表の後ろに置き、B4 と同じ編集の写しを、環境に `here` を置いて走らせる。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -70,5 +71,13 @@ B3|NG ok|/^here=/s/CDPATH= cd/cd/|置き場の行が素の cd なら、R3 が落
 B4|NG NG|s/^here=/place=/|置き場の行が here= で始まらなければ、R3・R4 のどちらも落ちる
 edited_tables
 report_cases_ran edited_tables "$cases_before"
+
+inherited_decision="書き換えた写しを置けなかった"
+if place_copy "$work/B5" 's/^here=/place=/'; then
+  inherited_output="$(here=inherited bash "$work/B5/harness/githooks/lib/self-location-cd-cases.sh" </dev/null 2>/dev/null)"
+  inherited_decision="$(verdict_of_case_number "$inherited_output" R3) $(verdict_of_case_number "$inherited_output" R4)"
+fi
+report "NG NG" "$inherited_decision" \
+  "B5 環境に here があっても、置き場の行が here= で始まらなければ、R3・R4 のどちらも落ちる"
 
 exit "$cases_failed"
