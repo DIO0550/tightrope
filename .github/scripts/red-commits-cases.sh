@@ -4,8 +4,8 @@
 # pre-push が落ち、PR の先端で通るかを確かめる)の判定表。使い捨てのリポジトリにコミットを積んで走らせ、
 # 拾ったコミットの件名・終了コード・拾い方と確かめ方の標準エラーの理由の行・最後の行の見出し・偽の pre-push が残したログを照らす。
 #
-# L9・L10・L11・L15・L17・L18 は拾い方の標準エラーに、C10・C16 は確かめ方の標準エラーに、ケースごとの理由の行(L9・L15・C10・C16
-# は使い方の節の 2 行目)の全体に当たる行があるかを照らす(`cases-allowlist.sh` の `line_presence_of`)。
+# 拾い方が 2 で終わることを照らすケースは拾い方の標準エラーに、C10・C16 は確かめ方の標準エラーに、ケースごとの理由の行
+# (L9・L15・C10・C16 は使い方の節の 2 行目)の全体に当たる行があるかを照らす(`cases-allowlist.sh` の `line_presence_of`)。
 #
 # 使い方: bash .github/scripts/red-commits-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -13,6 +13,14 @@
 # C17・C18 は、確かめ方の要約(`check_summary_of`)を出すときだけ、空白で区切った引数の並びに `-c` を含むなら落ち、それ以外は
 # 本物の grep に渡す偽の grep を置いたディレクトリを PATH の先頭に足す。C17 は標準出力へ何も出さずに落ちる偽物
 # (`cases-fixtures.sh` の `failing_program_path_prefix`)、C18 は `0` を出して落ちる偽物(`zero_count_failing_program_path_prefix`)。
+#
+# 偽の git を置いたディレクトリを PATH の先頭に足して拾い方を走らせるケースの、偽の git は次のとおり。どれも、空白で区切った
+# 引数の並びに次の綴りを含まなければ、本物の git に渡す。
+# - L21: `log` を含むなら、pr の完全なハッシュの 1 行を出してから 2 で落ちる(`cases-fixtures.sh` の
+#   `failing_program_path_prefix_in`)
+# - L22: `--is-shallow-repository` を含むなら、`--is-shallow-repository` を出して 0 で終わる。`git rev-parse` は知らない
+#   オプションをそのまま出して 0 で終わるので、`--is-shallow-repository` を知らない git と同じ答えになる
+# - L23: `--is-shallow-repository` を含むなら、`false` の 1 行を出してから 2 で落ちる(`failing_program_path_prefix_in`)
 #
 # L19・L20・C19・C20 は、受け継いだシェルの状態の下で拾い方・確かめ方を走らせる。L19・C19 は、`lib/usage.sh` を除いた写しの根
 # (`place_scripts_without_usage`)で、受け継がない側と `SHELLOPTS=posix` を受け継いだ側のどちらも 127 で終わり、標準エラーの最後の
@@ -307,6 +315,40 @@ pick_summary="$(pick_summary_of main unknown)"
 reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: <head> の 'unknown' をコミットへ解決できない")"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L18 存在しない revision は、作業ツリーに同じ名前のパスがあっても、標準エラーに理由を出して止まる"
+
+start_repo l21
+commit_with_message "$(message_of red 'TDD: red')"
+main_commit="$(git rev-parse main)" || exit 1
+pr_commit="$(git rev-parse pr)" || exit 1
+failing_log_git_prefix="$(failing_program_path_prefix_in "$work/fakes/l21" "$pr_commit" git log)" || exit 1
+pick_summary="$(PATH="$failing_log_git_prefix$PATH" pick_summary_of main pr)"
+reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: $main_commit..$pr_commit のコミットを辿れない")"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L21 範囲のコミットを git log で辿れなければ、標準エラーに理由を出して止まる"
+
+real_git="$(command -v git)" || exit 1
+place_program "$work/fakes/l22/git" <<SH || exit 1
+case " \$* " in
+  *' --is-shallow-repository '*) echo --is-shallow-repository; exit 0 ;;
+esac
+exec $(printf '%q' "$real_git") "\$@"
+SH
+start_repo l22
+commit_with_message "$(message_of red 'TDD: red')"
+pick_summary="$(PATH="$work/fakes/l22:$PATH" pick_summary_of main pr)"
+reason_on_stderr="$(line_presence_of "$pick_stderr" \
+  'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L22 浅いクローンかの git の答えが true でも false でもなければ、浅いクローンと読まずに、標準エラーに読めない理由を出して止まる"
+
+failing_shallow_git_prefix="$(failing_program_path_prefix_in "$work/fakes/l23" false git --is-shallow-repository)" || exit 1
+start_repo l23
+commit_with_message "$(message_of red 'TDD: red')"
+pick_summary="$(PATH="$failing_shallow_git_prefix$PATH" pick_summary_of main pr)"
+reason_on_stderr="$(line_presence_of "$pick_stderr" \
+  'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる"
 
 # --- 確かめ方(check-red-commits.sh) ---
 
