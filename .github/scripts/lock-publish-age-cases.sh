@@ -10,11 +10,16 @@
 # 1 ケースの結果は、終了コードで次の要約にして照らす。
 #   0 / 1  `pass` / `deny` に続けて `commits=<N> checked=<M> denied=<name@version,...>`。N と M は最後の行
 #          `lock-publish-age: <base>..<head> の <N> コミットを見て、足した版 <M> 件を確かめた` から読み
-#          (その形でなければ `?`)、denied は「日経っていない」で終わる行の版を名前の順に並べる
-#   2      `broken`。標準出力は照らさない。決められない側のケースは、要約が `broken` なら後ろに ` reason=<照らした結果>` を
-#          足す(`undecidable_summary_of`)。照らすのは、ケースごとに決めた理由の行の全体に当たる行が標準エラーにあるか
-#          (`cases-allowlist.sh` の `line_presence_of`)で、あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
+#          (その形でなければ `?`)、denied は「日経っていない」で終わる行の版を名前の順に並べる。後ろに、最後の行を
+#          除いた残りを照らした印(下)を付ける
+#   2      `broken` の後ろに、標準出力の全体を照らした印(下)を付ける。決められない側のケースは、印が
+#          付かず `broken` のままなら、後ろに ` reason=<照らした結果>` を足す(`undecidable_summary_of`)。
+#          照らすのは、ケースごとに決めた理由の行の全体に当たる行が標準エラーにあるか(`cases-allowlist.sh` の
+#          `line_presence_of`)で、あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
 #   それ以外 `exit<N>`
+# 標準出力を照らした印は、期間を経ていない版の行のほかの行(exit 2 のときの件数の行など)があれば `(標準出力に余計な行)`、あるかを
+# 確かめられなければ `(標準出力を確かめられない)` で、無ければ何も付けない。
+# 標準出力の末尾の空行は、どの終了コードでも見ない(コマンド置換が落とす)。
 #
 # 偽の index と設定は、環境変数 `LOCK_PUBLISH_AGE_INDEX_URL`(sparse index の根)と
 # `LOCK_PUBLISH_AGE_CONFIG`(期間を読む設定ファイル)で渡す。設定を渡さないケースは、このリポジトリの
@@ -32,9 +37,21 @@
 #
 # G22〜G35 は、検出器と、それが読み込む lib が決められないとして止める枝のうち、ケースの無かった枝ごとに、その枝の理由の行の全体を
 # 照らす。コミットで足した [[package]] の一覧・確かめる crates.io の版の一覧を 1 行も読めない枝は、作れないので置かない。
-# git・comm・sort・awk の呼び出しを落とすケースは `cases-fixtures.sh` の `failing_program_path_prefix` の偽物を、G33 は
-# `comm_failing_after_first_path_prefix_of` の偽物を PATH の先頭に足して検出器を走らせる(`run_detector_with_path_prefix`)。
+# git・comm・sort・awk の呼び出しを落とすケースは、偽物を PATH の先頭に足して検出器を走らせる(`run_detector_with_path_prefix`)。
+# 偽物は、G22・G25・G26・G29 は `cases-fixtures.sh` の `failing_program_path_prefix` が、G33 は
+# `comm_failing_after_first_path_prefix_of` が、G28・G30・G34 は `program_failing_on_matching_arguments_path_prefix_of` が置く。
+# G28・G30・G34 の偽物が落とす呼び出しは、引数を 1 つずつ見る関数で選ぶ。G28 は `has_committer_time_format`、G30 は
+# `is_field_separator_option`、G34 は `is_existing_file` で見る。
 # G26・G28・G29 は、落とすコミットの後に lock を変えるコミットをもう 1 つ積み、理由の行が head でなく落としたコミットを指すかを見る。
+#
+# G36 は、期間を経ていない版の行を出した後に決められなくなる経路で、終了コードと理由の行と、標準出力に件数の行が無いことを照らす。
+# G37・G38 は、決められる側の標準出力の行の全体を照らす(`stdout_summary_of_command`)。main を pr と分けた後に進めて、base の先頭
+# 12 桁が分かれ目のコミットのものと違うようにする。G37 は、期間を経ていない版を、範囲の最初でも head でも head の親でもないコミットで足す。
+# G39〜G42 は、検出器と、それが読み込む lib の写し(`place_detector_tree`)で検出器を走らせる。G40〜G42 は読み込む lib を 1 つずつ除き、
+# G39 は除かない(対照)。`harness/githooks/lib/inherited-shell-state.sh` を読めないときは `inherited-shell-state-cases.sh` の N が見る。
+# G43〜G47 は、検出器の代わりに、決めた行を出して 0・1 で終わる手作りのコマンド(`finish_with_lines`)を `summary_of_command` に
+# 渡し、決められる側の要約に印が付くことを照らす。G43〜G45 は件数の行の前に余計な行を出す。G46・G47 は余計な行を出さず、要約を
+# 作る間だけ sed・grep を偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)で落とす。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -174,12 +191,49 @@ counts_of() {
   printf 'commits=? checked=?'
 }
 
+# 期間を経ていない版の行に当たる拡張正規表現。
+denied_line_pattern='^lock-publish-age: [^ ]+ [^ ]+ は .* 日経っていない$'
+
 # 「日経っていない」で終わる行の版を、`<name>@<version>` で名前の順に , でつないで出す。
 #
 # $1 検出器の標準出力
 denied_of() {
-  grep -E '^lock-publish-age: [^ ]+ [^ ]+ は .* 日経っていない$' <<<"$1" \
+  grep -E "$denied_line_pattern" <<<"$1" \
     | awk '{ print $2 "@" $3 }' | sort | paste -sd , -
+}
+
+# 標準出力に余計な行があるかを確かめられないときの印。
+unverifiable_stdout_mark='(標準出力を確かめられない)'
+
+# 標準入力の行を照らした印(このファイルの冒頭)を出す。行が 1 つも無ければ何も出さない。
+extra_line_mark_of() {
+  local extra_status=0
+  grep -vE "$denied_line_pattern" >/dev/null || extra_status=$?
+  case "$extra_status" in
+    0) printf '(標準出力に余計な行)' ;;
+    1) ;;
+    *) printf '%s' "$unverifiable_stdout_mark" ;;
+  esac
+}
+
+# 最後の行を除いた残りを照らした印(`extra_line_mark_of`)を出す。最後の行を除けなければ `unverifiable_stdout_mark` を出す。
+#
+# $1 検出器の標準出力
+extra_line_mark_before_last_of() {
+  local before_last
+  # Why(後ろに x を足して外す): コマンド置換は末尾の改行を落とすので、最後の行のすぐ前の空行が見えなくなる。
+  before_last="$(sed '$d' <<<"$1" && printf x)" || {
+    printf '%s' "$unverifiable_stdout_mark"
+    return 0
+  }
+  printf '%s' "${before_last%x}" | extra_line_mark_of
+}
+
+# 決められる側の要約のうち、`pass` / `deny` の後ろに続く部分(このファイルの冒頭)を出す。
+#
+# $1 検出器の標準出力
+checked_versions_summary_of() {
+  printf '%s denied=%s%s' "$(counts_of "$1")" "$(denied_of "$1")" "$(extra_line_mark_before_last_of "$1")"
 }
 
 # 偽の index の根と設定を渡して検出器を走らせる。
@@ -196,16 +250,37 @@ run_detector() {
 
 # 渡したコマンドを走らせ、その終了コードごとの要約(このファイルの冒頭)を出す。標準エラーは `$run_stderr` に残す。
 #
-# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
+# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの・その代わりの `finish_with_lines`)
 summary_of_command() {
   local output status=0
   output="$("$@" 2>"$run_stderr")" || status=$?
   case "$status" in
-    0) printf 'pass %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
-    1) printf 'deny %s denied=%s' "$(counts_of "$output")" "$(denied_of "$output")" ;;
-    2) printf 'broken' ;;
+    0) printf 'pass %s' "$(checked_versions_summary_of "$output")" ;;
+    1) printf 'deny %s' "$(checked_versions_summary_of "$output")" ;;
+    2) printf 'broken%s' "$(printf '%s' "$output" | extra_line_mark_of)" ;;
     *) printf 'exit%s' "$status" ;;
   esac
+}
+
+# 渡したコマンドを走らせ、`exit=<終了コード> stdout=<標準出力の行を | でつないだもの>` を出す(末尾の空行は出さない)。標準エラーは
+# `$run_stderr` に残す。
+#
+# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
+stdout_summary_of_command() {
+  local output status=0
+  output="$("$@" 2>"$run_stderr")" || status=$?
+  printf 'exit=%s stdout=%s' "$status" "$(paste -sd '|' - <<<"$output")"
+}
+
+# 渡した行を標準出力に出し、渡した終了コードを返す。
+#
+# $1   終了コード
+# $2.. 標準出力に出す行
+finish_with_lines() {
+  local status="$1"
+  shift
+  printf '%s\n' "$@"
+  return "$status"
 }
 
 # 検出器を走らせ(`run_detector`)、終了コードごとの要約を出す(`summary_of_command`)。標準エラーは `$run_stderr` に残す。
@@ -266,6 +341,64 @@ comm_failing_after_first_path_prefix_of() {
 exec $(printf '%q' "$real_comm") "\$@"
 SH
   printf '%s:' "$directory"
+}
+
+# 引数が committer の時刻の書式(`%ct`)を含めば 0 を、含まなければ 1 を返す。
+#
+# $1 引数
+has_committer_time_format() {
+  [[ "$1" == *%ct* ]]
+}
+
+# 引数が sort の欄の区切りのオプション(`-t` か `--field-separator` で始まる)なら 0 を、そうでなければ 1 を返す。
+#
+# $1 引数
+is_field_separator_option() {
+  [[ "$1" == -t* || "$1" == --field-separator* ]]
+}
+
+# 引数が今あるファイルを指せば 0 を、そうでなければ 1 を返す。
+#
+# $1 引数
+is_existing_file() {
+  [ -e "$1" ]
+}
+
+# 受け取った引数を 1 つずつ渡した関数で見て、当たる引数が渡した数以上あれば、読めなかったと言って 2 で終わり、それ以外は置いた時点の
+# PATH で見つかる同じ名前の本物のプログラムへ受け取った引数のまま渡す偽物を、
+# `<置き場>/<名前>-failing-on-matching-arguments-bin/` に置き、PATH の先頭に足す値を出す。置いた時点の PATH に同じ名前のプログラムが無い・渡した関数が無い・置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+# $2 プログラムの名前
+# $3 落ちるのに要る、当たる引数の数
+# $4 引数を 1 つ受け取り、当たれば 0 を返す関数の名前(定義を偽物へ写すので、ほかの関数や変数を使わないもの)
+program_failing_on_matching_arguments_path_prefix_of() {
+  local directory="$1/$2-failing-on-matching-arguments-bin" real_program predicate
+  real_program="$(command -v "$2")" || return 1
+  predicate="$(declare -f "$4")" || return 1
+  place_program "$directory/$2" <<SH || return 1
+$predicate
+matching=0
+for argument in "\$@"; do
+  ! $4 "\$argument" || matching=\$((matching + 1))
+done
+[ "\$matching" -lt $3 ] || { echo $(printf '%q' "$2: cannot open") >&2; exit 2; }
+exec $(printf '%q' "$real_program") "\$@"
+SH
+  printf '%s:' "$directory"
+}
+
+# 検出器と、それが読み込む lib を、元と同じ根からのパスで写したツリーを置き、渡した lib を除く。置けない・除く lib がツリーに
+# 無ければ 1 を返す。
+#
+# $1 置くツリー
+# $2 除く lib の根からのパス(省くと除かない)
+place_detector_tree() {
+  local dir
+  for dir in .github/scripts .github/scripts/lib harness/deps/lib harness/githooks/lib; do
+    place_script_copies "$repo_root/$dir" "$1/$dir" || return 1
+  done
+  [ "$#" -lt 2 ] || rm -- "$1/$2"
 }
 
 # --- 足した時刻で見る ---
@@ -739,7 +872,7 @@ write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
 write_lock base@1.0.0 old@1.0.0 second@1.0.0
 commit_at "$next_day" "adds second"
-committer_time_failing_path="$(failing_program_path_prefix "$work/fakes/g28" git '-s --format=%ct')" || exit 1
+committer_time_failing_path="$(program_failing_on_matching_arguments_path_prefix_of "$work/fakes/g28" git 1 has_committer_time_format)" || exit 1
 report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: $(git rev-parse pr~1) の committer の時刻を読めない" \
   run_detector_with_path_prefix "$committer_time_failing_path" "$index" "$fourteen_days" main pr)" \
   "G28 コミットの committer の時刻を git から読めなければ exit 2"
@@ -757,7 +890,7 @@ report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 
 start_repo g30
 write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
-time_sort_failing_path="$(failing_program_path_prefix "$work/fakes/g30" sort -k4,4n)" || exit 1
+time_sort_failing_path="$(program_failing_on_matching_arguments_path_prefix_of "$work/fakes/g30" sort 1 is_field_separator_option)" || exit 1
 report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 足した版を、足した時刻の早い順に並べられない" \
   run_detector_with_path_prefix "$time_sort_failing_path" "$index" "$fourteen_days" main pr)" \
   "G30 足した版を足した時刻の順に並べられなければ exit 2"
@@ -802,7 +935,7 @@ report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 
 start_repo g34
 write_lock base@1.0.0 old@1.0.0
 commit_at "$added_at" "adds old"
-narrowing_awk_failing_path="$(failing_program_path_prefix "$work/fakes/g34" awk 'NR == FNR')" || exit 1
+narrowing_awk_failing_path="$(program_failing_on_matching_arguments_path_prefix_of "$work/fakes/g34" awk 2 is_existing_file)" || exit 1
 report "broken reason=yes" "$(undecidable_summary_of_command "lock-publish-age: 確かめる版を絞れない" \
   run_detector_with_path_prefix "$narrowing_awk_failing_path" "$index" "$fourteen_days" main pr)" \
   "G34 確かめる版を絞れなければ exit 2"
@@ -815,5 +948,90 @@ commit_at "$added_at" "adds garbled"
 report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: garbled の版の一覧を JSON として読めない" \
   "$index" "$fourteen_days" main pr)" \
   "G35 index の版の一覧を JSON として読めなければ exit 2"
+
+# --- 標準出力の行 ---
+
+start_repo g36
+write_lock base@1.0.0 fresh@1.0.0 missing@1.0.0
+commit_at "$added_at" "adds fresh and missing"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: missing の版の一覧を file://$index から読めない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない"
+
+start_repo g37
+note_at "$based_at" "note before two"
+write_lock base@1.0.0 two@1.0.0
+commit_at "$added_at" "adds two"
+adding_commit="$(git rev-parse pr)"
+write_lock base@1.0.0 old@1.0.0 two@1.0.0
+commit_at "$next_day" "adds old"
+note_at "$later" "note after old"
+git checkout -q main || exit 1
+note_at "$next_day" "note on main"
+denied_line="lock-publish-age: two 1.0.0 は $two_days_before の公開で、足したコミット $adding_commit（${added_at}）の時点で 3 日経っていない"
+main_commit="$(git rev-parse main)"
+pr_commit="$(git rev-parse pr)"
+report "exit=1 stdout=$denied_line|lock-publish-age: ${main_commit:0:12}..${pr_commit:0:12} の 4 コミットを見て、足した版 2 件を確かめた" \
+  "$(stdout_summary_of_command run_detector "$index" "$three_days" main pr)" \
+  "G37 落とすときの標準出力は、期間を経ていない版の公開の時刻・足したコミット・その committer の時刻・設定の日数の行と、base と head の先頭 12 桁と件数の行だけ"
+
+start_repo g38
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+git checkout -q main || exit 1
+note_at "$next_day" "note on main"
+main_commit="$(git rev-parse main)"
+pr_commit="$(git rev-parse pr)"
+report "exit=0 stdout=lock-publish-age: ${main_commit:0:12}..${pr_commit:0:12} の 1 コミットを見て、足した版 1 件を確かめた" \
+  "$(stdout_summary_of_command run_detector "$index" "$fourteen_days" main pr)" \
+  "G38 通すときの標準出力は、base と head の先頭 12 桁と件数の行だけ"
+
+# --- 読み込む lib が無いとき ---
+
+start_repo g39
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+place_detector_tree "$work/all-libs" || exit 1
+report "pass commits=1 checked=1 denied=" \
+  "$(detector="$work/all-libs/.github/scripts/lock-publish-age.sh" summary_of "$index" "$fourteen_days" main pr)" \
+  "G39 読み込む lib がすべて在る写しは、期間を経た版を通す(G40〜G42 の対照)"
+
+cases_before=$cases_reported
+while IFS='|' read -r number lib; do
+  [ -n "$lib" ] || continue
+  place_detector_tree "$work/without-lib-$number" "$lib" || exit 1
+  report exit127 \
+    "$(detector="$work/without-lib-$number/.github/scripts/lock-publish-age.sh" summary_of "$index" "$fourteen_days" main pr)" \
+    "$number 読み込む $lib が無ければ exit 127"
+done <<'MISSING_LIBS'
+G40|.github/scripts/lib/usage.sh
+G41|.github/scripts/lib/commit-range.sh
+G42|harness/deps/lib/publish-age.sh
+MISSING_LIBS
+report_cases_ran MISSING_LIBS "$cases_before"
+
+# --- 決められる側の要約に付く印 ---
+
+handmade_denied_line='lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 222222222222（2020-03-01T00:00:00Z）の時点で 3 日経っていない'
+handmade_count_line='lock-publish-age: 000000000000..111111111111 の 1 コミットを見て、足した版 2 件を確かめた'
+report "pass commits=1 checked=2 denied=(標準出力に余計な行)" \
+  "$(summary_of_command finish_with_lines 0 '余計な行' "$handmade_count_line")" \
+  "G43 件数の行の前に余計な行を出して 0 で終わるコマンドの要約は、標準出力に余計な行があることを示す"
+report "deny commits=1 checked=2 denied=two@1.0.0(標準出力に余計な行)" \
+  "$(summary_of_command finish_with_lines 1 "$handmade_denied_line" '余計な行' "$handmade_count_line")" \
+  "G44 期間を経ていない版の行と件数の行の間に余計な行を出して 1 で終わるコマンドの要約は、標準出力に余計な行があることを示す"
+report "pass commits=1 checked=2 denied=(標準出力に余計な行)" \
+  "$(summary_of_command finish_with_lines 0 '' "$handmade_count_line")" \
+  "G45 件数の行の前に空行を出して 0 で終わるコマンドの要約は、標準出力に余計な行があることを示す"
+
+sed_failing_path="$(failing_program_path_prefix "$work/fakes/g46" sed)" || exit 1
+report "pass commits=1 checked=2 denied=(標準出力を確かめられない)" \
+  "$(PATH="$sed_failing_path$PATH" summary_of_command finish_with_lines 0 "$handmade_count_line" 2>/dev/null)" \
+  "G46 件数の行だけを出して 0 で終わるコマンドの要約は、最後の行を除く sed が落ちれば、標準出力を確かめられないことを示す"
+
+grep_failing_path="$(failing_program_path_prefix "$work/fakes/g47" grep)" || exit 1
+report "pass commits=1 checked=2 denied=(標準出力を確かめられない)" \
+  "$(PATH="$grep_failing_path$PATH" summary_of_command finish_with_lines 0 "$handmade_count_line" 2>/dev/null)" \
+  "G47 件数の行だけを出して 0 で終わるコマンドの要約は、余計な行を探す grep が落ちれば、標準出力を確かめられないことを示す"
 
 exit "$cases_failed"
