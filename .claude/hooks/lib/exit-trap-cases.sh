@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)の EXIT の trap の判定表。片付けの途中に届いた SIGINT で一時ディレクトリが
-# 残らないかを、代表の判定表を偽の `rm` の下で走らせて見て、すべての判定表・テストのスクリプトの EXIT の trap の行を字句で照らす。
+# EXIT の trap の判定表。判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)の片付けの途中に届いた SIGINT で一時ディレクトリが
+# 残らないかを、代表の判定表を偽の `rm` の下で走らせて見て、根の下のすべての `*.sh` の EXIT の trap の行を字句で照らす。
 # 4 本のスクリプト(`upsert-sticky-comment.sh`・`rust-checks.sh`・`check-red-commits.sh`・`disallowed-clippy.sh`)の EXIT の片付けも、
 # 片付けの途中に届いた SIGINT と、片付けより前の SIGINT に続けて片付けの途中に届いた SIGINT で、一時ファイル・一時ディレクトリ・
 # 作業ツリーが残らないかを偽の `rm` の下で走らせて見る。`crate-deps.sh` を cargo の途中の SIGINT で止め、`cargo-metadata.sh` が
@@ -11,10 +11,11 @@
 # 使い方: bash .claude/hooks/lib/exit-trap-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 字句で照らす行は、`#` で始まらない(字下げしたものも)行のうち、語 `trap` の後に空白が続く行。規則 1 に一致する行は規則 2 を
+# 字句で照らす行は、`#` で始まらない(字下げしたものも)行のうち、語 `trap` の後に空白が続く行。判定表・テストのスクリプトは規則 1〜3 で、
+# それ以外の `*.sh`(この表では「ほかのスクリプト」と呼ぶ)は規則 3・4 で照らす。判定表・テストのスクリプトは、規則 1 に一致する行が規則 2 を
 # 満たさなければ報告し、一致しない行は、その行の語 `trap` の後に空白が続くところのどれかが規則 3 を満たさなければ報告する。
-# ヒアドキュメントの中も行として読む。照らすのは字句で、一致しない形(複数行に分けた trap・EXIT や 0 や変数を渡す trap を含む)は
-# 報告する側へ倒す。
+# ほかのスクリプトは、規則 4 に一致しない行を、同じく規則 3 で照らして報告する。ヒアドキュメントの中も行として読む。照らすのは
+# 字句で、一致しない形(複数行に分けた trap・EXIT や 0 や変数を渡す trap を含む)は報告する側へ倒す。
 #
 # - 規則 1: 行の全体が、字下げに続く `trap 'remove_ignoring_interrupts "$<名前>"' EXIT`(`${<名前>}`・`${<名前>:?}` も可)。
 #   行末のコメント・後ろの空白も許さない
@@ -23,10 +24,19 @@
 #   シグナルの名前(`HUP`・`INT`・`QUIT`・`TERM`・`XFSZ`。`SIG` を前に付けたものも)の 1 個以上を空白で区切って並べたもので、
 #   最後の名前の後が、行末・空白に続く行末か `;` `&` `|` `)`、または間を空けずに続く引用符か `` ` `` で終わる(EXIT・0・数字・
 #   変数・大小の違う名前は名前に数えない)
+# - 規則 4: 行の全体が、字下げに続く `trap 'trap "" INT;…' EXIT`。`…` に、単引用符も、後に空白が続く語 `trap` も無い
+#
+# SIGINT で片付けが止まる心配の無い形でも、規則に一致しなければ許さない(報告する)。ほかのスクリプトでは、最初で SIGINT を無視する
+# 関数の名前を渡す trap、`trap - EXIT`、文字列の中の `trap `(後が規則 3 を満たさないもの)など。
+#
+# 次の形は、片付けが SIGINT で止まりうるものでも報告しない。
+# - 規則 4 の `…` から呼んだ関数の中で、SIGINT の無視を戻すもの
+# - `.sh` で終わらない名前のファイルの trap
+# - `trap\` で改行する trap、語 `trap` を引用符で囲む trap、名前の直後に引用符を続ける `trap '…' INT"" EXIT`
 #
 # このファイルで照らす綴りを書くとき(フィクスチャ・ケース名)は `@trap@` と書き、置くときと出すときに戻す(`cases-fixtures.sh` の
-# `spelled_out`)。判定表・テストのスクリプトの一覧は `cases-fixtures.sh` の `shell_scripts_of` から名前で絞り、偽の `rm` の下で
-# 走らせた答えは `cases-fixtures.sh` の `interrupted_cleanup_answer_of` で、片付けより前にも SIGINT を送った答えはこのファイルの
+# `spelled_out`)。`*.sh` の一覧は `cases-fixtures.sh` の `shell_scripts_of` で作り、偽の `rm` の下で走らせた答えは
+# `cases-fixtures.sh` の `interrupted_cleanup_answer_of` で、片付けより前にも SIGINT を送った答えはこのファイルの
 # `first_interrupt_answer_of` で出す。
 #
 # ケース
@@ -74,10 +84,17 @@
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `exit_trap_fixture_line_of` の case)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
 #   空白区切りで並べたもの
-# - S1: 本物の根で集めた判定表・テストのスクリプトの一覧に `.github/scripts/red-commits-cases.sh` と
+# - S1: 本物の根で集めた `*.sh` の一覧に、判定表の `.github/scripts/red-commits-cases.sh` とテストのスクリプトの
 #   `.claude/hooks/session-url-notice-test.sh` が入っている
-# - R1: 本物の根で `report_unguarded_exit_traps` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
-# - D1: 照合の関数に無いファイルを渡すと 0 以外を返す
+# - S2: 同じ一覧に、ほかのスクリプトの `.github/scripts/check-red-commits.sh` と `harness/deps/resolve.sh` が入っている
+# - R1: 本物の根で `report_unguarded_exit_traps` を呼ぶ(`*.sh` ごとに 1 行)
+# - D1: 判定表・テストのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
+# - D2: ほかのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
+# - D3: 名前で振り分ける関数に、判定表の名前の無いファイルを渡すと 0 以外を返す
+# - D4: 名前で振り分ける関数に、ほかのスクリプトの名前の無いファイルを渡すと 0 以外を返す
+# - D5: 無いファイルのパスだけを出して 0 で終わる偽の `find` の下で `report_unguarded_exit_traps` を呼ぶと NG になる
+# - D6: 許す形の判定表だけを置いた根で、一覧を出してから 2 で終わる偽の `find`(`cases-fixtures.sh` の
+#   `listed_then_failing_find_path_prefix_of`)の下で `report_unguarded_exit_traps` を呼ぶと NG になる
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -89,91 +106,118 @@ source "$here/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
-# 根の下の判定表・テストのスクリプト(名前が `*-cases.sh` / `*-test.sh` の `*.sh`。`shell_scripts_of` が見ない場所は見ない)を、
-# 1 行 1 本で並べて出す。`*.sh` を一覧にできなければ 0 以外を返す。
-#
-# $1 探す根
-exit_trap_scripts_of() {
-  local scripts script
-  scripts="$(shell_scripts_of "$1")" || return 1
-  [ -n "$scripts" ] || return 0
-  while IFS= read -r script; do
-    case "${script##*/}" in
-      *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
-    esac
-  done <<<"$scripts"
-}
+# 語 `trap` を字句で見る awk の関数。照らす awk のプログラムの前に連結する。
+# - `has_trap_word(line)`: 行に、後に空白が続く語 `trap` があれば 1
+# - `is_closed_non_exit_trap(rest)`: 語 `trap` と空白の後の文字列が規則 3(ファイルの冒頭)を満たせば 1
+# - `has_only_non_exit_traps(rest)`: 行の、語 `trap` の後に空白が続くところがどれも規則 3 を満たせば 1(1 つも無くても 1)
+non_exit_trap_awk='
+  function has_trap_word(line) {
+    return line ~ /(^|[^A-Za-z0-9_])trap[[:space:]]/
+  }
+  function is_closed_non_exit_trap(rest) {
+    while (match(rest, /^(-p|-l|--)[[:space:]]+/)) rest = substr(rest, RLENGTH + 1)
+    if (match(rest, /^(\047[^\047]*\047|"[^"]*"|-)[[:space:]]+/)) rest = substr(rest, RLENGTH + 1)
+    while (match(rest, /^(SIG)?(HUP|INT|QUIT|TERM|XFSZ)/)) {
+      rest = substr(rest, RLENGTH + 1)
+      if (rest == "" || rest ~ /^[\047"`;&|)]/) return 1
+      if (!match(rest, /^[[:space:]]+/)) return 0
+      rest = substr(rest, RLENGTH + 1)
+      if (rest == "" || rest ~ /^[;&|)]/) return 1
+    }
+    return 0
+  }
+  function has_only_non_exit_traps(rest) {
+    while (match(rest, /(^|[^A-Za-z0-9_])trap[[:space:]]+/)) {
+      rest = substr(rest, RSTART + RLENGTH)
+      if (!is_closed_non_exit_trap(rest)) return 0
+    }
+    return 1
+  }
+'
 
-# ファイルのうち、語 `trap` の後に空白が続く行で、規則 1 に一致して規則 2 を満たさない行と、規則 1 に一致せず規則 3 を
+# 判定表・テストのスクリプトのうち、語 `trap` の後に空白が続く行で、規則 1 に一致して規則 2 を満たさない行と、規則 1 に一致せず規則 3 を
 # 満たさない行(ファイルの冒頭)を `<行番号>: <理由>: <行>` で出す。
 #
 # $1 ファイルのパス
 #
 # ファイルを読めなければ 0 以外を返す。
-unguarded_exit_trap_lines_of() {
-  LC_ALL=C awk '
-    function is_closed_non_exit_trap(rest) {
-      while (match(rest, /^(-p|-l|--)[[:space:]]+/)) rest = substr(rest, RLENGTH + 1)
-      if (match(rest, /^(\047[^\047]*\047|"[^"]*"|-)[[:space:]]+/)) rest = substr(rest, RLENGTH + 1)
-      while (match(rest, /^(SIG)?(HUP|INT|QUIT|TERM|XFSZ)/)) {
-        rest = substr(rest, RLENGTH + 1)
-        if (rest == "" || rest ~ /^[\047"`;&|)]/) return 1
-        if (!match(rest, /^[[:space:]]+/)) return 0
-        rest = substr(rest, RLENGTH + 1)
-        if (rest == "" || rest ~ /^[;&|)]/) return 1
-      }
-      return 0
-    }
+unguarded_table_exit_trap_lines_of() {
+  LC_ALL=C awk "$non_exit_trap_awk"'
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*(source|\.)[[:space:]][^#]*\/cases-fixtures\.sh/ { fixtures_read = 1 }
-    $0 !~ /(^|[^A-Za-z0-9_])trap[[:space:]]/ { next }
+    !has_trap_word($0) { next }
     /^[[:space:]]*trap[ ]\047remove_ignoring_interrupts "\$([A-Za-z_][A-Za-z0-9_]*|[{][A-Za-z_][A-Za-z0-9_]*(:[?])?[}])"\047 EXIT$/ {
       if (!fixtures_read) print FNR ": cases-fixtures.sh を読む行より前で片付ける: " $0
       next
     }
-    {
-      rest = $0
-      while (match(rest, /(^|[^A-Za-z0-9_])trap[[:space:]]+/)) {
-        rest = substr(rest, RSTART + RLENGTH)
-        if (is_closed_non_exit_trap(rest)) continue
-        print FNR ": 補助の形でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない: " $0
-        next
-      }
-    }
+    has_only_non_exit_traps($0) { next }
+    { print FNR ": 補助の形でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない: " $0 }
   ' "$1"
 }
 
-# `<root>` の下の判定表・テストのスクリプトごとに、EXIT の片付けを補助を通して `cases-fixtures.sh` を読んだ後に行うかを 1 行で
-# 出す。行わない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <理由>: <行>` を字下げして並べ、`cases_failed` を立てる。
-# 読めないファイルは、その旨の NG の行を出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を出して
-# `cases_failed` を立てる。
+# ほかのスクリプト(ファイルの冒頭)のうち、語 `trap` の後に空白が続く行で、規則 3 も規則 4 も満たさない行を `<行番号>: <理由>: <行>` で出す。
+#
+# $1 ファイルのパス
+#
+# ファイルを読めなければ 0 以外を返す。
+unguarded_other_script_exit_trap_lines_of() {
+  local guarded_form
+  guarded_form="$(spelled_out '@trap@ '\''@trap@ "" INT;…'\'' EXIT')"
+  LC_ALL=C awk -v guarded_form="$guarded_form" "$non_exit_trap_awk"'
+    /^[[:space:]]*#/ { next }
+    !has_trap_word($0) { next }
+    /^[[:space:]]*trap[ ]\047trap "" INT;[^\047]*\047 EXIT$/ {
+      after_ignoring = $0
+      sub(/^[^;]*;/, "", after_ignoring)
+      if (!has_trap_word(after_ignoring)) next
+    }
+    has_only_non_exit_traps($0) { next }
+    { print FNR ": 片付けの最初で SIGINT を無視する形(" guarded_form ")でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない: " $0 }
+  ' "$1"
+}
+
+# ファイルを、名前が `*-cases.sh` / `*-test.sh` なら判定表・テストのスクリプトとして `unguarded_table_exit_trap_lines_of` で、それ以外なら
+# ほかのスクリプトとして `unguarded_other_script_exit_trap_lines_of` で照らし、その出力と終了コードをそのまま返す。
+#
+# $1 ファイルのパス
+exit_trap_violations_of() {
+  case "${1##*/}" in
+    *-cases.sh | *-test.sh) unguarded_table_exit_trap_lines_of "$1" ;;
+    *) unguarded_other_script_exit_trap_lines_of "$1" ;;
+  esac
+}
+
+# `<root>` の下の `*.sh`(`shell_scripts_of` が見ない場所は見ない)ごとに、語 `trap` の行がどれも許す形(ファイルの冒頭の規則)かを
+# 1 行で出す。許す形でない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <理由>: <行>` を字下げして並べ、`cases_failed` を
+# 立てる。読めないファイルは、その旨の NG の行を出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を
+# 出して `cases_failed` を立てる。
 #
 # $1 探すルート
 # $2 行の頭に出すケース名
 report_unguarded_exit_traps() {
   local root="$1" head="$2" scripts script label lines line
-  if ! scripts="$(exit_trap_scripts_of "$root")"; then
-    printf 'NG   %s %s の下の判定表・テストのスクリプトを一覧にできない\n' "$head" "$root"
+  if ! scripts="$(shell_scripts_of "$root")"; then
+    printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
     cases_failed=1
     return 0
   fi
   if [ -z "$scripts" ]; then
-    printf 'NG   %s %s の下に判定表・テストのスクリプトが見つからない\n' "$head" "$root"
+    printf 'NG   %s %s の下に *.sh が見つからない\n' "$head" "$root"
     cases_failed=1
     return 0
   fi
   while IFS= read -r script; do
     label="${script#"$root"/}"
-    if ! lines="$(unguarded_exit_trap_lines_of "$script")"; then
+    if ! lines="$(exit_trap_violations_of "$script")"; then
       printf 'NG   %s %s を読めない\n' "$head" "$label"
       cases_failed=1
       continue
     fi
     if [ -z "$lines" ]; then
-      printf 'ok   %s %s に、EXIT の片付けを補助を通さない・cases-fixtures.sh を読む前に行う行は無い\n' "$head" "$label"
+      printf 'ok   %s %s に、EXIT の片付けを許す形で書いていない行は無い\n' "$head" "$label"
       continue
     fi
-    printf 'NG   %s %s に、EXIT の片付けを補助を通さない・cases-fixtures.sh を読む前に行う行がある\n' "$head" "$label"
+    printf 'NG   %s %s に、EXIT の片付けを許す形で書いていない行がある\n' "$head" "$label"
     while IFS= read -r line; do
       printf '       %s:%s\n' "$label" "$line"
     done <<<"$lines"
@@ -612,6 +656,24 @@ exit_trap_fixture_line_of() {
     double-quoted-close) printf '%s\n' '" EXIT' ;;
     direct-zeros) spelled_out '@trap@ '\''rm -rf "$work"'\'' 00' ;;
     direct-variable) spelled_out '@trap@ '\''rm -rf "$work"'\'' "$sig"' ;;
+    inline-ignore-indented) spelled_out '  @trap@ '\''@trap@ "" INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-late) spelled_out '@trap@ '\''rm -rf "$work"; @trap@ "" INT'\'' EXIT' ;;
+    inline-ignore-restored) spelled_out '@trap@ '\''@trap@ "" INT; @trap@ - INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-other-word) spelled_out '@trap@ '\''@trap@ "" INT; remove_@trap@ "$work"'\'' EXIT' ;;
+    inline-ignore-zero) spelled_out '@trap@ '\''@trap@ "" INT; rm -rf "$work"'\'' 0' ;;
+    inline-ignore-tail-comment) spelled_out '@trap@ '\''@trap@ "" INT; rm -rf "$work"'\'' EXIT  # 片付ける' ;;
+    function-open) printf '%s\n' 'remove_work() {' ;;
+    function-close) printf '%s\n' '}' ;;
+    body-ignore) spelled_out '  @trap@ '\'''\'' INT' ;;
+    body-rm) printf '%s\n' '  rm -rf "$work"' ;;
+    cd-root-then-rm) spelled_out '@trap@ '\''cd /; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-after-cd) spelled_out 'cd "$work" && @trap@ '\''@trap@ "" INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-default-int) spelled_out '@trap@ '\''@trap@ - INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-term) spelled_out '@trap@ '\''@trap@ "" TERM; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-background) spelled_out '@trap@ '\''@trap@ "" INT & rm -rf "$work"; :'\'' EXIT' ;;
+    inline-ignore-quoted-restore) spelled_out '@trap@ '\''@trap@ "" INT; '\''\'\'''\''@trap@'\''\'\'''\'' - INT; rm -rf "$work"'\'' EXIT' ;;
+    term-then-direct) spelled_out '@trap@ '\'':'\'' TERM; @trap@ '\''rm -rf "$work"'\'' EXIT' ;;
+    direct-tab) spelled_out '@trap@'$'\t'\''rm -rf "$work"'\'' EXIT' ;;
     *) return 1 ;;
   esac
 }
@@ -664,9 +726,9 @@ NG a-cases.sh:3|T14 cases-fixtures.sh を読む行がコメントなら、補助
 NG a-cases.sh:3|T15 @trap@ -- で書いた補助の形は NG|a-cases.sh=fixtures,helper-dashdash
 NG a-cases.sh:3|T16 cd の後に続けて書いた補助の形は NG|a-cases.sh=fixtures,helper-after-cd
 NG a-test.sh:3|T17 テストのスクリプトの rm を直に呼ぶ @trap@ も NG|a-test.sh=fixtures,direct
-NG a-cases.sh:3|T18 判定表・テストのスクリプトでない .sh は照らさない|a-cases.sh=fixtures,direct lib/detector.sh=direct
+NG a-cases.sh:3 lib/script.sh:2|T18 ほかのスクリプト(判定表・テストのスクリプトでない .sh)の rm を直に呼ぶ @trap@ も NG|a-cases.sh=fixtures,direct lib/script.sh=direct
 NG a-cases.sh:3 a-cases.sh:4|T19 1 本に照らす行が 2 行あれば、どちらも報告する|a-cases.sh=fixtures,direct,cd-root
-NG|T20 判定表・テストのスクリプトが 1 本も無い根は NG|lib/detector.sh=direct
+NG|T20 .sh が 1 本も無い根は NG|lib/script.txt=direct
 NG a-cases.sh:3|T21 単引用符で複数行に分けた @trap@ は、頭の行を報告する|a-cases.sh=fixtures,multiline-open,multiline-body,multiline-close
 NG a-cases.sh:3|T22 小文字の exit を書いた補助の形は NG|a-cases.sh=fixtures,helper-lowercase
 NG a-cases.sh:4|T23 字下げした補助の形は報告しない|a-cases.sh=fixtures,helper-indented,direct
@@ -680,17 +742,39 @@ NG a-cases.sh:3|T30 EXIT の代わりに 00 を書いた @trap@ は NG|a-cases.s
 NG a-cases.sh:3|T31 シグナルを変数で渡す @trap@ は NG|a-cases.sh=fixtures,direct-variable
 NG a-cases.sh:3|T32 cases-fixtures.sh を source・. でなく写すだけの行の後の補助の形は NG|a-cases.sh=fixtures-copied,helper
 ok|T33 字下げしたコメント行の @trap@ は報告しない|a-cases.sh=comment-indented
+NG lib/script.sh:3|T34 ほかのスクリプトの、@trap@ "" INT で始まる文字列を渡す @trap@ は報告しない|lib/script.sh=inline-ignore,direct
+NG lib/script.sh:3|T35 ほかのスクリプトの、字下げした @trap@ "" INT で始まる文字列を渡す @trap@ は報告しない|lib/script.sh=inline-ignore-indented,direct
+NG lib/script.sh:3|T36 ほかのスクリプトの、EXIT を含まない @trap@ '' INT は報告しない|lib/script.sh=ignore-int,direct
+NG lib/script.sh:2|T37 ほかのスクリプトの、rm の後で SIGINT を無視する文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-late
+NG lib/script.sh:2|T38 ほかのスクリプトの、SIGINT を無視した後に @trap@ - INT で戻す文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-restored
+NG lib/script.sh:2|T39 ほかのスクリプトの、EXIT の代わりに 0 を書いた @trap@ は、SIGINT を無視する文字列でも NG|lib/script.sh=inline-ignore-zero
+NG lib/script.sh:2|T40 ほかのスクリプトの、SIGINT を無視せずに cd / から始まる文字列を渡す @trap@ は NG|lib/script.sh=cd-root-then-rm
+NG lib/script.sh:3|T41 ほかのスクリプトの、cd の後に続けて書いた、SIGINT を無視する文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore,inline-ignore-after-cd
+NG lib/script.sh:2|T42 ほかのスクリプトの、行末にコメントが付いた、SIGINT を無視する文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-tail-comment
+NG lib/script.sh:2|T43 ほかのスクリプトの、関数の名前だけを渡す @trap@ は NG|lib/script.sh=function
+NG lib/script.sh:6|T44 ほかのスクリプトの、本体の最初で @trap@ '' INT を呼ぶ関数でも、名前だけを渡す @trap@ は NG|lib/script.sh=function-open,body-ignore,body-rm,function-close,function
+NG lib/script.sh:3|T45 ほかのスクリプトの、判定表・テストのスクリプト用の補助の形は NG|lib/script.sh=fixtures,helper
+NG lib/script.sh:3|T46 ほかのスクリプトの、ヒアドキュメントの中の rm を直に呼ぶ @trap@ も NG|lib/script.sh=heredoc-open,direct,heredoc-close
+NG lib/script.sh:4|T47 ほかのスクリプトの、コメント行(字下げしたものも)の @trap@ は報告しない|lib/script.sh=comment,comment-indented,direct
+NG lib/script.sh:3|T48 ほかのスクリプトの、SIGINT を無視した後に、名前が @trap@ で終わる別のコマンドを呼ぶ文字列を渡す @trap@ は報告しない|lib/script.sh=inline-ignore-other-word,direct
+NG lib/script.sh:2|T49 ほかのスクリプトの、最初で SIGINT を無視せずに @trap@ - INT で既定に戻す文字列を渡す @trap@ は NG|lib/script.sh=inline-default-int
+NG lib/script.sh:2|T50 ほかのスクリプトの、最初で SIGINT でなく SIGTERM を無視する文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-term
+NG lib/script.sh:2|T51 ほかのスクリプトの、最初の @trap@ "" INT を & でバックグラウンドに回す文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-background
+NG lib/script.sh:2|T52 ほかのスクリプトの、SIGINT を無視した後に、単引用符で囲んだ @trap@ で戻す文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-quoted-restore
+NG a-cases.sh:2 lib/script.sh:2|T53 EXIT 以外のシグナルの @trap@ と同じ行に続けた、rm を直に呼ぶ @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=term-then-direct lib/script.sh=term-then-direct
+NG lib/script.sh:2|T54 語 @trap@ の後をタブで空けた、rm を直に呼ぶ @trap@ は NG|lib/script.sh=direct-tab
+NG lib/cases-lib.sh:3|T55 名前に cases を含んでも -cases.sh で終わらないスクリプトは、ほかのスクリプトの規則で照らす|lib/cases-lib.sh=inline-ignore,direct
 EXIT_TRAP_CASES
 report_cases_ran EXIT_TRAP_CASES "$cases_before"
 
-# 本物の根で集めた判定表・テストのスクリプトの一覧に、両方のパスが入っていれば `範囲にある`、片方でも無ければ `範囲に無い`、
+# 本物の根で集めた `*.sh` の一覧に、両方のパスが入っていれば `範囲にある`、片方でも無ければ `範囲に無い`、
 # 一覧を出せない・件数を確かめられなければ `一覧を出せなかった` を出す。
 #
 # $1 根からのパス
 # $2 根からのパス
 real_root_range_of() {
   local scripts count
-  scripts="$(exit_trap_scripts_of "$repo_root")" || {
+  scripts="$(shell_scripts_of "$repo_root")" || {
     echo "一覧を出せなかった"
     return 0
   }
@@ -708,10 +792,43 @@ real_root_range_of() {
 report "範囲にある" "$(real_root_range_of .github/scripts/red-commits-cases.sh .claude/hooks/session-url-notice-test.sh)" \
   "S1 本物の根で集めた一覧に、判定表の red-commits-cases.sh とテストのスクリプトの session-url-notice-test.sh が入っている"
 
+report "範囲にある" "$(real_root_range_of .github/scripts/check-red-commits.sh harness/deps/resolve.sh)" \
+  "S2 本物の根で集めた一覧に、ほかのスクリプトの check-red-commits.sh と resolve.sh が入っている"
+
 report_unguarded_exit_traps "$repo_root" R1
 
 missing_status="0"
-unguarded_exit_trap_lines_of "$work/missing-cases.sh" >/dev/null 2>&1 || missing_status="0 以外"
-report "0 以外" "$missing_status" "D1 無いファイルを渡すと、照合の関数が 0 以外を返す"
+unguarded_table_exit_trap_lines_of "$work/missing-cases.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D1 無いファイルを渡すと、判定表・テストのスクリプトを照らす関数が 0 以外を返す"
+
+missing_status="0"
+unguarded_other_script_exit_trap_lines_of "$work/missing.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D2 無いファイルを渡すと、ほかのスクリプトを照らす関数が 0 以外を返す"
+
+missing_status="0"
+exit_trap_violations_of "$work/missing-cases.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D3 判定表の名前の無いファイルを渡すと、名前で振り分ける関数が 0 以外を返す"
+
+missing_status="0"
+exit_trap_violations_of "$work/missing.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D4 ほかのスクリプトの名前の無いファイルを渡すと、名前で振り分ける関数が 0 以外を返す"
+
+unreadable_root="$work/unreadable"
+unreadable_decision="偽の find を置けなかった"
+if place_program "$work/missing-listing-bin/find" <<<"printf '%s\n' $(printf '%q' "$unreadable_root/missing.sh")"; then
+  unreadable_decision="$(PATH="$work/missing-listing-bin:$PATH" reporting_verdict_of report_unguarded_exit_traps \
+    "$unreadable_root" D5 2>/dev/null)"
+fi
+report NG "$unreadable_decision" "D5 一覧にあるファイルを読めないと、許す形でない行が無いとは読まずに NG にする"
+
+listed_root="$work/listed"
+listed_decision="置くものを置けなかった"
+if place_exit_trap_scripts "a-cases.sh=fixtures,helper" "$listed_root"; then
+  listed_decision="偽の find を置けなかった"
+  if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+    listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_unguarded_exit_traps "$listed_root" D6)"
+  fi
+fi
+report NG "$listed_decision" "D6 find が一覧を出してから 0 以外で終わると、許す形の判定表だけの根でも NG にする"
 
 exit "$cases_failed"
