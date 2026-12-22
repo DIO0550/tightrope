@@ -330,17 +330,19 @@ Issue: #<番号>
 
    続けて、main で通るテストの名前のうち、作業ツリーで通らなくなったものを出す。`cargo test` の引数・`Cargo.toml` の
    target の設定・`#![cfg(..)]` で外す形は、消した行に出ない。比べる元は第 1 工程のコミットにしない(Red はテストが
-   落ちるかコンパイルが通らず、名前がそろわない)。計画に書いた移動・改名・削除の旧い名前は、出ても外れとしない
+   落ちるかコンパイルが通らず、名前がそろわない)。計画に書いた移動・改名・削除の旧い名前は、出ても外れとしない。
+   「基準のテストが通らないので比べられない」が出たら、`implementer` へ戻さず親が基準を直して(`origin/main` の取得など)
+   走らせ直し、それまで合格と数えない
 
    ```bash
-   base="$(mktemp -d)"
-   git archive "$(git merge-base origin/main HEAD)" | tar -x -C "$base"
-   (cd "$base" && CARGO_TARGET_DIR="$base/target" bash harness/githooks/lib/rust-checks.sh test) >"$base/before" 2>/dev/null ||
+   work="$(mktemp -d)"
+   git archive "$(git merge-base origin/main HEAD)" | tar -x -C "$work"
+   (cd "$work" && CARGO_TARGET_DIR="$work/target" bash harness/githooks/lib/rust-checks.sh test) >"$work/before" 2>/dev/null ||
      echo "基準のテストが通らないので比べられない"
    ok_tests_of() { grep '^test .* \.\.\. ok$' "$1" | sort; }
-   bash harness/githooks/lib/rust-checks.sh test >"$base/after" 2>/dev/null
-   comm -23 <(ok_tests_of "$base/before") <(ok_tests_of "$base/after")
-   rm -rf "$base"
+   bash harness/githooks/lib/rust-checks.sh test >"$work/after" 2>/dev/null
+   comm -23 <(ok_tests_of "$work/before") <(ok_tests_of "$work/after")
+   rm -rf "$work"
    ```
 
 ## フェーズ 6: 実装の検証(観点別のレビューエージェント)
