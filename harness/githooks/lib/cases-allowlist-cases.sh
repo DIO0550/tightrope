@@ -12,9 +12,9 @@
 # その行だけを `cases-fixtures.sh` の `reported_decision_of_case` に渡して読んだ判定(`ok` の行なら期待、`NG` の行なら
 # `got=` の値)を照らす。U2 は、`run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` は
 # コマンド置換の外へ出ないので、U2 は同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に出させ
-# (`run_unavailable_case_showing_failed`)、その行を読む。U5 は、U4 と同じ出力を読み、その最初の行が
-# `NG` で始まる(理由が無いことを食い違いとして報告する)ことを照らす。U4 は `ok` の行なら期待を読むので、期待が
-# `unavailable` でなく判定と同じ値だったことに気づけず、それは U5 が照らす。
+# (`run_unavailable_case_showing_failed`)、その行を読む。U5 は U4 と、U6 は U3 と同じ出力を読み、その最初の行の
+# 全体(行頭の `NG`・期待・判定・ケース名)を照らす。U3・U4 は `ok` の行なら期待だけを、`NG` の行なら `got=` の値だけを
+# 読むので、期待が `unavailable` でない値(判定と同じ値を含む)だったことに気づけず、それは U6・U5 が照らす。
 #
 # U1・U4 は、理由を標準エラーへ出して 2 を返すコマンドを、制限を掛けずに渡す。U2・U3 は、何も書かずに 2 を返す
 # コマンドを、照らす理由の綴りを here-string の一時ファイルに書けない状態(`cases-fixtures.sh` の
@@ -133,10 +133,13 @@ report 1 "$(cases_failed_of "$outcome")" 'U2 照らす理由を here-string の�
 
 outcome="$(with_unwritable_here_string run_unavailable_case "$reasons_past_pipe_capacity" 'U3' unavailable_silently)"
 report 'unavailable(理由を確かめられない)' "$(reported_decision_of_case "${outcome%%$'\n'*}" U3)" 'U3 照らす理由を here-string の一時ファイルに書けなければ、判定を unavailable(理由を確かめられない) にする'
+report 'NG   expected=unavailable got=unavailable(理由を確かめられない)  U3' "${outcome%%$'\n'*}" \
+  'U6 照らす理由を here-string の一時ファイルに書けなければ、期待 unavailable と判定 unavailable(理由を確かめられない) の食い違いを、ケース名の付いた NG の行で報告する'
 
 outcome="$(run_unavailable_case "$reasons_with_one_missing" 'U4' unavailable_with_reasons)"
 report 'unavailable(理由が無い)' "$(reported_decision_of_case "${outcome%%$'\n'*}" U4)" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
-report NG "$(verdict_word_of "$outcome")" 'U5 標準エラーに無い理由があれば、ok でなく NG の行で報告する'
+report 'NG   expected=unavailable got=unavailable(理由が無い)  U4' "${outcome%%$'\n'*}" \
+  'U5 標準エラーに無い理由があれば、期待 unavailable と判定 unavailable(理由が無い) の食い違いを、ケース名の付いた NG の行で報告する'
 
 outcome="$(run_unavailable_case "$reasons_in_stderr" 'D1' unavailable_with_reasons_after_newline)"
 report broken "$(reported_decision_of_case "${outcome%%$'\n'*}" D1)" \
