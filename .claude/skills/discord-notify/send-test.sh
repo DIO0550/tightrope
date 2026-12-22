@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # send.sh の割り方のテスト。DISCORD_DRY_RUN=1 で送らずに、割った 1 通ごとの文字数を見る。
 set -u
+# push のたびに走るので、send.sh の DISCORD_DRY_RUN の分岐が壊れていても、テストの本文を本物の Discord へ送らせない。未設定なら
+# send.sh は curl を呼ぶ前に止まる。
+unset DISCORD_WEBHOOK_URL
 CDPATH= cd -- "$(dirname -- "$0")" || exit 1
 fail=0
 
