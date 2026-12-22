@@ -37,6 +37,13 @@
 #   読んだなら 1。そうでない k は表に無い。同じ k の外側と内側の doc コメントの前後はこれで見る(1 行に `/** a */ /*! b */` と
 #   並べたものは、`outer_doc_line` と `inner_doc_line` の行では決まらない)
 #
+# 結果(直前に `lex_line` へ渡した行のコメント。添字 c は 1 から `comment_count` まで、読んだ順。`lex_line` を呼ぶたびに作り直す)
+# - `comment_count`: その行にあるコメントの数。複数行のブロックコメントは、かかる行のどれでも 1 つに数える
+# - `comment_is_doc[c]`: 外側か内側の doc コメント(下の読み方)なら 1、通常のコメントなら 0。ブロックコメントの続きの行も、開きの
+#   綴りで決めた値
+# - `comment_text[c]`: doc コメントの中身のうち、その行にある部分(開きの 3 字の後ろか行頭から、閉じの `*/` まで(`*/` を
+#   含む)か行末まで。rustc が空白とみなす字は空白 1 つ)。通常のコメントの中身は約束しない
+#
 # 字句の種類
 # - I: 識別子とキーワード。生の識別子 `r#<語>` は `rust-lexical.sh` の `raw_ident_token` で読んだ綴り
 # - P: 記号。`::`・`->`・`&&`・`||` は 2 字で 1 字句、それ以外は 1 字で 1 字句(`& &` と離した 2 つの `&` は 2 字句)
@@ -69,13 +76,14 @@
 #
 # 大域の名前
 # - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `outer_doc_line` `inner_doc_line` `inner_doc_after_outer`
-# - 使う側が使わないもの(読む途中の状態): `lex_in_string` `lex_in_raw` `lex_block_depth` `lex_raw_closer`
+#   `comment_count` `comment_is_doc` `comment_text`
+# - 使う側が使わないもの(読む途中の状態): `lex_in_string` `lex_in_raw` `lex_block_depth` `lex_block_is_doc` `lex_raw_closer`
 #   `lex_whitespace_pattern`
 # - 使う側が定義しない関数名: 上の「使える関数」と、内部の関数 `emit` `string_end` `string_token_end` `raw_closer_of`
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
 #   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
 #   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
-#   `mark_inner_doc` `line_comment_token_end`
+#   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
@@ -114,7 +122,9 @@
 #   (`report_unreadable` を通してだけ立つ)。`in_scope` と `last_line` と `bracket_partner`(`pair_brackets` の表。対は
 #   `group_end` で引く)と `angle_partner`(`pair_angles` の表。対は `angle_end` で引く)は使わない
 #
-# 使う側(source し、上の約束のとおりに連結して渡す。どれも `rust_token_check_awk` を連結する)
+# 使う側(source し、上の約束のとおりに連結して渡す。項に断りの無いものは `rust_token_check_awk` も連結する)
+# - comment-style.sh: `rust_token_check_awk` を連結せず、`report_unreadable` の定義・`reset_lexing()` の呼び出し・主規則を自分で
+#   持つ。字句の列は読まず、1 行ごとに `comment_is_doc` と `comment_text` を読む
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
@@ -150,11 +160,11 @@
 # Why(外側の doc コメントを字句にせず、位置だけを別の表 `outer_doc_line` で渡す): 使う側は字句の列を隣の字句で読み、rustc は
 # フィールド・バリアントの前にも外側の doc コメントを受け付け、型引数・match の腕・let 文・式の文の前のものも警告(unused doc
 # comment)を出すだけで受け付ける。字句にすると、どの使う側にも、それらの位置の doc コメントを飛ばす分岐が要る。
-# Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く): どの使う側も、照らすファイルを
-# 決めて字句の列を溜め、読み終えたら閉じない文字列かコメントを報告して照らす、の同じ手順を持ち、括弧の対の表と読めない括弧の
-# 報告はどの使う側も要り、`<` から対の `>` までを飛ばす `angle_end` を要る使う側は 1 つでない(上の一覧の項)。使う側ごとに
-# 写すと、ファイルの区切りで状態を空にする行と、括弧の対を読む行を直す先が使う側の数だけでき、使う側ごとに読めない括弧の
-# 読み方が分かれる。
+# Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く):
+# 骨組みを連結する使う側はどれも、照らすファイルを決めて字句の列を溜め、読み終えたら閉じない文字列かコメントを報告して照らす、の
+# 同じ手順を持ち、括弧の対の表と読めない括弧の報告も要る。そのうち、`<` から対の `>` までを飛ばす `angle_end` も要るものは
+# 1 つでない(上の一覧の項)。骨組みを連結する使う側ごとに写すと、ファイルの区切りで状態を空にする行と、括弧の対を読む行を
+# 直す先がその数だけでき、使う側ごとに読めない括弧の読み方が分かれる。
 # Why(`rust_token_check_awk` を `rust_tokens_awk` に入れない): 骨組みは `report_unreadable` を定義するので、入れると
 # `rust_tokens_awk` の約束(読めない形をどう報告し、見逃しと誤検知のどちらへ倒れるかは使う側が決める)が崩れる。
 # Why(骨組みの awk `rust_token_check_awk` を新しい lib のファイルにしない。検査が共有する外枠を別の lib に置く理由は
@@ -177,6 +187,11 @@ function opens_outer_block_doc(line, i,   c) {
   if (substr(line, i + 2, 1) != "*") return 0
   c = substr(line, i + 3, 1)
   return c != "*" && c != "/"
+}
+function remember_comment(is_doc, text) {
+  comment_count++
+  comment_is_doc[comment_count] = is_doc
+  comment_text[comment_count] = text
 }
 function string_end(line, i,   n, c) {
   n = length(line)
@@ -215,18 +230,25 @@ function block_comment_end(line, i,   n, two) {
   }
   return 0
 }
-function line_comment_token_end(line, i) {
-  if (opens_outer_line_doc(line, i)) mark_outer_doc()
-  if (opens_inner_doc(line, i)) mark_inner_doc()
+function line_comment_token_end(line, i,   is_doc) {
+  is_doc = 0
+  if (opens_outer_line_doc(line, i)) { mark_outer_doc(); is_doc = 1 }
+  if (opens_inner_doc(line, i)) { mark_inner_doc(); is_doc = 1 }
+  remember_comment(is_doc, substr(line, i + 3))
   return length(line) + 1
 }
 function block_comment_token_end(line, i) {
-  if (opens_outer_block_doc(line, i)) mark_outer_doc()
-  if (opens_inner_doc(line, i)) mark_inner_doc()
+  lex_block_is_doc = 0
+  if (opens_outer_block_doc(line, i)) { mark_outer_doc(); lex_block_is_doc = 1 }
+  if (opens_inner_doc(line, i)) { mark_inner_doc(); lex_block_is_doc = 1 }
   lex_block_depth = 1
-  i = block_comment_end(line, i + 2)
-  if (i) return i
-  return length(line) + 1
+  return block_comment_line_end(line, i + 2, i + 3)
+}
+function block_comment_line_end(line, i, text_at,   next_at) {
+  next_at = block_comment_end(line, i)
+  if (!next_at) next_at = length(line) + 1
+  remember_comment(lex_block_is_doc, substr(line, text_at, next_at - text_at))
+  return next_at
 }
 function escaped_char_end(line, i,   k) {
   k = index(substr(line, i + 3), "\047")
@@ -314,12 +336,13 @@ function token_end(line, i,   c, two, joined_punctuation, j) {
   return i + 1
 }
 function resume_at(line,   i) {
-  if (lex_block_depth > 0) return block_comment_end(line, 1)
+  if (lex_block_depth > 0) return block_comment_line_end(line, 1, 1)
   if (lex_in_string) { i = string_end(line, 1); if (i) lex_in_string = 0; return i }
   if (lex_in_raw) { i = raw_end(line, 1); if (i) lex_in_raw = 0; return i }
   return 1
 }
 function lex_line(line,   n, i) {
+  comment_count = 0
   gsub(lex_whitespace_pattern, " ", line)
   n = length(line)
   i = resume_at(line)

@@ -67,7 +67,7 @@ trap 'remove_ignoring_interrupts "$work"' EXIT
 root_taking_checks="$(cat <<'root_taking_checks'
 cargo-config-keys|workspace|1|no|一致
 chained-conditions|workspace|1|no|一致
-comment-style|workspace|1|yes|食い違う|0|空|空|根から組んだパスを awk へそのまま渡す形が残っていて、= を含む相対の根を awk が変数の代入と読み、空の標準入力を読んで違反を出さない
+comment-style|workspace|1|yes|一致
 crate-deps|workspace|1|no|一致
 driver-public-api|workspace|1|no|一致
 folder-deps|workspace|1|no|一致

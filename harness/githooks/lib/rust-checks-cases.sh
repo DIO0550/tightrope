@@ -182,13 +182,13 @@ source_outcome_of() {
 }
 
 # `run_check_in_crate` がクレートの親に残した検査の出力に、渡した行の全体に当たる行があるかを、`cases-allowlist.sh` の
-# `reason_line_presence_of` で出す(`yes` / `no` / `unverifiable`)。
+# `line_presence_of` で出す(`yes` / `no` / `unverifiable`)。
 #
 # $1 クレートのディレクトリ
 # $2 照らす出力(`stdout` / `stderr`)
 # $3 照らす行の全体(改行を含まない)
 output_line_presence_of() {
-  reason_line_presence_of "$1/../$2" "$3"
+  line_presence_of "$1/../$2" "$3"
 }
 
 # 置き場の根をカレントにして検査を引数のまま走らせ、終了コードを出す。

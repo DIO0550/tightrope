@@ -168,8 +168,10 @@ run_check "cases-allowlist.sh の走らせ方の判定表" bash harness/githooks
 # clippy の起動(harness/githooks/lib/isolated-clippy.sh)の判定表。偽の cargo-clippy を置くので、cargo が無くても飛ばさない。
 run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clippy-cases.sh
 
-# 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)。bash だけで走るので飛ばさない。
+# 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)と、その判定表の判定表。どちらも
+# bash だけで走るので飛ばさない。
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
+run_check "自分の置き場を素の cd で解決する行の判定表の判定表" bash harness/githooks/lib/self-location-cd-cases-cases.sh
 
 # 判定表がケースを飛ばしたことを出す行の綴りの判定表(harness/githooks/lib/skipped-case-lines-cases.sh)。bash だけで走るので飛ばさない。
 run_check "飛ばしたケースの行の綴りの判定表" bash harness/githooks/lib/skipped-case-lines-cases.sh
@@ -197,7 +199,7 @@ resume_checks
 run_check "判定表の前提の置き方の判定表" bash .claude/hooks/lib/cases-fixtures-cases.sh
 run_check "判定表が共有の lib を読む行の判定表" bash .claude/hooks/lib/table-sourcing-cases.sh
 run_check "判定表が共有の lib を読む行の判定表の判定表" bash .claude/hooks/lib/table-sourcing-cases-cases.sh
-run_check "判定表・テストのスクリプトと検出器など 4 本の EXIT の trap の判定表" bash .claude/hooks/lib/exit-trap-cases.sh
+run_check "EXIT の trap の判定表" bash .claude/hooks/lib/exit-trap-cases.sh
 run_check "判定の読み取りと報告と照合の判定表の判定表" bash .claude/hooks/lib/cases-report-cases-cases.sh
 run_check "pre-push の結果行の判定表" bash harness/githooks/lib/check-tally-cases.sh
 run_check "カナリアのテスト" bash .claude/hooks/hook-canary-test.sh
