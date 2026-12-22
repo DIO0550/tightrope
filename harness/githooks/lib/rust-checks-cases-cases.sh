@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 #
-# cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(cargo の終了コードと出力をそのまま返す)を
-# 崩した写しで、写しの判定表のケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
+# cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(cargo の終了コードと出力をそのまま返し、
+# `rust-checks.sh` の冒頭の「使い方」が並べる形のときは理由の行を標準エラーへ出して 2 で終わる)を崩した写しで、写しの判定表の
+# ケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
+#
+# 「使い方」が並べる形のうち、`rust-checks-cases.sh` とこの表が照らすのは、検査の名前と一時ファイルの 2 つ。シェルオプションへ戻せない形は
+# `check-shell-options-cases.sh` の `U:` が、そのうち `inherited-shell-state.sh` を読み込めないときは
+# `inherited-shell-state-cases.sh` の `N:` が照らす。
 #
 # 使い方: bash harness/githooks/lib/rust-checks-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -21,9 +26,9 @@
 # IS1・ES1・WS1(写しの番号の英字の後ろに `S` を付けたもの)は、BROKEN_COPIES の行を `cases-fixtures.sh` の `loop_heredoc_of` で
 # 読み直して回し、I1・E1・W1 が見ない、F12 がどの判定で `ok` にならなかったかを見る。F12 の照らした判定が、写しの番号ごとに
 # 定数で書いた期待になること(期待を書いていない番号の行は `NG`)。
-# 表 CHECKED_DECISIONS(`ケースの番号|写しの番号|照らすケース名|期待`)は F12 を照らさない。両方の表の写しの判定表の G2〜G6・
-# R1〜R3・R6・R8・R9 の照らした判定が、写しが崩す欄(`exit=`・`heading=`・`failure=`)を崩したとおりに定数で書いた期待になること。
-# 写しで崩さない R6 の行(OG3・DG2)は、期待が写しの判定表のそのケースの期待と同じで、写しが走ることの対照。
+# 表 CHECKED_DECISIONS(`ケースの番号|写しの番号|照らすケース名|期待`)は F12 を照らさない。両方の表の写しの判定表の G1〜G6・
+# R1〜R3・R6・R8・R9 の照らした判定が、写しが崩す欄(`exit=`・`heading=`・`failure=`・`reason=`)を崩したとおりに
+# 定数で書いた期待になること。写しで崩さない R6 の行(OG3・DG2)は、期待が写しの判定表のそのケースの期待と同じで、写しが走ることの対照。
 # IS1・ES1・WS1 と CHECKED_DECISIONS は、両方の表の写しの判定表を `cases-fixtures.sh` の `run_in_parallel_per_tree` の 1 回の
 # 呼び出しで同時に走らせ、その出力から `cases-fixtures.sh` の `reported_decision_of_case` で照らした判定(`NG` の行の `got=` の値。
 # `ok` の行なら期待)を読む。
@@ -176,7 +181,7 @@ while IFS='|' read -r copy control_case kind description checked_description; do
     "$control_case $description写しでも、「$formatting_label」と「$locked_test_label」は ok"
 done <<'BROKEN_COPIES'
 I1|C1|clippy の起動が無い|clippy の起動が無く、clippy の検査が型エラーの見出しを出さずに 127 で終わる|clippy の検査の終了コードを 127 にし、見出しの行を消す
-E1|C2|標準エラーの行の前に文字を付ける|標準エラーの各行の前に文字を付け、終了コードは 101 のまま型エラーの見出しの行を崩す|標準エラーに出る見出しの行と test の失敗の行を崩す
+E1|C2|標準エラーの行の前に文字を付ける|標準エラーの各行の前に文字を付け、終了コードは 101 のまま型エラーの見出しの行を崩す|標準エラーに出る見出しの行・test の失敗の行・理由の行を崩す
 W1|C3|終了コードを 1 にまとめる|型エラーの見出しは出し、0 以外の終了コードを 1 にまとめる|0 以外の終了コードを 1 にまとめる
 BROKEN_COPIES
 report_cases_ran BROKEN_COPIES "$cases_before"
@@ -198,7 +203,7 @@ done <<'RERUN_COPIES'
 O1|標準出力の行の前に文字を付ける|標準出力の各行の前に文字を付け、終了コードはそのまま返して fmt の差分の見出しと test の結果の行を崩す
 D1|終了コードを 2 にまとめる|標準出力と標準エラーは変えずに、0 以外の終了コードを 2 にまとめる
 OE1|標準出力を標準エラーへ回す|標準出力を標準エラーへ回し、標準出力に出る見出しの行を崩す
-EO1|標準エラーを標準出力へ回す|標準エラーを標準出力へ回し、標準エラーに出る見出しの行と test の失敗の行を崩す
+EO1|標準エラーを標準出力へ回す|標準エラーを標準出力へ回し、標準エラーに出る見出しの行・test の失敗の行・理由の行を崩す
 RERUN_COPIES
 
 place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/O1" "$work/fake-checks-under-O1-exit-101" "$rust_checks_path" 101 \
@@ -264,10 +269,15 @@ while IFS='|' read -r checked_case copy checked_label expected_decision; do
 done <<'CHECKED_DECISIONS'
 IG1|I1|G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない|exit=127:kept:-:- heading=no
 IG2|I1|G4 テストにだけ clippy の警告があっても clippy は落ちる|exit=127:kept:-:- heading=no
+EG1|E1|G1 検査の名前が無ければ、理由の行を出して exit 2|exit=2 reason=no
+EG2|E1|G1 知らない検査の名前なら、理由の行を出して exit 2|exit=2 reason=no
 EG3|E1|G2 公開項目の doc から非公開項目へ intra-doc link を張ると、doc は落ちる|exit=101:kept:-:- heading=no
 EG4|E1|G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない|exit=101:kept:-:- heading=no
 EG5|E1|G4 テストにだけ clippy の警告があっても clippy は落ちる|exit=101:kept:-:- heading=no
 EG6|E1|G6 落ちるテストがあれば test は落ちる|exit=101:kept:-:- heading=yes failure=no
+EG7|E1|G1 一時ファイルを作れなければ、理由の行を出して exit 2|exit=2 reason=no
+WG1|W1|G1 検査の名前が無ければ、理由の行を出して exit 2|exit=1 reason=yes
+WG2|W1|G1 知らない検査の名前なら、理由の行を出して exit 2|exit=1 reason=yes
 WG3|W1|G2 公開項目の doc から非公開項目へ intra-doc link を張ると、doc は落ちる|exit=1:kept:-:- heading=yes
 WG4|W1|G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない|exit=1:kept:-:- heading=yes
 WG5|W1|G4 テストにだけ clippy の警告があっても clippy は落ちる|exit=1:kept:-:- heading=yes
@@ -277,6 +287,7 @@ WG8|W1|R2 lock に無い依存があると、doc は lock を書き換えず --l
 WG9|W1|R3 lock に無い依存があると、test は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる|exit=1:kept:locked:hint
 WG10|W1|R8 lock が無ければ、clippy は lock を作らず --locked で止まり、resolve.sh を案内して落ちる|exit=1:kept:locked:hint
 WG11|W1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|exit=1:kept:locked:hint
+WG12|W1|G1 一時ファイルを作れなければ、理由の行を出して exit 2|exit=1 reason=yes
 OG1|O1|G5 整形されていなければ fmt は落ち、ファイルを書き換えない|exit=1:kept heading=no
 OG2|O1|G6 落ちるテストがあれば test は落ちる|exit=101:kept:-:- heading=no failure=yes
 OG3|O1|R6 lock が依存と合っていれば、test は lock を書き換えず通る|pass:kept:-:-
@@ -288,6 +299,9 @@ EOG1|EO1|G2 公開項目の doc から非公開項目へ intra-doc link を張�
 EOG2|EO1|G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない|exit=101:kept:-:- heading=no
 EOG3|EO1|G4 テストにだけ clippy の警告があっても clippy は落ちる|exit=101:kept:-:- heading=no
 EOG4|EO1|G6 落ちるテストがあれば test は落ちる|exit=101:kept:-:- heading=yes failure=no
+EOG5|EO1|G1 検査の名前が無ければ、理由の行を出して exit 2|exit=2 reason=no
+EOG6|EO1|G1 知らない検査の名前なら、理由の行を出して exit 2|exit=2 reason=no
+EOG7|EO1|G1 一時ファイルを作れなければ、理由の行を出して exit 2|exit=2 reason=no
 CHECKED_DECISIONS
 report_cases_ran CHECKED_DECISIONS "$cases_before"
 

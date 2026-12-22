@@ -8,8 +8,11 @@
 # その冒頭)は、cargo の終了コードと出力をそのまま返すこのファイルを通せないので、cargo の引数を `disallowed-clippy.sh` に持つ。
 #
 # 使い方: bash harness/githooks/lib/rust-checks.sh <fmt|clippy|doc|test>
-# カレントディレクトリのクレートで走る。終了コードは cargo のもの。検査の名前が無い・知らない名前なら exit 2。
-# 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)ときは、理由を `rust-checks: <理由>` で標準エラーへ出して exit 2。
+# カレントディレクトリのクレートで走る。終了コードは cargo のもの。次のどれかのときは、理由を `rust-checks: <理由>` で標準エラーへ
+# 出して exit 2。
+# - 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)
+# - 検査の名前が無い・知らない名前
+# - cargo の標準エラーを受ける一時ファイルを作れない
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
@@ -65,7 +68,7 @@ case "$check" in
     ;;
 esac
 
-stderr_log="$(mktemp)" || exit 2
+stderr_log="$(mktemp)" || { echo "rust-checks: cargo の標準エラーを受ける一時ファイルを作れません" >&2; exit 2; }
 trap 'trap "" INT; rm -f "$stderr_log"' EXIT
 
 # 標準出力はそのまま流し、標準エラーは流しながら写しを取る(案内を足すかを、写しから決める)。

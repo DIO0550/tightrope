@@ -14,8 +14,10 @@
 # 診断の見出し、G5 は標準出力の rustfmt の差分の見出し、G6 は標準出力の落ちたテストの結果の行。G6 はさらに後ろに
 # ` failure=<標準エラーに test の失敗の行があるか(同じ綴り)>` を足す。G6b は G6 のクレートを、呼び出し側から
 # `CARGO_TERM_QUIET=true` を受け継いだ形で走らせ、要約の後ろに G6 と同じ ` heading=` を足して照らす。G1 は置き場の根で
-# (クレートを組まずに)走らせ、終了コードを照らす。G5 は要約の最初の欄(`pass / exit=<n>`)と、src/lib.rs が検査の前と同じ中身のまま残ったか
-# (`kept / changed`)を照らす。R8 は path 依存も Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、
+# (クレートを組まずに)走らせ、`exit=<終了コード> reason=<検査できない理由の行の全体に当たる行が標準エラーにあるか(`line_presence_of` の
+# yes / no / unverifiable)>` を照らす(標準出力と、標準エラーのほかの行は照らさない)。G5 は要約の最初の欄
+# (`pass / exit=<n>`)と、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。
+# R8 は path 依存も Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、
 # cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる(判定表は手元の toolchain でしか走らないので、旧版の文言は偽の
 # cargo でしか出せない)。R9b は R9 の標準エラーに、偽の cargo が出した文言があるかを照らす。
 # F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
@@ -191,13 +193,17 @@ output_line_presence_of() {
   line_presence_of "$1/../$2" "$3"
 }
 
-# 置き場の根をカレントにして検査を引数のまま走らせ、終了コードを出す。
+# 置き場の根をカレントにして検査を引数のまま走らせ、終了コードと、渡した理由の行の全体に当たる行が標準エラーにあるか
+# (`cases-allowlist.sh` の `line_presence_of` の `yes` / `no` / `unverifiable`)を `exit=<終了コード> reason=<有無>` で出す。
+# 検査の標準エラーは `$work/stderr` に残す。
 #
-# $@ `rust-checks.sh` に渡す引数
-exit_status_of() {
-  local status=0
-  (cd "$work" && bash "$script" "$@") >/dev/null 2>&1 || status=$?
-  echo "$status"
+# $1 理由の行の全体(改行を含まない)
+# $2 以降 `rust-checks.sh` に渡す引数(省くと何も渡さない)
+reason_summary_of() {
+  local reason="$1" status=0
+  shift
+  (cd "$work" && bash "$script" "$@") >/dev/null 2>"$work/stderr" || status=$?
+  printf 'exit=%s reason=%s\n' "$status" "$(line_presence_of "$work/stderr" "$reason")"
 }
 
 # 整形済みのソース。
@@ -236,8 +242,15 @@ r9_wording=無い
 grep -qF 'needs to be updated but --locked was passed to prevent this' "$r9/../stderr" && r9_wording=旧い文言
 report 旧い文言 "$r9_wording" "R9b R9 の標準エラーに、偽の cargo が出した cargo 1.85〜1.92 の文言がある"
 
-report 2 "$(exit_status_of)" "G1 検査の名前が無ければ exit 2"
-report 2 "$(exit_status_of lint)" "G1 知らない検査の名前なら exit 2"
+report "exit=2 reason=yes" \
+  "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: 無し）')" \
+  "G1 検査の名前が無ければ、理由の行を出して exit 2"
+report "exit=2 reason=yes" \
+  "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: lint）' lint)" \
+  "G1 知らない検査の名前なら、理由の行を出して exit 2"
+report "exit=2 reason=yes" \
+  "$(TMPDIR="$work/missing-dir" reason_summary_of 'rust-checks: cargo の標準エラーを受ける一時ファイルを作れません' fmt)" \
+  "G1 一時ファイルを作れなければ、理由の行を出して exit 2"
 
 # rustdoc が非公開項目への intra-doc link に出す診断の見出しの行の全体(標準エラーに出る)。
 private_link_heading='error: public documentation for `shown` links to private item `hidden`'
