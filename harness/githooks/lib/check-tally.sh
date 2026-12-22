@@ -90,8 +90,9 @@ relay_rejecting_failed_cases() {
 }
 
 # 検査の出力を `relay_rejecting_matching_lines` で流し、テストのスクリプト(`*-test.sh`)がケースの期待と実際が食い違ったときに
-# 自分で出す行(行頭が `FAIL` で始まる行。`FAIL:`・`FAILED` も含む)を数える。別の綴り(行頭に空白のある `FAIL`・小文字の
-# `fail`・大文字と小文字の混じった `Fail`)は数えない。
+# 出す行(行頭が `FAIL` で始まる行。`FAIL:`・`FAILED` も含む)を数える。別の綴り(行頭に空白のある `FAIL`・小文字の
+# `fail`・大文字と小文字の混じった `Fail`)は数えない。`.claude/hooks` の `*-test.sh` の行を作る側と、その綴りの
+# 約束は `.claude/hooks/lib/cases-fixtures.sh` の `failed_test_line_of` の doc。
 #
 # $1 検査の名前(数えた行があるときに出す行に入る)
 # 標準入力: 検査の出力
