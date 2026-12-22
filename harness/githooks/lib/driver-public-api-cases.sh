@@ -28,6 +28,7 @@
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
+# R376 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -265,6 +266,18 @@ run_with_root_within_cpu_seconds() (
   fi
   bash "$script" "$2"
 )
+
+# 渡した引数のまま本物の `find` を走らせ、NUL 区切りの一覧を `sort -z` で並べ替えて出す偽の `find` を、`<置き場>/sorted-find-bin/`
+# に置き、PATH の先頭に足す値を出す。本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。置けなければ 1 を返す。
+#
+# $1 置き場のディレクトリ
+sorted_find_path_prefix_of() {
+  local directory="$1/sorted-find-bin" real_find real_sort
+  real_find="$(type -P find)" || return 1
+  real_sort="$(type -P sort)" || return 1
+  printf '%q "$@" | %q -z\n' "$real_find" "$real_sort" | place_program "$directory/find" || return 1
+  printf '%s:' "$directory"
+}
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
@@ -2283,9 +2296,9 @@ run_case deny "$r1:1: E"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2
   run_with_root "$tree"
 
 place_tree || exit 1
-printf '#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 #)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 x)"$'\n'"$r1:2: std::fs::File" \
-  'R75 ! の後ろが [ でない #(#!x)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+printf '\n#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 #)"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 x)"$'\n'"$r1:3: std::fs::File" \
+  'R75 2 行目の #!x(! の後ろが [ でない #)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -3968,6 +3981,15 @@ run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'a::b::c\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+sorted_find_prefix="$(sorted_find_path_prefix_of "$work")" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 b)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 c)"$'\n'"$r2:1: 読めない形(項目の位置のマクロ)"$'\n'"$r2:2: std::fs::File" \
+  'R376 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r1 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r2 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
 place_case <<'RS' || exit 1
 pub unsafe extern "C" {
 extern 'C' const A: std::fs::File = loop {};
@@ -4292,6 +4314,16 @@ RS
 run_case deny "$r1:2: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:2: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:7: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:7: 読めない形(項目でない字句 extern)"$'\n'"$r1:10: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:10: 読めない形(項目でない字句 extern)"$'\n'"$r1:11: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:11: 読めない形(項目でない字句 extern)"$'\n'"$r1:13: std::fs::File" \
   "R375 inline の mod の本体と、pub でない trait・pub でない extern のブロックの中の、ABI の位置が文字で後ろが const・static の extern(mod m {<改行>extern 'C' const A: std::fs::File = loop {};<改行>extern 'C' static B: std::fs::File = loop {};<改行>}<改行>trait Tr {<改行>extern 'C' const C: std::fs::File;<改行>extern 'C' static D: std::fs::File;<改行>}<改行>unsafe extern \"C\" {<改行>extern 'C' const E: std::fs::File;<改行>extern 'C' static F: std::fs::File;<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は extern の修飾子と読まず、それぞれの行に 読めない形(項目でない字句 CHAR)・(項目でない字句 extern)だけを出し、その次の字句から読んだ次の項目を pub でない項目と読んで照らさず、最後の行の pub な fn の戻り値の std::fs::File は出す" \
   run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/x "\npub fn g() -> std::fs::File { loop {} }\n// "\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R400 1 行目の shebang は 読めない形(shebang)だけを出し、その中の " を文字列の開きと読まずに次の行の -> std::fs::File も出す' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern "C"1 fn g() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 1)" \
+  'R401 文字列の直後の数字で始まる語(extern "C"1 fn)を接尾辞と読まず、1 を 読めない形(項目でない字句 1)で出す' run_with_root "$tree"
 
 # 検査できない
 

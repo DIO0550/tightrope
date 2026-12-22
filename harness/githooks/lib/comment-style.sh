@@ -18,8 +18,7 @@
 # - 読めない形。コメントを見分けられないので落とす
 #   - 文字と読めない `'`
 #   - ファイルの終わりまで閉じない文字列かコメント
-#   - 1 行目の shebang(BOM を外して `#!` で始まり、その後ろの空白を飛ばした字が `[` でない行)。字句分けに渡さず、次の行から
-#     読む。`#!` と `[` の間に改行かコメントを挟んだ内側の属性も、shebang と読んで落とす
+#   - 1 行目の shebang
 #
 # 見ない形・ずれ
 # - 行頭の `-`・`#`・`**` の後ろの Why(`/// - Why:`・`/// **Why:**`)と、`#[doc = "Why: …"]`
@@ -57,13 +56,6 @@ done
 violations_awk='
 function report(ln, message) { print path ":" ln ": " message }
 function report_unreadable(ln, form) { report(ln, "読めない形(" form ")") }
-function has_shebang_spelling(line) {
-  if (substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)
-  if (substr(line, 1, 2) != "#!") return 0
-  line = substr(line, 3)
-  gsub(ENVIRON["RUST_TOKENS_WHITESPACE"], " ", line)
-  return line !~ /^ *[[]/
-}
 function starts_with_why(text) {
   gsub(/（/, "(", text)
   gsub(/）/, ")", text)
@@ -72,9 +64,7 @@ function starts_with_why(text) {
   return text ~ /^ *([*] *)?Why( not)? *:/
 }
 function is_forbidden_comment(c) { return !comment_is_doc[c] || starts_with_why(comment_text[c]) }
-function check_line(line,   is_shebang, c) {
-  is_shebang = FNR == 1 && has_shebang_spelling(line)
-  if (is_shebang) { report_unreadable(FNR, "shebang"); return }
+function check_line(line,   c) {
   lex_line(line)
   for (c = 1; c <= comment_count; c++) {
     if (!is_forbidden_comment(c)) continue
