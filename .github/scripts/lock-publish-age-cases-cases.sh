@@ -58,6 +58,10 @@
 # `ok` になること(WF)。W が落ちずに WF が落ちれば、偽物が呼び出しを検出器の綴りで選んでいる。呼び出しは
 # `detector_call_spelling_pairs` の呼び出しの名前で書く。
 #
+# WS は、`detector_call_spelling_pairs` の組ごとに、組の 2 つの綴りのどちらが在るかを元の検出器と呼び出しの綴りを変えた写しの
+# 検出器で照らし(`spellings_present_in`)、元に在った綴りが写しに無く、もう片方が在ること。WS が落ちれば、W・WF の `ok` は綴りを
+# 変えていない写しの答えでありうる。どちらの綴りも元に無い組の WS は走らせず、飛ばしたことを出す。
+#
 # 組のどちらの綴りも検出器に無い呼び出し(`lacks_listed_spelling`)の WF の行と、どの呼び出しもそうであるときの W の行は走らせず、
 # 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
@@ -189,6 +193,22 @@ lacks_listed_spelling() {
     shift 3
   done
   return 0
+}
+
+# 組の 2 つの綴りがそれぞれファイルに在るかを、`first=<yes|no> second=<yes|no>` で出す。ファイルを読めなければ `unreadable` を出す。
+#
+# $1 ファイルのパス
+# $2 組の 1 つ目の綴り
+# $3 組の 2 つ目の綴り
+spellings_present_in() {
+  local text first=no second=no
+  text="$(<"$1")" || {
+    printf unreadable
+    return 0
+  }
+  [[ "$text" != *"$2"* ]] || first=yes
+  [[ "$text" != *"$3"* ]] || second=yes
+  printf 'first=%s second=%s' "$first" "$second"
 }
 
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml`・ワークフローを元と同じ相対パスで写し、
@@ -351,6 +371,7 @@ done <<'UNDECIDABLE'
 34|G33 base と head の [[package]] を比べられなければ exit 2
 35|G34 確かめる版を絞れなければ exit 2
 36|G35 index の版の一覧を JSON として読めなければ exit 2
+37|G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -375,6 +396,7 @@ done <<'NOISY'
 9|G30 足した版を足した時刻の順に並べられなければ exit 2
 10|G34 確かめる版を絞れなければ exit 2
 11|G35 index の版の一覧を JSON として読めなければ exit 2
+12|G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない
 NOISY
 report_cases_ran NOISY "$cases_before"
 
@@ -420,6 +442,24 @@ done <<'FAKED_CALLS'
 FAKED_CALLS
 # Why(どの呼び出しの綴りも無いときに見ない): 表の行をすべて飛ばすので、走ったケースが 0 件になる。
 lacks_listed_spelling "$detector" || report_cases_ran FAKED_CALLS "$cases_before"
+
+cases_before=$cases_reported
+for ((pair = 0; pair * 3 < ${#detector_call_spelling_pairs[@]}; pair++)); do
+  first_spelling="${detector_call_spelling_pairs[pair * 3 + 1]}"
+  second_spelling="${detector_call_spelling_pairs[pair * 3 + 2]}"
+  label="WS$((pair + 1)) 呼び出しの綴りを変えた写しの検出器では、${detector_call_spelling_pairs[pair * 3]} の綴り「$first_spelling」と「$second_spelling」のうち、元の検出器に在ったほうが無く、もう片方が在る"
+  case "$(spellings_present_in "$detector" "$first_spelling" "$second_spelling")" in
+    'first=no second=no')
+      report_skipped_cases "$reason_without_listed_spelling" "$label"
+      continue
+      ;;
+    'first=no second=yes') expected='first=yes second=no' ;;
+    *) expected='first=no second=yes' ;;
+  esac
+  report "$expected" \
+    "$(spellings_present_in "$respelled_tree/.github/scripts/lock-publish-age.sh" "$first_spelling" "$second_spelling")" "$label"
+done
+lacks_listed_spelling "$detector" || report_cases_ran detector_call_spelling_pairs "$cases_before"
 
 self="$here/$(basename -- "${BASH_SOURCE[0]}")"
 
