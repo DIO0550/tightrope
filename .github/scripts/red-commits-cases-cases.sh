@@ -78,9 +78,7 @@
 # - V1・V2 は、包みと、同じ写しの移した先の検出器(`.github/wrapped/` の下の同じ名前)を `cases-fixtures.sh` の `framed_stderr_summary_of` で
 #   照らし、`exit=2 framed=yes` になること(V1 は `red-commits.sh`、V2 は `check-red-commits.sh`)。V1・V2 が走らせるのは包みと
 #   検出器を引数無しで呼ぶ経路(使い方を出す経路)だけで、その経路の標準エラーには理由の行も git の行も無い。V3〜V6 も包みを
-#   引数無しで呼ぶので、引数のある経路だけ終了コードを変えた P の包みは V1〜V6 では見分けられず、写しの判定表を通す PS が終了コードの
-#   違いとして見分ける。PS が見分けるのは終了コードだけで、引数のある経路だけ標準エラーを丸ごと捨てる P の包みは、理由の行の前後に
-#   文字を付けたときと同じ判定(`_on_stderr=no`)に照らされるので、PS でも見分けられない
+#   引数無しで呼ぶ。引数のある経路は VA が見る
 # - V3〜V6 は、包みを別のツリーへ写し、写す先のツリーの `.github/wrapped/` の下の同じ名前に偽の検出器を置いて
 #   (`cases-fixtures.sh` の `place_wrapper_copy_over_fake_detector`)照らす。偽の検出器は、`check-red-commits: ` で始まる
 #   理由の行と、ほかの行(`red-commits: ` で始まる理由の行・git の `fatal: ` の行)を交互に並べた `fake_detector_lines` を
@@ -92,7 +90,7 @@
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
 #
-# 表の外の V7〜V18 は、X・E・Q・I の写しと引数が 3 つのとき黙って 2 で終わる写しの包みを、V3〜V6 と同じく偽の検出器(ここでは
+# 表の外の V7〜V19 は、X・E・Q・I・P の写しと引数が 3 つのとき黙って 2 で終わる写しの包みを、V3〜V6 と同じく偽の検出器(ここでは
 # 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
 # - V7(`red-commits.sh`)・V8(`check-red-commits.sh`)は、理由を差し替える写しの包みが、標準エラーを
 #   `<包みのファイル名から .sh を除いたもの>: 決められない` の 1 行だけにして 2 で終わること(`exit=2 same=yes`)
@@ -104,6 +102,19 @@
 # - V13〜V18 は、V7〜V12 と同じ包みが、同じ偽の検出器の上で、標準出力へ何も出さずに V7〜V12 と同じ終了コードで終わること
 #   (`exit=<同じ> same=yes`)。V16(決められないとき 127 で終わる写し)は偽の検出器が置かれずに包みが 127 で終わったときも同じ答えに
 #   なるが、そのときは同じ包みの標準エラーを照らす V10 が落ちる
+# - V19 は、理由の行の前後に文字を付ける写しの `red-commits.sh` の包みが、V3 と同じ偽の検出器(2 で終わる)の上で、標準出力へ何も
+#   出さずに 2 で終わること(`exit=2 same=yes`)
+#
+# 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
+# VA は、X・P・I・E・Q の写しと引数が 3 つのとき黙って 2 で終わる写しの `red-commits.sh` の包みを、`cases-fixtures.sh` の
+# `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、そこで見分けない壊し方はその doc)。偽の検出器は
+# `argued_fake_lines` を標準エラーへ出し、2 か 4 で終わる。標準エラーの期待は、2 で終わるときは写しの組み方のとおりに書き換えた
+# もの、4 で終わるときは `argued_fake_lines` のまま。標準出力の期待には、引数の行の後に続く行は無い。
+#
+# V と VA は、ほかに次の壊し方も見分けない。
+# - 偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包み(P の標準エラーと終了コードは V5・V6 が見る)
+# - `check-red-commits.sh` の位置でだけ壊した包み(この位置で見ているのは、引数無しで 2 で終わる経路の、X の標準エラー(V8)と標準出力
+#   (V14)・P の標準エラー(V2・V4)だけ)
 #
 # 写しの判定表の拾い方・確かめ方・使い方の欠けの要約(`pick_summary_of`・`check_summary_of`・`usage_missing_summary_of`)は、
 # 標準エラーをそれぞれ決まった 1 つのファイルに書き、ケースはそのファイルの行で標準エラーを照らす。後に走るケースの経路だけを
@@ -116,8 +127,8 @@
 #   何も出さずに 2 で終わること
 # - M1 は、確かめ方が黙って 127 で終わる写しの出力から読んだ C19 の判定が、壊さない写しの出力から読んだ判定の `usage_missing=yes` を
 #   すべて `usage_missing=no` にしたものになること。MC1 は、同じ写しで L19 が `ok` になること。
-#   MV1 は、同じ写しの `check-red-commits.sh` を直に走らせると、標準エラーに何も出さずに 127 で終わること。O3 は、壊さない写しの
-#   出力で L19 の行が C19 の行より前にあること
+#   MV1・MV2 は、同じ写しの `check-red-commits.sh` を直に走らせると、標準エラー(MV1)にも標準出力(MV2)にも何も出さずに 127 で
+#   終わること。O3 は、壊さない写しの出力で L19 の行が C19 の行より前にあること
 # - OV1〜OV4 は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
 #   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
 #   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること
@@ -142,13 +153,17 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V18)が標準エラーへ出す行。`check-red-commits: ` で始まる理由の行と、ほかの行を交互に並べる。
+# 偽の検出器(V3〜V19)が標準エラーへ出す行。`check-red-commits: ` で始まる理由の行と、ほかの行を交互に並べる。
 fake_detector_lines=(
   'check-red-commits: 拾い方が決められずに止まった'
   "red-commits: head の 'nowhere' をコミットへ解決できない"
   'check-red-commits: Red のコミットを確かめられない'
   "fatal: bad revision 'nowhere'"
 )
+
+# 偽の検出器(VA)が標準エラーへ出す行と、それを 1 行ずつ改行で終えて並べたもの。
+argued_fake_lines=("$printf_format_line" "${fake_detector_lines[@]}")
+printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 
 # `<ツリー>` に、判定表と拾い方と確かめ方と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形に壊す。写せない・
 # 壊せなければ 1 を返す。
@@ -424,6 +439,38 @@ report 'exit=2 same=yes' \
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-pick-under-silent-on-three-args-exit-2/.github/scripts/red-commits.sh")" \
   "V18 引数が 3 つのとき黙って 2 で終わる写しの red-commits.sh の包みは、引数が 3 つでなく偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-pick-exit-2/.github/scripts/red-commits.sh")" \
+  "V19 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+
+cases_before=$cases_reported
+while IFS='|' read -r number copy fake_status expected_status stderr_change kind; do
+  [ -n "$kind" ] || continue
+  case "$stderr_change" in
+    そのまま流し) expected_stderr="$argued_fake_text" ;;
+    'red-commits: 決められない の 1 行に差し替え') expected_stderr=$'red-commits: 決められない\n' ;;
+    各行の前後に文字を付けて出し) expected_stderr="$(rewritten_lines_of "$argued_fake_text" framed_pair_of)"$'\n' ;;
+    *) expected_stderr="「$stderr_change」の期待が無い"$'\n' ;;
+  esac
+  report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
+    "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" .github/scripts/red-commits.sh "$fake_status" \
+      '' "$expected_stderr" "${argued_fake_lines[@]}")" \
+    "VA$number ${kind}写しの red-commits.sh の包みは、引数があり偽の検出器が $fake_status で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準エラーを$stderr_change、$expected_status で終わる"
+done <<'WRAPPERS_WITH_ARGUMENTS'
+1|replaced-reason|2|2|red-commits: 決められない の 1 行に差し替え|理由を差し替える
+2|replaced-reason|4|4|そのまま流し|理由を差し替える
+3|framed-reason|2|2|各行の前後に文字を付けて出し|理由の行の前後に文字を付ける
+4|framed-reason|4|4|そのまま流し|理由の行の前後に文字を付ける
+5|passed-through|2|2|そのまま流し|標準エラーをそのまま流す
+6|passed-through|4|4|そのまま流し|標準エラーをそのまま流す
+7|exit-one|2|1|そのまま流し|決められないとき 1 で終わる
+8|exit-one|4|4|そのまま流し|決められないとき 1 で終わる
+9|exit-127|2|127|そのまま流し|決められないとき 127 で終わる
+10|exit-127|4|4|そのまま流し|決められないとき 127 で終わる
+11|silent-on-three-args|2|2|そのまま流し|引数が 3 つのとき黙って 2 で終わる
+12|silent-on-three-args|4|4|そのまま流し|引数が 3 つのとき黙って 2 で終わる
+WRAPPERS_WITH_ARGUMENTS
+report_cases_ran WRAPPERS_WITH_ARGUMENTS "$cases_before"
 
 cases_before=$cases_reported
 while IFS='|' read -r number target preceding_target; do
@@ -461,6 +508,8 @@ silent_check_stderr="$(bash "$silent_check_tree/.github/scripts/check-red-commit
   silent_check_status=$?
 report 'exit=127 stderr=' "exit=$silent_check_status stderr=$silent_check_stderr" \
   "MV1 確かめ方が黙って 127 で終わる写しの check-red-commits.sh は、標準エラーに何も出さずに 127 で終わる"
+report 'exit=127 same=yes' "$(stream_lines_summary_of stdout "$silent_check_tree/.github/scripts/check-red-commits.sh")" \
+  "MV2 確かめ方が黙って 127 で終わる写しの check-red-commits.sh は、標準出力に何も出さずに 127 で終わる"
 report yes "$(reported_before_of "$intact_output" "$pick_without_usage_case" "$check_without_usage_case")" \
   "O3 壊さない写しの出力では、「$pick_without_usage_case」の行が「$check_without_usage_case」の行より前にある"
 

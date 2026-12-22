@@ -29,9 +29,12 @@
 # 期待)を読むもの、行の並びの各行を渡したコマンドで書き換えた行を出すもの、
 # 1 行から前後に文字を付けた行の対を出すもの、行が渡した頭で始まらなければその行を出すもの、標準エラーの行を書き換える包みの
 # 標準エラーを包む先の検出器のそれを書き換えたものと照らすものと、前後に文字を付ける包みでそれを照らすもの、渡した文字列・行を
-# 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、プログラムの標準出力か標準エラーを渡した行の並びと照らすもの、
+# 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、置いてあるプログラムのシェバンの次に行を足すもの、渡した
+# プログラムを渡した引数で走らせるプログラムを置くもの、プログラムの標準出力か標準エラーを渡した行の並びと照らすもの、
 # 写したツリーの検出器を改名するか兄弟のディレクトリへ移して包みを置くものと、改名した・移した検出器の位置(包みが走らせる位置)を
-# 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くもの、包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
+# 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くものと、その偽の検出器を受け取った引数も標準出力へ出すものに
+# するものと、包みをその偽の検出器の上で引数付きで走らせて標準出力と標準エラーを照らすもの、
+# 包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
 # 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばした
 # ケースの行を出すものと、判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
@@ -865,6 +868,28 @@ place_program_with_stderr_lines() {
   place_program_with_stderr_text "$path" "$status" "${text%x}"
 }
 
+# 置いてあるプログラムのシェバンの次に、標準入力から読んだ行を足す(シェバンの後ろにあった行は、足した行に続けてそのまま残す)。
+# プログラムを読めない(無いときを含む)・書けなければ 1 を返す。
+#
+# $1 `place_program` で置いたプログラムのパス
+add_lines_after_shebang() {
+  local rest
+  rest="$(tail -n +2 -- "$1" && printf x)" || return 1
+  { cat && printf '%s' "${rest%x}"; } | place_program "$1"
+}
+
+# 渡したプログラムを、渡した引数のまま `bash <プログラム> <引数>…` で走らせ、その終了コードで終わるプログラムを `place_program` で
+# 置く。引数は空白・空文字列・展開される字を含んでよい。置けなければ 1 を返す。
+#
+# $1   置くパス
+# $2   走らせるプログラムのパス
+# $3.. 走らせるプログラムへ渡す引数
+place_program_running() {
+  local path="$1"
+  shift
+  { printf 'exec bash' && printf ' %q' "$@" && printf '\n'; } | place_program "$path"
+}
+
 # プログラムを `bash <パス>` で引数を渡さず標準入力を /dev/null にして走らせ、`exit=<終了コード> same=<答え>` を出す。答えは、
 # 照らす出力(`stdout` なら標準出力、`stderr` なら標準エラー)が、渡した行を 1 行ずつ(最後の行も改行で終えて)並べたものと
 # バイト単位で同じなら `yes`、ほかは `no`。行を渡さなければ、照らす出力が空なら `yes`。照らさないほうの出力は捨てる。照らす
@@ -877,7 +902,8 @@ place_program_with_stderr_lines() {
 # そのときは写しの判定表の判定からは包みが壊れたことを見分けられない。判定表の判定表は、包みをこの補助か `rewritten_stderr_summary_of`
 # で直に走らせて照らす(包みが走らせる検出器を偽物にするときは、`place_wrapper_copy_over_fake_detector` で包みを別のツリーへ写し、
 # 包みが走らせる位置に偽物を置く)。
-# どちらの補助も包みを引数無しで走らせるので、引数のある経路でだけ壊した包みは見分けない。
+# どちらの補助も渡したプログラムを引数無しで 1 つの終了コードの経路だけ走らせるので、引数のある経路でだけ壊した包みも、照らしていない
+# 終了コードでだけ壊した包みも見分けない。引数のある経路は `wrapper_with_arguments_summary_of` で照らす。
 #
 # $1   照らす出力の名前(`stdout` / `stderr`)
 # $2   走らせるプログラム
@@ -968,6 +994,54 @@ place_wrapper_copy_over_fake_detector() {
   mkdir -p "$(dirname -- "$to/$wrapper")" || return 1
   cp -- "$from/$wrapper" "$to/$wrapper" || return 1
   place_program_with_stderr_lines "$to/$target" "$status" "$@"
+}
+
+# `place_wrapper_copy_over_fake_detector` で包みを写して偽の検出器を置き、その偽の検出器を、受け取った引数の数と引数を 1 行ずつ
+# 標準出力へ出してから、渡した行を標準エラーへ出して渡した終了コードで終わるものにする。写せない(包みを置いたツリーに包みが
+# 無いときを含む)・置けなければ 1 を返す。
+#
+# $1.. `place_wrapper_copy_over_fake_detector` に渡す引数
+place_wrapper_copy_over_argument_printing_fake_detector() {
+  local target_of="$1" to="$3" wrapper="$4" target
+  place_wrapper_copy_over_fake_detector "$@" || return 1
+  target="$("$target_of" "$wrapper")" || return 1
+  add_lines_after_shebang "$to/$target" <<<'printf '"'"'%s\n'"'"' "$#" "$@"'
+}
+
+# `printf` の書式文字列として読むと、字のままと違うものになる行。`wrapper_with_arguments_summary_of` の偽の検出器の行に混ぜると、
+# 受けた標準エラーを `printf '%s'` でなく書式文字列として出す包みを見分けられる。
+printf_format_line='書式の字 %d と \n を含む行'
+
+# 包みを `place_wrapper_copy_over_argument_printing_fake_detector` で偽の検出器の上へ写し、空白を含む引数と空文字列の 2 つを渡して
+# 走らせ、`標準出力 <答え>・標準エラー <答え>`(どちらも `stream_lines_summary_of` の答え)を出す。包みは、標準出力を照らすときと
+# 標準エラーを照らすときに 1 回ずつ、写す先のツリーの直下に `place_program_running` で置いた `run.sh` を通して走らせる。写せない
+# (包みを置いたツリーに包みが無いときを含む)・置けなければ、標準出力へ何も出さずに 1 を返す。
+#
+# 偽の検出器は、受け取った引数の数と引数を 1 行ずつ標準出力へ、渡した行を標準エラーへ出し、渡した終了コードで終わる。期待の標準出力の
+# 先頭の引数の数と引数の行はこの補助が組むので、呼ぶ側が渡すのはその後に続く分だけ。
+#
+# 見分けるのは、渡した終了コードと引数 2 つの組での壊れ方だけで、照らしていない終了コード・引数の数でだけ壊した包みは見分けない。
+# 呼ぶ側の表の行が指す写しを取り違えて別の包みを照らしても、その包みの約束が同じ組で同じなら見分けない。
+#
+# $1   包む先のパスを出すコマンド(`renamed_wrap_target_of` / `moved_wrap_target_of`)
+# $2   包みを置いたツリー
+# $3   写す先のツリー
+# $4   包みの根からのパス
+# $5   偽の検出器の終了コード
+# $6   期待の標準出力のうち、引数の行の後に続く分(どの行も、最後の行と空行も改行で終える。続く行が無ければ空文字列)
+# $7   期待の標準エラー(書き方は $6 と同じ)
+# $8.. 偽の検出器が標準エラーへ出す行
+wrapper_with_arguments_summary_of() {
+  local target_of="$1" from="$2" to="$3" wrapper="$4" status="$5" following_stdout="$6" expected_stderr="$7"
+  local wrapper_arguments=('a b' '') expected_stdout
+  shift 7
+  place_wrapper_copy_over_argument_printing_fake_detector "$target_of" "$from" "$to" "$wrapper" "$status" "$@" || return 1
+  place_program_running "$to/run.sh" "$to/$wrapper" "${wrapper_arguments[@]}" || return 1
+  printf -v expected_stdout '%s\n' "${#wrapper_arguments[@]}" "${wrapper_arguments[@]}"
+  expected_stdout+="$following_stdout"
+  printf '標準出力 %s・標準エラー %s\n' \
+    "$(stream_lines_summary_of stdout "$to/run.sh" "${expected_stdout%$'\n'}")" \
+    "$(stream_lines_summary_of stderr "$to/run.sh" ${expected_stderr:+"${expected_stderr%$'\n'}"})"
 }
 
 # 包みの中身の前半の 4 行を出す。4 行は、包む先を受け取った引数のまま走らせ、その標準出力はそのまま流し、標準エラーを `errors` に、
