@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 #
 # lock の公開からの期間の判定表(`lock-publish-age-cases.sh`)の判定表。検出器(`lock-publish-age.sh`)が経っていたかを
-# 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出す)を崩した写しで、判定表の決められない側の
-# ケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
+# 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出し、標準出力に最後の件数の行を出さない)を
+# 崩した写しで、判定表の決められない側のケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
+# あわせて、検出器の呼び出しを同じ意味の別の綴りに直した写しで、その呼び出しを偽物で落とすケースが ok のままかを確かめる。
 #
 # 使い方: bash .github/scripts/lock-publish-age-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
 # `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
-# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 6 つで、組み方ごとの写しは
+# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 8 つで、組み方ごとの写しは
 # `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
@@ -24,6 +25,10 @@
 #   全体は理由の行と一致しないが、行頭だけ・行末だけで照らせば片方が当たる)
 # - 標準エラーをそのまま流す: 理由を差し替える写しと同じ形で包みを置く。包みは標準出力・標準エラー・終了コードを変えない
 # - 検出器が無い: 写しの `lock-publish-age.sh` を消す(判定表が走らせる bash が 127 で終わる)
+# - 件数の行を足す: 理由を差し替える写しと同じ形で包みを置く。包みは標準エラーと終了コードを変えず、終了コードが 2 のときだけ
+#   標準出力の後ろに `added_count_line` の 1 行を足す
+# - 呼び出しの綴りを変える: 写しの `lock-publish-age.sh` の呼び出しの綴りを、`detector_call_spelling_pairs` の組のもう片方へ直す
+#   (`respell_detector_calls`)
 #
 # 改名せずに同じ名前で移すのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から作られ(`lib/commit-range.sh` の冒頭)、
 # 改名すると理由の行の綴りが変わるため。検出器が自分のディレクトリから `../../` で読む `harness/deps/lib/publish-age.sh` と
@@ -38,19 +43,27 @@
 # ケースが、自分の理由の行だけを落とす写しで `ok` にならないこと(N)。N の包みが自分の理由の行だけを落としてほかの行を残し 2 で
 # 終わることは、表の外の V3 が curl・bash の行で見る。
 # X・P・M・N が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE・NOISY の
-# 行を `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す XS・PS・MS と NS で、対象のケースごとに、写しの出力から
+# 行を `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す XS・PS・MS・OS と NS で、対象のケースごとに、写しの出力から
 # `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)が、XS(理由を差し替える写し)・
 # PS(理由の行の前後に文字を付ける写し)・NS(自分の理由の行だけを落とす写し)では `broken reason=no`(2 で終わり、理由の行が無い)、
-# MS(検出器が無い写し)では `exit127` になること。期待を定数で書くのは、UNDECIDABLE・NOISY の対象のケースの期待がどれも
-# `broken reason=yes` だから(K1 も、その期待が `broken` で始まることを前提に数える)。XS・PS・MS・NS の対照は U・I で、
+# MS(検出器が無い写し)では `exit127`、OS(件数の行を足す写し)では `broken(標準出力に余計な行)`(2 で終わり、標準出力に
+# 件数の行がある)になること。期待を定数で書くのは、UNDECIDABLE・NOISY の対象のケースの期待がどれも
+# `broken reason=yes` だから(K1 も、その期待が `broken` で始まることを前提に数える)。XS・PS・MS・OS・NS の対照は U・I で、
 # 壊さない写しと標準エラーをそのまま流す写しで対象のケースが `ok` になる(`broken reason=yes` と照らされる)ことを見る。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(C)でも、自分の理由の行だけを
-# 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること
-# (写しが走り、包みが決められる側を壊していないことの対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
+# 落とす写し(D)でも、理由の行の前後に文字を付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも、件数の行を足す写し(O)でも、
+# 呼び出しの綴りを変えた写し(W)でも `ok` になること(写しが走り、包みと綴りの書き直しが決められる側を壊していないことの
+# 対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
+# 表 FAKED_CALLS(`番号|呼び出し|対象のケース名`)は、綴りを直した呼び出しを偽物で落とすケースが、呼び出しの綴りを変えた写しでも
+# `ok` になること(WF)。W が落ちずに WF が落ちれば、偽物が呼び出しを検出器の綴りで選んでいる。呼び出しは
+# `detector_call_spelling_pairs` の呼び出しの名前で書く。
+#
+# 組のどちらの綴りも検出器に無い呼び出し(`lacks_listed_spelling`)の WF の行と、どの呼び出しもそうであるときの W の行は走らせず、
+# 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(G18・R26。前提を確かめて飛ばしうるもの)を飛ばした(そのケースの
 # 飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする
-# X・P・M・U・I・N・XS・PS・MS・NS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
+# X・P・M・U・I・N・XS・PS・MS・OS・NS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18・R26 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
@@ -82,12 +95,14 @@
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
 #
-# 表の外の V7〜V10 は、X・I の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
+# 表の外の V7〜V12 は、X・I・OS の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
 # `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
 # - V7 は、理由を差し替える写しの包みが、標準エラーを `lock-publish-age: 決められない` の 1 行だけにして 2 で終わること
 #   (`exit=2 same=yes`)
 # - V8 は、標準エラーをそのまま流す写しの包みが、標準エラーをそのまま流して 2 で終わること(`exit=2 same=yes`)
 # - V9・V10 は、V7・V8 と同じ包みが、同じ偽の検出器の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
+# - V11・V12 は、件数の行を足す写しの包みが、標準エラーをそのまま流し(V11)、標準出力へ `added_count_line` の 1 行だけを
+#   出して(V12)、2 で終わること(`exit=2 same=yes`)
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -100,7 +115,7 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 写しの組み方が `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
-# `標準エラーをそのまま流す` の包みに共通の前半。
+# `標準エラーをそのまま流す` / `件数の行を足す` の包みに共通の前半。
 # 包んだ検出器の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け
 # (`cases-fixtures.sh` の `stderr_capturing_head_lines_of`)、終了コードが 2 でなければ標準エラーをそのまま出して
 # その終了コードで終わる。
@@ -109,7 +124,7 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V10)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
+# 偽の検出器(V3〜V12)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
 # 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
 # 頭が続く)を並べる。
 fake_detector_lines=(
@@ -122,12 +137,66 @@ fake_detector_lines=(
   '  lock-publish-age: 字下げ'
 )
 
+# 件数の行を足す写しの包みが標準出力へ足す行。検出器の最後の行の形をしている。
+added_count_line='lock-publish-age: 000000000000..111111111111 の 0 コミットを見て、足した版 0 件を確かめた'
+
+# 検出器のパス。
+detector="$here/lock-publish-age.sh"
+
+# 検出器の呼び出しの綴りの組。`呼び出しの名前`・`綴り`・`同じ意味の別の綴り` の 3 つずつを並べる。検出器が書いているのは、組の
+# どちらの綴りでもよい。1 つの呼び出しに変える綴りが 2 つあれば、同じ名前で 2 組並べる。どちらの綴りも字として探すので、検出器の
+# ほかの呼び出しに当たらない範囲で、変えたい部分だけを書く。
+detector_call_spelling_pairs=(
+  'committer の時刻を読む git' '--format=%ct' '--pretty=format:%ct'
+  '足した時刻の順に並べる sort' 'sort -t "$sep"' 'sort --field-separator="$sep"'
+  '足した時刻の順に並べる sort' '-k4,4n' '-k 4,4n'
+  '確かめる版を絞る awk' 'NR == FNR' 'NR==FNR'
+)
+
+# 検出器の呼び出しの綴りを、`detector_call_spelling_pairs` の組ごとに、検出器にあるほうからもう片方へ直す。両方あれば 1 つ目を
+# 2 つ目へ直し、どちらも無い組は飛ばす。検出器を読めない・書けなければ 1 を返す。
+#
+# $1 検出器のパス
+respell_detector_calls() {
+  local detector="$1" text present other
+  text="$(<"$detector")" || return 1
+  set -- "${detector_call_spelling_pairs[@]}"
+  while [ "$#" -ge 3 ]; do
+    present="$2" other="$3"
+    [[ "$text" == *"$present"* ]] || present="$3" other="$2"
+    shift 3
+    text=${text//"$present"/"$other"}
+  done
+  printf '%s\n' "$text" >"$detector"
+}
+
+# 渡した呼び出しの綴り(`detector_call_spelling_pairs` の組の 2 つ)が検出器に 1 つも無ければ 0 を、1 つでもあれば 1 を返す。
+# 検出器を読めないときも 1 を返す(綴りが無いことにしない)。
+#
+# $1 検出器のパス
+# $2 呼び出しの名前(省くと、どの呼び出しの綴りも見る)
+lacks_listed_spelling() {
+  local call="${2:-}" text
+  text="$(<"$1")" || return 1
+  set -- "${detector_call_spelling_pairs[@]}"
+  while [ "$#" -ge 3 ]; do
+    case "$call" in
+      "" | "$1")
+        [[ "$text" != *"$2"* ]] || return 1
+        [[ "$text" != *"$3"* ]] || return 1
+        ;;
+    esac
+    shift 3
+  done
+  return 0
+}
+
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml`・ワークフローを元と同じ相対パスで写し、
 # 組み方が決める形に壊す。写せない・壊せなければ 1 を返す。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
-#    `標準エラーをそのまま流す` / `検出器が無い`。それ以外なら 1 を返す)
+#    `標準エラーをそのまま流す` / `検出器が無い` / `件数の行を足す` / `呼び出しの綴りを変える`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
@@ -157,12 +226,18 @@ place_copy() {
       printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
         place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
+    件数の行を足す)
+      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' \
+        "printf '%s\\n' $(printf '%q' "$added_count_line")" 'exit 2' |
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      ;;
+    呼び出しの綴りを変える) respell_detector_calls "$tree/.github/scripts/lock-publish-age.sh" ;;
     *) return 1 ;;
   esac
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
-# 写しを置けなければ何も出さない。
+# 写しを置けなければ標準出力へ何も出さない(`place_copy` の標準エラーは捨てない)。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`place_copy` の $2)
@@ -177,19 +252,25 @@ dropped_reason_tree="$work/dropped-reason"
 framed_reason_tree="$work/framed-reason"
 passed_through_tree="$work/passed-through"
 no_detector_tree="$work/no-detector"
+count_line_tree="$work/count-line"
+respelled_tree="$work/respelled"
 run_in_parallel_per_tree output_of_copy \
   "$intact_tree" 壊さない \
   "$replaced_reason_tree" 理由を差し替える \
   "$dropped_reason_tree" 自分の理由の行だけを落とす \
   "$framed_reason_tree" 理由の行の前後に文字を付ける \
   "$passed_through_tree" 標準エラーをそのまま流す \
-  "$no_detector_tree" 検出器が無い || exit 1
+  "$no_detector_tree" 検出器が無い \
+  "$count_line_tree" 件数の行を足す \
+  "$respelled_tree" 呼び出しの綴りを変える || exit 1
 intact_output="$(<"$intact_tree.out")"
 replaced_reason_output="$(<"$replaced_reason_tree.out")"
 dropped_reason_output="$(<"$dropped_reason_tree.out")"
 framed_reason_output="$(<"$framed_reason_tree.out")"
 passed_through_output="$(<"$passed_through_tree.out")"
 no_detector_output="$(<"$no_detector_tree.out")"
+count_line_output="$(<"$count_line_tree.out")"
+respelled_output="$(<"$respelled_tree.out")"
 
 # 壊さない写しの判定表が前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
 labels_skippable_in_intact_copy="$(cat <<'labels_skippable_in_intact_copy'
@@ -206,6 +287,8 @@ reason_skipped_in_intact_copy='壊さない写しの判定表がこのケース�
 is_skipped_case() {
   is_skipped_case_in_output "$intact_output" "$labels_skippable_in_intact_copy" "$1"
 }
+
+reason_without_listed_spelling='検出器に組のどちらの綴りも無く、呼び出しの綴りを変えられない'
 
 undecidable_rows=0
 cases_before=$cases_reported
@@ -306,12 +389,37 @@ while IFS='|' read -r number target; do
     "F$number 理由の行の前後に文字を付ける写しでも、「$target」は ok"
   report ok "$(verdict_of_case "$passed_through_output" "$target")" \
     "T$number 標準エラーをそのまま流す写しでも、「$target」は ok"
+  report ok "$(verdict_of_case "$count_line_output" "$target")" \
+    "O$number 件数の行を足す写しでも、「$target」は ok"
+  if lacks_listed_spelling "$detector"; then
+    report_skipped_cases "$reason_without_listed_spelling" "W$number 呼び出しの綴りを変えた写しでも、「$target」は ok"
+    continue
+  fi
+  report ok "$(verdict_of_case "$respelled_output" "$target")" \
+    "W$number 呼び出しの綴りを変えた写しでも、「$target」は ok"
 done <<'DECIDABLE'
 1|R1 期間を経てから足した版は通す。最後の行に件数
 2|R2 足した時点で経ていなければ今でも落とす。同時に足した古い版は報告しない
 3|R10 lock を変えるコミットが無ければ index を読めなくても通す
 DECIDABLE
 report_cases_ran DECIDABLE "$cases_before"
+
+cases_before=$cases_reported
+while IFS='|' read -r number call target; do
+  [ -n "$target" ] || continue
+  if lacks_listed_spelling "$detector" "$call"; then
+    report_skipped_cases "$reason_without_listed_spelling" "WF$number 呼び出しの綴りを変えた写しでも、「$target」は ok"
+    continue
+  fi
+  report ok "$(verdict_of_case "$respelled_output" "$target")" \
+    "WF$number 呼び出しの綴りを変えた写しでも、「$target」は ok"
+done <<'FAKED_CALLS'
+1|committer の時刻を読む git|G28 コミットの committer の時刻を git から読めなければ exit 2
+2|足した時刻の順に並べる sort|G30 足した版を足した時刻の順に並べられなければ exit 2
+3|確かめる版を絞る awk|G34 確かめる版を絞れなければ exit 2
+FAKED_CALLS
+# Why(どの呼び出しの綴りも無いときに見ない): 表の行をすべて飛ばすので、走ったケースが 0 件になる。
+lacks_listed_spelling "$detector" || report_cases_ran FAKED_CALLS "$cases_before"
 
 self="$here/$(basename -- "${BASH_SOURCE[0]}")"
 
@@ -323,7 +431,8 @@ while IFS='|' read -r number target; do
     report_skipped_cases "$reason_skipped_in_intact_copy" \
       "XS$number 理由を差し替える写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
       "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる" \
-      "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる"
+      "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる" \
+      "OS$number 件数の行を足す写しでは、「$target」は 2 で終わって標準出力に余計な行がある(broken(標準出力に余計な行))と照らされる"
     continue
   fi
   report 'broken reason=no' "$(reported_decision_of_case "$replaced_reason_output" "$target")" \
@@ -332,6 +441,8 @@ while IFS='|' read -r number target; do
     "PS$number 理由の行の前後に文字を付ける写しでは、「$target」は 2 で終わって理由の行が無い(broken reason=no)と照らされる"
   report exit127 "$(reported_decision_of_case "$no_detector_output" "$target")" \
     "MS$number 検出器が無く 127 で終わる写しでは、「$target」は 127 で終わった(exit127)と照らされる"
+  report 'broken(標準出力に余計な行)' "$(reported_decision_of_case "$count_line_output" "$target")" \
+    "OS$number 件数の行を足す写しでは、「$target」は 2 で終わって標準出力に余計な行がある(broken(標準出力に余計な行))と照らされる"
 done <<<"$undecidable_table"
 report_cases_ran undecidable_table "$cases_before"
 
@@ -399,5 +510,15 @@ report 'exit=2 same=yes' \
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-passed-through-exit-2/.github/scripts/lock-publish-age.sh")" \
   "V10 標準エラーをそのまま流す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
+
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$count_line_tree" "$work/fake-under-count-line-exit-2" .github/scripts/lock-publish-age.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-count-line-exit-2/.github/scripts/lock-publish-age.sh" "${fake_detector_lines[@]}")" \
+  "V11 件数の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-count-line-exit-2/.github/scripts/lock-publish-age.sh" "$added_count_line")" \
+  "V12 件数の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ件数の行の 1 行だけを出して 2 で終わる"
 
 exit "$cases_failed"
