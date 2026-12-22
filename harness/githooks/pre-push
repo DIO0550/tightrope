@@ -168,8 +168,8 @@ run_check "cases-allowlist.sh の走らせ方の判定表" bash harness/githooks
 # clippy の起動(harness/githooks/lib/isolated-clippy.sh)の判定表。偽の cargo-clippy を置くので、cargo が無くても飛ばさない。
 run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clippy-cases.sh
 
-# 自分の置き場を素の cd で解決する行の判定表(harness/githooks/lib/self-location-cd-cases.sh)と、その判定表の判定表。どちらも
-# bash だけで走るので飛ばさない。
+# 自分の置き場を素の cd で解決する行と、置き場の行の cd に失敗したときの終わり方の判定表
+# (harness/githooks/lib/self-location-cd-cases.sh)と、その判定表の判定表。どちらも bash だけで走るので飛ばさない。
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
 run_check "自分の置き場を素の cd で解決する行の判定表の判定表" bash harness/githooks/lib/self-location-cd-cases-cases.sh
 
