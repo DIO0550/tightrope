@@ -24,7 +24,7 @@
 #   上のほか リポジトリの根を答えられなかった git の終了コードか、解決を走らせた cargo の終了コード（cargo のものは
 #     1・2 と重なりうる）
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "resolve: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/../githooks/lib/inherited-shell-state.sh" || { echo "resolve: $here/../githooks/lib/inherited-shell-state.sh を読み込めない" >&2; exit 2; }
 reset_inherited_shell_state resolve || exit 2
 set -euo pipefail

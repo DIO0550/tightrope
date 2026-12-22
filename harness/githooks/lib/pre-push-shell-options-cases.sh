@@ -128,8 +128,6 @@ repo_root="$(cd "$here/../../.." && pwd)"
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
-isolate_git_env
-
 # フックを時間制限付きで流すときに、終わったかを 0.1 秒ごとに見る回数の上限。
 hook_wait_tries=200
 

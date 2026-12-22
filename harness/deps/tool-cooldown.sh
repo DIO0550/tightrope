@@ -19,7 +19,7 @@
 #   TOOL_COOLDOWN_INDEX_URL  sparse index の根。既定は https://index.crates.io。curl が読める file:// も渡せる
 #   TOOL_COOLDOWN_CONFIG     期間を読む設定ファイル。既定はこのリポジトリの .cargo/config.toml
 
-here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || { echo "tool-cooldown: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/../githooks/lib/inherited-shell-state.sh" || { echo "tool-cooldown: $here/../githooks/lib/inherited-shell-state.sh を読み込めない" >&2; exit 2; }
 reset_inherited_shell_state tool-cooldown || exit 2
 set -uo pipefail

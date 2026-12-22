@@ -45,7 +45,6 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$repo_root/harness/githooks/lib/cases-allowlist.sh" || exit 1
 
-isolate_git_env
 unset LOCK_PUBLISH_AGE_INDEX_URL LOCK_PUBLISH_AGE_CONFIG
 
 work="$(mktemp -d)" || exit 1

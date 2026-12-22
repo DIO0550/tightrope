@@ -10,7 +10,7 @@
 # 記録の質は上がらない。このフック自体が読まれない実行環境がある（AGENTS.md「強制力の序列」）。
 #
 # 終了コード: 常に 0。
-hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 0
 command . "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
 reset_inherited_shell_settings || exit 0
 set -uo pipefail

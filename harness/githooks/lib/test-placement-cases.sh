@@ -11,7 +11,7 @@
 
 set -uo pipefail
 
-here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 script="$here/test-placement.sh"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
@@ -123,7 +123,7 @@ run_unavailable_case "$two_roots_usage_line" \
   "根を 2 つ渡すと、2 つ目に違反があっても、何を渡すかを言って検査できない" \
   bash "$script" "$work/two-roots/first" "$work/two-roots/second"
 
-# 共有のファイルが読めないとき。検査の写しを、隣の `*.sh` から共有のファイルの片方だけを除いて置く。
+# 共有のファイルが読めないとき。検査の写しを、隣の、実体が通常のファイルの `*.sh` から共有のファイルの片方だけを除いて置く。
 mkdir -p "$work/unshared"
 printf '%s' "$inline_tests" >"$work/unshared/a.rs"
 run_without_neighbor_case test-file-path.sh \
@@ -131,8 +131,8 @@ run_without_neighbor_case test-file-path.sh \
 run_without_neighbor_case crate-src-root.sh \
   "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
 
-# 共有のファイルが読み込む lib が読めないとき。検査の写しを、隣の `*.sh` から `test-file-path.sh` が読み込む `root-directory.sh`
-# だけを除いて置く。
+# 共有のファイルが読み込む lib が読めないとき。検査の写しを、隣の、実体が通常のファイルの `*.sh` から
+# `test-file-path.sh` が読み込む `root-directory.sh` だけを除いて置く。
 lib_copy="$(script_copy_of "$work/without-lib-root-directory")" || exit 1
 lib_copy_dir="$(CDPATH= cd -- "$work/without-lib-root-directory" && pwd)" || exit 1
 rm -f -- "$lib_copy_dir/root-directory.sh" || exit 1

@@ -36,8 +36,7 @@ source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$repo_root/harness/githooks/lib/cases-allowlist.sh" || exit 1
 
-# 外から受け継いだものを消す。PRE_PUSH_REQUIRE_ALL は CI が渡し、残すと C6 は何を壊しても通る。
-isolate_git_env
+# 外から受け継いだ PRE_PUSH_REQUIRE_ALL を消す。CI が渡し、残すと C6 は何を壊しても通る。
 unset PRE_PUSH_REQUIRE_ALL
 
 work="$(mktemp -d)" || exit 1
