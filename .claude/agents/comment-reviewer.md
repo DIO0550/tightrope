@@ -24,7 +24,7 @@ model: haiku
 
 ## コメントの過剰さの観点
 
-`分類: comment`。`rules/coding.md`「コメントは doc だけにする」のうち、通常のコメント(`//`)と
+`分類: comment`。`rules/coding.md`「コメントは doc だけにする」のうち、通常のコメント(`//`・`/* */`)と
 `Why:` で始まる doc の行は `harness/githooks/lib/comment-style.sh` が落とす。ここではそれ以外を見る。
 
 - **doc に、呼ぶ側の使い方に要らない理由が紛れ込んでいないか。** `Why:` と書かずに「〜なので

@@ -41,16 +41,15 @@ failed_pattern='^pre-push: 結果 失敗\(失敗 [1-9][0-9]* /'
 work="$(mktemp -d)" || exit 2
 tree="$work/tree"
 
-# SIGINT を無視にしてから(戻さない)、作業ツリーが残っていれば外し、一時ディレクトリを消す。
+# 作業ツリーが残っていれば外し、一時ディレクトリを消す。SIGINT は変えないので、呼ぶ側(EXIT の trap)が無視にしてから呼ぶ。
 #
 # Why: 作業ツリーの場所を固定にしておく。取り出しは `$(..)` の中で走るので、そこで決めた場所は
 # この trap から見えない。
 remove_work() {
-  trap '' INT
   [ ! -d "$tree" ] || git worktree remove --force "$tree" >&2
   rm -rf "$work"
 }
-trap remove_work EXIT
+trap 'trap "" INT; remove_work' EXIT
 
 # 最後の行を出して終わる。
 #
