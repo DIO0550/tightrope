@@ -10,8 +10,18 @@
 # 見たいのは GitHub のコメントでリポジトリに痕跡が残らないため、層 2・層 1 へは上げられない。
 # このフック自体が読まれない実行環境がある（AGENTS.md「強制力の序列」の層 3）。
 #
+# `git` が無くても、`lib/inherited-shell-settings.sh` を読めない・受け継いだ設定を戻せなくても、URL の行は出す。
+#
 # 終了コード: 常に 0（セッションの開始を止める理由は無い）。
-set -u
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「答えを返す形」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" || :
+reset_inherited_shell_settings || :
+set -uo pipefail
 
 # URL の ID は `CLAUDE_CODE_REMOTE_SESSION_ID` の `cse_<id>` から接頭辞を替えたもの。
 #

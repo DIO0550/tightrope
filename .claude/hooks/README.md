@@ -41,7 +41,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/gh-pr-merge-command.sh` | `post-merge-review.sh` | 区切った 1 つずつの先頭が `gh pr merge` か（`--auto` / `--disable-auto` は除く）を見る |
 | `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`。jq を使わず bash の組み込みだけで読む |
 | `lib/firings-log.sh` | `record-firings.sh` / `block-parent-session-edit.sh` | 発火ログのパスを組み立てる `firings_log_path <session_id>` |
-| `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` / `wire-githooks.sh` / `post-edit-rust.sh` | 受け継いだシェルの設定を消して既定へ戻す `reset_inherited_shell_settings`（消すもの・戻すものは lib の冒頭。「受け継いだシェルの設定を戻す」） |
+| `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` / `wire-githooks.sh` / `post-edit-rust.sh` / `hook-canary.sh` / `session-url-notice.sh` | 受け継いだシェルの設定を消して既定へ戻す `reset_inherited_shell_settings`（消すもの・戻すものは lib の冒頭。「受け継いだシェルの設定を戻す」） |
 | `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出し（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
 | `lib/cases-report-cases.sh` | `harness/githooks/pre-push` | `cases-report.sh` 自身の判定表。`cases-report.sh` を source する判定表の最後の文が `exit "$cases_failed"` かも見る |
 | `lib/table-sourcing-cases.sh` | `harness/githooks/pre-push` | 判定表（`*-cases.sh`）が共有の lib（`cases-*.sh`）を読む行が 0 以外の exit で終わるかを照らし、lib の末尾を壊した写しで `chained-conditions-cases.sh` が 1 で終わるかを見る |
@@ -55,12 +55,14 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `lib/cases-fixtures.sh` の補助の判定表（何を見るかは `lib/cases-fixtures-cases.sh` の冒頭） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
-| `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックのうち 6 本(`wire-githooks.sh`・`post-edit-rust.sh` を除く。`wire-githooks.sh`・`post-edit-rust.sh` の、受け継いだものの下での振る舞いは、それぞれの `*-test.sh` が見る)を、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが戻す行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
+| `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックのうち 6 本(どの 6 本かと、残りを何が見るかは冒頭)を、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが戻す行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
+| `lib/hook-unchanged-answers-cases.sh` | `harness/githooks/pre-push` | `hook-canary.sh`・`session-url-notice.sh` が、受け継いだ関数・`TMOUT` などの下でも、`lib/inherited-shell-settings.sh` を読めない・戻せないときも、受け継がないときと同じ答えを返すかを見る（ケースは冒頭） |
 
 **部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
 （`post-merge-review.sh` の MCP のマージは `gh-pr-merge-command.sh` を使わないので、それが無くても促す）。
-`inherited-shell-settings.sh` は、それを読むフック(上の表のその行の「使う側」)がどの経路でも最初に読むので、読めないとそのフックは
-どの入力でも何もせずに exit 0 で終わる(`post-merge-review.sh` の MCP のマージも促さない)。無い・読めない部品は層 2・層 1 が落とす。
+`inherited-shell-settings.sh` は、それを読むフック(上の表のその行の「使う側」)がどの経路でも最初に読む。読めないときにどの入力でも
+何もせずに exit 0 で終わるか(`post-merge-review.sh` の MCP のマージも促さない)、戻さずに答えるかは、フックの形による
+(「受け継いだシェルの設定を戻す」)。無い・読めない部品は層 2・層 1 が落とす。
 コマンドの判定の部品（`command-segments.sh` / `git-push-command.sh` / `gh-pr-merge-command.sh`）は、
 `pre-push-check-test.sh` / `post-merge-review-test.sh` がそれぞれのフックと同じ部品を読むので、読めなければ 0 以外で終わる
 （層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。`hook-input.sh` / `firings-log.sh` は、それを読むフックを
@@ -70,18 +72,23 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 `hook-inherited-shell-settings-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` も `NG` になる
 （どれも jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`）。`post-edit-rust-test.sh` / `wire-githooks-test.sh` も `FAIL` に
 なる（`post-edit-rust-test.sh` は cargo と jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`。`wire-githooks-test.sh` は git
-だけで走り、層 2 で飛ばさない）。
+だけで走り、層 2 で飛ばさない）。`hook-unchanged-answers-cases.sh`（git だけで走る）と `hook-canary-test-cases.sh` も `NG` になる
+（どちらも層 2 で飛ばさない）。`inherited-git-env-cases.sh` は、`pre-push-check-test.sh` を走らせる G3 が `NG` になる（jq が無ければ
+G3 だけを自分で飛ばす）。
 落とすのは部品そのもので、読めない間にフックがしなかったこと（止める・促す・記録する・向ける・診断を返す）を後から拾えるかは、
 フックが発火しないときと同じ（「カバー範囲と残る穴」）。
 
 ## 受け継いだシェルの設定を戻す
 
 **`lib/inherited-shell-settings.sh` を読むフック(上の部品の表のその行の「使う側」)は、受け継いだシェルの設定を消して既定へ戻してから
-自分の `set -uo pipefail` を立てる。** 消すもの・戻すもの、読み方と呼び方・読めない・戻せないときの終わり方は lib の冒頭が持つ。
-`.claude/hooks` の直下のフック(`*-test.sh` を除く)が、戻さないフックのほかはこの形を持つかを `lib/hook-inherited-shell-settings-cases.sh`
-が字句で照らす。戻さないフックと理由は、その判定表の表 `excluded_hooks` が持つ。
+自分の `set -uo pipefail` を立てる。** 消すもの・戻すもの、行の形は lib の冒頭が持つ。`.claude/hooks` の直下のフック(`*-test.sh` を
+除く)がすべてどちらかの形の並びを持つかを `lib/hook-inherited-shell-settings-cases.sh` が字句で照らす(読む行・戻す行の `||` の
+後ろが何かは見ない)。
 
-戻さないフックは `hook-canary.sh` と `session-url-notice.sh` の 2 本で、受け継ぐと答えを変える名前も表 `excluded_hooks` の理由が持つ。
+- 答えを返す形: `hook-canary.sh` と `session-url-notice.sh`。lib を読めない・戻せないときも、戻さずに答える。ここで終えると、
+  発火しているのに不発と読まれる・URL が出ない
+- 何もせずに終える形: ほかのフック。lib を読めない・戻せないときは何もせずに 0 で終わる
+
 harness の側で同じことをするのは `harness/githooks/pre-push` の最初の文と
 `harness/githooks/lib/inherited-shell-state.sh` で、その lib が消すもの・戻すものと使う側は lib の冒頭、pre-push で起きることは
 `harness/githooks/README.md`「結果の読み方」が持つ。
@@ -94,15 +101,18 @@ harness の側で同じことをするのは `harness/githooks/pre-push` の最�
 - フック自身が起動時に読む `BASH_ENV`: それが `exit` してフックを終えることと、戻さないもの(`IFS` など)を変えることは防げない。
   そこで定義した関数と、そこで代入した `FUNCNEST`・`TMOUT`・`BASH_ENV`・立てた `set -o` は戻す行が戻すが、readonly を付けたもの
   (関数・`FUNCNEST`・`TMOUT`・`BASH_ENV`)は消せずに残る(`export BASH_ENV; readonly BASH_ENV` とすると、後で起こす子の bash も
-  その `BASH_ENV` を読む)。readonly を付けた `IFS` は、戻す行の `local` が標準エラーへ行を出し、既定でない値なら関数が消えずに残る
-- 受け継いだ関数 `cd`・`dirname`・`pwd`・`command`: 置き場の行と読む行が戻す行より前で呼ぶので、0 か 1 を返すそれらの下では lib を読めずに
-  何もせず 0 で終わる(`wire-githooks.sh`・`post-edit-rust.sh` も同じ。`wire-githooks.sh` が `dirname`・`pwd` を呼ぶのは置き場の行
-  だけ)。`command` は戻す行も関数を消す前に呼ぶので、素通しする関数 `command` でも `FUNCNEST=1` と組むと、戻す行がその深さを超えて
+  その `BASH_ENV` を読む)。readonly を付けた `IFS` は、戻す行の `local` が標準エラーへ行を出し、既定でない値なら関数が消えずに残る。
+  値を入れて readonly を付けた `POSIXLY_CORRECT` の下では、答えを返す形のフックが `POSIXLY_CORRECT=1` の行で答えずに 1 で終わる
+- 何もせずに終える形のフックが受け継いだ関数 `cd`・`dirname`・`pwd`・`command`: 置き場の行と読む行が戻す行より前で呼ぶので、
+  0 か 1 を返すそれらの下では lib を読めずに何もせず 0 で終わる(`wire-githooks.sh`・`post-edit-rust.sh` も同じ。
+  `wire-githooks.sh` が `dirname`・`pwd` を呼ぶのは置き場の行だけ)。`command` は戻す行も関数を消す前に呼ぶので、素通しする関数 `command` でも `FUNCNEST=1` と組むと、戻す行がその深さを超えて
   止まり、`FUNCNEST=1` が残る(`pre-push-check.sh` では、`git push` を見分ける `is_git_push_command` が中で呼ぶ関数が
   その深さを超えて 1 を返すので、検査を呼ばずに 0 で終わる)。`wire-githooks.sh` はその組でも `core.hooksPath` を向けて 0 で終わり、
   標準エラーへ lib の `maximum function nesting level exceeded` の行を出す
 - `POSIXLY_CORRECT` で受け継いだ posix: 識別子でない名前の関数(環境の `BASH_FUNC_my-f%%` など)は取り込まれず `declare -F` に出ない
   ので、戻す行が消せずに環境に残り、後で起こす子の bash が取り込む
+- `POSIXLY_CORRECT` と、特殊組み込みと同じ名前の関数(`exit`・`unset` など)の組: bash 自身が、フックを 1 行も走らせずに 2 で終わる。
+  `PreToolUse` のフックなら、どの呼び出しも止める。`SHELLOPTS=posix` で受け継いだ posix では起きない(どちらも bash 5.2 で確かめた)
 - 受け継いだ noexec・onecmd: どのフックも判定まで届かずに 0 で終わる(noexec は何も走らせず、onecmd は最初の 1 文だけで終える)。
   `hook-canary.sh` も止めずに通すので、フックが発火していないときと同じ見え方になる
 - 戻す行より前の行が、受け継いだもので走った痕
@@ -186,17 +196,18 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 
 **止めるのは害の無いコマンド 1 つだけで、ゲートではない。**
 
-- **判定も出力も bash の組み込みだけで行う。** `PreToolUse` は exit 2 以外の異常終了を
-  素通りさせるので、`jq` が無くて exit 127 で落ちると、配線が読まれていないのと同じ見え方になる
+- **答えを外部コマンドにも lib にも頼らない。** 理由は `hook-canary.sh` の冒頭
 - **止めたとき、他のフックが使う `jq` / `cargo` が無ければその名前も出す。** 発火していても、
   それらが欠けていれば他のフックは黙って素通りする
 - **止め方は exit 2 と stderr。** stdout に `permissionDecision` の JSON を出す形は、
   組み立てを誤ると非ブロック扱いで黙って通る
-- **受け継いだ `set -o` を戻せない(環境を空にして起こした bash が起きない)ことは知らせない。** そのとき
-  `lib/inherited-shell-settings.sh` を読むフックは何もせずに 0 で通るが、`hook-canary.sh` はその lib を読まないので止め続ける
+- **`lib/inherited-shell-settings.sh` を読めない・戻せないことは、文にして知らせない。** そのとき何もせずに終える形のフックは
+  0 で通るが、`hook-canary.sh` は止め続ける(読めないときに `read`・`exit` などの関数や `TMOUT` を受け継いでいれば、止めずに
+  通しうる)。手がかりは、bash 自身が標準エラーへ出すエラーの行だけ(起こした bash が何も答えずに終わったときは、それも出ない)
 
-**`echo hook-canary` が通っても、それだけでは不発と決まらない。** 受け継いだ関数の下でも、受け継いだ `TMOUT` の下でも(どちらか
-1 つだけでも)、発火していても通しうる（関数の名前と、`TMOUT` の値と標準入力の形は表 `excluded_hooks`）。`.claude/settings.json` は
+**`echo hook-canary` が通っても、それだけでは不発と決まらない。** 受け継いだ noexec・onecmd や、フックを終える `BASH_ENV` の下では、
+発火していても通しうる（「受け継いだシェルの設定を戻す」の防げないもの）。`lib/inherited-shell-settings.sh` を読めないときに、
+受け継いだ関数・`TMOUT` の下で走ったときも同じ。`.claude/settings.json` は
 セッションの起動時に読まれるので、**起動した時点の** `PreToolUse` に `hook-canary.sh` が
 配線されていたかを確かめる。配線より前のブランチから起動したセッションでは通って当たり前で、
 そのときは「canary が無いので判定できなかった」と書く。`PreToolUse` には `pre-push-check.sh` も
@@ -312,6 +323,7 @@ bash .claude/hooks/post-merge-review-test.sh
 bash .claude/hooks/lib/verification-agent-cases.sh
 bash .claude/hooks/lib/parent-session-edit-cases.sh
 bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
+bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 bash .claude/hooks/lib/cases-report-cases.sh
 bash .claude/hooks/lib/cases-fixtures-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases.sh

@@ -18,6 +18,15 @@
 # - H8: `TMOUT=0.000001` を受け継いだ hook-canary.sh。入力は、1 秒待ってから書く
 # - H9: hook-canary.sh の置き場をカレントにして、`/` を含まない名前で走らせる
 # - U1〜U4: 決まった値を返すだけの export された関数を受け継いだ session-url-notice.sh
+# - K1・K2: `cases-fixtures.sh` の `raised_set_options_of` が並べる `set -o` を `SHELLOPTS` で受け継いだ 2 本。xtrace・verbose が
+#   標準エラーへ行を足すので、K1 は終了コードだけ、K2 は標準出力だけを見る。戻さなくても同じ答えになる特性で、戻す行が消えても
+#   落ちない
+# - F1・F2: 素通しする関数 `command` と `FUNCNEST=1` を受け継いだ 2 本
+# - P1・P2・S: `SHELLOPTS=errexit` を受け継ぎ、一時ディレクトリをカレントにして走らせる 2 本の写し。隣の `lib/inherited-shell-settings.sh` は、P1 では無く、P2 では構文が
+#   壊れていて、S では既定の `set -o` を尋ねる bash を起こせない。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
+# - E1・E2: 何も受け継がず、標準入力を空にして走らせる、P2 の 2 本の写し。答えは、標準エラーに bash 自身が出した
+#   `lib/inherited-shell-settings.sh` のエラーの行があるか(`settings_lib_error_answer_of`)
+# - Q1〜Q3: 対照。戻す関数が何もしない lib を置いた写しで、H1・H8・U1 と同じものを受け継ぐと、答えが変わる
 #
 # 使い方: bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。前提を置けなければ exit 1。git が要る。
@@ -103,6 +112,37 @@ returning_function_entry_of() {
   printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "$2"
 }
 
+# session-url-notice.sh を `run_url_hook` で走らせ、標準出力の行だけを ` / ` でつないで出す。
+#
+# $1   PATH
+# $2.. 環境に足す `<名前>=<値>`(無くてもよい)
+url_stdout_of() {
+  local output
+  output="$(run_url_hook "$@" </dev/null 2>/dev/null)"
+  echo "${output//$'\n'/ / }"
+}
+
+# `answer_of` の答えから、bash 自身が標準エラーへ出した `<ファイル>: line <行>: …` の行を除いて出す。
+#
+# $1 `answer_of` の答え
+without_bash_errors_of() {
+  local head="${1%%・*}" lines
+  lines="${1#*・}"
+  lines="$(printf '%s\n' "${lines// \/ /$'\n'}" | grep -vE '^.+: line [0-9]+: ')"
+  echo "$head・${lines//$'\n'/ / }"
+}
+
+# フックを標準入力を空にして走らせ、標準エラーに `<…/lib/inherited-shell-settings.sh>: line <行>: …` の行(bash 自身が出す、lib の
+# エラーの行)が 1 行以上あれば `エラーの行 あり`、無ければ `エラーの行 無し` を出す。
+#
+# $@ 走らせるコマンドと引数(`run_hook` か `run_url_hook` の呼び出し)
+settings_lib_error_answer_of() {
+  local errors found=無し
+  errors="$("$@" 2>&1 >/dev/null </dev/null)"
+  [[ $errors == *"/$settings_lib: line "* ]] && found=あり
+  echo "エラーの行 $found"
+}
+
 canary_path="$work/canary-path"
 empty_path="$work/empty-path"
 mkdir -p "$empty_path" || exit 1
@@ -166,5 +206,65 @@ report "$url_with_issue" "$(url_answer_of "$PATH" "$git_returns_0" "${command_un
   'U3 0 を返す関数 git と 1 を返す関数 command・unset を受け継いでも、Issue の行を出す'
 report "$url_only" "$(url_answer_of "$empty_path" "${cd_dirname_pwd_return_1[@]}" "$printf_returns_0")" \
   'U4 PATH に何も無く、1 を返す関数 cd・dirname・pwd と 0 を返す関数 printf を受け継いでも、URL の行を出す'
+
+
+# 受け継いだ set -o と FUNCNEST
+
+raised_set_options="$(raised_set_options_of "$(exec -c "$BASH" -c 'set +o')")"
+if [ -z "$raised_set_options" ]; then
+  echo 'NG   SHELLOPTS に並べる set -o のオプションが 1 つも無い'
+  exit 1
+fi
+raised_canary_answer="$(canary_answer_of "$canary_path" 'echo hook-canary' SHELLOPTS="$raised_set_options")"
+report '終了コード 2' "${raised_canary_answer%%・*}" \
+  'K1 既定で立っていない set -o を並べて受け継いでも、echo hook-canary を 2 で止める(特性)'
+report "${url_with_issue#*・}" "$(url_stdout_of "$PATH" SHELLOPTS="$raised_set_options")" \
+  'K2 既定で立っていない set -o を並べて受け継いでも、session-url-notice は URL と Issue の行を標準出力へ出す(特性)'
+
+passing_command='BASH_FUNC_command%%=() { builtin command "$@"; }'
+report "$stopped" "$(canary_answer_of "$canary_path" 'echo hook-canary' "$passing_command" FUNCNEST=1)" \
+  'F1 素通しする関数 command と FUNCNEST=1 を受け継いでも、echo hook-canary を 2 で止める'
+report "$url_with_issue" "$(url_answer_of "$PATH" "$passing_command" FUNCNEST=1)" \
+  'F2 素通しする関数 command と FUNCNEST=1 を受け継いでも、session-url-notice は URL と Issue の行を出す'
+
+
+# lib を読めない・戻せない写しと、戻す関数が何もしない写し
+
+settings_lib=lib/inherited-shell-settings.sh
+for copy in lib-less broken unstartable idle; do
+  mkdir -p "$work/$copy/lib" || exit 1
+  cp -- "$hooks_dir/hook-canary.sh" "$hooks_dir/session-url-notice.sh" "$work/$copy/" || exit 1
+done
+printf '%s\n' 'reset_inherited_shell_settings() {' >"$work/broken/$settings_lib" || exit 1
+printf '%s\n' 'reset_inherited_shell_settings() { return 0; }' >"$work/idle/$settings_lib" || exit 1
+place_unstartable_empty_env_bash_copy "$hooks_dir/$settings_lib" "$work/unstartable/$settings_lib" || exit 1
+
+cases_before=$cases_reported
+while IFS='|' read -r label copy sentence; do
+  [ -n "$sentence" ] || continue
+  canary_answer="$(cd -- "$work" && hooks_dir="$work/$copy" && canary_answer_of "$canary_path" 'echo hook-canary' SHELLOPTS=errexit)"
+  report "$stopped" "$(without_bash_errors_of "$canary_answer")" \
+    "$label:hook-canary.sh errexit を受け継ぎ、$sentence hook-canary も、echo hook-canary を 2 で止める"
+  url_answer="$(cd -- "$work" && hooks_dir="$work/$copy" && url_answer_of "$PATH" SHELLOPTS=errexit)"
+  report "$url_with_issue" "$(without_bash_errors_of "$url_answer")" \
+    "$label:session-url-notice.sh errexit を受け継ぎ、$sentence session-url-notice も、URL と Issue の行を出して 0 で終わる"
+done <<'UNRESTORABLE'
+P1|lib-less|lib/inherited-shell-settings.sh の無い
+P2|broken|lib/inherited-shell-settings.sh の構文が壊れた
+S|unstartable|既定の set -o を尋ねる bash を起こせない
+UNRESTORABLE
+report_cases_ran UNRESTORABLE "$cases_before"
+
+report 'エラーの行 あり' "$(settings_lib_error_answer_of run_hook "$work/broken/hook-canary.sh" "$canary_path")" \
+  'E1 lib/inherited-shell-settings.sh の構文が壊れた hook-canary は、lib のエラーの行を標準エラーに残す'
+report 'エラーの行 あり' "$(hooks_dir="$work/broken" && settings_lib_error_answer_of run_url_hook "$PATH")" \
+  'E2 lib/inherited-shell-settings.sh の構文が壊れた session-url-notice は、lib のエラーの行を標準エラーに残す'
+
+report "$passed" "$(hooks_dir="$work/idle" && canary_answer_of "$canary_path" 'echo hook-canary' "$read_returns_0")" \
+  'Q1 対照: 戻す関数が何もしない lib では、0 を返す関数 read を受け継ぐと echo hook-canary を通す(H1 の対照)'
+report "$passed" "$(answer_of 1 "$(canary_input_of 'echo hook-canary')" run_hook "$work/idle/hook-canary.sh" "$canary_path" TMOUT=0.000001)" \
+  'Q2 対照: 戻す関数が何もしない lib では、TMOUT=0.000001 を受け継いで入力が 1 秒遅れて届くと echo hook-canary を通す(H8 の対照)'
+report "$passed" "$(hooks_dir="$work/idle" && url_answer_of "$PATH" "$printf_returns_0")" \
+  'Q3 対照: 戻す関数が何もしない lib では、0 を返す関数 printf を受け継ぐと session-url-notice は何も出さない(U1 の対照)'
 
 exit "$cases_failed"

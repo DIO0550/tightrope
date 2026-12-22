@@ -7,12 +7,22 @@
 # 見える形にするためだけのもので、**止めているのは害の無いコマンド 1 つだけ**。検出が
 # 失敗してもガードは破れない（ゲートは層 2 と層 1 にある）。
 #
-# **判定も出力も bash の組み込みだけで行う。** PreToolUse は exit 2 以外の異常終了を
-# 素通りさせるので、`jq` が無くて exit 127 で落ちると、配線が読まれていないのと同じ
-# 見え方になる。それではフックが動いていたのに不発と報告することになる。
+# **答えを外部コマンドにも lib にも頼らない。** 判定と出力は bash の組み込みで行い、
+# `lib/inherited-shell-settings.sh` を読めない・受け継いだ設定を戻せないときも答える。
+# PreToolUse は exit 2 以外の異常終了を素通りさせるので、`jq` が無くて exit 127 で落ちると、
+# 配線が読まれていないのと同じ見え方になる。それではフックが動いていたのに不発と報告する
+# ことになる。
 #
 # 終了コード: `echo hook-canary` なら 2（stderr を Claude に返す）。それ以外は 0。
-set -u
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「答えを返す形」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" || :
+reset_inherited_shell_settings || :
+set -uo pipefail
 
 # Why not（`jq` が在れば `jq` で読む）: 環境によって判定の経路が変わり、同じ入力で
 # 答えが割れうる。値が `echo hook-canary` そのもののときだけ当てるので正規表現 1 本で足りる。
