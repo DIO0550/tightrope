@@ -260,6 +260,8 @@
 #   rustc が受け付けない形)
 # - 可視性の `pub(…)` の括弧の中の、doc コメントでない字句(内側・外側の属性を含む。`pub(in #![a] crate) fn f() {}`・
 #   `pub(in #[a] crate) fn f() {}`。rustc が受け付けない形)
+# - 接尾辞の付いた ABI の文字列(`extern "C"x fn f() {}`。rustc が受け付けない形)。`rust-tokens.sh` が `"C"x` を綴り `STR` の
+#   1 字句と読むので、ABI の文字列として飛ばし、`x` を出さない
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、

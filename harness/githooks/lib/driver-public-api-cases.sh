@@ -2285,7 +2285,7 @@ run_case deny "$r1:1: E"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2
 place_tree || exit 1
 printf '\n#!x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:2: 読めない形(項目でない字句 #)"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 x)"$'\n'"$r1:3: std::fs::File" \
-  'R75 2 行目の、! の後ろが [ でない #(#!x)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  'R75 2 行目の #!x(! の後ろが [ でない #)は内側の属性と読まず、# と ! と x を 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1

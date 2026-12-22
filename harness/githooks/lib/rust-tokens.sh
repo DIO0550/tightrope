@@ -5,7 +5,8 @@
 #
 # 使える関数
 # - `lex_line(line)`: ファイルの 1 行 line を字句に分け、字句の列の後ろへ足す。行をまたぐ文字列・raw 文字列・ブロック
-#   コメントは、開いたまま次の `lex_line` へ持ち越す
+#   コメントは、開いたまま次の `lex_line` へ持ち越す。1 行目の shebang(下の読み方)なら、`report_unreadable` を呼び、字句を
+#   足さない
 # - `reset_lexing()`: 字句の列と `outer_doc_line`・`inner_doc_line`・`inner_doc_after_outer` を空にし、持ち越していた文字列・
 #   raw 文字列・ブロックコメントを閉じた状態に戻す
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
@@ -63,7 +64,8 @@
 # 行だけを `inner_doc_line` に入れる。内側の doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` の
 # もの(`/*!*/` を含む)。ブロックコメントの中の `/*!` は数えない。文字にもライフタイムにも読めない `'` は読めない形として、
 # その行の残りを読まない。1 行目(`FNR` が 1)が shebang(BOM を外して `#!` で始まり、その後ろの空白を飛ばした字が `[` で
-# ない行)なら、読めない形として、その行を字句に分けない。`#!` と `[` の間に改行かコメントを挟んだ内側の属性も、shebang と読む。
+# ない行)なら、読めない形として、その行を字句に分けない。`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と
+# 読む)も、shebang と読む。
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
@@ -88,7 +90,7 @@
 #   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
 #   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
 #   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end` `has_shebang_spelling`
-#   `suffix_end` `char_token_end`
+#   `suffix_end` `closed_char_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
@@ -264,18 +266,18 @@ function block_comment_line_end(line, i, text_at,   next_at) {
   remember_comment(lex_block_is_doc, substr(line, text_at, next_at - text_at))
   return next_at
 }
-function char_token_end(line, i) {
+function closed_char_end(line, i) {
   emit("CHAR", "S")
   return suffix_end(line, i)
 }
 function escaped_char_end(line, i,   k) {
   k = index(substr(line, i + 3), "\047")
   if (!k) { report_unreadable(FNR, "文字"); return length(line) + 1 }
-  return char_token_end(line, i + 3 + k)
+  return closed_char_end(line, i + 3 + k)
 }
 function quoted_word_end(line, i,   k, w) {
   k = ident_end(line, i + 1)
-  if (substr(line, k, 1) == "\047") return char_token_end(line, k + 1)
+  if (substr(line, k, 1) == "\047") return closed_char_end(line, k + 1)
   w = substr(line, i + 1, k - i - 1)
   if (opens_raw_ident(line, w, k)) return raw_ident_end(line, k, "L")
   emit(w, "L")
@@ -285,7 +287,7 @@ function quote_end(line, i,   c) {
   c = substr(line, i + 1, 1)
   if (c == "\\") return escaped_char_end(line, i)
   if (is_ident_char(c)) return quoted_word_end(line, i)
-  if (substr(line, i + 2, 1) == "\047") return char_token_end(line, i + 3)
+  if (substr(line, i + 2, 1) == "\047") return closed_char_end(line, i + 3)
   report_unreadable(FNR, "文字")
   return length(line) + 1
 }
