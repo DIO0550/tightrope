@@ -5,11 +5,12 @@
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
 # P1・P2・D1〜D17・S1 は基準の workspace B(中身は `place_workspace_b`)に手を入れて組み、E1〜E3 は根の Cargo.toml
 # だけを置く(E1 は置かない)。1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。
-# 走らせ方の例外は 8 つ(D23・E9・D24 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
-# PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。D21 は `CARGO_TERM_QUIET=true`
-# を付けて呼び、E8 はそれを一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。
-# stable の cargo はこのリポジトリの根の `.cargo/config.toml` のキーに警告を出し、一時ファイルを書けないとその警告を書けずに
-# 落ちるので、E8 と、E8 と同じ workspace を一時ファイルを書ける状態で走らせる D21 は `CARGO_TERM_QUIET=true` で警告を止める。
+# 走らせ方の例外は 7 つ(D23・E9・D24 は下の段落)。D16 は根をカレントにして引数なしで呼ぶ。D17 は偽の cargo(`future_kind_cargo_path_prefix`)を
+# PATH の先頭に置いて呼ぶ。D19 は根の親をカレントにして相対の根を渡す(`run_with_relative_root`)。E8 は D21 と同じ workspace
+# を、一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)呼ぶ。`cargo-metadata.sh` が cargo の
+# 標準エラーを一時ファイルで受ける形に戻ると、cargo が警告を書けずに落ちて E8 が食い違う。食い違うのは、cargo が
+# カレントディレクトリから読む `.cargo/config.toml` に警告を出すとき(このリポジトリの根では、stable の cargo が出す)だけ。
+# 一時ファイルが残らないことは、`.claude/hooks/lib/exit-trap-cases.sh` の K10 が見る。
 # R1・D18・D19 も基準の workspace B に手を入れて組み、D19 は根に壊れた `.cargo/config.toml` も置く。D20 は違反を足した
 # workspace B を名前が改行で終わる根 `ws<改行>` へ移し、違反の無い workspace B を `ws` に置いて、`ws<改行>` を渡す。
 # D21 と E8 は基準の workspace B に、名前が 2000 字で外部 crate への依存を 40 本持つメンバー(`place_long_member`)を足す。
@@ -20,8 +21,8 @@
 # 40 行並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D23 は基準の workspace B を、許可表の中身を空にした検査の写し(`script_copy_with_allowed_rows_of`)で照らす。E9 は基準の
 # workspace B を、許可表の中身をパイプの容量を超えるまで繰り返した検査の写し(`cases-fixtures.sh` の
-# `rows_repeated_past_pipe_capacity_of`)で、`CARGO_TERM_QUIET=true` を付け(`with_quiet_cargo`)、一時ファイルを書けなくして
-# 呼ぶ(`cases-allowlist.sh` の `run_past_capacity_rows_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
+# `rows_repeated_past_pipe_capacity_of`)で、一時ファイルを書けなくして呼ぶ(`cases-allowlist.sh` の
+# `run_past_capacity_rows_case`。走らせる前に確かめる前提と `skip` の行はその doc に書く)。
 # D24 は基準の workspace B の presentation に、workspace の外(`$work/outside`)に置いた crate `Clap` への path 依存を足し、
 # 環境に `BASHOPTS=nocasematch` を付けて呼ぶ。D24 は、そうして起こした bash が nocasematch を立てて走ること
 # (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
@@ -112,13 +113,6 @@ place_long_member() {
     dependencies+=("external$n = \"1\"")
   done
   place_member "$workspace/crates/long" "$long_member_name" "${dependencies[@]}"
-}
-
-# `CARGO_TERM_QUIET=true` を付けて、渡したコマンドを走らせる(cargo の警告を止める理由は冒頭の E8 の段落)。
-#
-# $@ 走らせるコマンドと引数
-with_quiet_cargo() {
-  CARGO_TERM_QUIET=true "$@"
 }
 
 # 検査(`script`)の許可表(`done <<'allowed_dependencies'` で始まる行の次の行から、`allowed_dependencies` だけの行の前まで)の中身を出す。
@@ -307,7 +301,7 @@ rm -rf "$newline_root" || exit 1
 place_workspace_b && place_long_member || exit 1
 run_case deny "$long_member_name: 許可表に行が無い crate" \
   'D21 名前が 2000 字のメンバーに外部依存を 40 本持たせ、メタデータから作る行がパイプの容量を超えても、許可表に行が無いことの 1 行を出す' \
-  env CARGO_TERM_QUIET=true bash "$script" "$workspace"
+  run_with_root "$workspace"
 
 rm -rf "$workspace" "$outside" || exit 1
 mkdir -p "$workspace/crates" || exit 1
@@ -367,7 +361,7 @@ report "crate-deps: 根 $work/missing に移れません" "$(run_with_root "$wor
 
 place_workspace_b && place_long_member || exit 1
 long_member_label='E8 D21 の workspace を一時ファイルを書けなくして走らせると、許可表に行が無い crate を通さず、cargo metadata から作った行を 1 つも読めないことを出して検査できない'
-long_member_metadata="$(CARGO_TERM_QUIET=true cargo metadata --no-deps --format-version 1 --locked --offline \
+long_member_metadata="$(cargo metadata --no-deps --format-version 1 --locked --offline \
   --manifest-path "$workspace/Cargo.toml" 2>/dev/null)"
 long_member_premise=no
 here_string_readable_without_temp_files "$long_member_metadata" &&
@@ -378,7 +372,7 @@ if [ "$long_member_premise" = no ]; then
     "$long_member_label"
 else
   run_unavailable_case "^$(literal_ere_of "crate-deps: $workspace/Cargo.toml の cargo metadata から作った行を 1 つも読めません")\$" \
-    "$long_member_label" run_with_unwritable_temp_files env CARGO_TERM_QUIET=true bash "$script" "$workspace"
+    "$long_member_label" run_with_unwritable_temp_files bash "$script" "$workspace"
 fi
 
 place_workspace_b || exit 1
@@ -388,6 +382,6 @@ repeated_allowed_rows="$(rows_repeated_past_pipe_capacity_of "$allowed_rows")" |
 repeated_table_script="$(script_copy_with_allowed_rows_of "$work/repeated-table-script" "$repeated_allowed_rows")" || exit 1
 run_past_capacity_rows_case "$allowed_rows" "$repeated_allowed_rows" allowed_dependencies '許可表 allowed_dependencies を読めません' \
   'E9 許可表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、許可表に行が無い crate を出さず、許可表を読めないことを出して検査できない' \
-  "$repeated_table_script" "$workspace" with_quiet_cargo || exit 1
+  "$repeated_table_script" "$workspace" || exit 1
 
 exit "$cases_failed"

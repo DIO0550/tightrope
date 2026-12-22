@@ -23,7 +23,7 @@ bash harness/deps/tool-cooldown.sh cargo-mutants "$version" && cargo install car
 (
   base="$(git merge-base origin/main HEAD)" || { echo "差分の基点が取れない（origin/main が無い）。git fetch origin main の後に走らせ直す" >&2; exit 1; }
   work="$(mktemp -d)" || exit 1
-  trap 'rm -rf "$work"' EXIT
+  trap 'trap "" INT; rm -rf "$work"' EXIT
   diff_file="$work/diff"
   git diff "$base" > "$diff_file" || exit 1
   git ls-files --others --exclude-standard -z > "$work/untracked" || exit 1
@@ -54,6 +54,9 @@ bash harness/deps/tool-cooldown.sh cargo-mutants "$version" && cargo install car
   終了コード（2 以上。読めないファイルは 128）と stderr の両方で見分ける。Why not（`xargs`）: 失敗も 123 にまとめ、欠けた差分のまま進む
 - 差分ファイルとビルド先（`CARGO_TARGET_DIR`）は、呼ぶたびに作る一時ディレクトリに置き、終わったときに消す。
   ビルド先を自分専用にして、並列で動く他のビルドと `target/` を取り合わない。`-o` のディレクトリは結果を読むために残す
+- 片付けの最初で SIGINT を無視する。無視しないと、片付けの途中の Ctrl-C（中断した後の 2 回目を含む）で `rm` が止まり、一時ディレクトリが残る。
+  [`.claude/hooks/lib/exit-trap-cases.sh`](../../.claude/hooks/lib/exit-trap-cases.sh) がこのブロックを取り出して走らせ、残らないことを見る。
+  取り出す目印にするので、`cargo mutants --in-diff` を含む bash の囲みはこの 1 つに保つ
 - 差分は走らせる直前に作る。作った後に木を変えると、差分と木が食い違う
 
 ## 結果の読み方
