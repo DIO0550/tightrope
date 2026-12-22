@@ -268,7 +268,7 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "driver-public-api: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { printf 'driver-public-api: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
 reset_inherited_shell_state driver-public-api || exit 2
 set -uo pipefail

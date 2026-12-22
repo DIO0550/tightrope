@@ -126,8 +126,6 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 cases_root="$(CDPATH= cd -- "$work" && pwd -P)" || exit 1
 
-isolate_git_env
-
 # 戻さないフックと、戻さない理由。1 行 `<根からのパス>|<理由>`。理由に `partless_reason` を含む行は R が照らす。
 excluded_hooks="$(cat <<'excluded_hooks'
 .claude/hooks/hook-canary.sh|部品を読まない。子の bash を起こさない。受け継いだ set -o を 1 つ立てても(noexec・onecmd を除く)、echo hook-canary を 2 で止め、ほかの入力を 0 で通す。受け継いだ関数 read・exit と、パイプの標準入力での TMOUT=0.000001 のどれか 1 つで終了コードが変わり、受け継いだ関数 printf と、1 を返す関数 command・0 を返す関数 [ で標準エラーだけが変わる

@@ -14,7 +14,7 @@
 
 set -uo pipefail
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 script="$here/rustfmt-config-files.sh"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1

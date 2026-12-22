@@ -6,15 +6,16 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 8 つ見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 9 つ見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
 # `harness/githooks/lib/self-location-cd-cases.sh` が本物のルートで自分の置き場を素の `cd` で解決する行を照らす
-# 呼び出しを持つこと、`harness/githooks/lib/skipped-case-lines-cases.sh` が本物のルートで飛ばしたケースの行の綴りを照らす
-# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、pre-push が `.claude/skills/discord-notify/send-test.sh` を
-# `run_check` で走らせること、`.github/workflows/rust.yml` の harness ジョブで pre-push を
-# 走らせるステップの `env:` に
+# 呼び出しを持つこと、同じ判定表が本物のルートで自分の置き場の行の終わり方を照らす呼び出しを持つこと、
+# `harness/githooks/lib/skipped-case-lines-cases.sh` が本物のルートで飛ばしたケースの行の綴りを照らす
+# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
+# pre-push が `.claude/skills/discord-notify/send-test.sh` を `run_check` で走らせること、
+# `.github/workflows/rust.yml` の harness ジョブで pre-push を走らせるステップの `env:` に
 # `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
 # `.github/scripts/check-red-commits.sh` に `PRE_PUSH_REQUIRE_ALL_CASES` が無いこと。
 #
@@ -411,6 +412,10 @@ report yes "$(grep -qxF 'report_tables_fail_when_cases_lib_unreadable "$repo_roo
 self_location_cd_cases="$here/self-location-cd-cases.sh"
 report yes "$(grep -qE '^report_bare_cd_self_location "\$repo_root"([[:space:]]|$)' "$self_location_cd_cases" && echo yes || echo no)" \
   "self-location-cd-cases.sh が、本物のリポジトリのルートで自分の置き場を素の cd で解決する行を照らしている"
+
+# 同じ判定表が、本物のルートで自分の置き場の行の終わり方を照らす関数を呼んでいるか。
+report yes "$(grep -qE '^report_misended_self_location "\$repo_root"([[:space:]]|$)' "$self_location_cd_cases" && echo yes || echo no)" \
+  "self-location-cd-cases.sh が、本物のリポジトリのルートで自分の置き場の行の終わり方を照らしている"
 
 # skipped-case-lines-cases.sh が、本物のルートで飛ばしたケースの行の綴りを照らす関数を呼び、pre-push がそれを run_check で
 # 走らせているか。
