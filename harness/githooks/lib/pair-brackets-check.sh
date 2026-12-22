@@ -13,8 +13,8 @@
 # うち、`test-file-path.sh` の `is_crate_fixtures_path` に当たらないもの。字句は `rust-tokens.sh` の `rust_tokens_awk` で分ける
 # (doc・コメント・文字列・raw 文字列の中は字句にならない)。
 #
-# 読めない形: 違反の行の `読めない形(<形>)` の <形> は 文字 / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧(どの形を
-# どの行に出すかは `rust-tokens.sh` の冒頭の `rust_tokens_awk` と `rust_token_check_awk`)。
+# 読めない形: 違反の行の `読めない形(<形>)` の <形> は 文字 / shebang / 閉じない文字列かコメント / 閉じない括弧 / 余分な閉じ括弧
+# (どの形をどの行に出すかは `rust-tokens.sh` の冒頭の `rust_tokens_awk` と `rust_token_check_awk`)。
 #
 # 見ない形
 # - `<根>/crates` の外・`.rs` 以外のファイル・シンボリックリンク(`find -type f` は辿らない。`<根>/crates` の下のシンボリック
