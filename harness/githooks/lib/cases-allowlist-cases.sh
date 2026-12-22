@@ -2,7 +2,7 @@
 #
 # 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
 # ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)と、判定(`cases-allowlist.sh` の `decision_of`)が標準出力の空を
-# 0 バイトで読むかと、理由の行の全体の照らし方(`cases-allowlist.sh` の `reason_line_presence_of`)の判定表。
+# 0 バイトで読むかと、理由の行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)の判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -39,7 +39,7 @@
 # 標準出力が 0 バイトなら unavailable)。D1 の対照は U1(同じ理由を出し、標準出力へ何も出さなければ unavailable)。R1・R2 は
 # 空白だけも空と読まないことを照らす。D3・D4 は、NUL を取り込むときの bash の警告を捨てる。
 #
-# L1〜L5 は、理由の行の全体に当たる行が標準エラーにあるか(`cases-allowlist.sh` の `reason_line_presence_of`)を、標準エラーを
+# L1〜L5 は、理由の行の全体に当たる行が標準エラーにあるか(`cases-allowlist.sh` の `line_presence_of`)を、標準エラーを
 # 書いたファイルと理由の行を直接渡して照らす。標準エラーは `検査できない: 理由 A` と `検査できない: 理由 B` の 2 行。L1 は
 # 1 行目の全体を渡して `yes`。L2 は行頭を欠いた `理由 A`、L3 は行末を欠いた `検査できない: 理由`、L4 は 1 行目の `:` を
 # 正規表現で何にでも当たる `.` に変えた行を渡して、どれも `no`。L5 は U2・U3 と同じく、1 行でパイプの容量を超える理由の行を
@@ -183,19 +183,19 @@ report 'pass(出力あり)' "$(decision_of "$work/space-stdout" "$work/empty-std
 report unavailable "$(decision_of "$work/empty-stdout" "$work/reason-stderr" 2 '')" \
   'C2 2 を返し、理由を標準エラーへ出して標準出力が 0 バイトなら、判定を unavailable にする'
 
-report yes "$(reason_line_presence_of "$work/reason-stderr" '検査できない: 理由 A')" \
+report yes "$(line_presence_of "$work/reason-stderr" '検査できない: 理由 A')" \
   'L1 標準エラーに理由の行の全体に当たる行があれば yes'
 
-report no "$(reason_line_presence_of "$work/reason-stderr" '理由 A')" \
+report no "$(line_presence_of "$work/reason-stderr" '理由 A')" \
   'L2 標準エラーの行の行末にだけ当たる綴り(行頭を欠いた理由の行)なら no'
 
-report no "$(reason_line_presence_of "$work/reason-stderr" '検査できない: 理由')" \
+report no "$(line_presence_of "$work/reason-stderr" '検査できない: 理由')" \
   'L3 標準エラーの行の行頭にだけ当たる綴り(行末を欠いた理由の行)なら no'
 
-report no "$(reason_line_presence_of "$work/reason-stderr" '検査できない. 理由 A')" \
+report no "$(line_presence_of "$work/reason-stderr" '検査できない. 理由 A')" \
   'L4 正規表現の . を文字どおりに照らす(標準エラーの行の : に当てない)ので no'
 
-report unverifiable "$(with_unwritable_here_string reason_line_presence_of "$work/reason-stderr" "$(single_line_past_pipe_capacity '無い理由 A')")" \
+report unverifiable "$(with_unwritable_here_string line_presence_of "$work/reason-stderr" "$(single_line_past_pipe_capacity '無い理由 A')")" \
   'L5 照らす理由の行を here-string の一時ファイルに書けなければ unverifiable'
 
 fake_lib="$work/fake-lib"

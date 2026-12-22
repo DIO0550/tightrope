@@ -13,7 +13,7 @@
 #          (その形でなければ `?`)、denied は「日経っていない」で終わる行の版を名前の順に並べる
 #   2      `broken`。標準出力は照らさない。決められない側のケースは、要約が `broken` なら後ろに ` reason=<照らした結果>` を
 #          足す(`undecidable_summary_of`)。照らすのは、ケースごとに決めた理由の行の全体に当たる行が標準エラーにあるか
-#          (`cases-allowlist.sh` の `reason_line_presence_of`)で、あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
+#          (`cases-allowlist.sh` の `line_presence_of`)で、あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
 #   それ以外 `exit<N>`
 #
 # 偽の index と設定は、環境変数 `LOCK_PUBLISH_AGE_INDEX_URL`(sparse index の根)と
@@ -229,7 +229,7 @@ undecidable_summary_of_command() {
     printf '%s' "$summary"
     return 0
   fi
-  printf 'broken reason=%s' "$(reason_line_presence_of "$run_stderr" "$reason_line")"
+  printf 'broken reason=%s' "$(line_presence_of "$run_stderr" "$reason_line")"
 }
 
 # 検出器を走らせ(`run_detector`)、要約に理由の行を照らした結果を足して出す(`undecidable_summary_of_command`)。標準エラーは
