@@ -34,9 +34,9 @@
 #   `is_checked_file` の中)
 # - test-file-path-cases.sh: `awk_rs_files_under` の判定表。直に呼んで走らせ、連結した awk の関数はどれも呼ばない
 #
-# 読み込むと、`awk_rs_files_under` が使う隣の `root-directory.sh` も読み込む。読み込めなければ、そのパスを
-# `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、
-# 1 を受けた読み込む側が続けて出す)。
+# 読み込むと、`awk_rs_files_under` が使う隣の `root-directory.sh` も読み込む。この lib の置き場への `cd` に失敗したら、
+# 読み込まずに 1 を返す。読み込めなければ、そのパスを `<パス> を読み込めません` で標準エラーへ出して 1 を返す。この行は
+# `<検査の名前>: ` の頭を持たない(頭の付いた理由の行は、1 を受けた読み込む側が続けて出す)。
 #
 # Why(`is_test_file_path` の 1 つの一覧を、一覧から漏れたときと広げたときの倒れ方が違う使う側で使い回す。`rules/coding.md`
 # 「同じ一覧を、安全な倒れ方が違う 2 箇所で使い回さない」から外れる): 倒れ方は使う側ごとに違う(上の一覧の項)が、漏れて
@@ -46,7 +46,7 @@
 # 照らさないのに使い、式を広げると見逃しへ倒れ、狭めると照らすファイルが増える。式を直す先は「crate の結合テストが入力に
 # 使うファイルの置き場はどこか」の 1 つしかない。
 
-test_file_path_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+test_file_path_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
 . "$test_file_path_dir/root-directory.sh" ||
   { printf '%s を読み込めません\n' "$test_file_path_dir/root-directory.sh" >&2; return 1; }
 

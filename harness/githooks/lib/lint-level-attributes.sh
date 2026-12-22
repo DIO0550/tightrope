@@ -41,7 +41,7 @@
 # - 属性以外で lint の水準を変える経路。根の `[workspace.lints]` は workspace-lint-levels.sh が落とし、ほかの経路と
 #   それを扱う検査は workspace-lint-levels.sh の冒頭の「見ない形」
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "lint-level-attributes: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { printf 'lint-level-attributes: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
 reset_inherited_shell_state lint-level-attributes || exit 2
 set -uo pipefail
