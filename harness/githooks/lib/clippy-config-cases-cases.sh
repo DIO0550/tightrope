@@ -23,15 +23,14 @@
 # 使い方: bash harness/githooks/lib/clippy-config-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリに `harness/githooks/lib/clippy-config-cases.sh`・`.claude/hooks/lib/cases-report.sh`・
-# `.claude/hooks/lib/cases-fixtures.sh`・根の Cargo.toml / Cargo.lock / clippy.toml・crates/*/Cargo.toml と、crates/*/ の
-# clippy の設定ファイル(.clippy.toml・clippy.toml のうちあるもの)を元と同じ相対パスで写し、
-# `harness/githooks/lib/rust-checks.sh` の代わりに、clippy を走らせずに次の 3 組の見出しを一度に出して終了コード 0 で
-# 終わる偽物を置く。どの crate で走らせても同じものを出す。
+# 一時ディレクトリに `harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)・
+# 根の Cargo.toml / Cargo.lock / clippy.toml・crates/*/Cargo.toml と、crates/*/ の clippy の設定ファイル(.clippy.toml・
+# clippy.toml のうちあるもの)を元と同じ相対パスで写し、写した `harness/githooks/lib/rust-checks.sh` を、clippy を
+# 走らせずに次の 3 組の見出しを一度に出して終了コード 0 で終わる偽物で上書きする。どの crate で走らせても同じものを出す。
 #   clippy.toml を指す警告(T4 が数える)
 #   src/lib.rs を指す `error[E0425]`(T5 が数える)
 #   crates/infrastructure/src/probe_00.rs を指す禁止の見出し(I/O を持ってよい crate の T7 が数える)
-# 写しは 8 つで、写したものに次の手を加える。crate の設定ファイルは、`clippy-config-cases.sh` と同じ順(.clippy.toml、
+# 写しは 8 つで、写したものに次の手を加える。書き換える crate の設定ファイルは、`clippy-config-cases.sh` と同じ順(.clippy.toml、
 # clippy.toml)で元の crate にあるもののうち最初のもの(`crate_config_path_of`)を選び、写しの同じ名前のファイルへ書く。
 #   基本の写し                         presentation の設定ファイルから根の設定行 `allow-expect-in-tests = true` を抜く
 #   根の clippy.toml が無い写し         根の clippy.toml を消す
@@ -42,7 +41,7 @@
 #   domain の禁止の一覧が 1 項目欠けた写し domain の設定ファイルから禁止の一覧の項目の行 `  "std::fs::read",` を抜く
 #   domain の禁止の一覧に余分がある写し  domain の設定ファイルの禁止の一覧の項目の行 `  "std::fs::read",` の後ろに、probe の
 #                                      表に無い項目の行 `  "std::fs::read_extra_probe",` を足す
-#   domain の設定ファイルが無い写し      domain の設定ファイルを消す
+#   domain の設定ファイルが無い写し      domain の設定ファイル(.clippy.toml・clippy.toml のうちあるもの)をすべて消す
 # 写しの `clippy-config-cases.sh` を、表の 3 列目の組ごとに、その組の写しで、その組の偽のプログラムの置き場を PATH の先頭に
 # 足して 1 回だけ走らせる(標準エラーは捨てる)。置き場は一時ディレクトリの下に組ごとに分ける(置く補助は置き場の下の
 # 決まった名前のディレクトリに置くので、同じ置き場に同じプログラムを置くと、後に置いたものが先のものを上書きする)。
@@ -181,11 +180,10 @@ crate_config_path_of() {
 #
 # $1 写す先のツリー
 place_copy() {
-  local tree="$1" manifest crate name
-  mkdir -p "$tree/harness/githooks/lib" "$tree/.claude/hooks/lib" || return 1
-  cp "$repo_root/harness/githooks/lib/clippy-config-cases.sh" "$tree/harness/githooks/lib/" || return 1
-  cp "$repo_root/.claude/hooks/lib/cases-report.sh" "$repo_root/.claude/hooks/lib/cases-fixtures.sh" \
-    "$tree/.claude/hooks/lib/" || return 1
+  local tree="$1" dir manifest crate name
+  for dir in harness/githooks/lib .claude/hooks/lib; do
+    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
+  done
   cp "$repo_root/Cargo.toml" "$repo_root/Cargo.lock" "$repo_root/clippy.toml" "$tree/" || return 1
   for manifest in "$repo_root"/crates/*/Cargo.toml; do
     crate="$(basename "$(dirname "$manifest")")"
@@ -367,7 +365,9 @@ sed 's/^  "std::fs::read",$/&\
   "std::fs::read_extra_probe",/' "$domain_source_config" \
   >"$work/extra-listing-item/crates/domain/$domain_config_name" || exit 1
 place_copy "$work/no-crate-config" || exit 1
-rm "$work/no-crate-config/crates/domain/$domain_config_name" || exit 1
+for name in "${crate_config_names[@]}"; do
+  rm -f "$work/no-crate-config/crates/domain/$name" || exit 1
+done
 domain_config="$(CDPATH= cd -- "$work/copy/crates/domain" && pwd -P)/$domain_config_name" || exit 1
 printf 'probe\n' >"$work/grep-input" || exit 1
 repeated_lines_of 12 probe >"$work/wc-input" || exit 1
