@@ -27,6 +27,9 @@ repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)" || exit 1
 failed=0
 
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
+work="$(mktemp -d)" || exit 1
+export TMPDIR="$work"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # 問い合わせ結果を組み立てる。この PR が閉じる Issue(Issue ごとの状態と、その Issue を
 # 閉じる PR の逆向きの一覧を含む)と、他の open な PR の一覧を差し替える。
