@@ -120,7 +120,7 @@ missing_reasons_of() {
 #
 # $1 照らす出力(標準エラーか標準出力)を書いたファイル
 # $2 照らす行の全体(改行を含まない)
-reason_line_presence_of() {
+line_presence_of() {
   local missing
   if ! missing="$(missing_reasons_of "$1" "^$(literal_ere_of "$2")\$")"; then
     echo unverifiable
