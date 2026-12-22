@@ -214,6 +214,65 @@ run_case deny "$(expected_lines_of "$work/bom-shebang" 'a.rs:1: 読めない形(
   "1 行目の BOM の後ろの shebang も読めない形として落とす" \
   run_with_root "$work/bom-shebang"
 
+report deny "$(verdict_of why-indented a.rs $'fn f() {\n    /// Why: 理由\n    fn g() {}\n}\n')" \
+  "字下げした doc の Why: を落とす"
+report deny "$(verdict_of why-no-space a.rs $'///Why: 理由\nfn f() {}\n')" \
+  "/// の直後に空白の無い Why: を落とす"
+report deny "$(verdict_of why-full-width-colon a.rs $'/// Why：理由\nfn f() {}\n')" \
+  "全角の ： の Why も落とす"
+report deny "$(verdict_of why-half-width-parens-in-full-width a.rs $'/// Why not（`new()` で作る）: 理由\nfn f() {}\n')" \
+  "全角の括弧の中に半角の括弧がある Why not（..）: を落とす"
+report deny "$(verdict_of why-nested-full-width-parens a.rs $'/// Why not（A（B））: 理由\nfn f() {}\n')" \
+  "全角の括弧の中に全角の括弧がある Why not（..）: を落とす"
+report deny "$(verdict_of why-after-parens a.rs $'/// (注) Why: 理由\nfn f() {}\n')" \
+  "行頭の括弧の後ろの Why: を落とす"
+report deny "$(verdict_of why-space-before-colon a.rs $'/// Why : 理由\nfn f() {}\n')" \
+  "Why と : の間に空白があっても落とす"
+report deny "$(verdict_of why-after-rustc-whitespace a.rs "///${line_separator}"$'Why: 理由\nfn f() {}\n')" \
+  "/// の後ろに rustc が空白と読む ASCII 以外の字を挟んだ Why: を落とす"
+report deny "$(verdict_of why-no-space-in-block-doc a.rs $'/**Why: 理由 */\nfn f() {}\n')" \
+  "/** の直後に空白の無い Why: を落とす"
+report deny "$(verdict_of why-in-indented-block-doc a.rs $'impl S {\n    /**\n     * Why: 理由\n     */\n    fn f() {}\n}\n')" \
+  "字下げしたブロックの doc の行頭の * の後ろの Why: を落とす"
+report deny "$(verdict_of why-colon-at-line-end a.rs $'/**\nWhy:\n理由\n*/\nfn f() {}\n')" \
+  "ブロックの doc の中の、: で終わる行の Why: を落とす"
+report deny "$(verdict_of why-in-second-doc a.rs $'/** 距離。 */ /// Why: 理由\nfn f() {}\n')" \
+  "同じ行でブロックの doc の後ろにある doc の Why: を落とす"
+report pass "$(verdict_of two-docs-on-line a.rs $'/** 距離。 */ /// 単位はメートル。\nfn f() {}\n')" \
+  "1 行に doc が 2 つ並んでいても通す"
+report pass "$(verdict_of why-in-mid-sentence a.rs $'/// 見出しの Why: は書かない。\nfn f() {}\n')" \
+  "doc の行の途中の Why: は拾わない"
+report pass "$(verdict_of code-after-block-doc a.rs $'m!((/** Why (a */ b): u8);\n')" \
+  "ブロックの doc を閉じた後ろのコードを doc の中身と読まない"
+report pass "$(verdict_of block-doc-only a.rs $'/*! 語彙。 */\n/** 距離。\n * Why という語を含む説明。\n */\nfn f() {}\n')" \
+  "ブロックの doc だけのファイルは通す"
+report pass "$(verdict_of markers-in-literals a.rs $'pub const S: &[&str] = &["/* a */", r"// b", "\\\\"];\npub const C: char = \'"\';\npub const D: &str = "// c";\n')" \
+  "1 行で閉じる文字列の中の /* と // を拾わず、文字の中の二重引用符を文字列の開きと読まない"
+report pass "$(verdict_of crlf-doc a.rs $'/// 距離。\r\n///\r\nfn f() {}\r\n')" \
+  "改行が CRLF の doc だけのファイルは通す"
+report pass "$(verdict_of inner-attribute a.rs $'#![allow(dead_code)]\nfn f() {}\n')" \
+  "1 行目の内側の属性を shebang と読まない"
+report pass "$(verdict_of inner-attribute-after-space a.rs $'#! [allow(dead_code)]\nfn f() {}\n')" \
+  "1 行目の #! と [ の間に空白がある内側の属性を shebang と読まない"
+report pass "$(verdict_of inner-attribute-after-tab a.rs $'#!\t[allow(dead_code)]\nfn f() {}\n')" \
+  "1 行目の #! と [ の間にタブがある内側の属性を shebang と読まない"
+report pass "$(verdict_of outer-attribute a.rs $'#[derive(Debug)]\npub struct A;\n')" \
+  "1 行目の外側の属性を shebang と読まない"
+place_files "$work/shebang-with-bracket" a.rs $'#!/x [ "\n// 理由 "\nfn f() {}\n' || exit 1
+run_case deny "$(expected_lines_of "$work/shebang-with-bracket" 'a.rs:1: 読めない形(shebang)' 'a.rs:2: // 理由 "')" \
+  "1 行目の shebang の途中に [ があっても、内側の属性と読まない" \
+  run_with_root "$work/shebang-with-bracket"
+report deny "$(verdict_of dir-ending-with-fixtures myfixtures/a.rs $'// 理由\n')" \
+  "名前が fixtures で終わるだけのディレクトリの下は見る"
+report deny "$(verdict_of file-named-fixtures src/fixtures.rs $'// 理由\n')" \
+  "fixtures.rs という名前のファイルは見る"
+
+place_files "$work/neighbor" a.rs $'fn f() {}\n' || exit 1
+for neighbor in inherited-shell-state.sh test-file-path.sh rust-lexical.sh rust-tokens.sh; do
+  run_without_neighbor_case "$neighbor" \
+    "隣の $neighbor を読み込めなければ、そのことを出して検査できない" "$work/neighbor" || exit 1
+done
+
 mkdir -p "$work/scan-fails"
 printf 'fn f() {}\n' >"$work/scan-fails/a.rs"
 failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1

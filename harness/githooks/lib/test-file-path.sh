@@ -23,6 +23,8 @@
 #   広げると照らすファイルが減るが、テストのパスに当たる mod(外側の inline の mod の段を含めて決める)に `#[cfg(test)]` を
 #   求めるので、照らさないファイルは test のビルドにしか入らない
 # - lint-level-attributes.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` だけ
+# - comment-style.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` だけ。根は `crates` と限らないので、`fixtures/` の
+#   下かは自分の式で決める
 # - macro-rules.sh: `awk_rs_files_under` で走らせ、呼ぶのは `relative_path_of` だけ
 # - cargo-config-keys.sh: 呼ぶのは `relative_path_of` だけ。`*.rs` ではなく `.cargo/config*` を読むので、
 #   `awk_rs_files_under` を使わずに find を自前で持つ
