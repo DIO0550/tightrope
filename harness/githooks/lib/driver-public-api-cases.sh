@@ -1564,6 +1564,24 @@ else
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 fi
 
+place_tree || exit 1
+place_case <<<'pub extern "C" fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D137 ABI が文字列の、可視性の付いた extern の fn(pub extern "C" fn f() -> std::fs::File { loop {} })は ABI を飛ばして pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern r#"C"# fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D138 ABI が # を挟む raw 文字列の、可視性の付いた extern の fn(pub extern r#"C"# fn f() -> std::fs::File { loop {} })は ABI を飛ばして pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'D139 ABI の無い、可視性の付いた extern の fn(pub extern fn f() -> std::fs::File { loop {} })は extern を修飾子と読んで pub な fn と読み、戻り値の std::fs::File を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -2884,32 +2902,32 @@ run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:5: std::
 
 place_tree || exit 1
 place_case <<<"unsafe extern 'C' { fn f(); }" || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  "R217 ABI の位置が文字の extern(unsafe extern 'C' { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す" \
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  "R217 ABI の位置が文字の extern(unsafe extern 'C' { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)・(項目でない字句 {)を出す" \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<"unsafe extern b'C' { fn f(); }" || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  "R218 ABI の位置がバイト文字の extern(unsafe extern b'C' { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す" \
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  "R218 ABI の位置がバイト文字の extern(unsafe extern b'C' { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)・(項目でない字句 {)を出す" \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern C { fn f(); }' || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 C)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
-  'R219 ABI の位置が識別子の extern(unsafe extern C { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 C)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
+  'R219 ABI の位置が識別子の extern(unsafe extern C { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 C)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern STR { fn f(); }' || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
-  'R220 ABI の位置が文字列の綴りと同じ識別子の extern(unsafe extern STR { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
+  'R220 ABI の位置が文字列の綴りと同じ識別子の extern(unsafe extern STR { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<"unsafe extern 'STR { fn f(); }" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
-  "R221 ABI の位置が文字列の綴りと同じライフタイムの extern(unsafe extern 'STR { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)・(項目でない字句 {)を出す" \
+  "R221 ABI の位置が文字列の綴りと同じライフタイムの extern(unsafe extern 'STR { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)・(項目でない字句 {)を出す" \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -3338,38 +3356,38 @@ run_case deny "$r1:2: 読めない形(項目でない字句 )" \
 
 place_tree || exit 1
 place_case <<<'unsafe extern b"C" { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R292 ABI の位置がバイト文字列の extern(unsafe extern b"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R292 ABI の位置がバイト文字列の extern(unsafe extern b"C" { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern c"C" { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R293 ABI の位置が C 文字列の extern(unsafe extern c"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R293 ABI の位置が C 文字列の extern(unsafe extern c"C" { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern br"C" { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R294 ABI の位置が raw のバイト文字列の extern(unsafe extern br"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R294 ABI の位置が raw のバイト文字列の extern(unsafe extern br"C" { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern cr"C" { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R295 ABI の位置が raw の C 文字列の extern(unsafe extern cr"C" { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R295 ABI の位置が raw の C 文字列の extern(unsafe extern cr"C" { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern br#"C"# { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R296 ABI の位置が # を挟む raw のバイト文字列の extern(unsafe extern br#"C"# { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R296 ABI の位置が # を挟む raw のバイト文字列の extern(unsafe extern br#"C"# { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<<'unsafe extern cr#"C"# { fn f(); }' || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 {)" \
-  'R297 ABI の位置が # を挟む raw の C 文字列の extern(unsafe extern cr#"C"# { fn f(); })は extern のブロックと読まず、読めない形(項目でない字句 {)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)"$'\n'"$r1:1: 読めない形(項目でない字句 {)" \
+  'R297 ABI の位置が # を挟む raw の C 文字列の extern(unsafe extern cr#"C"# { fn f(); })は extern のブロックとも extern の修飾子とも読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)・(項目でない字句 {)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -3382,6 +3400,90 @@ place_tree || exit 1
 printf 'pub fn f() -> impl b"x" { loop {} }\npub fn g() -> dyn c"x" { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: impl BSTR"$'\n'"$r1:2: dyn CSTR" \
   'R299 impl・dyn の後ろのバイト文字列・C 文字列(pub fn f() -> impl b"x" { loop {} }<改行>pub fn g() -> dyn c"x" { loop {} })は、impl BSTR と dyn CSTR を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"extern 'C' fn f() {}" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R300 ABI の位置が文字の extern の fn(extern 'C' fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"extern b'C' fn f() {}" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R301 ABI の位置がバイト文字の extern の fn(extern b'C' fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern b"C" fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R302 ABI の位置がバイト文字列の extern の fn(extern b"C" fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern c"C" fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R303 ABI の位置が C 文字列の extern の fn(extern c"C" fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern br"C" fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R304 ABI の位置が raw のバイト文字列の extern の fn(extern br"C" fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern cr"C" fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R305 ABI の位置が raw の C 文字列の extern の fn(extern cr"C" fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern br#"C"# fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R306 ABI の位置が # を挟む raw のバイト文字列の extern の fn(extern br#"C"# fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 BSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'extern cr#"C"# fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R307 ABI の位置が # を挟む raw の C 文字列の extern の fn(extern cr#"C"# fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CSTR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"pub extern 'C' fn f() -> std::fs::File { loop {} }" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R308 可視性の付いた、ABI の位置が文字の extern の fn(pub extern 'C' fn f() -> std::fs::File { loop {} })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)の 2 行だけを出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'unsafe extern STR fn f() {}' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R309 ABI の位置が文字列の綴りと同じ識別子の extern の fn(unsafe extern STR fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"unsafe extern 'STR fn f() {}" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 STR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R310 ABI の位置が文字列の綴りと同じライフタイムの extern の fn(unsafe extern 'STR fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 STR)・(項目でない字句 extern)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub extern C fn f() -> std::fs::File { loop {} }' || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 C)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  'R311 可視性の付いた、ABI の位置が識別子の extern の fn(pub extern C fn f() -> std::fs::File { loop {} })は extern の修飾子と読まず、読めない形(項目でない字句 C)・(項目でない字句 extern)の 2 行だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"const extern 'C' fn f() {}" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R312 const の付いた、ABI の位置が文字の extern の fn(const extern 'C' fn f() {})は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<"pub mod m { pub(crate) extern 'C' fn f() -> std::fs::File { loop {} } }" || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 CHAR)"$'\n'"$r1:1: 読めない形(項目でない字句 extern)" \
+  "R313 inline の mod の本体の、範囲を限った可視性の付いた、ABI の位置が文字の extern の fn(pub mod m { pub(crate) extern 'C' fn f() -> std::fs::File { loop {} } })は extern の修飾子と読まず、読めない形(項目でない字句 CHAR)・(項目でない字句 extern)の 2 行だけを出す" \
   run_with_root "$tree"
 
 # 検査できない

@@ -94,6 +94,10 @@
 #   挟んだ後ろが `{` のもの。ABI の文字列は、`rust-tokens.sh` の字句の種類が S で綴りが STR のもの(文字・バイト文字の CHAR、
 #   バイト文字列の BSTR、C 文字列の CSTR と、識別子の `STR`・`r#STR`、ライフタイムの `'STR` は含まない)。ブロックが pub /
 #   pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
+# - 項目の位置の extern の修飾子(`extern "C" fn`)の ABI として飛ばすのも、上の ABI の文字列だけ。`extern` の後ろに ABI の
+#   文字列でも `fn` でもない字句が来ると(extern のブロックと `extern crate` を除く)、`extern` を修飾子と読まず項目でない字句
+#   として出す(`extern 'C' fn f() {}` は CHAR と extern)。ファイル・inline の mod の項目の並びの pub な extern の fn は戻り値を
+#   出さず、この 2 行だけを出す(impl・trait の中は照らす項目なので戻り値も出す)
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
@@ -220,8 +224,6 @@
 #   rustc が受け付けない形)
 # - 可視性の `pub(…)` の括弧の中の、doc コメントでない字句(内側・外側の属性を含む。`pub(in #![a] crate) fn f() {}`・
 #   `pub(in #[a] crate) fn f() {}`。rustc が受け付けない形)
-# - ABI の位置の、後ろが `fn` の文字・バイト文字・バイト文字列・C 文字列(`extern 'C' fn f() {}`。rustc が ABI に受け付けるのは
-#   文字列・raw 文字列だけ)は、extern の修飾子の ABI と読む
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -427,9 +429,8 @@ done <<<"$exposable_spellings"
 #   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
-# - `is_abi_string(k)`: 字句の列の k の字句が、ABI の文字列として飛ばす字句か(字句の種類 `tkind` が S で綴り `tok` が STR)。
-#   `extern_block_body_at` が `extern` の次の字句に使う。extern の修飾子の ABI を見る側(`is_extern_qualifier` が `extern` の
-#   次の字句を見るところと、`skip_qualifiers` が飛ばすところ)は種類 S だけを見て、これを使わない
+# - `is_abi_string(k)`: 字句の列の k の字句が、冒頭の ABI の文字列か。`extern_block_body_at`・`is_extern_qualifier`・
+#   `skip_qualifiers` が `extern` の次の字句を ABI と読むかに使う
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -639,7 +640,7 @@ function extern_block_body_at(k,   b) {
 function is_extern_qualifier(k) {
   if (tok[k] != "extern") return 0
   if (extern_block_body_at(k)) return 0
-  return tkind[k + 1] == "S" || tok[k + 1] == "fn"
+  return is_abi_string(k + 1) || tok[k + 1] == "fn"
 }
 function skip_qualifiers(k) {
   while (1) {
@@ -648,7 +649,7 @@ function skip_qualifiers(k) {
     if (is_const_qualifier(k)) { k++; continue }
     if (!is_extern_qualifier(k)) return k
     k++
-    if (tkind[k] == "S") k++
+    if (is_abi_string(k)) k++
   }
 }
 function parse_header(k, checked, stops,   g, e) {
