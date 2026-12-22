@@ -24,8 +24,6 @@ resolve_script="$here/resolve.sh"
 source "$here/../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
-isolate_git_env
-
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 

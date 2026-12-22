@@ -22,8 +22,6 @@ repo_root="$(cd "$here/../../.." && pwd)"
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 
-isolate_git_env
-
 real_crate_names="$(
   for manifest in "$repo_root"/crates/*/Cargo.toml; do
     [ -f "$manifest" ] && basename "$(dirname "$manifest")"
