@@ -123,6 +123,7 @@
 #   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること。
 #   OV5 は、先のケースの行と後のケースの行を 1 行ずつ含み、パイプの容量を超える出力を、here-string の一時ファイルを書けない状態
 #   (`cases-fixtures.sh` の `with_unwritable_here_string`)で渡すと、`出力を読めない` になること
+#   OV6 は、空の出力を渡すと、`出力を読めない` ではなく `<先のケース名>: 該当 0 行` になること
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -213,6 +214,7 @@ output_of_copy() {
 # 写しの判定表の出力で、先のケースを報告した行が後のケースを報告した行より前にあれば `yes`、後ろにあれば `no` を出す。
 # ケースを報告した行は `cases-fixtures.sh` の `is_report_line_of_case` が選ぶ行で、どちらかのケースを報告した行がちょうど 1 行で
 # なければ `<ケース名>: 該当 <選んだ行数> 行` を出す(先のケースから見る)。
+# here-string の一時ファイルを書けずに出力を読めなければ `出力を読めない` を出す。空の出力は `<先のケース名>: 該当 0 行` になる。
 #
 # $1 写しの判定表の出力
 # $2 先のケース名
@@ -224,6 +226,7 @@ reported_before_of() {
     is_report_line_of_case "$line" "$earlier" && earlier_numbers+=("$number")
     is_report_line_of_case "$line" "$later" && later_numbers+=("$number")
   done <<<"$output"
+  [ "$number" -gt 0 ] || { echo 出力を読めない; return 0; }
   if [ "${#earlier_numbers[@]}" -ne 1 ]; then
     printf '%s: 該当 %s 行\n' "$earlier" "${#earlier_numbers[@]}"
     return 0
@@ -294,6 +297,7 @@ done <<'UNDECIDABLE'
 8|C16 引数が 3 つなら、標準エラーに使い方を出して、pre-push を走らせずに止まる
 9|L21 範囲のコミットを git log で辿れなければ、標準エラーに理由を出して止まる
 10|L22 浅いクローンかの git の答えが true でも false でもなければ、浅いクローンと読まずに、標準エラーに読めない理由を出して止まる
+11|L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -482,5 +486,7 @@ report '後のケース: 該当 2 行' \
 unreadable_output="$(printf '%s\n' "$earlier_report_line" "$later_report_line"; lines_past_pipe_capacity '埋め草の行')"
 report 出力を読めない "$(with_unwritable_here_string reported_before_of "$unreadable_output" 先のケース 後のケース)" \
   "OV5 reported_before_of は、here-string の一時ファイルを書けず出力を読めなければ、該当の行数を答えずに 出力を読めない を出す"
+report '先のケース: 該当 0 行' "$(reported_before_of '' 先のケース 後のケース)" \
+  "OV6 reported_before_of は、空の出力では、出力を読めない とせずに、先のケースの該当が 0 行だと出す"
 
 exit "$cases_failed"

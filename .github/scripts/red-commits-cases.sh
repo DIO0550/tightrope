@@ -20,6 +20,7 @@
 #   `failing_program_path_prefix_in`)
 # - L22: `--is-shallow-repository` を含むなら、`--is-shallow-repository` を出して 0 で終わる。`git rev-parse` は知らない
 #   オプションをそのまま出して 0 で終わるので、`--is-shallow-repository` を知らない git と同じ答えになる
+# - L23: `--is-shallow-repository` を含むなら、`false` の 1 行を出してから 2 で落ちる(`failing_program_path_prefix_in`)
 #
 # L19・L20・C19・C20 は、受け継いだシェルの状態の下で拾い方・確かめ方を走らせる。L19・C19 は、`lib/usage.sh` を除いた写しの根
 # (`place_scripts_without_usage`)で、受け継がない側と `SHELLOPTS=posix` を受け継いだ側のどちらも 127 で終わり、標準エラーの最後の
@@ -339,6 +340,15 @@ reason_on_stderr="$(line_presence_of "$pick_stderr" \
   'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L22 浅いクローンかの git の答えが true でも false でもなければ、浅いクローンと読まずに、標準エラーに読めない理由を出して止まる"
+
+failing_shallow_git_prefix="$(failing_program_path_prefix_in "$work/fakes/l23" false git --is-shallow-repository)" || exit 1
+start_repo l23
+commit_with_message "$(message_of red 'TDD: red')"
+pick_summary="$(PATH="$failing_shallow_git_prefix$PATH" pick_summary_of main pr)"
+reason_on_stderr="$(line_presence_of "$pick_stderr" \
+  'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる"
 
 # --- 確かめ方(check-red-commits.sh) ---
 
