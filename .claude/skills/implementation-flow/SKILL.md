@@ -325,7 +325,22 @@ Issue: #<番号>
 
    ```bash
    git diff -U0 <第 1 工程のコミット> -- crates Cargo.toml .github/workflows harness/githooks/pre-push \
-     | grep -E '^-.*(#\[cfg\(test\)\]|#\[test\]|mod tests|mod [a-z0-9_]+;|-cases\.sh|-test\.sh|\[\[test\]\])'
+     | grep -E '^-.*(#\[cfg\(test\)\]|#\[test\]|mod tests|mod [a-z0-9_]+;|-cases\.sh|-test\.sh|rust-checks\.sh test|\[\[test\]\])'
+   ```
+
+   続けて、main で通るテストの名前のうち、作業ツリーで通らなくなったものを出す。`cargo test` の引数・`Cargo.toml` の
+   target の設定・`#![cfg(..)]` で外す形は、消した行に出ない。比べる元は第 1 工程のコミットにしない(Red はテストが
+   落ちるかコンパイルが通らず、名前がそろわない)。計画に書いた移動・改名・削除の旧い名前は、出ても外れとしない
+
+   ```bash
+   base="$(mktemp -d)"
+   git archive "$(git merge-base origin/main HEAD)" | tar -x -C "$base"
+   (cd "$base" && CARGO_TARGET_DIR="$base/target" bash harness/githooks/lib/rust-checks.sh test) >"$base/before" 2>/dev/null ||
+     echo "基準のテストが通らないので比べられない"
+   ok_tests_of() { grep '^test .* \.\.\. ok$' "$1" | sort; }
+   bash harness/githooks/lib/rust-checks.sh test >"$base/after" 2>/dev/null
+   comm -23 <(ok_tests_of "$base/before") <(ok_tests_of "$base/after")
+   rm -rf "$base"
    ```
 
 ## フェーズ 6: 実装の検証(観点別のレビューエージェント)

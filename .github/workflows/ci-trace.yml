@@ -8,15 +8,16 @@
 #      -d @otlp-trace.json でそのまま取り込める)
 #
 # timeout-minutes の決め方(.github/workflows のジョブに置く上限はすべてこれで決める):
-# - 範囲はそのワークフローの直近 100 回の成功した run。物差しはジョブごとの所要で、jobs の API
+# - 範囲はそのワークフローの直近 100 回の成功した run。所要が差分で変わり、直近 100 回にその仕事をした run が無いことがある
+#   ジョブ(mutants.yml・lock-publish-age.yml)は、成功したすべての run。物差しはジョブごとの所要で、jobs の API
 #   (repos/<owner>/<repo>/actions/runs/<run>/jobs)の completed_at - started_at
 # - 所要の最大を 1.5 倍し、スクリプトが設計上わざと待つ時間(再試行・反映待ちの sleep)の最大を足して、5 分単位に切り上げる
 # - 切られたら、ジョブの注釈 `exceeded the maximum execution time` で concurrency の取り消し(どちらも cancelled)と
 #   見分ける。pre-push を走らせるジョブでは、ログの最後の `pre-push: <名前>` の行で止まった検査を特定する。
 #   止まらなくなったのでなく遅いだけのときだけ、同じ決め方で上げる
 # - 所要を大きく変える変更(検査や重い段を足すなど)は、その PR で上限を見直す
-# - 余裕が最も小さく最初に切られうるのは、pre-push を 2 回走らせる TDD Red(red-commits.yml)のジョブ
-# - 例外: mutants.yml にはまだ置いていない(上限の決め方は未決で、別に決める)
+# - mutants.yml では、`cargo mutants` のステップまで進んでいて、そのログに `Unmutated baseline` の行が無ければ、
+#   変異前の木で止まっている
 name: CI Trace
 
 on:
