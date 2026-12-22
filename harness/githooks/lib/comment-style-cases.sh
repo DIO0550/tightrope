@@ -226,11 +226,19 @@ place_files "$work/bom-shebang" a.rs "${bom}"$'#!/x "\n// 理由 "\nfn f() {}\n'
 run_case deny "$(expected_lines_of "$work/bom-shebang" 'a.rs:1: 読めない形(shebang)' 'a.rs:2: // 理由 "')" \
   "1 行目の BOM の後ろの shebang も読めない形として落とす" \
   run_with_root "$work/bom-shebang"
+# ファイルを読む順は決まっていないので、どちらが先でも前のファイルの最後の行のコメントの持ち越しが出るように、2 つとも同じ形にする。
+place_files "$work/shebang-after-comment" a.rs $'#!/x\nfn f() {}\n// a\n' b.rs $'#!/x\nfn f() {}\n// b\n' || exit 1
+run_case deny "$(expected_lines_of "$work/shebang-after-comment" 'a.rs:1: 読めない形(shebang)' 'a.rs:3: // a' \
+  'b.rs:1: 読めない形(shebang)' 'b.rs:3: // b')" \
+  "前のファイルの最後の行のコメントを、次のファイルの 1 行目の shebang の行の報告へ持ち越さない" \
+  run_with_root "$work/shebang-after-comment"
 
 run_suffixed_literal_case suffixed-string '"a"' 1 \
   "文字列の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
 run_suffixed_literal_case suffixed-string-two-letters '"a"b' 1 \
   "文字列の直後の br を最後の字まで接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+run_suffixed_literal_case suffixed-string-c '"a"c' 1 \
+  "文字列の直後の cr を最後の字まで接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
 run_suffixed_literal_case suffixed-raw-string 'r"a"' 1 \
   "raw 文字列の直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
 run_suffixed_literal_case suffixed-char "'a'" 1 \
@@ -243,6 +251,10 @@ run_suffixed_literal_case suffixed-multiline-string $'"a\nb"' 2 \
   "複数行の文字列の閉じの直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
 run_suffixed_literal_case suffixed-multiline-raw-string $'r"a\nb"' 2 \
   "複数行の raw 文字列の閉じの直後の r を接尾辞と読み、後ろの通常のコメントを落とす" || exit 1
+report deny "$(verdict_of line-comment-after-escaped-char a.rs $'const A: char = \'\\n\'// 理由\n;\n')" \
+  "エスケープの文字の閉じの直後の通常のコメントを落とす"
+report deny "$(verdict_of line-comment-after-symbol-char a.rs $'const A: char = \'+\'// 理由\n;\n')" \
+  "識別子の字でない文字の閉じの直後の通常のコメントを落とす"
 
 report deny "$(verdict_of why-indented a.rs $'fn f() {\n    /// Why: 理由\n    fn g() {}\n}\n')" \
   "字下げした doc の Why: を落とす"
@@ -284,6 +296,8 @@ report pass "$(verdict_of inner-attribute a.rs $'#![allow(dead_code)]\nfn f() {}
   "1 行目の内側の属性を shebang と読まない"
 report pass "$(verdict_of inner-attribute-after-space a.rs $'#! [allow(dead_code)]\nfn f() {}\n')" \
   "1 行目の #! と [ の間に空白がある内側の属性を shebang と読まない"
+report pass "$(verdict_of inner-attribute-after-two-spaces a.rs $'#!  [allow(dead_code)]\nfn f() {}\n')" \
+  "1 行目の #! と [ の間に空白が 2 つある内側の属性を shebang と読まない"
 report pass "$(verdict_of inner-attribute-after-tab a.rs $'#!\t[allow(dead_code)]\nfn f() {}\n')" \
   "1 行目の #! と [ の間にタブがある内側の属性を shebang と読まない"
 report pass "$(verdict_of outer-attribute a.rs $'#[derive(Debug)]\npub struct A;\n')" \
@@ -292,6 +306,14 @@ place_files "$work/shebang-with-bracket" a.rs $'#!/x [ "\n// 理由 "\nfn f() {}
 run_case deny "$(expected_lines_of "$work/shebang-with-bracket" 'a.rs:1: 読めない形(shebang)' 'a.rs:2: // 理由 "')" \
   "1 行目の shebang の途中に [ があっても、内側の属性と読まない" \
   run_with_root "$work/shebang-with-bracket"
+place_files "$work/newline-before-bracket" a.rs $'#!\n[allow(dead_code)]\nfn f() {}\n' || exit 1
+run_case deny "$(expected_lines_of "$work/newline-before-bracket" 'a.rs:1: 読めない形(shebang)')" \
+  "1 行目の #! と [ の間に改行を挟んだものも shebang と読む" \
+  run_with_root "$work/newline-before-bracket"
+place_files "$work/comment-before-bracket" a.rs $'#!/* c */[allow(dead_code)]\nfn f() {}\n' || exit 1
+run_case deny "$(expected_lines_of "$work/comment-before-bracket" 'a.rs:1: 読めない形(shebang)')" \
+  "1 行目の #! と [ の間にコメントを挟んだものも shebang と読む" \
+  run_with_root "$work/comment-before-bracket"
 report deny "$(verdict_of dir-ending-with-fixtures myfixtures/a.rs $'// 理由\n')" \
   "名前が fixtures で終わるだけのディレクトリの下は見る"
 report deny "$(verdict_of file-named-fixtures src/fixtures.rs $'// 理由\n')" \
