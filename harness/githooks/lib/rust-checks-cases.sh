@@ -7,8 +7,8 @@
 #   pass / exit=<n>   検査の終了コードが 0 なら `pass`、0 以外ならその終了コード
 #   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
-#   hint / hint(行が違う) / -  `resolve.sh` を含む行が、標準エラーの案内の行(`locked_hint_line_of`)1 行だけなら `hint`、
-#                     どちらの出力にも無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml を
+#   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行(`locked_hint_line_of`)1 行だけなら
+#                     `hint`、どちらの出力にも無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml を
 #                     `--manifest-path` で名指しするもの(R10・R11 だけは `--manifest-path` の無いもの)
 # 例外は 10 個。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
 # 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
@@ -92,13 +92,14 @@ locked_hint_line_of() {
   printf 'rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace%s で入れてください\n' "${1:+ --manifest-path $1}"
 }
 
-# `run_check_in_crate` がクレートの親に残した検査の出力を渡した案内の行と照らし、冒頭の要約の 4 つ目の欄(`hint` の欄)の値を出す。
+# `run_check_in_crate` がクレートの親に残した検査の出力の、`harness/deps/resolve.sh` を含む行を渡した案内の行と照らし、冒頭の要約の
+# 4 つ目の欄(`hint` の欄)の値を出す。
 #
 # $1 クレートのディレクトリ
 # $2 案内の行の全体(改行を含まない)
 hint_state_of() {
   local mentions
-  mentions="$(grep -HF resolve.sh "$1/../stdout" "$1/../stderr")"
+  mentions="$(grep -HF harness/deps/resolve.sh "$1/../stdout" "$1/../stderr")"
   case "$mentions" in
     '') echo - ;;
     "$1/../stderr:$2") echo hint ;;
@@ -278,9 +279,9 @@ r11_failing_path_prefix="$(failing_program_path_prefix "$work/r11" cargo locate-
 r11_locate_project_status="$work/r11/locate-project-status"
 echo 起動されていない >"$r11_locate_project_status" || exit 1
 place_program "$work/r11/recording-cargo-bin/cargo" <<EOF || exit 1
-"${r11_failing_path_prefix%:}/cargo" "\$@"
+$(printf '%q' "${r11_failing_path_prefix%:}/cargo") "\$@"
 status=\$?
-[ "\$1" != locate-project ] || echo "exit=\$status" >"$r11_locate_project_status"
+[ "\$1" != locate-project ] || echo "exit=\$status" >$(printf '%q' "$r11_locate_project_status")
 exit "\$status"
 EOF
 report exit=101:kept:locked:hint \
