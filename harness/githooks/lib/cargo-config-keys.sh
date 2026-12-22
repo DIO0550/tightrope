@@ -20,7 +20,7 @@
 # git を使わず作業ツリーを `find` で読むので、追跡していないファイルも commit 前の変更も読む。
 # 検査できないときは、理由を `cargo-config-keys: <理由>` で標準エラーへ出して exit 2。理由は
 # 隣の `root-directory.sh` か `test-file-path.sh` を読み込めない / 許したキーと値の表 `allowed_keys` を読めない /
-# <根> がディレクトリでない / 走査(find か awk)に失敗した /
+# <根> がディレクトリでない / 走査(find・sh・awk)に失敗した /
 # 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)、のどれか。
 #
 # 拾う行
@@ -207,14 +207,17 @@ if [ ! -d "$root" ]; then
   exit_unavailable "$root はディレクトリではありません"
 fi
 
+# awk のプログラムは環境変数で渡す。find の引数に置くと、プログラムが `{}` を含むときに、`{}` を 2 つ以上持つ
+# `-exec … {} +` として find が失敗する。
 found="$(
   export ALLOWED_KEYS="$allowed_keys" MAX_DAYS_DIGITS="$max_days_digits" HEADER_PATTERN="$header_pattern" \
-    KEY_LINE_PATTERN="$key_line_pattern" LC_ALL=C
+    KEY_LINE_PATTERN="$key_line_pattern" LC_ALL=C \
+    SYMLINK_PROGRAM="$test_file_path_awk$symlink_awk" FOUND_PROGRAM="$test_file_path_awk$found_awk"
   with_root_as_cwd "$root" find . \( -path ./target -o -path ./.git \) -prune -o \
     -type l \( -name .cargo -o -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
-    -exec awk "$test_file_path_awk$symlink_awk" {} + -o \
+    -exec sh -c 'exec awk "$SYMLINK_PROGRAM" "$@"' sh {} + -o \
     -type f \( -path '*/.cargo/config' -o -path '*/.cargo/config.toml' \) \
-    -exec awk "$test_file_path_awk$found_awk" {} +
+    -exec sh -c 'exec awk "$FOUND_PROGRAM" "$@"' sh {} +
 )"
 scan_status=$?
 if [ "$scan_status" -ne 0 ]; then

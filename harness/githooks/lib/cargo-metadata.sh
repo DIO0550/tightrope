@@ -35,13 +35,13 @@ cwd_manifest_path() {
 # `<workspace の根>/Cargo.toml` を渡した `cargo metadata --no-deps` の出力を、標準出力へ出す。根の Cargo.toml は
 # `root-directory.sh` の `with_root_as_cwd` で根へ移った中で `cwd_manifest_path` が出す物理のパスで渡し、cargo は
 # カレントディレクトリのまま走らせる。
-# cargo の標準エラーは、cargo が落ちたときだけ出す。
-# 検査できなかったとき: jq が無い / 根に移れない / cargo の標準エラーを受ける一時ファイルを作れない / cargo metadata が落ちた。
+# cargo の標準エラーは、cargo が落ちたときだけ出す。一時ファイルを作らないので、途中で止められても残るものが無い。
+# 検査できなかったとき: jq が無い / 根に移れない / cargo metadata が落ちた。
 #
 # $1 workspace の根
 # $2 理由の頭(呼ぶ検査の名前)
 cargo_metadata_of() {
-  local root="$1" prefix="$2" manifest cargo_errors metadata cargo_status
+  local root="$1" prefix="$2" manifest metadata
   if ! command -v jq >/dev/null 2>&1; then
     echo "$prefix: jq が無いので検査できません" >&2
     return 2
@@ -52,22 +52,15 @@ cargo_metadata_of() {
     return 2
   }
 
-  cargo_errors="$(mktemp)" || {
-    echo "$prefix: cargo の標準エラーを受ける一時ファイルを作れません" >&2
-    return 2
-  }
-
-  metadata="$(cargo metadata --no-deps --format-version 1 --locked --offline \
-    --manifest-path "$manifest" 2>"$cargo_errors")"
-  cargo_status=$?
-  if [ "$cargo_status" -ne 0 ]; then
+  metadata="$(
+    { cargo_errors="$(cargo metadata --no-deps --format-version 1 --locked --offline \
+      --manifest-path "$manifest" 2>&1 >&3 3>&-)"; } 3>&1
+    cargo_status=$?
+    [ "$cargo_status" -ne 0 ] || exit 0
     printf '%s: %s/Cargo.toml の cargo metadata が落ちました(終了コード %s)\n' "$prefix" "$root" "$cargo_status" >&2
-    cat "$cargo_errors" >&2
-    rm -f "$cargo_errors"
-    return 2
-  fi
-
-  rm -f "$cargo_errors"
+    [ -z "$cargo_errors" ] || printf '%s\n' "$cargo_errors" >&2
+    exit 2
+  )" || return 2
   printf '%s\n' "$metadata"
 }
 
