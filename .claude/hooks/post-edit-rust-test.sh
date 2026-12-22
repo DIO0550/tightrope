@@ -10,7 +10,7 @@
 set -euo pipefail
 unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
 
-here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 hook="$here/post-edit-rust.sh"
 source "$here/lib/cases-fixtures.sh"
 workspace="$(make_crate_workdir)"

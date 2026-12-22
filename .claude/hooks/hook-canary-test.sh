@@ -9,7 +9,7 @@
 # 使い方: bash .claude/hooks/hook-canary-test.sh
 set -euo pipefail
 
-hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/hook-canary.sh"
+hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/hook-canary.sh" || exit 1
 bash_path="$(command -v bash)"
 source "${hook%/*}/lib/cases-fixtures.sh"
 workspace="$(mktemp -d)"

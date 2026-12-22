@@ -66,7 +66,7 @@
 
 check_name=chained-conditions
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "chained-conditions: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { printf '%s: %s を読み込めません\n' "$check_name" "$here/inherited-shell-state.sh" >&2; exit 2; }
 reset_inherited_shell_state chained-conditions || exit 2
 set -uo pipefail

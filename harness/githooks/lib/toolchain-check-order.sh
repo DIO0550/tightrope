@@ -51,7 +51,7 @@
 #   `run.working-directory`)。ステップの `shell:` / `working-directory:` は許可しないキーなので、そのステップを検査と数えない
 # - ジョブの `if:` / `continue-on-error:` とワークフローの `on:`(toolchain の検査に限らず、すべての検査を外す形)
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "toolchain-check-order: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { printf 'toolchain-check-order: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
 reset_inherited_shell_state toolchain-check-order || exit 2
 set -uo pipefail

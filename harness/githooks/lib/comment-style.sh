@@ -30,7 +30,7 @@
 # Why(`rust-tokens.sh` の骨組み `rust_token_check_awk` を連結しない): 骨組みは出すパスの頭が `crates/` に決まっていて、渡された
 # <根> を出せず、この検査が見ない括弧の対の報告も出す。
 
-here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || { echo "comment-style: 自分の置き場を解決できない" >&2; exit 2; }
 command . "$here/inherited-shell-state.sh" || { printf 'comment-style: %s を読み込めません\n' "$here/inherited-shell-state.sh" >&2; exit 2; }
 reset_inherited_shell_state comment-style || exit 2
 set -uo pipefail

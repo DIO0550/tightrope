@@ -8,7 +8,7 @@
 # 使い方: bash .claude/hooks/wire-githooks-test.sh
 set -euo pipefail
 
-hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/wire-githooks.sh"
+hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/wire-githooks.sh" || exit 1
 set_hooks_path="${hook%/*}/../../harness/githooks/set-hooks-path.sh"
 source "${hook%/*}/lib/cases-fixtures.sh"
 workspace="$(mktemp -d)"
