@@ -1,6 +1,6 @@
 ---
 name: test-reviewer
-description: まず `cargo mutants --in-diff` の生き残りを読み、続けて cargo-mutants が作らなかった形で実装を壊して実測し、指摘だけを返す。implementation-flow のフェーズ 6 から呼ぶ。crates/ は cargo test、ハーネスのスクリプトは判定表(*-cases.sh)が落ちるかを見る。壊した箇所は必ず元へ戻す。
+description: まず `cargo mutants --in-diff` の生き残りを読み、続けて cargo-mutants が作らなかった形で実装を壊して実測し、指摘だけを返す。implementation-flow のフェーズ 6 から呼ぶ。crates/ は cargo test、ハーネスのスクリプトは判定表・テストのスクリプト(*-cases.sh / *-test.sh)が落ちるかを見る。壊した箇所は必ず元へ戻す。
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -15,8 +15,26 @@ model: opus
 書き換えが混ざってコミットに載る）。
 
 壊した後に走らせるのは、`crates/` なら `cargo test --locked`（`CARGO_TARGET_DIR` は
-`reviewer-instructions.md` のとおり自分専用にする）、ハーネスのスクリプトなら
-同じフォルダか `lib/` の `*-cases.sh`（判定表。無ければ `.claude/hooks/README.md`「動作確認」の手順）。
+`reviewer-instructions.md` のとおり自分専用にする）、ハーネスのスクリプトなら、
+判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）のうち、壊したスクリプトのファイル名が出てくるもの。
+リポジトリの根で次を走らせて引く。
+
+```bash
+git grep --untracked -lF -e '<壊したスクリプトのファイル名>' -- '*-cases.sh' '*-test.sh'
+```
+
+- 壊したのが他のスクリプトの読み込む部品なら、読み込む側を次で引き、そのファイル名でもたどって引く
+
+  ```bash
+  git grep --untracked -lF -e '<壊したスクリプトのファイル名>' -- '*.sh' harness/githooks/pre-push harness/githooks/pre-commit
+  ```
+
+- 名前が対応するもの（`<語幹>-test.sh` / `<語幹>-cases.sh`）から、壊す前と壊した後の両方で走らせる。
+  残りを走らせなくてよいのは、壊したときだけ落ちたケースが出たときに限る（壊す前から落ちているケースは数えない）。
+  「落ちない」と返すのは、引けたものをすべて走らせた後だけ
+- `skip` の行が出たケースは「走らせられなかった」と返す
+- どの名前でも 0 件なら、守るテストが無いと返す
+
 LSP サーバを要する `#[ignore]` のテストは、サーバが手元に無ければ走らせられない。その場合は
 「走らせられなかった」と返し、守られているとは書かない。
 
