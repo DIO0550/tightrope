@@ -37,7 +37,7 @@ report() {
     return 0
   fi
 
-  echo "FAIL ${name}: ${reason}"
+  failed_test_line_of "$name" "$reason"
   if [ -n "$output" ]; then
     printf '%s\n' "$output" | sed 's/^/     | /'
   fi
