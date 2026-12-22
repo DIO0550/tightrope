@@ -169,6 +169,10 @@
 #   あることを見る(Y21)
 # - Y16: プログラムが無ければ `add_lines_after_shebang` は何も置かずに、包みを置いたツリーに包みが無ければ
 #   `place_wrapper_copy_over_argument_printing_fake_detector` は、それぞれ 1 を返す
+# - Y22・Y23: `place_wrapper_copy_over_argument_printing_fake_detector` は、偽の検出器を既に置いた写す先へ、包みの無いツリーから
+#   置くと 1 を返し(Y22。同じ写す先への 1 回目は包みのあるツリーから置いて 0)、PATH の先頭に失敗する `tail`
+#   (`failing_program_path_prefix`)を足して、置いた偽の検出器に行を足せなくすると 1 を返す(Y23。Y22 の 1 回目と同じツリーの同じ包みを、
+#   別の写す先へ置く)
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -1341,5 +1345,25 @@ argued_missing_summary="$(wrapper_with_arguments_summary_of moved_wrap_target_of
   .github/scripts/absent.sh 3 '' "$argued_fake_text" "${argued_fake_lines[@]}" 2>/dev/null)" || argued_missing_status=$?
 report '終了コード 1・出したもの ' "終了コード $argued_missing_status・出したもの $argued_missing_summary" \
   "Y20 wrapper_with_arguments_summary_of は、包みを置いたツリーに包みが無ければ、標準出力へ何も出さずに 1 を返す(Y15 が対照)"
+
+first_placement_status=0
+place_wrapper_copy_over_argument_printing_fake_detector moved_wrap_target_of "$wrapping/capturing" "$wrapping/placed-twice" \
+  .github/scripts/wrapper.sh 3 || first_placement_status=$?
+mkdir -p "$wrapping/without-wrapper" || exit 1
+second_placement_status=0
+place_wrapper_copy_over_argument_printing_fake_detector moved_wrap_target_of "$wrapping/without-wrapper" "$wrapping/placed-twice" \
+  .github/scripts/wrapper.sh 3 2>/dev/null || second_placement_status=$?
+report '1 回目 0・2 回目 1' "1 回目 $first_placement_status・2 回目 $second_placement_status" \
+  "Y22 place_wrapper_copy_over_argument_printing_fake_detector は、偽の検出器を既に置いた写す先へ置くときも、包みを置いたツリーに包みが無ければ 1 を返す(1 回目が対照)"
+
+failing_tail_prefix="$(failing_program_path_prefix "$wrapping" tail)" || exit 1
+unadded_lines_status=0
+(
+  PATH="$failing_tail_prefix$PATH"
+  place_wrapper_copy_over_argument_printing_fake_detector moved_wrap_target_of "$wrapping/capturing" "$wrapping/unadded-lines-fake" \
+    .github/scripts/wrapper.sh 3
+) 2>/dev/null || unadded_lines_status=$?
+report 1 "$unadded_lines_status" \
+  "Y23 place_wrapper_copy_over_argument_printing_fake_detector は、偽の検出器を置いた後に tail が失敗して行を足せなければ 1 を返す(Y22 の 1 回目が対照)"
 
 exit "$cases_failed"
