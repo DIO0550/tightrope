@@ -18,7 +18,8 @@
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
 # 移動して包みを置く `place_renamed_wrapper`・`place_moved_wrappers` と、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を
-# 置く `place_wrapper_copy_over_fake_detector` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
+# 置く `place_wrapper_copy_over_fake_detector` と、その偽の検出器のシェバンの次に行を足す
+# `place_wrapper_copy_over_fake_detector_with_added_lines` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
 # `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
 # `stderr_capturing_head_lines_of` と、
@@ -1248,19 +1249,17 @@ place_errors_after_separator_wrapper() {
     'printf '"'"'%s'"'"' "$errors"' 'exit "$status"' | place_program "$1"
 }
 
-# 包みを置いたツリーから写す先のツリーへ、`moved_wrap_target_of` を渡した `place_wrapper_copy_over_fake_detector` で包みを写して
-# 偽の検出器を置き、その偽の検出器を、`fake_detector_stdout_line` を標準出力へ出してから `fake_detector_lines` を標準エラーへ
-# 出して 3 で終わるものに置き換える。写せない・置けなければ 1 を返す。
+# 包みを置いたツリーから写す先のツリーへ、`moved_wrap_target_of` を渡した
+# `place_wrapper_copy_over_fake_detector_with_added_lines` で包みを写して偽の検出器を置き、その偽の検出器を、
+# `fake_detector_stdout_line` を標準出力へ出してから `fake_detector_lines` を標準エラーへ出して 3 で終わるものにする。
+# 写せない・置けなければ 1 を返す。
 #
 # $1 包みを置いたツリー
 # $2 写す先のツリー
 # $3 包みの根からのパス
 place_wrapper_copy_over_stdout_line_fake_detector() {
-  local fake stderr_program
-  place_wrapper_copy_over_fake_detector moved_wrap_target_of "$1" "$2" "$3" 3 "${fake_detector_lines[@]}" || return 1
-  fake="$2/$(moved_wrap_target_of "$3")"
-  stderr_program="$(tail -n +2 -- "$fake")" || return 1
-  printf 'printf '"'"'%%s\\n'"'"' %q\n%s\n' "$fake_detector_stdout_line" "$stderr_program" | place_program "$fake"
+  printf 'printf '"'"'%%s\\n'"'"' %q\n' "$fake_detector_stdout_line" |
+    place_wrapper_copy_over_fake_detector_with_added_lines moved_wrap_target_of "$1" "$2" "$3" 3 "${fake_detector_lines[@]}"
 }
 
 # 包みを置いたツリーから写す先のツリーへ `place_wrapper_copy_over_fake_detector` で包みを写して 3 で終わる偽の検出器を置き、

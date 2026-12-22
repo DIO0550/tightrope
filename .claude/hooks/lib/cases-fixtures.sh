@@ -32,8 +32,9 @@
 # 標準エラーへ出して渡した終了コードで終わるプログラムを置くもの、置いてあるプログラムのシェバンの次に行を足すもの、渡した
 # プログラムを渡した引数で走らせるプログラムを置くもの、プログラムの標準出力か標準エラーを渡した行の並びと照らすもの、
 # 写したツリーの検出器を改名するか兄弟のディレクトリへ移して包みを置くものと、改名した・移した検出器の位置(包みが走らせる位置)を
-# 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くものと、その偽の検出器を受け取った引数も標準出力へ出すものに
-# するものと、包みをその偽の検出器の上で引数付きで走らせて標準出力と標準エラーを照らすもの、
+# 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くものと、その偽の検出器のシェバンの次に行を足すものと、
+# その偽の検出器を受け取った引数も標準出力へ出すものにするものと、包みをその偽の検出器の上で引数付きで走らせて標準出力と
+# 標準エラーを照らすもの、
 # 包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
 # 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばした
 # ケースの行を出すものと、判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、
@@ -1006,16 +1007,24 @@ place_wrapper_copy_over_fake_detector() {
   place_program_with_stderr_lines "$to/$target" "$status" "$@"
 }
 
-# `place_wrapper_copy_over_fake_detector` で包みを写して偽の検出器を置き、その偽の検出器を、受け取った引数の数と引数を 1 行ずつ
-# 標準出力へ出してから、渡した行を標準エラーへ出して渡した終了コードで終わるものにする。写せない(包みを置いたツリーに包みが
-# 無いときを含む)・置けなければ 1 を返す。
+# `place_wrapper_copy_over_fake_detector` で包みを写して偽の検出器を置き、その偽の検出器のシェバンの次に、標準入力から読んだ行を
+# `add_lines_after_shebang` で足す。写せない(包みを置いたツリーに包みが無いときを含む)・置けない・足せなければ 1 を返す。
 #
 # $1.. `place_wrapper_copy_over_fake_detector` に渡す引数
-place_wrapper_copy_over_argument_printing_fake_detector() {
+place_wrapper_copy_over_fake_detector_with_added_lines() {
   local target_of="$1" to="$3" wrapper="$4" target
   place_wrapper_copy_over_fake_detector "$@" || return 1
   target="$("$target_of" "$wrapper")" || return 1
-  add_lines_after_shebang "$to/$target" <<<'printf '"'"'%s\n'"'"' "$#" "$@"'
+  add_lines_after_shebang "$to/$target"
+}
+
+# `place_wrapper_copy_over_fake_detector_with_added_lines` で包みを写して偽の検出器を置き、その偽の検出器を、受け取った引数の数と
+# 引数を 1 行ずつ標準出力へ出してから、渡した行を標準エラーへ出して渡した終了コードで終わるものにする。写せない(包みを置いた
+# ツリーに包みが無いときを含む)・置けなければ 1 を返す。
+#
+# $1.. `place_wrapper_copy_over_fake_detector` に渡す引数
+place_wrapper_copy_over_argument_printing_fake_detector() {
+  place_wrapper_copy_over_fake_detector_with_added_lines "$@" <<<'printf '"'"'%s\n'"'"' "$#" "$@"'
 }
 
 # `printf` の書式文字列として読むと、字のままと違うものになる行。`wrapper_with_arguments_summary_of` の偽の検出器の行に混ぜると、
