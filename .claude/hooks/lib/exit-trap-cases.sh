@@ -90,6 +90,11 @@
 # - R1: 本物の根で `report_unguarded_exit_traps` を呼ぶ(`*.sh` ごとに 1 行)
 # - D1: 判定表・テストのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
 # - D2: ほかのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
+# - D3: 名前で振り分ける関数に、判定表の名前の無いファイルを渡すと 0 以外を返す
+# - D4: 名前で振り分ける関数に、ほかのスクリプトの名前の無いファイルを渡すと 0 以外を返す
+# - D5: 無いファイルのパスだけを出して 0 で終わる偽の `find` の下で `report_unguarded_exit_traps` を呼ぶと NG になる
+# - D6: 許す形の判定表だけを置いた根で、一覧を出してから 2 で終わる偽の `find`(`cases-fixtures.sh` の
+#   `listed_then_failing_find_path_prefix_of`)の下で `report_unguarded_exit_traps` を呼ぶと NG になる
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -666,6 +671,12 @@ exit_trap_fixture_line_of() {
     body-rm) printf '%s\n' '  rm -rf "$work"' ;;
     cd-root-then-rm) spelled_out '@trap@ '\''cd /; rm -rf "$work"'\'' EXIT' ;;
     inline-ignore-after-cd) spelled_out 'cd "$work" && @trap@ '\''@trap@ "" INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-default-int) spelled_out '@trap@ '\''@trap@ - INT; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-term) spelled_out '@trap@ '\''@trap@ "" TERM; rm -rf "$work"'\'' EXIT' ;;
+    inline-ignore-background) spelled_out '@trap@ '\''@trap@ "" INT & rm -rf "$work"; :'\'' EXIT' ;;
+    inline-ignore-quoted-restore) spelled_out '@trap@ '\''@trap@ "" INT; '\''\'\'''\''@trap@'\''\'\'''\'' - INT; rm -rf "$work"'\'' EXIT' ;;
+    term-then-direct) spelled_out '@trap@ '\'':'\'' TERM; @trap@ '\''rm -rf "$work"'\'' EXIT' ;;
+    direct-tab) spelled_out '@trap@'$'\t'\''rm -rf "$work"'\'' EXIT' ;;
     *) return 1 ;;
   esac
 }
@@ -749,6 +760,13 @@ NG lib/script.sh:3|T45 ほかのスクリプトの、判定表・テストのス
 NG lib/script.sh:3|T46 ほかのスクリプトの、ヒアドキュメントの中の rm を直に呼ぶ @trap@ も NG|lib/script.sh=heredoc-open,direct,heredoc-close
 NG lib/script.sh:4|T47 ほかのスクリプトの、コメント行(字下げしたものも)の @trap@ は報告しない|lib/script.sh=comment,comment-indented,direct
 NG lib/script.sh:3|T48 ほかのスクリプトの、SIGINT を無視した後に、名前が @trap@ で終わる別のコマンドを呼ぶ文字列を渡す @trap@ は報告しない|lib/script.sh=inline-ignore-other-word,direct
+NG lib/script.sh:2|T49 ほかのスクリプトの、最初で SIGINT を無視せずに @trap@ - INT で既定に戻す文字列を渡す @trap@ は NG|lib/script.sh=inline-default-int
+NG lib/script.sh:2|T50 ほかのスクリプトの、最初で SIGINT でなく SIGTERM を無視する文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-term
+NG lib/script.sh:2|T51 ほかのスクリプトの、最初の @trap@ "" INT を & でバックグラウンドに回す文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-background
+NG lib/script.sh:2|T52 ほかのスクリプトの、SIGINT を無視した後に、単引用符で囲んだ @trap@ で戻す文字列を渡す @trap@ は NG|lib/script.sh=inline-ignore-quoted-restore
+NG a-cases.sh:2 lib/script.sh:2|T53 EXIT 以外のシグナルの @trap@ と同じ行に続けた、rm を直に呼ぶ @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=term-then-direct lib/script.sh=term-then-direct
+NG lib/script.sh:2|T54 語 @trap@ の後をタブで空けた、rm を直に呼ぶ @trap@ は NG|lib/script.sh=direct-tab
+NG lib/cases-lib.sh:3|T55 名前に cases を含んでも -cases.sh で終わらないスクリプトは、ほかのスクリプトの規則で照らす|lib/cases-lib.sh=inline-ignore,direct
 EXIT_TRAP_CASES
 report_cases_ran EXIT_TRAP_CASES "$cases_before"
 
@@ -789,5 +807,31 @@ report "0 以外" "$missing_status" "D1 無いファイルを渡すと、判定�
 missing_status="0"
 unguarded_other_script_exit_trap_lines_of "$work/missing.sh" >/dev/null 2>&1 || missing_status="0 以外"
 report "0 以外" "$missing_status" "D2 無いファイルを渡すと、ほかのスクリプトを照らす関数が 0 以外を返す"
+
+missing_status="0"
+exit_trap_violations_of "$work/missing-cases.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D3 判定表の名前の無いファイルを渡すと、名前で振り分ける関数が 0 以外を返す"
+
+missing_status="0"
+exit_trap_violations_of "$work/missing.sh" >/dev/null 2>&1 || missing_status="0 以外"
+report "0 以外" "$missing_status" "D4 ほかのスクリプトの名前の無いファイルを渡すと、名前で振り分ける関数が 0 以外を返す"
+
+unreadable_root="$work/unreadable"
+unreadable_decision="偽の find を置けなかった"
+if place_program "$work/missing-listing-bin/find" <<<"printf '%s\n' $(printf '%q' "$unreadable_root/missing.sh")"; then
+  unreadable_decision="$(PATH="$work/missing-listing-bin:$PATH" reporting_verdict_of report_unguarded_exit_traps \
+    "$unreadable_root" D5 2>/dev/null)"
+fi
+report NG "$unreadable_decision" "D5 一覧にあるファイルを読めないと、許す形でない行が無いとは読まずに NG にする"
+
+listed_root="$work/listed"
+listed_decision="置くものを置けなかった"
+if place_exit_trap_scripts "a-cases.sh=fixtures,helper" "$listed_root"; then
+  listed_decision="偽の find を置けなかった"
+  if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+    listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_unguarded_exit_traps "$listed_root" D6)"
+  fi
+fi
+report NG "$listed_decision" "D6 find が一覧を出してから 0 以外で終わると、許す形の判定表だけの根でも NG にする"
 
 exit "$cases_failed"
