@@ -85,8 +85,9 @@
 #   飛ばしたことの行を出して 0 で終わり(P6)、オプションの名前が空なら何も出さずに標準エラーへ出して 2 を返す(P7。
 #   `skipped_cases_result_of`)
 # - T1〜T5: `failed_test_line_of` は `FAIL <ケース名>: <理由>` の 1 行を出して 0 で終わり(T1)、理由を省く(T2)・空で渡す(T3)と
-#   `FAIL <ケース名>` の 1 行を出す。ケース名と理由の `%` とバックスラッシュ(T4)・理由の改行(T5)はそのまま出す。行末の改行まで
-#   照らし、この表の標準出力に行頭が `FAIL` の行を出さないため、出したものの改行を `|` に直して照らす
+#   `FAIL <ケース名>` の 1 行を出す。ケース名と理由の `%` とバックスラッシュ(T4)・ケース名と理由の改行とケース名の連続した
+#   空白(T5)はそのまま出す。行末の改行まで照らし、この表の標準出力に行頭が `FAIL` の行を出さないため、出したものの改行を `|` に
+#   直して照らす
 # - W1〜W7・W9: `framed_stderr_summary_of` に、標準エラーへ決まった中身を出して決まった終了コードで終わる偽の包みと検出器
 #   (`place_stderr_program`・`place_stderr_text_program`。置くのは `place_program_with_stderr_lines`・
 #   `place_program_with_stderr_text`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
@@ -625,9 +626,9 @@ report 'FAIL T3対象|' "$(failed_test_line_of T3対象 '' | tr '\n' '|')" \
   "T3 failed_test_line_of は、理由が空なら、省いたときと同じ形の行を出す"
 report 'FAIL T4%s\n対象: 「%d\t」が無い|' "$(failed_test_line_of 'T4%s\n対象' '「%d\t」が無い' | tr '\n' '|')" \
   "T4 failed_test_line_of は、ケース名と理由の % とバックスラッシュを文字どおりに出す"
-report 'FAIL T5対象: 理由の 1 行目|理由の 2 行目|' \
-  "$(failed_test_line_of T5対象 $'理由の 1 行目\n理由の 2 行目' | tr '\n' '|')" \
-  "T5 failed_test_line_of は、理由の改行をそのまま出し、続きを次の行に分ける"
+report 'FAIL T5  対象|名前の続き: 理由の 1 行目|理由の 2 行目|' \
+  "$(failed_test_line_of $'T5  対象\n名前の続き' $'理由の 1 行目\n理由の 2 行目' | tr '\n' '|')" \
+  "T5 failed_test_line_of は、ケース名の連続した空白と、ケース名と理由の改行をそのまま出し、改行の続きを次の行に分ける"
 
 
 # 前後に文字を付ける包みの標準エラーを照らす
