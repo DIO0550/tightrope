@@ -6,13 +6,14 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 7 つ見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 8 つ見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
 # `harness/githooks/lib/self-location-cd-cases.sh` が本物のルートで自分の置き場を素の `cd` で解決する行を照らす
 # 呼び出しを持つこと、`harness/githooks/lib/skipped-case-lines-cases.sh` が本物のルートで飛ばしたケースの行の綴りを照らす
-# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、`.github/workflows/rust.yml` の harness ジョブで pre-push を
+# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、pre-push が `.claude/skills/discord-notify/send-test.sh` を
+# `run_check` で走らせること、`.github/workflows/rust.yml` の harness ジョブで pre-push を
 # 走らせるステップの `env:` に
 # `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
 # `.github/scripts/check-red-commits.sh` に `PRE_PUSH_REQUIRE_ALL_CASES` が無いこと。
@@ -417,6 +418,11 @@ skipped_case_lines_cases="$here/skipped-case-lines-cases.sh"
 report "yes|yes" \
   "$(grep -qE '^report_stray_skip_lines "\$repo_root"([[:space:]]|$)' "$skipped_case_lines_cases" && echo yes || echo no)|$(grep -qE '^run_check "[^"]+" bash harness/githooks/lib/skipped-case-lines-cases\.sh$' "$here/../pre-push" && echo yes || echo no)" \
   "W1 skipped-case-lines-cases.sh が本物のリポジトリのルートで飛ばしたケースの行の綴りを照らし、pre-push がそれを run_check で走らせている"
+
+# pre-push が、discord-notify の send-test.sh を run_check で走らせているか。テストのスクリプト(`*-test.sh`)が pre-push から走るかを
+# まとめて照らす検査が無いので、ここで名指しにする。
+report yes "$(grep -qE '^run_check "[^"]+" bash \.claude/skills/discord-notify/send-test\.sh$' "$here/../pre-push" && echo yes || echo no)" \
+  "W2 pre-push が、discord-notify の send-test.sh を run_check で走らせている"
 
 # rust.yml のジョブ `harness` で `bash harness/githooks/pre-push` を走らせるステップのうち、`env:` に
 # `PRE_PUSH_REQUIRE_ALL: "1"` と `PRE_PUSH_REQUIRE_ALL_CASES: "1"` を並べて持つものの数を出す。
