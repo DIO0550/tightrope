@@ -280,9 +280,9 @@ run_past_capacity_table_case() {
   run_past_capacity_rows_case "$rows" "$repeated" "$table" "$reason" "$label" "$copy" "$root" "$@"
 }
 
-# 検査のスクリプト(`script`)の写しを、同じディレクトリの `*.sh` ごと置き(`script_copy_of`)、写しの隣のファイルの
-# `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を、元の隣のファイルの表の中身(`cases-fixtures.sh` の
-# `heredoc_of`)を `cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返したものに置き換えて
+# 検査のスクリプト(`script`)の写しを、同じディレクトリの、実体が通常のファイルの `*.sh` ごと置き(`script_copy_of`)、
+# 写しの隣のファイルの `<名前>="$(cat <<'<名前>'` で始まるヒアドキュメントの表の中身を、元の隣のファイルの表の
+# 中身(`cases-fixtures.sh` の `heredoc_of`)を `cases-fixtures.sh` の `rows_repeated_past_pipe_capacity_of` で繰り返したものに置き換えて
 # (`place_script_with_heredoc_body`)、写しのパスを出す。繰り返した後の表の中身は、写しの隣のファイルから `heredoc_of` で
 # 読める。`cases-fixtures.sh` を source した後に呼ぶ。元の表の中身を読めない(空のときも)・写しを置けないときは、何も出さずに
 # 1 を返す。

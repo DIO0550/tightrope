@@ -14,10 +14,10 @@
 # 出るかまで照らす(`cases-allowlist.sh` の `run_unavailable_case`)。U12・U13 は、標準出力が空のファイルで、標準エラーがちょうど
 # 理由の 1 行だけかまで照らす(`run_sole_reason_case`)。M1・M2 は見ない形で、何も報告されない(`miss`)ことを照らす。
 # 走らせ方の例外は次のとおり。E6 は別のディレクトリから相対の根を渡し、E10 は `./` を付けずに根の親を `CDPATH` に入れて
-# 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き、pre-push と同じく根をカレントにして
-# 根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの `spawn_places`・
-# `non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。U5b は
-# U5 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
+# 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の、実体が通常のファイルの `*.sh` ごと置き、pre-push と
+# 同じく根をカレントにして根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの
+# `spawn_places`・`non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。
+# U5b は U5 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U6・U7・U9 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `listed-place.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 # U10・U11 は、検査の写しの `spawn_places`・`non_spawning_thread_items` の中身をパイプの容量を超えるまで繰り返し(`cases-fixtures.sh` の
@@ -26,14 +26,14 @@
 # `run_past_capacity_rows_case` の doc に書く)。
 # U12・U13 は domain の `clippy.toml` を消した根で、検査の写しを一時ファイルを書けなくして(`cases-fixtures.sh` の
 # `run_with_unwritable_temp_files`)呼ぶ。U12 の写しは、隣の `io-places.sh` の `io_places` の中身をパイプの容量を超えるまで繰り返した
-# もの(`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)、U13 の写しは隣の `*.sh` を元のまま写したもの
-# (`script_copy_of`)。U12 は、一時ファイルを書けない bash で、検査の `spawn_places`・`non_spawning_thread_items` の中身の
-# here-string が通り、繰り返した後の `io_places` の中身の here-string が落ちることを先に確かめ、U13 は、同じ bash で
-# `spawn_places`・`non_spawning_thread_items` の中身の here-string が通ることを先に確かめ(どの表もヒアドキュメントだが、
-# 一時ファイルを書けない bash でヒアドキュメントと here-string が落ちる大きさの境目は同じ)、成り立たなければ飛ばしたことを
-# `skip` の行で出す。
-# U14 は、隣の `*.sh` ごと置いた検査の写し(`script_copy_of`)から `io-places.sh` だけを消し、D1 と同じ木(違反を 1 つ持つ)の
-# 根を渡して呼ぶ。
+# もの(`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)、U13 の写しは、隣の、実体が通常のファイルの
+# `*.sh` を元のまま写したもの(`script_copy_of`)。U12 は、一時ファイルを書けない bash で、検査の
+# `spawn_places`・`non_spawning_thread_items` の中身の here-string が通り、繰り返した後の `io_places` の中身の here-string が
+# 落ちることを先に確かめ、U13 は、同じ bash で `spawn_places`・`non_spawning_thread_items` の中身の here-string が通ることを
+# 先に確かめ(どの表もヒアドキュメントだが、一時ファイルを書けない bash でヒアドキュメントと here-string が落ちる大きさの
+# 境目は同じ)、成り立たなければ飛ばしたことを `skip` の行で出す。
+# U14 は、隣の、実体が通常のファイルの `*.sh` ごと置いた検査の写し(`script_copy_of`)から `io-places.sh` だけを消し、
+# D1 と同じ木(違反を 1 つ持つ)の根を渡して呼ぶ。
 #
 # 使い方: bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
