@@ -27,9 +27,9 @@
 # サブシェルで呼ぶので、この表の `cases_failed`・`cases_reported` は変わらない。この表の標準出力に行頭が `NG` の行が出ると、
 # この表自身の食い違いと見分けられないので、その行を期待に含めて照らすときは行を `|` でつなぐ。
 #
-# テストのスクリプト(`*-test.sh`)が食い違ったケースに出す行(行頭が `FAIL`)は、共有の作る側が無く各スクリプトが自前で
-# 出すので、その綴りを写したスタブで流す。この表の標準出力に行頭が `FAIL` の行が出ると pre-push がこの表を失敗に数えるので、
-# その行を期待に含めて照らすときも行を `|` でつなぐ。
+# `.claude/hooks` の `*-test.sh` が食い違ったケースに出す行(行頭が `FAIL`)も、作る側(`.claude/hooks/lib/cases-fixtures.sh` の
+# `failed_test_line_of`)に作らせて流す。作る側が出さない綴り(`FAIL` だけの行・`FAILED`・小文字の `fail` など)はスタブに直に書く。
+# この表の標準出力に行頭が `FAIL` の行が出ると pre-push がこの表を失敗に数えるので、その行を期待に含めて照らすときも行を `|` でつなぐ。
 #
 # 使い方: bash harness/githooks/lib/check-tally-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -118,8 +118,9 @@ stub_skip_and_failed_case() { printf '%s\n%s\n' "$skipped_case_line" "$failed_ca
 literal_lines_with_failed_case="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_case_line")"
 stub_literal_lines_with_failed_case() { printf '%s\n' "$literal_lines_with_failed_case"; }
 
-# テストのスクリプトがケースの期待と実際が食い違ったときに出す行と、それを 1 件数えたときに出す行。
-failed_test_line='FAIL T2: 終了コードが 0 ではなく 1'
+# `.claude/hooks` の `*-test.sh` がケースの期待と実際が食い違ったときに出す行と、理由を付けずに出す行と、1 件数えたときに出す行。
+failed_test_line="$(failed_test_line_of T2 '終了コードが 0 ではなく 1')"
+failed_test_line_without_reason="$(failed_test_line_of '整形した結果がファイルに書き戻されている')"
 failed_test_message='pre-push: テスト は行頭が FAIL の行が 1 件あるため、終了コードによらず失敗に数えます'
 
 stub_failed_test_then_pass() { printf '%s\n' 'ok   T1' "$failed_test_line" '     | stderr の行'; }
@@ -128,7 +129,7 @@ stub_failed_test_without_newline() { printf 'ok   T1\n%s' "$failed_test_line"; }
 stub_bare_fail_and_tab_fail() { printf 'FAIL\nFAIL\tT3: 終了コードが 0 ではなく 1\n'; }
 stub_fail_inside_other_words() {
   printf '%s\n' 'ok   FAIL: 対照の理由 L1' 'ok   T6 got=FAIL' 'FAILED' 'FAIL: T4' " $failed_test_line" 'fail T5' \
-    'test result: FAILED. 0 passed; 1 failed' 'FAIL 整形した結果がファイルに書き戻されている' "$failed_test_line"
+    'test result: FAILED. 0 passed; 1 failed' "$failed_test_line_without_reason" "$failed_test_line"
 }
 stub_fail_in_mixed_case_then_pass() { printf '%s\n' 'fail T5' 'Fail T6' 'ok   T1'; }
 stub_failed_test_then_fail() { printf '%s\n' "$failed_test_line"; return 1; }

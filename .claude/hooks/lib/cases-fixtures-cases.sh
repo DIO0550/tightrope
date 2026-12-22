@@ -7,7 +7,8 @@
 # 根の下の `*.sh` を並べる `shell_scripts_of` と、既定の `set +o` の出力から `SHELLOPTS` に並べるオプションの並びを組む
 # `raised_set_options_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
 # 付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばした
-# ケースの行を出す `report_skipped_bashopts_cases` と、標準エラーの行を書き換える
+# ケースの行を出す `report_skipped_bashopts_cases` と、`.claude/hooks` の `*-test.sh` の食い違ったケースの行を出す
+# `failed_test_line_of` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
 # `framed_pair_of`)と、渡した行・文字列を標準エラーへ出して渡した終了コードで終わるプログラムを置く
@@ -88,6 +89,10 @@
 # - P6・P7: `report_skipped_bashopts_cases` は、ケース名ごとに、渡したオプションの名前(nocasematch でない nullglob)を理由に入れた
 #   飛ばしたことの行を出して 0 で終わり(P6)、オプションの名前が空なら何も出さずに標準エラーへ出して 2 を返す(P7。
 #   `skipped_cases_result_of`)
+# - T1〜T5: `failed_test_line_of` は `FAIL <ケース名>: <理由>` の 1 行を出して 0 で終わり(T1)、理由を省く(T2)・空で渡す(T3)と
+#   `FAIL <ケース名>` の 1 行を出す。ケース名と理由の `%` とバックスラッシュ(T4)・ケース名と理由の改行とケース名の連続した
+#   空白(T5)はそのまま出す。行末の改行まで照らし、この表の標準出力に行頭が `FAIL` の行を出さないため、出したものの改行を `|` に
+#   直して照らす
 # - W1〜W7・W9: `framed_stderr_summary_of` に、標準エラーへ決まった中身を出して決まった終了コードで終わる偽の包みと検出器
 #   (`place_stderr_program`・`place_stderr_text_program`。置くのは `place_program_with_stderr_lines`・
 #   `place_program_with_stderr_text`)を渡す。検出器の標準エラーは字下げした行で始まり末尾が空行で、
@@ -631,6 +636,22 @@ report "$(spelled_out '@skip@ P6一(BASHOPTS=nullglob を付けて起こした b
   "P6 report_skipped_bashopts_cases は、渡したケース名ごとに、渡したオプションの名前を理由に入れた飛ばしたことの行を出して 0 で終わる"
 report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of report_skipped_bashopts_cases '' P7対象)" \
   "P7 report_skipped_bashopts_cases は、オプションの名前が空なら行を出さず、標準エラーへ出して 2 を返す"
+
+
+# `.claude/hooks` の `*-test.sh` の、食い違ったケースの行を出す
+
+report 'FAIL T1対象: 「a」ではなく「b」|終了コード 0|' \
+  "$({ failed_test_line_of T1対象 '「a」ではなく「b」'; echo "終了コード $?"; } | tr '\n' '|')" \
+  "T1 failed_test_line_of は、ケース名と理由を : でつないだ、行頭が FAIL の 1 行を出して 0 で終わる"
+report 'FAIL T2対象|' "$(failed_test_line_of T2対象 | tr '\n' '|')" \
+  "T2 failed_test_line_of は、理由を省けば、行頭が FAIL でケース名だけの 1 行を出す"
+report 'FAIL T3対象|' "$(failed_test_line_of T3対象 '' | tr '\n' '|')" \
+  "T3 failed_test_line_of は、理由が空なら、省いたときと同じ形の行を出す"
+report 'FAIL T4%s\n対象: 「%d\t」が無い|' "$(failed_test_line_of 'T4%s\n対象' '「%d\t」が無い' | tr '\n' '|')" \
+  "T4 failed_test_line_of は、ケース名と理由の % とバックスラッシュを文字どおりに出す"
+report 'FAIL T5  対象|名前の続き: 理由の 1 行目|理由の 2 行目|' \
+  "$(failed_test_line_of $'T5  対象\n名前の続き' $'理由の 1 行目\n理由の 2 行目' | tr '\n' '|')" \
+  "T5 failed_test_line_of は、ケース名の連続した空白と、ケース名と理由の改行をそのまま出し、改行の続きを次の行に分ける"
 
 
 # 前後に文字を付ける包みの標準エラーを照らす

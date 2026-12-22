@@ -44,7 +44,7 @@ report() {
     echo "ok   $3"
     return 0
   fi
-  echo "FAIL $3: 「$1」ではなく「$2」"
+  failed_test_line_of "$3" "「$1」ではなく「$2」"
   failures=$((failures + 1))
 }
 
