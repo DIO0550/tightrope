@@ -145,7 +145,7 @@ run_unavailable_case '^test-file-length: .+/scan-fails の走査に失敗しま�
   "走査に失敗したら、失敗したことを出して検査できない" \
   env PATH="$failing_awk_prefix$PATH" bash "$script" "$work/scan-fails"
 
-# 共有のファイルが読めないとき。検査の写しを、隣の `*.sh` から共有のファイルの片方だけを除いて置く。
+# 共有のファイルが読めないとき。検査の写しを、隣の、実体が通常のファイルの `*.sh` から共有のファイルの片方だけを除いて置く。
 mkdir -p "$work/unshared/a"
 write_lines "$work/unshared/a/tests.rs" 101
 run_without_neighbor_case test-file-path.sh \
