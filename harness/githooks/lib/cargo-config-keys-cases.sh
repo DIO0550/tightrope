@@ -9,7 +9,7 @@
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。例外は C68 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 8 つ(D1・E2・E3・E4・E5・C54・C66・C68)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
+# `run_with_root`)。例外は 9 つ(D1・E2・E3・E4・E5・C54・C66・C68・C70)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
 # E2 は失敗する awk を PATH の先頭に置いて呼び、E3・E4 は `run_without_neighbor_case` で呼ぶ(除くのは E3 が `test-file-path.sh`、
 # E4 が `root-directory.sh`)。
 # E5 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の
@@ -18,8 +18,11 @@
 # C54 は検査のスクリプトを隣の `*.sh` ごと別のディレクトリへ写し(`cases-fixtures.sh` の `place_script_copies`)、写しの
 # 許したキーの一覧(`allowed_keys`)の中身を空にして(`place_script_with_heredoc_body`)呼ぶ。
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
+# C70 は検査のスクリプトを隣の `*.sh` ごと別のディレクトリへ写し(`cases-allowlist.sh` の `script_copy_of`)、写しの
+# `test-file-path.sh` の末尾に、`test_file_path_awk` の頭へ `{}` を含む awk のコメント行を足す代入を書き足して呼ぶ。
 # C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
 # (`status_with_mention_count_of`)。
+# E6 は、E2 が置く失敗する awk を PATH の先頭に足した環境で、`run_with_root` で呼ぶ。
 # 見出し「落とす形: 出す理由と、行の中身」の下の C67〜C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
@@ -542,6 +545,19 @@ run_case deny '.cargo/config.toml:1: 許した見出しとキーの行のどれ�
 .cargo/config.toml:2: 許した見出しとキーの行のどれでもない' \
   'D1 引数なしで呼ぶと、カレントディレクトリを根として検査する' run_in_root "$tree"
 
+place_tree || exit 1
+empty_braces_script="$(script_copy_of "$work/script-empty-braces")" || exit 1
+printf '%s\n' "test_file_path_awk='# {}" "'\"\$test_file_path_awk\"" >>"$work/script-empty-braces/test-file-path.sh" || exit 1
+mkdir -p "$tree/crates/a b/.cargo" "$tree/crates/c d" "$tree/crates/e" || exit 1
+printf '[alias]\n' >"$tree/crates/a b/.cargo/config.toml" || exit 1
+ln -s ../../missing "$tree/crates/c d/.cargo" || exit 1
+ln -s ../../missing "$tree/crates/e/.cargo" || exit 1
+run_case deny 'crates/a b/.cargo/config.toml:1: 許した見出しとキーの行のどれでもない
+crates/c d/.cargo: シンボリックリンク
+crates/e/.cargo: シンボリックリンク' \
+  'C70 awk のプログラムが {} を含んでも、空白を含むパスの設定ファイルの行と、2 本のリンク(1 本は空白を含むパス)の場所を出す' \
+  bash "$empty_braces_script" "$tree"
+
 # 拾わない形
 
 place_tree || exit 1
@@ -586,6 +602,10 @@ printf '[alias]\nb = "build"\n' >"$work/outer/.cargo/config.toml" || exit 1
 ln -s ../outer "$tree/linked" || exit 1
 run_case miss '' 'M2 .cargo 以外の名前のディレクトリへのリンクは辿らない' run_with_root "$tree"
 
+place_tree || exit 1
+mkdir "$config_toml" || exit 1
+run_case miss '' 'M3 .cargo/config.toml がディレクトリなら見ない' run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -598,6 +618,12 @@ cp "$here/../../../.cargo/config.toml" "$config_toml" || exit 1
 failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
 run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
   'E2 awk が落ちれば、走査に失敗したことを出して検査できない' env PATH="$failing_awk_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+rm -r "$tree/.cargo" || exit 1
+ln -s ../missing "$tree/.cargo" || exit 1
+PATH="$failing_awk_prefix$PATH" run_unavailable_case '^cargo-config-keys: .*走査に失敗' \
+  'E6 設定ファイルが無く .cargo のリンクだけがある木でも、awk が落ちれば、走査に失敗したことを出して検査できない' run_with_root "$tree"
 
 place_tree || exit 1
 run_without_neighbor_case test-file-path.sh \
