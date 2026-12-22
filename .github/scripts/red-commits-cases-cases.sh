@@ -52,9 +52,9 @@
 # `exit=127 ` にしたもの(標準エラーは I と同じ)になること。E・Q の包みは返す終了コードのほかは I と同じなので、ES・QS で、
 # E・Q が落ちるのは終了コードのためであることを確かめる。
 # XS・PS・ES・QS と S1・S2 の対照は I で、期待を I の判定から組むので、I の写しが壊れると期待も一緒にずれる(たとえば I の包みが
-# 標準エラーを捨てると、XS・PS は通ったまま、壊していない E・Q の写しの ES・QS が落ちる)。そのときは I1〜I8 も落ちるので、先に
+# 標準エラーを捨てると、XS・PS は通ったまま、壊していない E・Q の写しの ES・QS が落ちる)。そのときは I の行も落ちるので、先に
 # そちらを見る。M1 は期待を U(壊さない写し)の判定から組む。M1 が見る C19 は UNDECIDABLE に無いので、U の写しの C19 の判定が
-# 崩れても U1〜U8 は落ちない。
+# 崩れても U の行は落ちない。
 # 表 DECIDABLE(`番号|対象のケース名`)は、決められる側の対象のケースが、理由を差し替える写し(R)でも、理由の行の前後に文字を
 # 付ける写し(F)でも、標準エラーをそのまま流す写し(T)でも `ok` になること(写しが走り、包みが決められる側を壊していないことの
 # 対照)。写しのほかのケースと写しの判定表の終了コードは見ない。
@@ -129,9 +129,12 @@
 #   すべて `usage_missing=no` にしたものになること。MC1 は、同じ写しで L19 が `ok` になること。
 #   MV1・MV2 は、同じ写しの `check-red-commits.sh` を直に走らせると、標準エラー(MV1)にも標準出力(MV2)にも何も出さずに 127 で
 #   終わること。O3 は、壊さない写しの出力で L19 の行が C19 の行より前にあること
-# - OV1〜OV4 は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
+# - OV の行は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
 #   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
-#   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること
+#   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること。
+#   OV5 は、先のケースの行と後のケースの行を 1 行ずつ含み、パイプの容量を超える出力を、here-string の一時ファイルを書けない状態
+#   (`cases-fixtures.sh` の `with_unwritable_here_string`)で渡すと、`出力を読めない` になること
+#   OV6 は、空の出力を渡すと、`出力を読めない` ではなく `<先のケース名>: 該当 0 行` になること
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -226,6 +229,7 @@ output_of_copy() {
 # 写しの判定表の出力で、先のケースを報告した行が後のケースを報告した行より前にあれば `yes`、後ろにあれば `no` を出す。
 # ケースを報告した行は `cases-fixtures.sh` の `is_report_line_of_case` が選ぶ行で、どちらかのケースを報告した行がちょうど 1 行で
 # なければ `<ケース名>: 該当 <選んだ行数> 行` を出す(先のケースから見る)。
+# here-string の一時ファイルを書けずに出力を読めなければ `出力を読めない` を出す。空の出力は `<先のケース名>: 該当 0 行` になる。
 #
 # $1 写しの判定表の出力
 # $2 先のケース名
@@ -237,6 +241,7 @@ reported_before_of() {
     is_report_line_of_case "$line" "$earlier" && earlier_numbers+=("$number")
     is_report_line_of_case "$line" "$later" && later_numbers+=("$number")
   done <<<"$output"
+  [ "$number" -gt 0 ] || { echo 出力を読めない; return 0; }
   if [ "${#earlier_numbers[@]}" -ne 1 ]; then
     printf '%s: 該当 %s 行\n' "$earlier" "${#earlier_numbers[@]}"
     return 0
@@ -305,6 +310,9 @@ done <<'UNDECIDABLE'
 6|L18 存在しない revision は、作業ツリーに同じ名前のパスがあっても、標準エラーに理由を出して止まる
 7|C10 引数が 2 つでなければ使い方を出す
 8|C16 引数が 3 つなら、標準エラーに使い方を出して、pre-push を走らせずに止まる
+9|L21 範囲のコミットを git log で辿れなければ、標準エラーに理由を出して止まる
+10|L22 浅いクローンかの git の答えが true でも false でもなければ、浅いクローンと読まずに、標準エラーに読めない理由を出して止まる
+11|L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -524,5 +532,10 @@ report '先のケース: 該当 0 行' "$(reported_before_of "$later_report_line
 report '後のケース: 該当 2 行' \
   "$(reported_before_of "$earlier_report_line"$'\n'"$later_report_line"$'\n'"$later_report_line" 先のケース 後のケース)" \
   "OV4 reported_before_of は、後のケースの行が 2 行ある出力では、後のケースの該当が 2 行だと出す"
+unreadable_output="$(printf '%s\n' "$earlier_report_line" "$later_report_line"; lines_past_pipe_capacity '埋め草の行')"
+report 出力を読めない "$(with_unwritable_here_string reported_before_of "$unreadable_output" 先のケース 後のケース)" \
+  "OV5 reported_before_of は、here-string の一時ファイルを書けず出力を読めなければ、該当の行数を答えずに 出力を読めない を出す"
+report '先のケース: 該当 0 行' "$(reported_before_of '' 先のケース 後のケース)" \
+  "OV6 reported_before_of は、空の出力では、出力を読めない とせずに、先のケースの該当が 0 行だと出す"
 
 exit "$cases_failed"

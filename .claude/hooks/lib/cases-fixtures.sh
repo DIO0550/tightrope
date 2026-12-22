@@ -1212,12 +1212,15 @@ spelled_out() {
 }
 
 # 根の下の `*.sh` を、1 行 1 本で並べて出す。`.git`・`target`・`node_modules` の下は見ない。find か sort が落ちれば、
-# 途中まで出していても 0 以外を返す。
+# 途中まで出していても 0 以外を返す。改行を含むパスの `*.sh` があれば、1 行 1 本で並べられないので、そのパスを標準エラーへ出して
+# 0 以外を返す。
 #
 # $1 探す根
 shell_scripts_of() (
   set -o pipefail
-  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*.sh' -print | LC_ALL=C sort
+  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*.sh' -print \
+    -path $'*\n*' -exec sh -c 'printf "shell_scripts_of: パスに改行を含むので 1 行 1 本で並べられない: %s\n" "$@" >&2; exit 1' sh {} + |
+    LC_ALL=C sort
 )
 
 # 前提が成り立たずにケースを走らせないとき、渡したケース名ごとに `skip <ケース名>(<理由>ので飛ばした)` の行を出す。

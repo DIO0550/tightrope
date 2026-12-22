@@ -9,17 +9,18 @@
 # - .github/scripts/red-commits.sh: Red のコミットを辿る前に呼ぶ
 
 # 浅いクローンなら、理由を出して exit 2 で終わる。浅いクローンでは `<base>..<head>` が途中で切れ、
-# 切れた先のコミットを黙って取りこぼす。浅いクローンかを git から読めないときも、理由を出して exit 2 で終わる。
+# 切れた先のコミットを黙って取りこぼす。浅いクローンかを git から読めない(git が落ちた・答えが `true` でも `false` でも
+# ない)ときも、その理由を出して exit 2 で終わる。
 #
 # $1 取りこぼしうるもの（理由の文に入れる。例: `Red`）
 stop_if_shallow_clone() {
   local shallow
-  if ! shallow="$(git rev-parse --is-shallow-repository)"; then
-    echo "$(basename "$0" .sh): 浅いクローンかを git から読めないので止める($1 を取りこぼしうるかを決められない)" >&2
-    exit 2
-  fi
-  [ "$shallow" = false ] && return 0
-  echo "$(basename "$0" .sh): 浅いクローンでは範囲を辿り切れず $1 を取りこぼしうるので止める(全履歴を取ってから走らせる)" >&2
+  shallow="$(git rev-parse --is-shallow-repository)" || shallow=""
+  case "$shallow" in
+    false) return 0 ;;
+    true) echo "$(basename "$0" .sh): 浅いクローンでは範囲を辿り切れず $1 を取りこぼしうるので止める(全履歴を取ってから走らせる)" >&2 ;;
+    *) echo "$(basename "$0" .sh): 浅いクローンかを git から読めないので止める($1 を取りこぼしうるかを決められない)" >&2 ;;
+  esac
   exit 2
 }
 

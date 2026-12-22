@@ -70,6 +70,10 @@
 #   (`repeated_bytes_answer_of`)。B1 は 1 行、B2 は改行を含む並びを渡す
 # - H1: `shell_scripts_of` は、`pipefail` を下ろしたシェルから呼んでも、一覧を出してから落ちる `find` で 0 以外を返す
 #   (`listing_status_with_failing_find_of`)
+# - H4・H5: `shell_scripts_of` は、名前に改行を含む `.sh`(H4)・改行を含む名前のディレクトリの下の `.sh`(H5)が根の下にあれば
+#   0 以外を返し、そのパスを標準エラーに出し、標準出力にはパスの行のほかに何も出さない(`listing_answer_with_file_of`)
+# - H6・H7: 改行を含む名前でも、`.sh` で終わらないファイル(H6)・`node_modules` の下の `.sh`(H7)なら、`shell_scripts_of` は、
+#   そのパスを標準エラーに出さずに 0 で終わる(H4・H5 と同じ答えで照らす)
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
 #   (`raised_set_options_answer_of`)
@@ -535,6 +539,37 @@ listing_status_with_failing_find_of() {
 
 report "0 以外で終わった" "$(listing_status_with_failing_find_of "$work/listing")" \
   "H1 shell_scripts_of は、pipefail を下ろしたシェルから呼んでも、find が一覧を出してから落ちれば 0 以外を返す"
+
+# 根にファイルを 1 つ置いて `shell_scripts_of` を呼び(標準出力は `<根>.out`、標準エラーは `<根>.err` に受ける)、
+# `<0 で終わった|0 以外で終わった> 標準エラーのパス=<置いたファイルのパスがそのまま出ていれば あり、無ければ 無し>
+# 標準出力のほかの行=<置いたファイルのパスを改行で分けたどの行とも違う行の数>` を出す。ファイルを置けなければ
+# `ファイルを置けなかった` を出す。
+#
+# $1 根(無ければ作る)
+# $2 置くファイルの、根からのパス
+listing_answer_with_file_of() {
+  local path="$1/$2" ended="0 で終わった" path_in_stderr=無し
+  place_file_under "$1" "$2" <<<':' || {
+    echo "ファイルを置けなかった"
+    return 0
+  }
+  shell_scripts_of "$1" >"$1.out" 2>"$1.err" || ended="0 以外で終わった"
+  [[ "$(cat "$1.err")" == *"$path"* ]] && path_in_stderr=あり
+  echo "$ended 標準エラーのパス=$path_in_stderr 標準出力のほかの行=$(grep -vxFc -e "$path" "$1.out")"
+}
+
+report "0 以外で終わった 標準エラーのパス=あり 標準出力のほかの行=0" \
+  "$(listing_answer_with_file_of "$work/newline-file" $'a\nb.sh')" \
+  "H4 shell_scripts_of は、名前に改行を含む .sh があれば、標準出力に理由の行を混ぜずに、そのパスを標準エラーへ出して 0 以外を返す"
+report "0 以外で終わった 標準エラーのパス=あり 標準出力のほかの行=0" \
+  "$(listing_answer_with_file_of "$work/newline-directory" $'a\nb/c.sh')" \
+  "H5 shell_scripts_of は、改行を含む名前のディレクトリの下に .sh があれば、標準出力に理由の行を混ぜずに、そのパスを標準エラーへ出して 0 以外を返す"
+report "0 で終わった 標準エラーのパス=無し 標準出力のほかの行=0" \
+  "$(listing_answer_with_file_of "$work/newline-text" $'a\nb.txt')" \
+  "H6 shell_scripts_of は、名前に改行を含むファイルが .sh でなければ 0 で終わる"
+report "0 で終わった 標準エラーのパス=無し 標準出力のほかの行=0" \
+  "$(listing_answer_with_file_of "$work/newline-pruned" $'node_modules/a\nb.sh')" \
+  "H7 shell_scripts_of は、名前に改行を含む .sh が node_modules の下なら 0 で終わる"
 
 
 # 飛ばしたケースの行を出す
