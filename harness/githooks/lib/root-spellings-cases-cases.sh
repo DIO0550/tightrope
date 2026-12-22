@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 根の綴りの判定表(`root-spellings-cases.sh`)の判定表。`食い違う` を期待する行の、`wf=x` を渡した結果を表の終了コード・
-# 標準出力・標準エラーと照らすケース(W)が、改行だけ・NUL だけの出力を、表の出力の列の `空` と一致すると読まないかを確かめる。
+# 標準出力・標準エラーと照らすケース(W)が、改行だけ・NUL だけの出力を、表の出力の列の `空` と一致すると読まず、
+# 崩した形のとおりの判定で落ちるかを確かめる。
 #
 # 使い方: bash harness/githooks/lib/root-spellings-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -19,6 +20,14 @@
 # 標準出力か標準エラーへ出す偽の検査で、W が `ok` にならない(`NG`)こと。対照の K1〜K3 は、何も出さない偽の検査と、標準出力
 # へ `x`・標準エラーへ `y` を出して列にそれを書いた偽の検査で、W が `ok` になること(写しが走り、出力の列を読めることの対照)。
 # 写しのほかのケース(照らす表が偽の検査だけになるので、C・T・K などは NG になる)と写しの終了コードは見ない。
+#
+# 期待が `NG` の行(S1〜S4)が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、同じ表の
+# 期待が `NG` の行だけを回す SS1〜SS4(ケース名の番号の英字の後ろに `S` を付けたもの)で、同じ写しの出力から `cases-fixtures.sh`
+# の `reported_decision_of_case` で読んだ W の照らした判定(`NG` の行の `got=` の値)が、ケース名の番号ごとに定数で書いた期待と
+# 一致すること。期待を書いていない番号の行は、照らした判定によらず `NG` にする。
+# 見分けないもの: 照らした判定には末尾の改行も NUL も残らないので、SS1 と SS3、SS2 と SS4 の期待は同じで、改行と NUL の取り違えは
+# 見分けない。偽の検査は `wf=x` を受けると必ず 0 で終わるので、W が終了コードを読まない壊れ方は見分けない。写しの行の
+# `expected=` の値は見ない。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -75,5 +84,21 @@ while IFS='|' read -r label expected check _ _ _ sentence; do
     "$label $sentence"
 done <<<"$fake_checks"
 report_cases_ran fake_checks "$cases_before"
+
+cases_before=$cases_reported
+while IFS='|' read -r label expected check _ _ _ sentence; do
+  [ -n "$sentence" ] || continue
+  [ "$expected" = NG ] || continue
+  case "$label" in
+    S1 | S3) expected_decision='終了コード 0・標準出力 ・標準エラー 空' ;;
+    S2 | S4) expected_decision='終了コード 0・標準出力 空・標準エラー ' ;;
+    *) expected_decision="$label の照らした判定の期待が無い" ;;
+  esac
+  case_letter="${label%%[0-9]*}"
+  report "$expected_decision" \
+    "$(reported_decision_of_case "$copy_output" "W:$check 食い違うを期待する行は、wf=x を渡した結果が表の終了コード・標準出力・標準エラーと一致する")" \
+    "${case_letter}S${label#"$case_letter"} 偽の検査 $check の W は「$expected_decision」と照らされる"
+done <<<"$fake_checks"
+report_cases_ran 'fake_checks(照らした判定)' "$cases_before"
 
 exit "$cases_failed"
