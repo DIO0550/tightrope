@@ -95,14 +95,16 @@
 #   挟んだ後ろが `{` のもの。ABI の文字列は、`rust-tokens.sh` の字句の種類が S で綴りが STR のもの(文字・バイト文字の CHAR、
 #   バイト文字列の BSTR、C 文字列の CSTR と、識別子の `STR`・`r#STR`、ライフタイムの `'STR` は含まない)。ブロックが pub /
 #   pub(..) か、照らす項目の中にあれば、中の pub でない項目も照らす
-# - 項目の位置の extern の修飾子(`extern "C" fn`)の ABI として飛ばすのも、上の ABI の文字列だけ。`extern` の後ろに ABI の
-#   文字列でも `fn` でもない字句が来ると(extern のブロックと `extern crate` を除く)、`extern` を修飾子と読まず項目でない字句
-#   として出し、`extern` の次の字句から次の項目として読む。`extern` の前の属性・可視性・修飾子は次の項目に付かない。次の項目
-#   の fn は、`extern` の後ろに pub / pub(..) が無く、それを直に囲む項目の並びが impl の本体か、pub か照らす項目の中にある
-#   trait・extern のブロックの本体でもなければ、シグネチャ(型引数・引数・`where`・戻り値と、`async` の `impl Future`)を
-#   照らさない。読み方の例(rustc は受けない形を含む): `extern 'C' fn f() {}` は CHAR と extern の 2 行、
-#   `pub extern unsafe fn f() {}` は `unsafe` を次の項目の修飾子として飛ばすので extern の 1 行、
-#   `extern pub fn f() -> std::fs::File {}` は extern と `std::fs::File` を出す
+# - 項目の位置の `extern`(属性・可視性・ほかの修飾子の後ろのものを含む)は、extern のブロックでなく後ろが上の ABI の文字列か
+#   `fn` なら、修飾子として(ABI の文字列があればそれごと)飛ばす。飛ばさなかった `extern` は、後ろが `crate` なら
+#   `extern crate`(下の「見ない形」)、extern のブロックならそのブロック、`extern` を最初の段にした下の「パス」(`extern`・
+#   `extern::m`)の直後に `!` が続けば下の「項目の位置のマクロ」と読み(`extern!();`・`extern::m!();` は項目の位置のマクロの
+#   1 行)、どれでもなければ(`extern` で項目の並びが終わるときを含む)、項目でない字句 `extern` として出し、次の字句から次の
+#   項目として読む。`extern` の前の属性・可視性・修飾子は次の項目に付かない。次の項目の fn は、`extern` の後ろに pub / pub(..)
+#   が無く、それを直に囲む項目の並びが impl の本体か、pub か照らす項目の中にある trait・extern のブロックの本体でもなければ、
+#   シグネチャ(型引数・引数・`where`・戻り値と、`async` の `impl Future`)を照らさない。読み方の例(rustc は受けない形を含む):
+#   `extern 'C' fn f() {}` は CHAR と extern の 2 行、`pub extern unsafe fn f() {}` は `unsafe` を次の項目の修飾子として
+#   飛ばすので extern の 1 行、`extern pub fn f() -> std::fs::File {}` は extern と `std::fs::File` を出す
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
