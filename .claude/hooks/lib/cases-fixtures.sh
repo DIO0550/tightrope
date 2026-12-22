@@ -38,6 +38,8 @@
 # 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
 # SIGINT を無視したまま起こされたかを見るもの。
+#
+# 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -164,10 +166,11 @@ place_duplicate_helpers() {
   done
 }
 
-# 外から受け継いだ git の環境を消し、使い捨てのリポジトリのコミットを決まった設定と名前で作らせる。
+# 外から受け継いだ git の環境を消し、使い捨てのリポジトリのコミットを決まった設定と名前で作らせる。このファイルを読んだ時点で、
+# 定義のすぐ下の行が呼ぶ。
 #
 # Why: linked worktree から push すると pre-push に GIT_DIR が渡り、残すと使い捨てのリポジトリの代わりに
-# 外側を読む。
+# 外側を読み、`git init` は外側の設定を書き換える。
 isolate_git_env() {
   unset $(git rev-parse --local-env-vars)
   unset $(compgen -e | grep -E '^GIT_TRACE')
@@ -175,6 +178,7 @@ isolate_git_env() {
   export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
   export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 }
+isolate_git_env
 
 # ディレクトリへ cd し、git がそのリポジトリを指していることを確かめる。指していなければ表ごと止める。
 #

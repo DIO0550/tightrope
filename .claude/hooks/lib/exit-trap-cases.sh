@@ -283,9 +283,8 @@ SH
   printf '%s:' "$directory"
 }
 
-# 外の git の環境から切り離したサブシェルで、ディレクトリに使い捨てのリポジトリを作り、空のコミット(範囲の基点)に続けて、
-# その時点でディレクトリに置いたものすべてと渡したメッセージの段落を持つコミット(範囲の先端)を積む。git の出力は捨てる。
-# 作れなければ 0 以外を返す。
+# サブシェルで、ディレクトリに使い捨てのリポジトリを作り、空のコミット(範囲の基点)に続けて、その時点でディレクトリに置いたもの
+# すべてと渡したメッセージの段落を持つコミット(範囲の先端)を積む。git の出力は捨てる。作れなければ 0 以外を返す。
 #
 # $1   リポジトリのディレクトリ(コミットに入れるものは先に置いてよい)
 # $2.. 先端のコミットのメッセージの段落(1 つ以上)
@@ -296,20 +295,18 @@ place_commit_range_repo() (
   for paragraph in "$@"; do
     message_options+=(-m "$paragraph")
   done
-  isolate_git_env
   git init -q "$repo" || exit 1
   git -C "$repo" commit -q --allow-empty -m base || exit 1
   git -C "$repo" add -A || exit 1
   git -C "$repo" commit -q --allow-empty "${message_options[@]}"
 ) >/dev/null 2>&1
 
-# 外の git の環境から切り離したサブシェルで、使い捨てのリポジトリへ入って(`enter_repo`。別のリポジトリを指していれば NG の行を
-# 出して終わる)、渡したコマンドを走らせる。
+# サブシェルで、使い捨てのリポジトリへ入って(`enter_repo`。別のリポジトリを指していれば NG の行を出して終わる)、渡したコマンドを
+# 走らせる。
 #
 # $1   リポジトリのディレクトリ
 # $2.. 走らせるコマンド
 in_commit_range_repo() (
-  isolate_git_env
   enter_repo "$1"
   shift
   "$@"
