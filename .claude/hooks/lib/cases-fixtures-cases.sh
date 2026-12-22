@@ -61,6 +61,8 @@
 #   expected= が続かずに got= を持つ行(G13)という `report` が出さない形の行からは先頭の語を読む
 # - G14・G15: `reported_decision_of_case` は、ok の行の期待(G14)・NG の行の got= の値(G15)が `-n`・`-E` のような echo の
 #   オプションの綴りでも、そのまま読む
+# - G16・G17: `reported_decision_of_case` は、NG の行の got= の値の前後の空白(G16)と、ok の行の期待の前の空白(G17)を、
+#   落とさずに読む(ok の行の期待の後ろの空白を除くことは G2 が見る)
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -450,6 +452,14 @@ report -n "$(reported_decision_of_case "$option_like_ok_output" G14対象)" \
 option_like_got_output="$(report a -E G15対象)"
 report -E "$(reported_decision_of_case "$option_like_got_output" G15対象)" \
   "G15 reported_decision_of_case は、NG の行の got= の値が echo のオプションの綴り(-E)でも、そのまま読む"
+
+padded_got_output="$(report a ' y ' G16対象)"
+report ' y ' "$(reported_decision_of_case "$padded_got_output" G16対象)" \
+  "G16 reported_decision_of_case は、NG の行の got= の値の前後の空白を、落とさずに読む"
+
+leading_spaces_ok_output="$(report '  a b' '  a b' G17対象)"
+report '  a b' "$(reported_decision_of_case "$leading_spaces_ok_output" G17対象)" \
+  "G17 reported_decision_of_case は、ok の行の期待の前の空白を、落とさずに読む"
 
 
 # ループに読ませるヒアドキュメントの中身を読む

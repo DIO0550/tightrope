@@ -12,7 +12,8 @@
 # その行から読んだ判定(`ok` の行なら期待の `unavailable`、`NG` の行なら `got=` の後ろ)を照らす。U2 は、
 # `run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` はコマンド置換の外へ出ないので、U2 は
 # 同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に出させ
-# (`run_unavailable_case_showing_failed`)、その行を読む。
+# (`run_unavailable_case_showing_failed`)、その行を読む。U5 は、U4 と同じ出力を読み、その最初の行が
+# `NG` で始まる(理由が無いことを食い違いとして報告する)ことを照らす。
 #
 # U1・U4 は、理由を標準エラーへ出して 2 を返すコマンドを、制限を掛けずに渡す。U2・U3 は、何も書かずに 2 を返す
 # コマンドを、照らす理由の綴りを here-string の一時ファイルに書けない状態(`cases-fixtures.sh` の
@@ -152,6 +153,7 @@ report 'unavailable(理由を確かめられない)' "$(reported_decision_of "$o
 
 outcome="$(run_unavailable_case "$reasons_with_one_missing" 'U4' unavailable_with_reasons)"
 report 'unavailable(理由が無い)' "$(reported_decision_of "$outcome")" 'U4 標準エラーに無い理由があれば、判定を unavailable(理由が無い) にする'
+report NG "$(verdict_word_of "$outcome")" 'U5 標準エラーに無い理由があれば、ok でなく NG の行で報告する'
 
 outcome="$(run_unavailable_case "$reasons_in_stderr" 'D1' unavailable_with_reasons_after_newline)"
 report broken "$(reported_decision_of "$outcome")" \
