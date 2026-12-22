@@ -1252,7 +1252,7 @@ place_errors_after_separator_wrapper() {
 # 包みを置いたツリーから写す先のツリーへ、`moved_wrap_target_of` を渡した
 # `place_wrapper_copy_over_fake_detector_with_added_lines` で包みを写して偽の検出器を置き、その偽の検出器を、
 # `fake_detector_stdout_line` を標準出力へ出してから `fake_detector_lines` を標準エラーへ出して 3 で終わるものにする。
-# 写せない・置けなければ 1 を返す。
+# 写せない・置けない・行を足せなければ 1 を返す。
 #
 # $1 包みを置いたツリー
 # $2 写す先のツリー

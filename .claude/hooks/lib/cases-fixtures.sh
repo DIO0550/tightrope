@@ -1020,7 +1020,7 @@ place_wrapper_copy_over_fake_detector_with_added_lines() {
 
 # `place_wrapper_copy_over_fake_detector_with_added_lines` で包みを写して偽の検出器を置き、その偽の検出器を、受け取った引数の数と
 # 引数を 1 行ずつ標準出力へ出してから、渡した行を標準エラーへ出して渡した終了コードで終わるものにする。写せない(包みを置いた
-# ツリーに包みが無いときを含む)・置けなければ 1 を返す。
+# ツリーに包みが無いときを含む)・置けない・行を足せなければ 1 を返す。
 #
 # $1.. `place_wrapper_copy_over_fake_detector` に渡す引数
 place_wrapper_copy_over_argument_printing_fake_detector() {
