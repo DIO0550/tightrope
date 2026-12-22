@@ -264,12 +264,14 @@ interrupt_wait_tries=100
 # - `first_interrupt_answer_of`: `started` の印を見てから、プロセスグループへ送る
 # - `sleep_overlapping_interrupt_answer_of`(C3): プログラムが呼ぶ偽の `sleep` が、自分を起こしたプログラムへ送る
 # 置き場のディレクトリが無ければ作る。置けなければ 0 以外を返す。
+# 置いたプログラムは、待つ間に SIGINT を受ければ、走っている `sleep` が 0 で終わっても、続きを走らずに SIGINT で止まる。
 #
 # $1 置くパス
 # $2 置き場(印を置く・見るディレクトリ。`first_interrupt_answer_of` で走らせるなら、それに渡すもの)
 place_interrupt_waiting_program() {
   mkdir -p "$2" || return 1
   place_program "$1" <<SH
+trap 'trap - INT; kill -INT "\$\$"' INT
 : >$(printf '%q' "$2/started")
 for ((tries = 0; tries < $interrupt_wait_tries; tries++)); do
   [ -e $(printf '%q' "$2/interrupted") ] && break
