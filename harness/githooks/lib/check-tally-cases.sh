@@ -6,7 +6,7 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 9 つ見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 10 個見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
@@ -15,6 +15,8 @@
 # `harness/githooks/lib/skipped-case-lines-cases.sh` が本物のルートで飛ばしたケースの行の綴りを照らす
 # 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
 # pre-push が `.claude/skills/discord-notify/send-test.sh` を `run_check` で走らせること、
+# `harness/githooks/lib/failed-test-lines-cases.sh` が本物のルートでテストのスクリプトの食い違ったケースの行の出し方を照らす
+# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
 # `.github/workflows/rust.yml` の harness ジョブで pre-push を走らせるステップの `env:` に
 # `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
 # `.github/scripts/check-red-commits.sh` に `PRE_PUSH_REQUIRE_ALL_CASES` が無いこと。
@@ -27,7 +29,7 @@
 # サブシェルで呼ぶので、この表の `cases_failed`・`cases_reported` は変わらない。この表の標準出力に行頭が `NG` の行が出ると、
 # この表自身の食い違いと見分けられないので、その行を期待に含めて照らすときは行を `|` でつなぐ。
 #
-# `.claude/hooks` の `*-test.sh` が食い違ったケースに出す行(行頭が `FAIL`)も、作る側(`.claude/hooks/lib/cases-fixtures.sh` の
+# テストのスクリプト(`*-test.sh`)が食い違ったケースに出す行(行頭が `FAIL`)も、作る側(`.claude/hooks/lib/cases-fixtures.sh` の
 # `failed_test_line_of`)に作らせて流す。作る側が出さない綴り(`FAIL` だけの行・`FAILED`・小文字の `fail` など)はスタブに直に書く。
 # この表の標準出力に行頭が `FAIL` の行が出ると pre-push がこの表を失敗に数えるので、その行を期待に含めて照らすときも行を `|` でつなぐ。
 #
@@ -118,7 +120,7 @@ stub_skip_and_failed_case() { printf '%s\n%s\n' "$skipped_case_line" "$failed_ca
 literal_lines_with_failed_case="$(printf '  ok   allow T1(行頭の空白)\n%s\n-n\na\\nb\\\\c' "$failed_case_line")"
 stub_literal_lines_with_failed_case() { printf '%s\n' "$literal_lines_with_failed_case"; }
 
-# `.claude/hooks` の `*-test.sh` がケースの期待と実際が食い違ったときに出す行と、理由を付けずに出す行と、1 件数えたときに出す行。
+# テストのスクリプト(`*-test.sh`)がケースの期待と実際が食い違ったときに出す行と、理由を付けずに出す行と、1 件数えたときに出す行。
 failed_test_line="$(failed_test_line_of T2 '終了コードが 0 ではなく 1')"
 failed_test_line_without_reason="$(failed_test_line_of '整形した結果がファイルに書き戻されている')"
 failed_test_message='pre-push: テスト は行頭が FAIL の行が 1 件あるため、終了コードによらず失敗に数えます'
@@ -429,6 +431,13 @@ report "yes|yes" \
 # まとめて照らす検査が無いので、ここで名指しにする。
 report yes "$(grep -qE '^run_check "[^"]+" bash \.claude/skills/discord-notify/send-test\.sh$' "$here/../pre-push" && echo yes || echo no)" \
   "W2 pre-push が、discord-notify の send-test.sh を run_check で走らせている"
+
+# failed-test-lines-cases.sh が、本物のルートでテストのスクリプトの食い違ったケースの行の出し方を照らす関数を呼び、pre-push が
+# それを run_check で走らせているか。
+failed_test_lines_cases="$here/failed-test-lines-cases.sh"
+report "yes|yes" \
+  "$(grep -qE '^report_lines_bypassing_failed_test_line "\$repo_root"([[:space:]]|$)' "$failed_test_lines_cases" && echo yes || echo no)|$(grep -qE '^run_check "[^"]+" bash harness/githooks/lib/failed-test-lines-cases\.sh$' "$here/../pre-push" && echo yes || echo no)" \
+  "W3 failed-test-lines-cases.sh が本物のリポジトリのルートでテストのスクリプトの食い違ったケースの行の出し方を照らし、pre-push がそれを run_check で走らせている"
 
 # rust.yml のジョブ `harness` で `bash harness/githooks/pre-push` を走らせるステップのうち、`env:` に
 # `PRE_PUSH_REQUIRE_ALL: "1"` と `PRE_PUSH_REQUIRE_ALL_CASES: "1"` を並べて持つものの数を出す。
