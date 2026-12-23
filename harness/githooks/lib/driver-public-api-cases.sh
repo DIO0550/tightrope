@@ -1817,6 +1817,298 @@ run_case deny "$r1:1: std::fs::File" \
   'D165 impl の本体の pub でない trait の見出しの where 節(impl CodebaseError { trait Tr where Self: std::fs::File { fn f(); } })は、照らす項目の中にある trait の見出しとして照らし、where 節の std::fs::File を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<<'impl CodebaseError { struct S<T: std::fs::Metadata>(std::fs::File, pub std::fs::ReadDir, T) where T: std::fs::DirEntry; }' || exit 1
+run_case deny "$r1:1: std::fs::Metadata"$'\n'"$r1:1: std::fs::ReadDir"$'\n'"$r1:1: std::fs::DirEntry"$'\n'"$r1:1: 型引数 T" \
+  'D166 impl の本体の pub でない、型引数を宣言したタプル struct(impl CodebaseError { struct S<T: std::fs::Metadata>(std::fs::File, pub std::fs::ReadDir, T) where T: std::fs::DirEntry; })は照らす項目と読み、見出しの型引数の境界の std::fs::Metadata と、pub なフィールドの std::fs::ReadDir と、) の後ろの where 節の std::fs::DirEntry と、型引数 T を出し、pub でないフィールドの std::fs::File は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { union U<V> { a: std::fs::Metadata, pub b: std::fs::File, pub c: V } }' || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:1: 型引数 V" \
+  'D167 impl の本体の pub でない、型引数を宣言した union(impl CodebaseError { union U<V> { a: std::fs::Metadata, pub b: std::fs::File, pub c: V } })は照らす項目と読み、pub なフィールドの std::fs::File と型引数 V を出し、pub でないフィールドの std::fs::Metadata は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { enum E<T: std::fs::ReadDir> { A(std::fs::Metadata), B { c: std::fs::File }, C(T) } }' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::Metadata"$'\n'"$r1:1: 型引数 T" \
+  'D168 impl の本体の pub でない、型引数を宣言した enum(impl CodebaseError { enum E<T: std::fs::ReadDir> { A(std::fs::Metadata), B { c: std::fs::File }, C(T) } })は照らす項目と読み、見出しの型引数の境界の std::fs::ReadDir と、タプルのバリアントのフィールドの std::fs::Metadata と、名前付きフィールドのバリアントのフィールドの std::fs::File と、型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+fn f() {}
+static A: std::fs::File;
+use std::fs::File;
+use std::fs::{Metadata, ReadDir};
+use ::std::fs::DirEntry;
+fn g() {}
+static B: ::std::fs::ReadDir;
+}
+RS
+run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: File"$'\n'"$r1:5: Metadata"$'\n'"$r1:5: ReadDir"$'\n'"$r1:6: DirEntry"$'\n'"$r1:8: ::std::fs::ReadDir" \
+  'D169 impl の本体の項目の並びの中ほどにある pub でない static と use と、並びの最後の pub でない static(impl CodebaseError {<改行>fn f() {}<改行>static A: std::fs::File;<改行>use std::fs::File;<改行>use std::fs::{Metadata, ReadDir};<改行>use ::std::fs::DirEntry;<改行>fn g() {}<改行>static B: ::std::fs::ReadDir;<改行>})は照らす項目と読み、static の型の std::fs::File と ::std::fs::ReadDir と、use の葉の File と、{…} の中の葉の Metadata と ReadDir と、:: で始まる use の葉の DirEntry を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tr {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+pub(crate) trait Tq {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+RS
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:5: std::fs::Metadata"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: File"$'\n'"$r1:10: std::fs::File"$'\n'"$r1:11: std::fs::File"$'\n'"$r1:12: std::fs::File"$'\n'"$r1:13: std::fs::File"$'\n'"$r1:13: std::fs::Metadata"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: File" \
+  'D170 pub な trait と pub(crate) な trait の本体に置いた、pub でない struct・タプル struct・#[cfg(test)] を付けた union・enum・static・use の 6 行(struct S { a: std::fs::Metadata, pub b: std::fs::File }<改行>struct T(std::fs::Metadata, pub std::fs::File);<改行>#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }<改行>enum E { A(std::fs::Metadata), B { c: std::fs::File } }<改行>static A: std::fs::File;<改行>use std::fs::File;)(pub trait Tr {<改行><6 行><改行>}<改行>pub(crate) trait Tq {<改行><6 行><改行>})は照らす項目と読み、struct・タプル struct・union の pub なフィールドの std::fs::File と、enum のバリアントのフィールドの std::fs::Metadata と std::fs::File と、static の型の std::fs::File と、use の葉の File を出し、struct・タプル struct・union の pub でないフィールドの std::fs::Metadata は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait Tr {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+trait Ti {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+}
+RS
+run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:6: std::fs::Metadata"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: File"$'\n'"$r1:10: std::fs::File"$'\n'"$r1:11: std::fs::File"$'\n'"$r1:12: std::fs::File"$'\n'"$r1:13: std::fs::File"$'\n'"$r1:13: std::fs::Metadata"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: File" \
+  'D171 impl の本体の pub でない trait の本体と、その中の pub でない trait の本体に置いた D170 の 6 行(impl CodebaseError {<改行>trait Tr {<改行><6 行><改行>trait Ti {<改行><6 行><改行>}<改行>}<改行>})は照らす項目と読み、どちらの 6 行もD170 と同じく struct・タプル struct・union の pub なフィールドの std::fs::File と、enum のバリアントのフィールドの std::fs::Metadata と std::fs::File と、static の型の std::fs::File と、use の葉の File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'impl CodebaseError { struct S<T> where T: std::fs::ReadDir { a: std::fs::Metadata, pub b: std::fs::File, pub(super) c: std::fs::DirEntry, pub(in crate) d: std::fs::Permissions, e: T } }' || exit 1
+run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:1: std::fs::File"$'\n'"$r1:1: std::fs::DirEntry"$'\n'"$r1:1: std::fs::Permissions"$'\n'"$r1:1: 型引数 T" \
+  'D172 impl の本体の pub でない、where 節を持つ struct(impl CodebaseError { struct S<T> where T: std::fs::ReadDir { a: std::fs::Metadata, pub b: std::fs::File, pub(super) c: std::fs::DirEntry, pub(in crate) d: std::fs::Permissions, e: T } })は照らす項目と読み、where 節の std::fs::ReadDir と、pub・pub(super)・pub(in crate) のフィールドの std::fs::File と std::fs::DirEntry と std::fs::Permissions と、型引数 T を出し、pub でないフィールドの std::fs::Metadata は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Outer {
+trait Tr {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+trait Ti {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+}
+RS
+run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:6: std::fs::Metadata"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: File"$'\n'"$r1:10: std::fs::File"$'\n'"$r1:11: std::fs::File"$'\n'"$r1:12: std::fs::File"$'\n'"$r1:13: std::fs::File"$'\n'"$r1:13: std::fs::Metadata"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: File" \
+  'D173 pub な trait の中の pub でない trait の本体と、その中の pub でない trait の本体(trait の 3 段目)に置いた D170 の 6 行(pub trait Outer {<改行>trait Tr {<改行><6 行><改行>trait Ti {<改行><6 行><改行>}<改行>}<改行>})は照らす項目と読み、どちらの 6 行もD170 と同じく struct・タプル struct・union の pub なフィールドの std::fs::File と、enum のバリアントのフィールドの std::fs::Metadata と std::fs::File と、static の型の std::fs::File と、use の葉の File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+struct PathBuf { pub a: std::fs::File }
+union String { pub a: std::fs::File }
+enum Path { A(std::fs::File) }
+trait Ti {
+struct PathBuf { pub a: std::fs::File }
+union String { pub a: std::fs::File }
+enum Path { A(std::fs::File) }
+}
+}
+pub trait Tp {
+struct PathBuf { pub a: std::fs::File }
+union String { pub a: std::fs::File }
+enum Path { A(std::fs::File) }
+trait Tt {
+struct PathBuf { pub a: std::fs::File }
+union String { pub a: std::fs::File }
+enum Path { A(std::fs::File) }
+}
+}
+RS
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: std::fs::File"$'\n'"$r1:12: std::fs::File"$'\n'"$r1:13: std::fs::File"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:18: std::fs::File" \
+  'D174 impl の本体と、impl の本体の pub でない trait と、pub な trait と、pub な trait の中の pub でない trait の本体の 4 か所に置いた、許可表の名前の pub でない struct・union・enum の 3 行(struct PathBuf { pub a: std::fs::File }<改行>union String { pub a: std::fs::File }<改行>enum Path { A(std::fs::File) })(impl CodebaseError {<改行><3 行><改行>trait Ti {<改行><3 行><改行>}<改行>}<改行>pub trait Tp {<改行><3 行><改行>trait Tt {<改行><3 行><改行>}<改行>})は、許可表の名前を定義した項目を出さず、フィールドの std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+struct ConfigFileError { a: std::fs::Metadata, pub b: std::fs::File }
+union ThreadError { a: std::fs::Metadata, pub b: std::fs::File }
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+trait Ti {
+struct ConfigFileError { a: std::fs::Metadata, pub b: std::fs::File }
+union ThreadError { a: std::fs::Metadata, pub b: std::fs::File }
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+}
+}
+pub trait Tp {
+struct ConfigFileError { a: std::fs::Metadata, pub b: std::fs::File }
+union ThreadError { a: std::fs::Metadata, pub b: std::fs::File }
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+trait Tt {
+struct ConfigFileError { a: std::fs::Metadata, pub b: std::fs::File }
+union ThreadError { a: std::fs::Metadata, pub b: std::fs::File }
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+}
+}
+RS
+run_case deny "$r1:2: std::fs::File"$'\n'"$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:8: std::fs::File"$'\n'"$r1:12: std::fs::File"$'\n'"$r1:13: std::fs::File"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:18: std::fs::File" \
+  'D175 D174 と同じ 4 か所に置いた、driver の名前の pub でない struct・union・タプル struct の 3 行(struct ConfigFileError { a: std::fs::Metadata, pub b: std::fs::File }<改行>union ThreadError { a: std::fs::Metadata, pub b: std::fs::File }<改行>struct ConfigFileError(std::fs::Metadata, pub std::fs::File);)は、pub でないフィールドの std::fs::Metadata を照らさず、pub なフィールドの std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+mod m {
+trait Tm {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+trait Outer {
+trait Ti {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:29: std::fs::File" \
+  'D176 照らさない trait の本体(pub でない trait と、pub でない mod の中の pub でない trait と、pub でない trait の中の pub でない trait)に置いた D170 の 6 行(trait Tr {<改行><6 行><改行>}<改行>mod m {<改行>trait Tm {<改行><6 行><改行>}<改行>}<改行>trait Outer {<改行>trait Ti {<改行><6 行><改行>}<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は照らさず、6 行のどれも出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+fn f() {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+trait Ti {
+fn f() {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+}
+pub trait Tp {
+fn f() {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+trait Tt {
+fn f() {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:41: std::fs::File" \
+  'D177 impl の本体と、impl の本体の pub でない trait と、pub な trait と、pub な trait の中の pub でない trait の、fn の本体の中に置いた D170 の 6 行(impl CodebaseError {<改行>fn f() {<改行><6 行><改行>}<改行>trait Ti {<改行>fn f() {<改行><6 行><改行>}<改行>}<改行>}<改行>pub trait Tp {<改行>fn f() {<改行><6 行><改行>}<改行>trait Tt {<改行>fn f() {<改行><6 行><改行>}<改行>}<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は、項目の並びでないので照らさず、6 行のどれも出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+unsafe extern "C" {
+trait Tr {
+struct S { a: std::fs::Metadata, pub b: std::fs::File }
+struct T(std::fs::Metadata, pub std::fs::File);
+#[cfg(test)] union U { a: std::fs::Metadata, pub b: std::fs::File }
+enum E { A(std::fs::Metadata), B { c: std::fs::File } }
+static A: std::fs::File;
+use std::fs::File;
+}
+}
+}
+RS
+run_case deny "$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:7: std::fs::Metadata"$'\n'"$r1:8: std::fs::File"$'\n'"$r1:9: File" \
+  'D178 impl の本体の pub でない extern のブロックの中の pub でない trait の本体に置いた D170 の 6 行(impl CodebaseError {<改行>unsafe extern "C" {<改行>trait Tr {<改行><6 行><改行>}<改行>}<改行>})は照らす項目と読み、D170 と同じく struct・タプル struct・union の pub なフィールドの std::fs::File と、enum のバリアントのフィールドの std::fs::Metadata と std::fs::File と、static の型の std::fs::File と、use の葉の File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+/// d
+static A: std::fs::File;
+#[cfg(test)] #[doc(hidden)] static B: std::fs::ReadDir;
+enum E {
+#[cfg(test)] A(std::fs::File),
+/// d
+B(std::fs::ReadDir),
+}
+struct S {
+#[cfg(test)] pub a: std::fs::File,
+/// d
+pub b: std::fs::ReadDir,
+}
+}
+RS
+run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::ReadDir"$'\n'"$r1:6: std::fs::File"$'\n'"$r1:8: std::fs::ReadDir"$'\n'"$r1:11: std::fs::File"$'\n'"$r1:13: std::fs::ReadDir" \
+  'D179 impl の本体の、外側の doc コメントか 2 つの属性が付いた pub でない static と、属性か外側の doc コメントが付いたバリアントとフィールド(impl CodebaseError {<改行>/// d<改行>static A: std::fs::File;<改行>#[cfg(test)] #[doc(hidden)] static B: std::fs::ReadDir;<改行>enum E {<改行>#[cfg(test)] A(std::fs::File),<改行>/// d<改行>B(std::fs::ReadDir),<改行>}<改行>struct S {<改行>#[cfg(test)] pub a: std::fs::File,<改行>/// d<改行>pub b: std::fs::ReadDir,<改行>}<改行>})は照らす項目と読み、static の型の std::fs::File と std::fs::ReadDir と、バリアントのフィールドの std::fs::File と std::fs::ReadDir と、pub なフィールドの std::fs::File と std::fs::ReadDir を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
