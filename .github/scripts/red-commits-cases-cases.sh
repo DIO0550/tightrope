@@ -133,8 +133,14 @@
 #   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
 #   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること。
 #   OV5 は、先のケースの行と後のケースの行を 1 行ずつ含み、パイプの容量を超える出力を、here-string の一時ファイルを書けない状態
-#   (`cases-fixtures.sh` の `with_unwritable_here_string`)で渡すと、`出力を読めない` になること
+#   (`cases-fixtures.sh` の `with_unwritable_here_string`)で渡すと、`<先のケース名>: 出力を読めない` になること
 #   OV6 は、空の出力を渡すと、`出力を読めない` ではなく `<先のケース名>: 該当 0 行` になること
+#   OV7 は、先のケースの行の綴りで始まる長い行・後のケースの行・先のケースの行の順に並ぶ出力で、`no` になること
+#   OV8 は、後のケースの行・先のケースの行・後のケースの行の綴りで始まる長い行の順に並ぶ出力で、`no` になること
+#   OV9 は、先のケース名が `先の*ケース` で、`先の別のケース` の行・後のケースの行・`先の*ケース` の行の順に並ぶ出力で、`no` に
+#   なること
+#   OV10 は、後のケース名が `後の*ケース` で、`後の*ケース` の行・先のケースの行・`後の別のケース` の行の順に並ぶ出力で、`no` に
+#   なること
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -227,30 +233,25 @@ output_of_copy() {
 }
 
 # 写しの判定表の出力で、先のケースを報告した行が後のケースを報告した行より前にあれば `yes`、後ろにあれば `no` を出す。
-# ケースを報告した行は `cases-fixtures.sh` の `is_report_line_of_case` が選ぶ行で、どちらかのケースを報告した行がちょうど 1 行で
-# なければ `<ケース名>: 該当 <選んだ行数> 行` を出す(先のケースから見る)。
-# here-string の一時ファイルを書けずに出力を読めなければ `出力を読めない` を出す。空の出力は `<先のケース名>: 該当 0 行` になる。
+# ケースを報告した行は `cases-fixtures.sh` の `case_line_of`(当てる関数は `is_report_line_of_case`)で選び、選べなければ
+# `<ケース名>: <case_line_of の出力>` を出す(先のケースから見る)。
 #
 # $1 写しの判定表の出力
 # $2 先のケース名
 # $3 後のケース名
 reported_before_of() {
-  local output="$1" earlier="$2" later="$3" line number=0 earlier_numbers=() later_numbers=()
-  while IFS= read -r line; do
-    number=$((number + 1))
-    is_report_line_of_case "$line" "$earlier" && earlier_numbers+=("$number")
-    is_report_line_of_case "$line" "$later" && later_numbers+=("$number")
-  done <<<"$output"
-  [ "$number" -gt 0 ] || { echo 出力を読めない; return 0; }
-  if [ "${#earlier_numbers[@]}" -ne 1 ]; then
-    printf '%s: 該当 %s 行\n' "$earlier" "${#earlier_numbers[@]}"
+  local output="$1" earlier="$2" later="$3" earlier_line later_line terminated_output lines_after_earlier
+  if ! earlier_line="$(case_line_of "$output" "$earlier" is_report_line_of_case)"; then
+    printf '%s: %s\n' "$earlier" "$earlier_line"
     return 0
   fi
-  if [ "${#later_numbers[@]}" -ne 1 ]; then
-    printf '%s: 該当 %s 行\n' "$later" "${#later_numbers[@]}"
+  if ! later_line="$(case_line_of "$output" "$later" is_report_line_of_case)"; then
+    printf '%s: %s\n' "$later" "$later_line"
     return 0
   fi
-  [ "${earlier_numbers[0]}" -lt "${later_numbers[0]}" ] || { echo no; return 0; }
+  terminated_output="$output"$'\n'
+  lines_after_earlier="${terminated_output#*"$earlier_line"$'\n'}"
+  [[ "$lines_after_earlier" == *"$later_line"$'\n'* ]] || { echo no; return 0; }
   echo yes
 }
 
@@ -535,9 +536,21 @@ report '後のケース: 該当 2 行' \
   "$(reported_before_of "$earlier_report_line"$'\n'"$later_report_line"$'\n'"$later_report_line" 先のケース 後のケース)" \
   "OV4 reported_before_of は、後のケースの行が 2 行ある出力では、後のケースの該当が 2 行だと出す"
 unreadable_output="$(printf '%s\n' "$earlier_report_line" "$later_report_line"; lines_past_pipe_capacity '埋め草の行')"
-report 出力を読めない "$(with_unwritable_here_string reported_before_of "$unreadable_output" 先のケース 後のケース)" \
+report '先のケース: 出力を読めない' "$(with_unwritable_here_string reported_before_of "$unreadable_output" 先のケース 後のケース)" \
   "OV5 reported_before_of は、here-string の一時ファイルを書けず出力を読めなければ、該当の行数を答えずに 出力を読めない を出す"
 report '先のケース: 該当 0 行' "$(reported_before_of '' 先のケース 後のケース)" \
   "OV6 reported_before_of は、空の出力では、出力を読めない とせずに、先のケースの該当が 0 行だと出す"
+report no \
+  "$(reported_before_of "$earlier_report_line の続き"$'\n'"$later_report_line"$'\n'"$earlier_report_line" 先のケース 後のケース)" \
+  "OV7 reported_before_of は、先のケースの行の綴りで始まる長い行が後のケースの行より前にあっても、先のケースの行が後ろにあれば no を出す"
+report no \
+  "$(reported_before_of "$later_report_line"$'\n'"$earlier_report_line"$'\n'"$later_report_line の続き" 先のケース 後のケース)" \
+  "OV8 reported_before_of は、後のケースの行の綴りで始まる長い行が先のケースの行より後ろにあっても、後のケースの行が前にあれば no を出す"
+report no \
+  "$(reported_before_of 'ok   yes  先の別のケース'$'\n'"$later_report_line"$'\n''ok   yes  先の*ケース' '先の*ケース' 後のケース)" \
+  "OV9 reported_before_of は、先のケース名の * を字として読み、* に別の字が入る行が後のケースの行より前にあっても、先のケースの行が後ろにあれば no を出す"
+report no \
+  "$(reported_before_of 'ok   yes  後の*ケース'$'\n'"$earlier_report_line"$'\n''ok   yes  後の別のケース' 先のケース '後の*ケース')" \
+  "OV10 reported_before_of は、後のケース名の * を字として読み、* に別の字が入る行が先のケースの行より後ろにあっても、後のケースの行が前にあれば no を出す"
 
 exit "$cases_failed"
