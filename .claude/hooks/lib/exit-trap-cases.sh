@@ -7,8 +7,9 @@
 # 作業ツリーが残らないかを偽の `rm` の下で走らせて見る。`crate-deps.sh` を cargo の途中の SIGINT で止め、`cargo-metadata.sh` が
 # 一時ファイルを残さないかも見る。判定表 2 本(`check-pr-closing-issue-cases.sh`・`check-duplicate-issue-pr-cases.sh`)も、jq の途中の
 # SIGINT に続けて片付けの途中に届いた SIGINT で、一時ファイルが残らないかを見る。後のほうは、関数の呼び出しだけに TMPDIR を
-# 差し替えている途中の SIGINT でも見る。`harness/mutants/README.md` の「走らせる」のブロックも、取り出して偽の `rm` の下で走らせ、
-# 4 本と同じ 2 通りの SIGINT で作業用の一時ディレクトリが残らないかを見る。
+# 差し替えている途中の SIGINT でも見る。`verification-agent-cases.sh` も、同じく差し替えている途中の SIGINT に続けて片付けの途中に
+# 届いた SIGINT で、一時ディレクトリが残らないかを見る。`harness/mutants/README.md` の「走らせる」のブロックも、取り出して偽の `rm` の
+# 下で走らせ、4 本と同じ 2 通りの SIGINT で作業用の一時ディレクトリが残らないかを見る。
 #
 # 使い方: bash .claude/hooks/lib/exit-trap-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -48,7 +49,7 @@
 #   SIGINT を送らず、0 で終わって一時ディレクトリが 1 つ残り、片付けの rm に数えない(片付けの rm の数え方の対照)
 # - C3: SIGINT を待つ偽物(`place_interrupt_waiting_program`)を、呼んだプロセスへ SIGINT を送って `interrupted` の印を置いてから
 #   0 で終わる偽の `sleep` の下で直に走らせる(`sleep_overlapping_interrupt_answer_of`)。答えは
-#   `終了コード=<n> SIGINT の後も走った=<はい/いいえ>` で、期待は 130・いいえ(K6〜K10・K12〜K15 の偽物が、SIGINT が sleep の正常終了と
+#   `終了コード=<n> SIGINT の後も走った=<はい/いいえ>` で、期待は 130・いいえ(K6〜K10・K12〜K16 の偽物が、SIGINT が sleep の正常終了と
 #   重なっても続きを走らないことの対照)
 # - E1〜E4:本物の `comment-style-cases.sh`(`set -uo pipefail` で、検出器を子のプロセスで走らせる判定表)・
 #   `check-roots-cases.sh`(作業ディレクトリが `$work` の中にあるまま終わる判定表)・`session-url-notice-test.sh`
@@ -57,7 +58,8 @@
 #   起こすコマンドの PATH にだけ足す)。答えは `終了コード=<n> 残り=<TMPDIR に残ったものの数> 片付けの rm=<偽の rm が TMPDIR の直下を消そうとした回数>` で、
 #   期待は終了コードを偽の `rm` 無しの回から取り、残りを 0、片付けの rm を 1 とする。E の判定表・テストのスクリプトとそれが走らせるものと、
 #   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12 のブロックと、K13・K14 の 2 本が
-#   最初の `jq` で止まるまでに、片付けとは別に TMPDIR の直下を `rm` で消さないことを前提にする
+#   最初の `jq` で止まるまでと、K16 の判定表が SIGINT を待つ `jq` で止まるまでに、片付けとは別に TMPDIR の直下を
+#   `rm` で消さないことを前提にする
 # - E5: 本物の `check-pr-closing-issue-cases.sh` を、E1〜E4 と同じく走らせて同じ期待と照らす(途中で止める K13 と違い、最後まで走った
 #   後の片付けを見る)
 # - K1〜K5: 4 本のスクリプトを E1〜E4 と同じく偽の `rm` の下と無しの 2 回走らせ、同じ形の答えを同じ期待と照らす。K1 は偽の
@@ -92,7 +94,10 @@
 #   ケースの途中で SIGINT を送る。偽の `jq` は、TMPDIR がディレクトリを指していれば何も出さずに 0 で終わり、指していなければ印を
 #   置いて SIGINT を待つ。偽の `rm` は判定表に渡さない(ケースごとの一時ファイルを TMPDIR の直下から消す判定表だと、待つところまで
 #   進まない)。答えの形は K6 と同じで、期待は 130・0・0・いいえ
-# - C3・K1〜K15 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする(C3 は、本物の
+# - K16: `verification-agent-cases.sh` を、K14 と同じく走らせて、関数の呼び出しだけに TMPDIR を専用の一時ディレクトリの中の
+#   ディレクトリへ差し替えたケースの途中で SIGINT を送る。偽の `jq` は、TMPDIR が `tmp/` の 2 段以上下を指していれば印を置いて
+#   SIGINT を待ち、それ以外なら何も出さずに 0 で終わる。答えの形は K6 と同じで、期待は 130・0・1・いいえ
+# - C3・K1〜K16 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする(C3 は、本物の
 #   `sleep` が無いときも)
 # - C・E・K のケースは、この判定表が SIGINT を無視したまま起こされた(`cases-fixtures.sh` の
 #   `is_started_ignoring_interrupts`)なら、偽の `rm` とこの判定表が送る SIGINT が届かないので飛ばす
@@ -529,6 +534,7 @@ spawn_check_script="$repo_root/harness/githooks/lib/spawn-outside-thread-driver.
 crate_deps_script="$repo_root/harness/githooks/lib/crate-deps.sh"
 closing_issue_table="$repo_root/.github/scripts/check-pr-closing-issue-cases.sh"
 duplicate_issue_table="$repo_root/.github/scripts/check-duplicate-issue-pr-cases.sh"
+verification_agent_table="$here/verification-agent-cases.sh"
 sticky_comment_arguments=(--marker '<!-- exit-trap-cases -->' --body-file "$work/sticky-body.md" --if-missing skip)
 
 k1_label='K1 片付けの rm に SIGINT が届いても、upsert-sticky-comment.sh は一時ファイルを残さず、終了コードは届かなかったときと同じ'
@@ -546,11 +552,12 @@ k12_label='K12 cargo mutants の途中の SIGINT で中断した mutants の REA
 k13_label='K13 jq の途中の SIGINT で中断した check-pr-closing-issue-cases.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、jq は SIGINT の後へ進まない'
 k14_label='K14 jq の途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、jq は SIGINT の後へ進まない'
 k15_label='K15 関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、何も残さず 130 で終わり、jq は SIGINT の後へ進まない'
+k16_label='K16 関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で中断した verification-agent-cases.sh は、片付けの rm に 2 回目が届いても何も残さず 130 で終わり、jq は SIGINT の後へ進まない'
 
 if is_started_ignoring_interrupts; then
   report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、偽の rm とこの判定表が送る SIGINT が届かない' "$c1_label" "$c2_label" "$c3_label" \
     "${interrupted_labels[@]}" "$k1_label" "$k2_label" "$k3_label" "$k4_label" "$k5_label" "$k6_label" "$k7_label" "$k8_label" \
-    "$k9_label" "$k10_label" "$k11_label" "$k12_label" "$k13_label" "$k14_label" "$k15_label"
+    "$k9_label" "$k10_label" "$k11_label" "$k12_label" "$k13_label" "$k14_label" "$k15_label" "$k16_label"
 else
   spelled_out '@trap@ '\''rm -rf "$work"'\'' EXIT' |
     { printf '%s\n' 'work="$(mktemp -d)" || exit 1' && cat; } |
@@ -706,6 +713,17 @@ SH
     answer="$(first_interrupt_answer_of "$work/k15/script.sh" "$work/k15/interrupted")"
   fi
   report "終了コード=130 残り=0 片付けの rm=0 SIGINT の後も走った=いいえ" "$answer" "$k15_label"
+
+  answer='SIGINT を待つ偽の jq を置けなかった'
+  if place_interrupt_waiting_program "$work/k16/waiting" "$work/k16/interrupted" &&
+    place_program "$work/k16/bin/jq" <<SH; then
+case "\$TMPDIR" in
+  $(printf '%q' "$work/k16/interrupted/tmp")/*/*) exec $(printf '%q' "$work/k16/waiting") ;;
+esac
+SH
+    answer="$(PATH="$work/k16/bin:$PATH" first_interrupt_answer_of "$verification_agent_table" "$work/k16/interrupted")"
+  fi
+  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" "$answer" "$k16_label"
 fi
 
 # 照合の表に書いた行の綴りを、置くファイルの 1 行にする。表に知らない綴りなら 1 を返す。
