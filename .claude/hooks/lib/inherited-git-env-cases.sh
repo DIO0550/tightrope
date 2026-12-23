@@ -108,17 +108,14 @@ inherited_git_dir_answer_of() {
   echo "終了コード=$without_status/$with_status 外のリポジトリ=$change"
 }
 
-# 根の下の判定表・テストのスクリプト(名前が `*-cases.sh` / `*-test.sh` の `*.sh`。`shell_scripts_of` が見ない場所は見ない)のうち、
-# `cases-fixtures.sh` を読ませるものを、1 行 1 本で並べて出す。`*.sh` を一覧にできなければ 0 以外を返す。
-#
-# 外すのは `.claude/skills/discord-notify/send-test.sh` の 1 本。git を使わず、pre-push からも走らない。
+# `cases-fixtures.sh` を読ませるスクリプトとして、根の下の判定表・テストのスクリプト(名前が `*-cases.sh` / `*-test.sh` の `*.sh`。
+# `shell_scripts_of` が見ない場所は見ない)を、1 行 1 本で並べて出す。`*.sh` を一覧にできなければ 0 以外を返す。
 #
 # $1 探す根
 scripts_required_to_source_fixtures_of() {
   local root="$1" scripts script
   scripts="$(shell_scripts_of "$root")" || return 1
   while IFS= read -r script; do
-    [ "$script" = "$root/.claude/skills/discord-notify/send-test.sh" ] && continue
     case "${script##*/}" in
       *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
     esac
@@ -288,12 +285,10 @@ NG a-cases.sh:3|L10 別の共有の lib しか読まなければ NG|a-cases.sh=r
 NG a-cases.sh:3|L11 cases-fixtures-cases.sh を読むだけなら NG|a-cases.sh=fixtures-cases,mktemp
 NG a-cases.sh:2|L12 cases-fixtures.sh を mktemp の後ろで読めば NG|a-cases.sh=mktemp,fixtures
 NG a-cases.sh:2|L13 判定表・テストのスクリプトでない .sh は照らさない|a-cases.sh=mktemp lib/detector.sh=mktemp
-ok|L14 discord-notify の send-test.sh は照らさない|a-cases.sh=fixtures .claude/skills/discord-notify/send-test.sh=mktemp
-NG other/send-test.sh:2|L15 別の場所の send-test.sh は照らす|a-cases.sh=fixtures other/send-test.sh=mktemp
+NG .claude/skills/discord-notify/send-test.sh:2|L14 .claude/skills の下の send-test.sh も照らす|a-cases.sh=fixtures .claude/skills/discord-notify/send-test.sh=mktemp
 NG|L16 判定表・テストのスクリプトが 1 本も無い根は NG|lib/detector.sh=mktemp
 NG a-cases.sh:2|L17 mktemp も cases-fixtures.sh を読む行も無ければ、最後の行で NG|a-cases.sh=report-only
 NG a-cases.sh:3|L18 名前が cases-fixtures.sh で終わる別の lib を読むだけなら NG|a-cases.sh=fixtures-prefixed,mktemp
-NG .claude/skills/other/send-test.sh:2|L19 .claude/skills の下の別の send-test.sh は照らす|a-cases.sh=fixtures .claude/skills/other/send-test.sh=mktemp
 FIXTURES_SOURCING_CASES
 report_cases_ran FIXTURES_SOURCING_CASES "$cases_before"
 

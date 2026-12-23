@@ -176,6 +176,10 @@ run_check "自分の置き場を素の cd で解決する行の判定表の判�
 # 判定表がケースを飛ばしたことを出す行の綴りの判定表(harness/githooks/lib/skipped-case-lines-cases.sh)。bash だけで走るので飛ばさない。
 run_check "飛ばしたケースの行の綴りの判定表" bash harness/githooks/lib/skipped-case-lines-cases.sh
 
+# テストのスクリプト(`*-test.sh`)が、食い違ったケースの行(行頭が FAIL)を直に書かず failed_test_line_of で出すかの判定表
+# (harness/githooks/lib/failed-test-lines-cases.sh)。bash だけで走るので飛ばさない。
+run_check "テストのスクリプトの FAIL の行の判定表" bash harness/githooks/lib/failed-test-lines-cases.sh
+
 # 検出器が受け継いだシェルオプションを既定へ戻す行の判定表(harness/githooks/lib/check-shell-options-cases.sh)。bash だけで走るので
 # 飛ばさない。
 run_check "検出器のシェルオプションを既定へ戻す行の判定表" bash harness/githooks/lib/check-shell-options-cases.sh
