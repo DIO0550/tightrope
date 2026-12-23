@@ -3,7 +3,8 @@
 # 判定表が共有の lib を読む行の判定表(`table-sourcing-cases.sh`)の判定表。判定表を並べた一覧と、
 # `chained-conditions-cases.sh` が出す ok の行がパイプの容量を超えても、`table-sourcing-cases.sh` が本物のルートで集めた
 # 判定表の照合(C2)と、`chained-conditions-cases.sh` の走らせ方の判定(A1・A5)を取り違えないか、崩した写しで C2・A1 が ok に
-# ならず、崩した形のとおりの判定で落ちるかを確かめる。
+# ならず、崩した形のとおりの判定で落ちるかを確かめる。判定表の一覧を出す `find`・守られている行を除く `grep` が落ちたときに、写しの
+# 照合の表(B1・B2)が ok と照らさないかも確かめる。
 #
 # 使い方: bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -31,6 +32,12 @@
 # (`NG` の行の `got=` の値)が、ケース名の番号ごとに定数で書いた期待(NS1 は `範囲に無い`、NS2 は `1:あり`、FS1 は
 # `一覧を出せなかった`)になること。期待を書いていない番号の行は、照らした判定によらず `NG` にする。写しの組み方が表に無い行は、
 # `該当 0 行` と照らされて `NG` になる。
+#
+# 表の後の 2 件(F2・G1)は、F1 の写しを、写しに置いた偽の find の代わりに別の偽物の置き場を PATH の先頭に足して走らせ直し、
+# `reported_decision_of_case` で読んだ、対象のケースの照らした判定が `NG` になるかを見る。F2 の偽物は、どの引数でも本物の一覧を
+# 出してから 2 で終わる find(`cases-fixtures.sh` の `listed_then_failing_find_path_prefix_of`)で、対象は写しの B1。G1 の偽物は、
+# 1 つ目の引数が `-vE` のときだけ何も出さずに 2 で終わり、それ以外は本物に渡す grep(`cases-fixtures.sh` の
+# `intercepting_program_path_prefix_in`)で、対象は写しの B2。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -76,7 +83,7 @@ place_copy() {
 # 写しの `table-sourcing-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を返す(標準エラーは捨てる)。
 #
 # $1 写したツリー
-# $2 PATH の先頭に足す値(`place_copy` が出したもの。省くと何も足さない)
+# $2 PATH の先頭に足す値(`place_copy` か、`cases-fixtures.sh` の偽物を置く関数が出したもの。省くと何も足さない)
 run_copy() {
   PATH="${2:-}$PATH" bash "$1/.claude/hooks/lib/table-sourcing-cases.sh" 2>/dev/null
 }
@@ -155,5 +162,19 @@ while IFS='|' read -r expected label kind target; do
     "${case_letter}S${case_id#"$case_letter"} 写しの組み方が $kind なら、「$target」は $expected_decision と照らされる"
 done <<<"$cases_table"
 report_cases_ran cases_table "$cases_before"
+
+listed_then_failing_find_decision="一覧を出してから落ちる find を置けなかった"
+if listed_then_failing_find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  listed_then_failing_find_output="$(run_copy "$work/failing-find" "$listed_then_failing_find_prefix")"
+  listed_then_failing_find_decision="$(reported_decision_of_case "$listed_then_failing_find_output" 'B1 共有の lib を読む行が「または exit 1」で終われば ok')"
+fi
+report NG "$listed_then_failing_find_decision" "F2 どの find も一覧を出してから 2 で終われば、写しの B1 は、一覧に出た判定表が守られていても ok とせず NG と照らされる"
+
+failing_grep_decision="落ちる grep を置けなかった"
+if failing_grep_prefix="$(intercepting_program_path_prefix_in "$work/failing-grep-bin" grep <<<'[ "${1:-}" != -vE ] || exit 2')"; then
+  failing_grep_output="$(run_copy "$work/failing-find" "$failing_grep_prefix")"
+  failing_grep_decision="$(reported_decision_of_case "$failing_grep_output" 'B2 共有の lib を読む行が「または exit」で終わらなければ NG')"
+fi
+report NG "$failing_grep_decision" "G1 守られている行を除く grep が 2 で終われば、写しの B2 は、守られていない行のある判定表を ok とせず、行の位置の無い NG と照らされる"
 
 exit "$cases_failed"
