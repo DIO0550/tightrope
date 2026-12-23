@@ -2,8 +2,8 @@
 #
 # infrastructure の driver の外の I/O の検査(`io-outside-driver.sh`)の判定表。
 #
-# ケースごとに使い捨ての workspace を `$work/<ケース名>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
-# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<ケース名>/target` に分ける
+# ケースごとに使い捨ての workspace を `$work/<workspace のディレクトリの名前>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
+# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<workspace のディレクトリの名前>/target` に分ける
 # (`cases-allowlist.sh` の `with_case_target`)。基準の workspace(`place_case_tree`)は
 # `place_member` で置いた domain と infrastructure の 2 つの crate を持ち、domain には
 # 実物の `crates/domain/clippy.toml` を写す。infrastructure は driver.rs に I/O の呼び出しを 1 つ、translation.rs に

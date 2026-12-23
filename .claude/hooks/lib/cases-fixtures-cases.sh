@@ -119,7 +119,8 @@
 #   までを渡す・在るパスに正規表現で当たる綴りを渡すなら `範囲に無い`(H22)、一覧を出してから落ちる `find` の下では `一覧を出せなかった`(H23)
 # - A7・A8: `report_placed_script_cases` に、`a.sh` の `echo 2` の行を拾う照合(`report_two_lines`)と `numbered_line_of` を渡す。行ごとに別の根へ
 #   置き、判定を期待と照らした行だけを出す。照合には表に書いたままのケース名を渡し、報告には `@<英字>@` を戻して出す。ケース名の
-#   無い行は飛ばし、知らない行の名前は `表に知らない綴りがある` と照らす(A7)。行の無い表なら、何も報告しない(A8)
+#   無い行は飛ばし、知らない行の名前は `表に知らない綴りがある` と照らし、期待と判定がどちらも `NG` でも行番号が違えば食い違いと読む。
+#   食い違いは `cases_failed` に残す(A7)。行の無い表なら、何も報告しない(A8)
 # - A1〜A6: `place_scripts_from_line_names` に、行の名前 `one`・`two` を `echo 1`・`echo 2` の行にし、ほかの名前では何も出さずに 1 を返す関数
 #   (`numbered_line_of`)を渡す。2 本を書いた順の行の実行できるスクリプトとして置き、親のディレクトリも作る(A1・A2)。3 本のうち
 #   2 本目の途中に知らない名前があれば、`pipefail` を下ろしたシェルから呼んでも、1 本目と、知らない名前の前の行までの 2 本目を残し、
@@ -142,8 +143,8 @@
 # - X3: `passing_command_entry` の綴りを環境に足して起こした bash で、`command` は関数で、引数のコマンドを走らせる
 # - X4・X5: その `command` は、空白が 2 つ続く引数と空の引数を、分けず・詰めず・落とさずに渡し(X4)、3 で終わるコマンドの終了コードを
 #   そのまま返す(X5)
-# - X6・X7: `silent_function_entry_of` の綴りを受け継いだ bash では、その関数は何も出さずに 0 を返し(X6)、名前にパターンの字のある `a*` も
-#   その名前の関数になる(X7)
+# - X6・X7: `silent_function_entry_of` の綴りを受け継いだ bash では、その関数は何も(改行だけも)出さずに 0 を返し(X6)、名前に
+#   パターンの字のある `a*` もその名前の関数になる(X7)
 # - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` と 2 文字の `\n` も含めてそのまま入れた JSON を、末尾の改行無しで出す
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
@@ -770,7 +771,7 @@ report "0 で終わった 標準エラーのパス=無し 標準出力のほか�
   "H7 shell_scripts_of は、名前に改行を含む .sh が node_modules の下なら 0 で終わる"
 
 ranged="$work/ranged"
-for ranged_name in b-test.sh lib/a-cases.sh lib/cases-lib.sh lib/a-cases.bash node_modules/c-cases.sh; do
+for ranged_name in b-test.sh lib/a-cases.sh lib/cases-lib.sh lib/mycases.sh lib/a-cases-lib.sh lib/a-cases.bash node_modules/c-cases.sh; do
   place_program "$ranged/$ranged_name" <<<'exit 0' || exit 1
 done
 listed="$(case_scripts_of "$ranged")"
@@ -872,13 +873,16 @@ NG a.sh:3|L1 @two@ を拾う|a.sh=one,two
 ok|L2 期待と違う|a.sh=two
 ok|L3 知らない名前|a.sh=unlisted
 ok|L4 拾わない|b.sh=two a.sh=one
+NG a.sh:9|L5 行が違う|a.sh=two
 ROWS
+  echo "cases_failed=$cases_failed"
 )"
 expected_placed_output="$(printf '%s\n' 'ok   NG a.sh:3 L1 two を拾う' 'NG   expected=ok got=NG a.sh:2  L2 期待と違う' \
-  'NG   expected=ok got=表に知らない綴りがある  L3 知らない名前' 'ok   ok   L4 拾わない')"
-report "${expected_placed_output//$'\n'/|}・L1 @two@ を拾う|L2 期待と違う|L4 拾わない・tree-1 tree-2 tree-3 tree-4" \
+  'NG   expected=ok got=表に知らない綴りがある  L3 知らない名前' 'ok   ok   L4 拾わない' \
+  'NG   expected=NG a.sh:9 got=NG a.sh:2  L5 行が違う' cases_failed=1)"
+report "${expected_placed_output//$'\n'/|}・L1 @two@ を拾う|L2 期待と違う|L4 拾わない|L5 行が違う・tree-1 tree-2 tree-3 tree-4 tree-5" \
   "${placed_output//$'\n'/|}・$(paste -sd '|' - <"$work/received-labels")・$(entry_names_of "$work/placed-cases")" \
-  "A7 report_placed_script_cases は、表の行ごとに別の根へ置いて照合を呼び、その判定を期待と照らして出す"
+  "A7 report_placed_script_cases は、表の行ごとに別の根へ置いて照合を呼び、その判定を期待と照らして出し、食い違いを cases_failed に残す"
 rowless_output="$(report_placed_script_cases report_two_lines numbered_line_of "$work/no-placed-cases" <<<'')"
 report '終了コード 0・' "終了コード $?・$rowless_output" "A8 report_placed_script_cases は、行の無い表なら、何も報告しない"
 
@@ -1061,7 +1065,7 @@ report '<a  b><>' "$(env "$(passing_command_entry)" "$BASH" -c 'command printf "
 report 3 "$(env "$(passing_command_entry)" "$BASH" -c 'command "$BASH" -c "exit 3"; echo "$?"')" \
   "X5 passing_command_entry の綴りを受け継いだ bash では、command が、0 以外で終わるコマンドの終了コードをそのまま返す(X3 が対照)"
 
-report '0・function・' "$(env "$(silent_function_entry_of git)" "$BASH" -c 'printed="$(git --version 2>&1)"; echo "$?・$(type -t git)・$printed"')" \
+report 'function・|0' "$(env "$(silent_function_entry_of git)" "$BASH" -c 'printed="$(git --version 2>&1; echo "|$?")"; echo "$(type -t git)・$printed"')" \
   "X6 silent_function_entry_of の綴りを受け継いだ bash では、その関数が何も出さずに 0 を返す"
 report 'declare -fx a*' "$(env "$(silent_function_entry_of 'a*')" "$BASH" -c 'declare -Fx' | grep -F 'a*')" \
   "X7 silent_function_entry_of は、a* を渡せば、その字のままの名前の関数を受け継がせる"

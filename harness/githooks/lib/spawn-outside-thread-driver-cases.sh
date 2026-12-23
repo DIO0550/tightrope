@@ -2,8 +2,8 @@
 #
 # driver のスレッドのラッパーの外のスレッドの起動の検査(`spawn-outside-thread-driver.sh`)の判定表。
 #
-# ケースごとに使い捨ての workspace を `$work/<ケース名>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
-# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<ケース名>/target` に分ける
+# ケースごとに使い捨ての workspace を `$work/<workspace のディレクトリの名前>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
+# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<workspace のディレクトリの名前>/target` に分ける
 # (`cases-allowlist.sh` の `with_case_target`)。基準の workspace(`place_case_tree`)は
 # 根に実物の `clippy.toml` を写し、`place_member` で置いた domain・infrastructure・
 # tightrope の 3 つの crate を持つ。domain には実物の `crates/domain/clippy.toml` を写す。infrastructure はラッパーの
