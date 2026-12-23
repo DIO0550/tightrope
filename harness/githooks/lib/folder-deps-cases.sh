@@ -777,8 +777,8 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: std::format(許可表の行 dom
 
 place_tree_b || exit 1
 printf 'use std::\342\200\216fs;\nuse std::\342\200\216fmt;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
-run_case deny "$(printf 'crates/domain/src/entity/r1.rs:1: std::\342\200\216fs(許可表の行 domain/src/entity|domain::value_object)\ncrates/domain/src/entity/r1.rs:2: std::\342\200\216fmt(許可表の行 domain/src/entity|domain::value_object)')" \
-  'F38 std の下の段に U+200E がくっついた語は、I/O のモジュール(std::‎fs)も non_io_modules のモジュール(std::‎fmt)も、non_io_modules に無い名前として I/O と数える' \
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'F38 std:: の直後に U+200E を挟んでも、I/O のモジュール(std::fs)は数え、non_io_modules のモジュール(std::fmt)は数えない' \
   run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -907,6 +907,44 @@ tightrope/src/sink: 許可表に行が無い場所
 tightrope/tests: 許可表に行が無い場所' \
   'F46 folder-deps.sh の写しで allowed_dependencies を空にすると、検査できないとせず、どの場所も許可表に行が無い場所として出す' \
   bash "$no_table_script" "$tree"
+
+place_tree_b || exit 1
+{
+  for whitespace in '\v' '\f' '\302\205' '\342\200\216' '\342\200\217' '\342\200\250' '\342\200\251'; do
+    printf "fn f() { m!(std${whitespace}::fs::read(1)); }\n"
+  done
+  printf 'fn g() { crate\v::policy::x(); super\342\200\216::super::aggregate::x(); }\n'
+} | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:5: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:6: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:7: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:8: domain::policy(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:8: domain::aggregate(許可表の行 domain/src/entity|domain::value_object)' \
+  'F47 パスの根(super を重ねた根の途中を含む)と :: の間に、rustc が空白とみなす字(垂直タブ・改ページ・U+0085・U+200E・U+200F・U+2028・U+2029)を挟んだパスも、マクロの引数の中のものを含めて参照に数える' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'use\fstd::fs::File;\nuse std\342\200\216::fs;\nuse std\v::{process::Command,\fnet::TcpStream};\nuse\vfoo\f::bar;\nuse crate::value_object\342\200\216::Strength;\n' |
+  place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::process(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::net(許可表の行 domain/src/entity|domain::value_object)' \
+  'F48 use の木の中に、rustc が空白とみなす字を挟んでも、use の木と出さずに読み、許可されていない相手だけを出す' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'fn f() { foo\f::std::fs::read(1); foo::\342\200\216std::process::id(); }\nconst A: &str = std::env\f!("A");\nfn g() { std::env::args(); }\n' |
+  place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'F49 rustc が空白とみなす字を挟んだパスの途中の std(foo::std::fs)と std の直下のマクロの呼び出し(std::env!)は、参照に数えない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\357\273\277// use std::fs;\nuse std::env::Args;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'F50 1 行目の BOM の後ろの // の行の中身は、参照に数えない' run_with_root "$tree"
 
 # 場所
 
@@ -1194,6 +1232,39 @@ cp "$tree/crates/infrastructure/src/driver/r1.rs" "$tree/crates/infrastructure/s
 run_case deny 'crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde の再エクスポート)
 crates/infrastructure/src/driver/r2.rs:2: 読めない参照の形(I/O か serde の再エクスポート)' \
   'U21 入れ子の括弧を持つ pub(in (crate)) の付いた use は再エクスポートで、対の無い ) と、対の無い ( の内側で閉じた括弧(前のファイルのものを含む)の後ろの use は再エクスポートと読まない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'include\f!("x.rs");\nextern\342\200\216crate std as s;\n#\f[path = "a.rs"] mod a;\n#[path\v= "b.rs"] mod b;\nmod c { #\v!\f[cfg_attr(unix, path = "c.rs")] }\n' |
+  place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(include!)
+crates/domain/src/entity/r1.rs:2: 読めない参照の形(extern crate)
+crates/domain/src/entity/r1.rs:3: 読めない参照の形(#[path])
+crates/domain/src/entity/r1.rs:4: 読めない参照の形(#[path])
+crates/domain/src/entity/r1.rs:5: 読めない参照の形(#[path])' \
+  'U22 include!・extern crate・#[path] の字句の間に、rustc が空白とみなす字を挟んだ形も読めない形' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'pub\fuse std::fs::File;\npub\v(crate)\342\200\216use std::process::Command;\n' |
+  place_file_under "$tree" crates/infrastructure/src/driver/r1.rs || exit 1
+run_case deny 'crates/infrastructure/src/driver/r1.rs:1: 読めない参照の形(I/O か serde の再エクスポート)
+crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde の再エクスポート)' \
+  'U23 pub と use の間と、pub と (crate) の間に、rustc が空白とみなす字を挟んだ I/O の再エクスポートも読めない形' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\357\273\277use std as s;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+printf '\357\273\277extern crate std as s;\n' | place_file_under "$tree" crates/domain/src/entity/r2.rs || exit 1
+printf '\357\273\277include!("x.rs");\n' | place_file_under "$tree" crates/domain/src/entity/r3.rs || exit 1
+printf '\357\273\277pub use std::fs::File;\n' | place_file_under "$tree" crates/infrastructure/src/driver/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(根の別名)
+crates/domain/src/entity/r2.rs:1: 読めない参照の形(extern crate)
+crates/domain/src/entity/r3.rs:1: 読めない参照の形(include!)
+crates/infrastructure/src/driver/r1.rs:1: 読めない参照の形(I/O か serde の再エクスポート)' \
+  'U24 1 行目の BOM の直後の use・extern crate・include!・pub も、BOM の無いものと同じに読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '#!\342\200\216[allow(dead_code)]\nuse std::env::Args;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'U25 1 行目の #! と [ の間に U+200E を挟んだ内側の属性は shebang と読まず、次の行の参照だけを出す' run_with_root "$tree"
 
 # 字句を読まないこと
 
@@ -1843,10 +1914,6 @@ use std::fs as x;
 pub use self::x as reexported;
 RS
 run_case miss '' 'M7 I/O に付けた別名を pub use で再エクスポートする形は見ない' run_with_root "$tree"
-
-place_tree_b || exit 1
-printf 'use std\342\200\216::fs;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
-run_case miss '' 'M8 rustc が空白とみなす U+200E が識別子にくっついた語は見ない' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
