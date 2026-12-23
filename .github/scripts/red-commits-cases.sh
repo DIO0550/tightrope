@@ -36,6 +36,12 @@
 # 両端のハッシュだけを持つ理由の行を読む awk は落ちない。L25 は、拾い方の標準出力を、読み取り専用で開いて書き込みが失敗する
 # `/dev/null` の記述子にする。
 #
+# C38 は、L24 のリポジトリの先端にもう 1 つ Red を積み、L24 の偽の awk を置いたディレクトリを PATH の先頭に足して確かめ方を
+# 走らせる。偽の awk は L24 の Red の完全なハッシュで落ちるかを選ぶので、そのコミットを持つ L24 のリポジトリを使う。拾い方は
+# 2 つの Red のうち 1 つ目だけを出して 2 で終わる。
+#
+# L26 は、拾い方の標準エラーの全体を照らす。
+#
 # L19・L20・C19・C20 は、受け継いだシェルの状態の下で拾い方・確かめ方を走らせる。L19・C19 は、`lib/usage.sh` を除いた写しの根
 # (`place_scripts_without_usage`)で、受け継がない側と `SHELLOPTS=posix` を受け継いだ側のどちらも 127 で終わり、標準エラーの最後の
 # 行が写しの `lib/usage.sh` を指すかを照らす(`inherited_posix_summary_of`)。L20 は `true` を出すだけの関数 `git` を export した環境、
@@ -494,6 +500,14 @@ reason_on_stderr="$(line_presence_of "$pick_stderr" \
 report "exit=2 reason_on_stderr=yes" "exit=$pick_status reason_on_stderr=$reason_on_stderr" \
   "L25 標準出力へ書けなければ、標準エラーに理由を出して止まる"
 
+start_repo l26
+commit_with_message "$(message_of red 'TDD: red')"
+pick_summary="$(pick_summary_of main pr)"
+stderr_empty=yes
+[ ! -s "$pick_stderr" ] || stderr_empty=no
+report "exit=0 picked=red stderr_empty=yes" "$pick_summary stderr_empty=$stderr_empty" \
+  "L26 Red の印のコミットを拾い終えたら、標準エラーに何も出さずに 0 で終わる"
+
 # --- 確かめ方(check-red-commits.sh) ---
 
 start_repo_on_main_with_red_pr c1 fail pass
@@ -607,6 +621,12 @@ start_repo_on_main_with_red_pr c22 fail pass
 report "exit=2 heading=確かめられない(消す git の環境変数の一覧を git から読めない) log=" \
   "$(PATH="$failing_local_env_vars_git_prefix$PATH" check_summary_of main pr)" \
   "C22 GIT_DIR などを受け継いでいなくても、消す git の環境変数の一覧を git から読めなければ、確かめられないで止まる"
+
+enter_repo "$work/l24"
+commit_with_message "$(message_of red2 'TDD: red')"
+report "exit=2 heading=確かめられない(Red の印のコミットを拾えない) log=" \
+  "$(PATH="$work/fakes/l24:$PATH" check_summary_of main pr)" \
+  "C38 拾い方が 2 つの Red のうち 1 つ目だけを出して失敗したら、Red が 1 つとして確かめずに、確かめられないで止まる"
 
 # --- 受け継いだシェルの状態 ---
 
