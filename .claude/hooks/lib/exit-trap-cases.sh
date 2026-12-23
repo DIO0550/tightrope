@@ -9,7 +9,11 @@
 # SIGINT に続けて片付けの途中に届いた SIGINT で、一時ファイルが残らないかを見る。後のほうは、関数の呼び出しだけに TMPDIR を
 # 差し替えている途中の SIGINT でも見る。`verification-agent-cases.sh` も、同じく差し替えている途中の SIGINT に続けて片付けの途中に
 # 届いた SIGINT で、一時ディレクトリが残らないかを見る。`harness/mutants/README.md` の「走らせる」のブロックも、取り出して偽の `rm` の
-# 下で走らせ、4 本と同じ 2 通りの SIGINT で作業用の一時ディレクトリが残らないかを見る。
+# 下で走らせ、4 本と同じ 2 通りの SIGINT で作業用の一時ディレクトリが残らないかを見る。`implementation-flow` の SKILL.md の、
+# main で通るテストの名前と比べるブロックも、取り出して偽の `rm` の下で走らせ、基準のテストの途中の SIGINT に続けて片付けの途中に
+# 届いた SIGINT で一時ディレクトリが残らないかを見る。同じブロックの、SIGINT を送らないときの答え(通らなくなったテストの名前だけを出し、
+# 一時ディレクトリを残さないか・`mktemp` が失敗したら残りを走らせずに止まり、貼ったシェルは閉じないか・基準のテストが走らなければ
+# 比べられないと出すか)も見る。これは EXIT の trap だけのケースではないが、囲みを取り出して走らせる補助がここにあるので、ここに置く。
 #
 # 使い方: bash .claude/hooks/lib/exit-trap-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -49,7 +53,7 @@
 #   SIGINT を送らず、0 で終わって一時ディレクトリが 1 つ残り、片付けの rm に数えない(片付けの rm の数え方の対照)
 # - C3: SIGINT を待つ偽物(`place_interrupt_waiting_program`)を、呼んだプロセスへ SIGINT を送って `interrupted` の印を置いてから
 #   0 で終わる偽の `sleep` の下で直に走らせる(`sleep_overlapping_interrupt_answer_of`)。答えは
-#   `終了コード=<n> SIGINT の後も走った=<はい/いいえ>` で、期待は 130・いいえ(K6〜K10・K12〜K16 の偽物が、SIGINT が sleep の正常終了と
+#   `終了コード=<n> SIGINT の後も走った=<はい/いいえ>` で、期待は 130・いいえ(K6〜K10・K12〜K17 の偽物が、SIGINT が sleep の正常終了と
 #   重なっても続きを走らないことの対照)
 # - E1〜E4:本物の `comment-style-cases.sh`(`set -uo pipefail` で、検出器を子のプロセスで走らせる判定表)・
 #   `check-roots-cases.sh`(作業ディレクトリが `$work` の中にあるまま終わる判定表)・`session-url-notice-test.sh`
@@ -57,7 +61,7 @@
 #   判定表)を、空の TMPDIR で偽の `rm` の下と無しの 2 回走らせる(TMPDIR は回ごとに別のディレクトリ、偽の `rm` は判定表を
 #   起こすコマンドの PATH にだけ足す)。答えは `終了コード=<n> 残り=<TMPDIR に残ったものの数> 片付けの rm=<偽の rm が TMPDIR の直下を消そうとした回数>` で、
 #   期待は終了コードを偽の `rm` 無しの回から取り、残りを 0、片付けの rm を 1 とする。E の判定表・テストのスクリプトとそれが走らせるものと、
-#   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12 のブロックと、K13・K14 の 2 本が
+#   K1〜K9 の 4 本とそれが走らせるもの(`red-commits.sh`・`isolated-clippy.sh` など)と、K11・K12・K17 のブロックと、K13・K14 の 2 本が
 #   最初の `jq` で止まるまでと、K16 の判定表が SIGINT を待つ `jq` で止まるまでに、片付けとは別に TMPDIR の直下を
 #   `rm` で消さないことを前提にする
 # - E5: 本物の `check-pr-closing-issue-cases.sh` を、E1〜E4 と同じく走らせて同じ期待と照らす(途中で止める K13 と違い、最後まで走った
@@ -97,10 +101,24 @@
 # - K16: `verification-agent-cases.sh` を、K14 と同じく走らせて、関数の呼び出しだけに TMPDIR を専用の一時ディレクトリの中の
 #   ディレクトリへ差し替えたケースの途中で SIGINT を送る。偽の `jq` は、TMPDIR が `tmp/` の 2 段以上下を指していれば印を置いて
 #   SIGINT を待ち、それ以外なら何も出さずに 0 で終わる。答えの形は K6 と同じで、期待は 130・0・1・いいえ
-# - C3・K1〜K16 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする(C3 は、本物の
+# - K17: `.claude/skills/implementation-flow/SKILL.md` の bash の囲みのうち `ok_tests_of()` を含むもの(ちょうど 1 つ)を取り出し、
+#   印を置いて SIGINT を待つ偽の `rust-checks.sh` を `origin/main` のコミットに入れた使い捨てのリポジトリで、K6〜K9 と同じく走らせて、
+#   基準のテストの途中で SIGINT を送る。作業ツリーの `rust-checks.sh` はすぐ 0 で終わる偽物に置き換えるので、基準のテストが走らなければ
+#   `SIGINT を待つ偽物が始まらなかった` になる。答えの形は K6 と同じで、期待は 130・0・1・いいえ
+# - C3・K1〜K17・B1〜B3 は、偽物・使い捨てのリポジトリ・取り出したブロックを置けなければ、走らせずにそのことを答えにする(C3 は、本物の
 #   `sleep` が無いときも)
 # - C・E・K のケースは、この判定表が SIGINT を無視したまま起こされた(`cases-fixtures.sh` の
 #   `is_started_ignoring_interrupts`)なら、偽の `rm` とこの判定表が送る SIGINT が届かないので飛ばす
+# - B1〜B3: K17 と同じブロックを、偽の `rust-checks.sh` を置いた使い捨てのリポジトリで、後ろに `貼ったシェルは続いた 終了コード=<$?>`
+#   を出す行を足して走らせる(`test_name_comparison_answer_of`)。SIGINT は送らないので、この判定表が SIGINT を無視したまま
+#   起こされても走らせる
+#   - B1: `kept` と `gone` が通る `origin/main` より先のコミットで `gone` が消え、`new` が増えた形。期待は `gone` の行だけで、
+#     終了コード 0・残り 0
+#   - B2: `mktemp` が失敗する形。期待は比べられないことを出す行だけで、終了コード 1・残り 0。答えに続けて
+#     `mktemp が出したディレクトリは空のまま=<はい/いいえ>` を出す。偽の `mktemp` は、空のディレクトリのパスを出してから 2 で終わる
+#     (何も出さないと、止まらないブロックが `/before`・`/after` へ書く)
+#   - B3: `origin/main` のコミットに `rust-checks.sh` が無く、基準のテストが走らない形。期待は比べられないことを出す行だけで、
+#     終了コード 0・残り 0
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_unguarded_exit_traps` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `exit_trap_fixture_line_of` の case)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
@@ -477,15 +495,15 @@ answer_with_worktree_count_of() {
   echo "$answer 作業ツリー=${worktrees//[[:space:]]/}"
 }
 
-# Markdown のファイルの、行の全体が ` ```bash ` の行から行の全体が ` ``` ` の行までの囲みのうち、文字列を含むものの中身を出す。
-# そうした囲みがちょうど 1 つでない・ファイルを読めなければ、何も出さずに 0 以外を返す。
+# Markdown のファイルの、字下げの空白を除いた全体が ` ```bash ` の行から、同じく ` ``` ` の行までの囲みのうち、文字列を含むものの中身を、
+# 字下げのまま出す。そうした囲みがちょうど 1 つでない・ファイルを読めなければ、何も出さずに 0 以外を返す。
 #
 # $1 Markdown のファイルのパス
 # $2 中身に含む文字列(改行を含まないもの)
 bash_block_containing_of() {
   BLOCK_TEXT="$2" awk '
-    !inside && $0 == "```bash" { inside = 1; block = ""; next }
-    inside && $0 == "```" {
+    !inside && /^ *```bash$/ { inside = 1; block = ""; next }
+    inside && /^ *```$/ {
       inside = 0
       if (index(block, ENVIRON["BLOCK_TEXT"]) > 0) { matched_count++; matched = block }
       next
@@ -498,15 +516,18 @@ bash_block_containing_of() {
   ' "$1" 2>/dev/null
 }
 
-# `harness/mutants/README.md` の `cargo mutants --in-diff` を含むブロックを `<置き場>/block.sh` に置き、それを走らせる使い捨ての
-# リポジトリを `<置き場>/repo` に作って(`place_commit_range_repo`)、`refs/remotes/origin/main` を `HEAD~1` に置く。どれかに
-# 失敗したら、その理由を標準出力へ出して 1 を返す。
+# Markdown のファイルの、文字列を含む bash の囲み(`bash_block_containing_of`)を `<置き場>/block.sh` に置き、それを走らせる使い捨ての
+# リポジトリを `<置き場>/repo` に作って(`place_commit_range_repo`。リポジトリに入れるものは先に置いてよい)、
+# `refs/remotes/origin/main` を渡したコミットに置く。どれかに失敗したら、その理由を標準出力へ出して 1 を返す。
 #
 # $1 置き場
-place_mutants_block() {
-  local place="$1" block
-  block="$(bash_block_containing_of "$repo_root/harness/mutants/README.md" 'cargo mutants --in-diff')" || {
-    echo 'README から cargo mutants --in-diff を含む bash の囲みを 1 つに決められなかった'
+# $2 Markdown のファイルの、根からのパス
+# $3 囲みの中身に含む文字列
+# $4 origin/main を置くコミット
+place_markdown_block() {
+  local place="$1" document="$2" text="$3" origin_main="$4" block
+  block="$(bash_block_containing_of "$repo_root/$document" "$text")" || {
+    echo "$document から $text を含む bash の囲みを 1 つに決められなかった"
     return 1
   }
   place_program "$place/block.sh" <<<"$block" || {
@@ -517,10 +538,39 @@ place_mutants_block() {
     echo '使い捨てのリポジトリを作れなかった'
     return 1
   }
-  in_commit_range_repo "$place/repo" git update-ref refs/remotes/origin/main HEAD~1 >/dev/null 2>&1 || {
+  in_commit_range_repo "$place/repo" git update-ref refs/remotes/origin/main "$origin_main" >/dev/null 2>&1 || {
     echo '使い捨てのリポジトリに origin/main を置けなかった'
     return 1
   }
+}
+
+# `implementation-flow` の SKILL.md の、main で通るテストの名前と比べるブロックを、`kept` と `gone` が通るコミットに、`kept` と `new` が
+# 通るコミットを積んだ使い捨てのリポジトリの先端で、置き場の下の空の `tmp/` を TMPDIR にして走らせる。ブロックの標準出力の行に、
+# ブロックの後の行まで進んだときの `貼ったシェルは続いた 終了コード=<ブロックの終了コード>` を続けて ` / ` でつなぎ、
+# ` 残り=<tmp/ に残ったもの(`.` で始まる名前も)の数>` を足して出す。走らせた後に tmp/ を読めなければ `残り=数えられない` にする。
+# 置けなければ、走らせずにその理由を出す。
+#
+# $1 置き場
+# $2 origin/main を置くコミット(`kept` と `gone` が通るコミットが先端のときに解決する)
+test_name_comparison_answer_of() {
+  local place="$1" origin_main="$2" checks="$1/repo/harness/githooks/lib/rust-checks.sh" output remaining
+  place_program "$checks" <<<"printf 'test %s ... ok\n' kept gone" || {
+    echo '先に積むコミットの偽の rust-checks.sh を置けなかった'
+    return 0
+  }
+  place_markdown_block "$place" .claude/skills/implementation-flow/SKILL.md 'ok_tests_of()' "$origin_main" || return 0
+  place_program "$checks" <<<"printf 'test %s ... ok\n' kept new" &&
+    in_commit_range_repo "$place/repo" git commit -q -a -m new >/dev/null 2>&1 || {
+    echo '先端のコミットの偽の rust-checks.sh を積めなかった'
+    return 0
+  }
+  mkdir "$place/tmp" && echo 'echo "貼ったシェルは続いた 終了コード=$?"' >>"$place/block.sh" || {
+    echo '空の tmp/ を作れないか、ブロックの後の行を足せなかった'
+    return 0
+  }
+  output="$(TMPDIR="$place/tmp" in_commit_range_repo "$place/repo" bash "$place/block.sh" 2>/dev/null)"
+  remaining="$(entry_count_at_depth_of "$place/tmp" 1)" || remaining="数えられない"
+  echo "${output//$'\n'/ / } 残り=$remaining"
 }
 
 # 渡したコマンドの出力に続けて、` 差分の残り=<置き場の tmp/ の直下のディレクトリに残った diff の数>` を出す。コマンドの後に tmp/ か
@@ -579,11 +629,13 @@ k13_label='K13 jq の途中の SIGINT で中断した check-pr-closing-issue-cas
 k14_label='K14 jq の途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、jq は SIGINT の後へ進まない'
 k15_label='K15 関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で中断した check-duplicate-issue-pr-cases.sh は、何も残さず 130 で終わり、jq は SIGINT の後へ進まない'
 k16_label='K16 関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で中断した verification-agent-cases.sh は、片付けの rm に 2 回目が届いても何も残さず 130 で終わり、jq は SIGINT の後へ進まない'
+k17_label='K17 基準のテストの途中の SIGINT で中断した、main で通るテストの名前と比べる SKILL.md のブロックは、片付けの rm に 2 回目が届いても一時ディレクトリを残さず 130 で終わり、テストは SIGINT の後へ進まない'
 
 if is_started_ignoring_interrupts; then
   report_skipped_cases 'この判定表が SIGINT を無視したまま起こされ、偽の rm とこの判定表が送る SIGINT が届かない' "$c1_label" "$c2_label" "$c3_label" \
     "${interrupted_labels[@]}" "$k1_label" "$k2_label" "$k3_label" "$k4_label" "$k5_label" "$k6_label" "$k7_label" "$k8_label" \
-    "$k9_label" "$k10_label" "$k11_label" "$k12_label" "$k13_label" "$k14_label" "$k15_label" "$k16_label"
+    "$k9_label" "$k10_label" "$k11_label" "$k12_label" "$k13_label" "$k14_label" "$k15_label" "$k16_label" \
+    "$k17_label"
 else
   spelled_out '@trap@ '\''rm -rf "$work"'\'' EXIT' |
     { printf '%s\n' 'work="$(mktemp -d)" || exit 1' && cat; } |
@@ -702,7 +754,7 @@ else
   fi
   report "終了コード=130 残り=0 片付けの rm=0 SIGINT の後も走った=いいえ" "$answer" "$k10_label"
 
-  if answer="$(place_mutants_block "$work/k11")"; then
+  if answer="$(place_markdown_block "$work/k11" harness/mutants/README.md 'cargo mutants --in-diff' HEAD~1)"; then
     answer='偽の cargo を置けなかった'
     if place_program "$work/k11/bin/cargo" <<<'exit 0'; then
       answer="$(PATH="$work/k11/bin:$PATH" in_commit_range_repo "$work/k11/repo" \
@@ -712,7 +764,7 @@ else
   fi
   report "終了コード=0 残り=1 片付けの rm=1 差分の残り=0" "$answer" "$k11_label"
 
-  if answer="$(place_mutants_block "$work/k12")"; then
+  if answer="$(place_markdown_block "$work/k12" harness/mutants/README.md 'cargo mutants --in-diff' HEAD~1)"; then
     answer='SIGINT を待つ偽の cargo を置けなかった'
     if place_interrupt_waiting_program "$work/k12/bin/cargo" "$work/k12/interrupted"; then
       answer="$(PATH="$work/k12/bin:$PATH" in_commit_range_repo "$work/k12/repo" \
@@ -750,7 +802,38 @@ SH
     answer="$(PATH="$work/k16/bin:$PATH" first_interrupt_answer_of "$verification_agent_table" "$work/k16/interrupted")"
   fi
   report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" "$answer" "$k16_label"
+
+  answer='SIGINT を待つ偽の rust-checks.sh を置けなかった'
+  if place_interrupt_waiting_program "$work/k17/repo/harness/githooks/lib/rust-checks.sh" "$work/k17/interrupted" &&
+    answer="$(place_markdown_block "$work/k17" .claude/skills/implementation-flow/SKILL.md 'ok_tests_of()' HEAD)"; then
+    answer='作業ツリーの偽の rust-checks.sh を置けなかった'
+    if place_program "$work/k17/repo/harness/githooks/lib/rust-checks.sh" <<<'exit 0'; then
+      answer="$(in_commit_range_repo "$work/k17/repo" first_interrupt_answer_of "$work/k17/block.sh" "$work/k17/interrupted")"
+    fi
+  fi
+  report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" "$answer" "$k17_label"
 fi
+
+report 'test gone ... ok / 貼ったシェルは続いた 終了コード=0 残り=0' "$(test_name_comparison_answer_of "$work/b1" HEAD)" \
+  'B1 main で通るテストの名前と比べる SKILL.md のブロックは、作業ツリーで通らなくなったテストの名前だけを出し、一時ディレクトリを残さない'
+
+answer='失敗する偽の mktemp を置けなかった'
+path_from_failed_mktemp="$work/b2/path-from-failed-mktemp"
+if mkdir -p "$path_from_failed_mktemp" &&
+  failing_mktemp_prefix="$(
+    failing_program_path_prefix_in "$work/b2/bin" "$path_from_failed_mktemp" mktemp
+  )"; then
+  answer="$(PATH="$failing_mktemp_prefix$PATH" test_name_comparison_answer_of "$work/b2" HEAD)"
+fi
+still_empty=いいえ
+[ -d "$path_from_failed_mktemp" ] && [ -z "$(ls -A "$path_from_failed_mktemp")" ] && still_empty=はい
+report '一時ディレクトリを作れないので比べられない / 貼ったシェルは続いた 終了コード=1 残り=0 mktemp が出したディレクトリは空のまま=はい' \
+  "$answer mktemp が出したディレクトリは空のまま=$still_empty" \
+  'B2 main で通るテストの名前と比べる SKILL.md のブロックは、mktemp が失敗したら、比べられないと出し、残りを走らせずに止まり、貼ったシェルは閉じない'
+
+report '基準のテストが通らないか、成功の行が無いので比べられない / 貼ったシェルは続いた 終了コード=0 残り=0' \
+  "$(test_name_comparison_answer_of "$work/b3" HEAD~1)" \
+  'B3 main で通るテストの名前と比べる SKILL.md のブロックは、基準のテストが走らなければ、比べられないと出す'
 
 # 照合の表に書いた行の綴りを、置くファイルの 1 行にする。表に知らない綴りなら 1 を返す。
 #

@@ -337,20 +337,23 @@ Issue: #<番号>
    続けて、main で通るテストの名前のうち、作業ツリーで通らなくなったものを出す。`cargo test` の引数・`Cargo.toml` の
    target の設定・`#![cfg(..)]` で外す形は、消した行に出ない。比べる元は第 1 工程のコミットにしない(Red はテストが
    落ちるかコンパイルが通らず、名前がそろわない)。計画に書いた移動・改名・削除の旧い名前は、出ても外れとしない。
-   「基準のテストが通らないか、成功の行が無いので比べられない」が出たら、`implementer` へ戻さず親が基準を直して
-   (`origin/main` の取得など)走らせ直し、それまで合格と数えない。`CARGO_TERM_QUIET=false` は、環境や設定の quiet で
-   成功の行が消えるのを防ぐ
+   「一時ディレクトリを作れないので比べられない」か「基準のテストが通らないか、成功の行が無いので比べられない」が出たら、
+   `implementer` へ戻さず親が一時ディレクトリの置き場か基準を直して(`origin/main` の取得など)走らせ直し、それまで合格と数えない。
+   `CARGO_TERM_QUIET=false` は、環境や設定の quiet で成功の行が消えるのを防ぐ。このブロックは
+   `.claude/hooks/lib/exit-trap-cases.sh` が `ok_tests_of()` を目印に取り出して走らせる
 
    ```bash
-   work="$(mktemp -d)"
-   git archive "$(git merge-base origin/main HEAD)" | tar -x -C "$work"
-   ok_tests_of() { grep '^test .* \.\.\. ok$' "$1" | sort; }
-   (cd "$work" && CARGO_TERM_QUIET=false CARGO_TARGET_DIR="$work/target" bash harness/githooks/lib/rust-checks.sh test) \
-     >"$work/before" 2>/dev/null && [ -n "$(ok_tests_of "$work/before")" ] ||
-     echo "基準のテストが通らないか、成功の行が無いので比べられない"
-   CARGO_TERM_QUIET=false bash harness/githooks/lib/rust-checks.sh test >"$work/after" 2>/dev/null
-   comm -23 <(ok_tests_of "$work/before") <(ok_tests_of "$work/after")
-   rm -rf "$work"
+   (
+     work="$(mktemp -d)" || { echo "一時ディレクトリを作れないので比べられない"; exit 1; }
+     trap 'trap "" INT; rm -rf "$work"' EXIT
+     git archive "$(git merge-base origin/main HEAD)" | tar -x -C "$work"
+     ok_tests_of() { grep '^test .* \.\.\. ok$' "$1" | sort; }
+     (cd "$work" && CARGO_TERM_QUIET=false CARGO_TARGET_DIR="$work/target" bash harness/githooks/lib/rust-checks.sh test) \
+       >"$work/before" 2>/dev/null && [ -n "$(ok_tests_of "$work/before")" ] ||
+       echo "基準のテストが通らないか、成功の行が無いので比べられない"
+     CARGO_TERM_QUIET=false bash harness/githooks/lib/rust-checks.sh test >"$work/after" 2>/dev/null
+     comm -23 <(ok_tests_of "$work/before") <(ok_tests_of "$work/after")
+   )
    ```
 
 ## フェーズ 6: 実装の検証(観点別のレビューエージェント)
