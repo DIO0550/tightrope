@@ -2,13 +2,14 @@
 #
 # フォルダの依存の許可表の検査(`folder-deps.sh`)の判定表。
 #
-# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。
+# ケースごとに使い捨ての木を組み直し(根は `$work/tree`)、本物の cargo で検査を走らせる。
 # どのケースも基準の木 B(中身は `place_tree_b`)に手を入れて組む。違反は新しいファイル(`<場所>/r1.rs` など)に
 # 置き、lib.rs・mod.rs のように場所そのものを見るケースだけ既存のファイルを書き換える・置き換える。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
 # このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# E20・E46・E47 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`・`root-directory.sh`)。
+# E20・E46・E47・E68 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`rust-lexical.sh`・`root-directory.sh`・
+# `cargo-metadata.sh`)。
 # E48 は対照の違反を置いた木で、検査を `BASH_COMPAT=50` を付けて一時ファイルを書けなくして(`cases-fixtures.sh` の
 # `run_with_unwritable_temp_files`)呼ぶ。E48 は、一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash で、小さな here-string が
 # 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。E49〜E51 は、検査の写しの `allowed_dependencies`・
@@ -16,7 +17,7 @@
 # (`cases-allowlist.sh` の `run_past_capacity_table_case`。走らせる前に確かめる前提と `skip` の行は、それが呼ぶ
 # `run_past_capacity_rows_case` の doc に書く)。E50・E51 は、表を読めずに空のまま進めば違反になる参照(`std::fmt`・
 # `std::io::Error`)を domain/src/entity/r1.rs に置く。
-# E52 は `[package]` の name のキーを `NAME` にした木で、検査を環境に `BASHOPTS=nocasematch` を付けて呼ぶ。E52 は、そうして起こした
+# E52 は `io_module_exceptions` の 2 行目に `std::FMT::Thing` を足した写しを、環境に `BASHOPTS=nocasematch` を付けて呼ぶ。E52 は、そうして起こした
 # bash が nocasematch を立てて走ること(`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ
 # 飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
@@ -36,7 +37,7 @@ source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1
 source "$here/../../../.claude/hooks/lib/cases-fixtures.sh" || exit 1
 source "$here/cases-allowlist.sh" || exit 1
 
-work="$(mktemp -d)" || exit 1
+work="$(make_crate_workdir)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
 tree="$work/tree"
@@ -206,6 +207,18 @@ run_case pass '' 'P4 引用符付きの見出しとキーで name をディレ�
 place_tree_b || exit 1
 printf '\357\273\277[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
 run_case pass '' 'P5 1 行目の BOM の後ろの [package] の name をディレクトリ名と同じに書けば通る' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\n[workspace.dependencies]\ns = { package = "serde", version = "1" }\n' >>"$tree/Cargo.toml" || exit 1
+run_case pass '' 'P6 根の [workspace.dependencies] の依存の別名を、どのメンバーも使っていなければ通る' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[package]\nname = """domain"""\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
+run_case pass '' 'P7 [package] の name を 3 重引用符の文字列でディレクトリ名と同じに書けば通る' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\n[lib]\npath = "src/lib.rs"\n\n[[bin]]\nname = "x"\npath = "src/main.rs"\n' >>"$tree/crates/tightrope/Cargo.toml" || exit 1
+run_case pass '' 'P8 [lib] と [[bin]] の path = が cargo の既定の場所を指していれば通る' run_with_root "$tree"
 
 place_tree_b || exit 1
 prepend_to_file crates/domain/src/lib.rs 'use std::fs;' || exit 1
@@ -992,6 +1005,7 @@ domain/src/tests: 許可表に行が無い場所' \
   'L3 build.rs・examples/・src/tests.rs は許可表に行が無い場所' run_with_root "$tree"
 
 place_tree_b || exit 1
+printf '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/scratch"]\nresolver = "3"\n' >"$tree/Cargo.toml" || exit 1
 place_member "$tree/crates/extra" extra || exit 1
 place_file_under "$tree" crates/extra/src/lib.rs <<<'use std::fs;' || exit 1
 place_file_under "$tree" crates/scratch/src/lib.rs <<<'use std::fs;' || exit 1
@@ -1655,8 +1669,9 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] 
 
 place_tree_b || exit 1
 printf '[package]\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name' \
-  'E4 [package] の name が無ければ検査できない' run_with_root "$tree"
+run_unavailable_case '^folder-deps: .*cargo metadata が落ちました
+^error:' \
+  'E4 [package] の name が無く cargo が Cargo.toml を拒めば、cargo metadata が落ちたことと cargo の error: を出して検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 printf '\n[lib]\nname = "dom"\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
@@ -1680,8 +1695,9 @@ run_unavailable_case '^folder-deps: .*crates/presentation/Cargo\.toml に依存�
 
 place_tree_b || exit 1
 printf '\n[workspace.dependencies]\ns = { package = "serde", version = "1" }\n' >>"$tree/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: (.*/)?Cargo\.toml に依存の別名\(package =\)があります' \
-  'E9 根の [workspace.dependencies] に依存の別名があれば検査できない' run_with_root "$tree"
+printf 's.workspace = true\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります' \
+  'E9 根の [workspace.dependencies] の依存の別名をメンバーが使っていれば、そのメンバーを出して検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 failing_awk_prefix="$(failing_program_path_prefix "$work" awk)" || exit 1
@@ -1696,14 +1712,14 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の 
 place_tree_b || exit 1
 printf 'lib.name = "dom"\n\n[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\n' \
   >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
-  'E12 見出しの外の lib.name = があれば検査できない' run_with_root "$tree"
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name' \
+  'E12 見出しの外の lib.name = がディレクトリ名と違えば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 printf 'lib = { name = "dom" }\n\n[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\n' \
   >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
-  'E13 見出しの外の lib = { … } があれば検査できない' run_with_root "$tree"
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name' \
+  'E13 見出しの外の lib = { … } の name がディレクトリ名と違えば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 printf '\n[lib]\npath = "tests/fixtures/lib.rs"\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
@@ -1778,28 +1794,13 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] 
 
 place_tree_b || exit 1
 printf "\n[lib]\nname = '''dom'''\n" >>"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name が 3 重引用符の文字列で読めません' \
-  "E28 [lib] の name が 3 重引用符の '''dom''' なら、読めないとして検査できない" run_with_root "$tree"
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name\(dom\)がディレクトリ名\(domain\)と違います' \
+  "E28 [lib] の name が 3 重引用符の '''dom''' なら、ディレクトリ名と違うとして検査できない" run_with_root "$tree"
 
 place_tree_b || exit 1
 printf '\n[lib]\nname = """dom"""\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name が 3 重引用符の文字列で読めません' \
-  'E29 [lib] の name が 3 重引用符の """dom""" なら、読めないとして検査できない' run_with_root "$tree"
-
-place_tree_b || exit 1
-printf '[package]\nname = """domain"""\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name が 3 重引用符の文字列で読めません' \
-  'E30 [package] の name が 3 重引用符の """domain""" なら、ディレクトリ名と同じでも読めないとして検査できない' run_with_root "$tree"
-
-place_tree_b || exit 1
-printf "[package]\nname = '''domain'''\nversion = '0.1.0'\nedition = '2024'\n" >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name が 3 重引用符の文字列で読めません' \
-  "E31 [package] の name が 3 重引用符の '''domain''' なら、ディレクトリ名と同じでも読めないとして検査できない" run_with_root "$tree"
-
-place_tree_b || exit 1
-printf '[package]\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name がありません' \
-  'E32 [package] の name が無ければ、name が無いことを出して検査できない' run_with_root "$tree"
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name\(dom\)がディレクトリ名\(domain\)と違います' \
+  'E29 [lib] の name が 3 重引用符の """dom""" なら、ディレクトリ名と違うとして検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 failing_symlink_find_prefix="$(failing_program_path_prefix "$work" find '-type l')" || exit 1
@@ -1896,12 +1897,14 @@ run_past_capacity_table_case io_module_exceptions 'I/O と数えない項目の�
   'E51 io_module_exceptions の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせると、std::io::Error を I/O と数えず、io_module_exceptions を読めないことを出して検査できない' \
   "$work/past-capacity-script" "$tree" || exit 1
 
-nocasematch_label='E52 BASHOPTS で nocasematch を受け継いで呼んでも、[package] の NAME = を name と読まず、name が無いことを出して検査できない'
+nocasematch_label='E52 BASHOPTS で nocasematch を受け継いで呼んでも、io_module_exceptions の 2 行目のモジュール FMT を non_io_modules の fmt と読まずに照らす'
 if nocasematch_inherited_from_bashopts; then
   place_tree_b || exit 1
-  printf '[package]\nNAME = "domain"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
-  run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] の name がありません' \
-    "$nocasematch_label" env BASHOPTS=nocasematch bash "$script" "$tree"
+  place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::fs;' || exit 1
+  edited_script="$(script_copy_of "$work/edited-script" io_module_exceptions \
+    "$(heredoc_with_second_line_of io_module_exceptions std::FMT::Thing)")" || exit 1
+  run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+    "$nocasematch_label" env BASHOPTS=nocasematch bash "$edited_script" "$tree"
 else
   report_skipped_nocasematch_cases "$nocasematch_label"
 fi
@@ -1920,7 +1923,7 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の 
 place_tree_b || exit 1
 printf '\357\273\277lib.path = "tests/fixtures/lib.rs"\n\n[package]\nname = "domain"\n' \
   >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
   'E55 1 行目の BOM の後ろの、見出しの外の lib.path = があれば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -1932,14 +1935,68 @@ run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別�
 place_tree_b || exit 1
 printf 'x = """\n\357\273\277[y]\n"""\nlib.path = "tests/fixtures/lib.rs"\n\n[package]\nname = "domain"\n' \
   >"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
   'E57 複数行の文字列の中の、行頭が BOM の [y] の後ろの、見出しの外の lib.path = があれば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
 printf '\357\273\277workspace.dependencies.app = { package = "application", path = "crates/application" }\nworkspace.members = ["crates/*"]\nworkspace.resolver = "3"\n' \
   >"$tree/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: (.*/)?Cargo\.toml に依存の別名\(package =\)があります' \
-  'E58 根の Cargo.toml の 1 行目の BOM の後ろに依存の別名(package =)があれば検査できない' run_with_root "$tree"
+printf 'app.workspace = true\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります' \
+  'E58 根の Cargo.toml の 1 行目の BOM の後ろの依存の別名をメンバーが使っていれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'bin = [{ name = "x", path = "../elsewhere/main.rs" }]\n\n[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[bin\] に path = があります' \
+  'E59 見出しの外の bin = [{ path = … }] があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '["l\u0069b"]' '"p\u0061th" = "tests/fixtures/lib.rs"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
+  'E60 見出しとキーを \u で書いた [lib] の path = があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' '"n\u0061me" = "dom"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name' \
+  'E61 キーを \u で書いた [lib] の name がディレクトリ名と違えば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '[package]' 'name = "domain"' 'version = "0.1.0"' 'edition = "2024"' '"b\u0075ild" = "tests/fixtures/build.rs"' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] に build = があります' \
+  'E62 キーを \u で書いた [package] の build = があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' 'app = { "p\u0061ckage" = "application", path = "../application" }' >>"$tree/crates/infrastructure/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/infrastructure/Cargo\.toml に依存の別名\(package =\)があります' \
+  'E63 キーを \u で書いた依存の別名(package =)があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\n[lib]\nx = """\n[y]\n"""\npath = "tests/fixtures/lib.rs"\n' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
+  'E64 [lib] の path = の前に、[ で始まる行を持つ複数行の文字列があっても検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\nmetadata.x = [\n[1],\n]\nbuild = "tests/fixtures/build.rs"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] に build = があります' \
+  'E65 [package] の build = の前に、[ で始まる行を持つ複数行の配列があっても検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/domain"]\nresolver = "3"\n' >"$tree/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml が workspace のメンバーではありません' \
+  'E66 crates の下の crate が workspace のメンバーから外れていれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_member "$tree/tools/x" x || exit 1
+printf '[workspace]\nmembers = ["crates/*", "tools/x"]\nresolver = "3"\n' >"$tree/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*tools/x/Cargo\.toml は .*/crates/ の直下の crate ではありません' \
+  'E67 workspace のメンバーが crates の直下に無ければ検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+run_without_neighbor_case cargo-metadata.sh \
+  'E68 隣の cargo-metadata.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
 
 # 見ない形
 
