@@ -23,17 +23,20 @@
 # `cases_failed` の値を出す 1 行だけで(その 1 行の書き先はコマンド置換のパイプなので制限に掛からない)、
 # 出力の行を読むのは制限の外で行う。
 #
-# N1〜N8 は、検査の代わりに置いた `fake-check.sh` を `script` にして `run_without_neighbor_case` をコマンド置換の中で呼び、
+# N1〜N10 は、検査の代わりに置いた `fake-check.sh` を `script` にして `run_without_neighbor_case` をコマンド置換の中で呼び、
 # 出力を読む。`fake-check.sh` は隣の `a.sh`・`b.sh` をこの順に読み込み、読み込めなければ理由の行を標準エラーへ出して 2 を
 # 返す。理由の行は、既定では `fake-check: <写しのディレクトリ>/<読み込めないファイル> を読み込めません` で、環境変数
 # `FAKE_REASON` で形を変える(`original` は写す前のディレクトリ `FAKE_ORIGINAL_DIR` のファイルを指し、`other-parent` は写しの
 # ディレクトリの親の下の `other/<写しのディレクトリの名前>` のファイルを指し、`trailing` は行の後ろに続きを付け、`other-check` は
 # 検査の名前を `not-fake-check` にする)。`FAKE_ARGS_FILE` を渡すと、受け取った引数の数と引数を
 # `:` でつないだ 1 行をそのファイルに書く。N1 は出力の最初の行をケース名ごと照らし、N2 は出力の最初の行が `ok` で始まるかと
-# 書かれた引数の行を、N3・N4・N6・N7 は出力の最初の行から読んだ判定を、N5・N8 は戻り値と出力を照らす。
+# 書かれた引数の行を、N3・N4・N6・N7 は出力の最初の行から読んだ判定を、N5・N8〜N10 は戻り値と出力を照らす。
 # N5 は写しのディレクトリの場所に通常のファイルを置いて、写しのディレクトリを作れなくする。N8 は写しのディレクトリの中に、除かない隣の
 # `b.sh` と同じ名前のディレクトリを置いて、写しのディレクトリは作れて移れるが `b.sh` を写せなくする。N8 が除くのは N5 と同じ `a.sh`
-# なので、`work` を別のディレクトリにして、写しのディレクトリを N5 と分ける。
+# なので、`work` を別のディレクトリにして、写しのディレクトリを N5 と分ける。N9 は、写しを置いた後の `cd` を、1 を返すだけの同じ名前の
+# 関数で落とし、写しのディレクトリに `fake-check.sh` が在る(写しを置いた後に落ちた)ことも照らす。`cd` の失敗で止まらない
+# `run_without_neighbor_case` は `/<除くファイル>` を消しに行くので、N9 は根の直下に在りえない名前の `n9-absent.sh` を除かせる。
+# N10 は、隣に無い `c.sh` を除かせ、写しのディレクトリの中にその名前のディレクトリを置いて、`rm -f` に消せなくする。
 #
 # D1〜D4・C1・C2・R1・R2 は、標準出力が 0 バイトでないものを空と読まないかを照らす。D1 は、標準出力へ改行だけを出してから
 # 理由を標準エラーへ出して 2 を返すコマンド(`unavailable_with_reasons_after_newline`)を `run_unavailable_case` に渡し、U3・U4 と
@@ -241,5 +244,20 @@ mkdir -p "$work/uncopyable-neighbor/without-a/b.sh" || exit 1
 status=0
 outcome="$(work="$work/uncopyable-neighbor" run_without_neighbor_case a.sh 'N8' 2>/dev/null)" || status=$?
 report '1:' "$status:$outcome" 'N8 写しのディレクトリを作れても、隣のファイルを写せなければ、ケースを報告せずに 1 を返す'
+
+status=0
+outcome="$(
+  cd() { return 1; }
+  run_without_neighbor_case n9-absent.sh 'N9' 2>/dev/null
+)" || status=$?
+copy_placed=no
+[ -f "$work/without-n9-absent/fake-check.sh" ] && copy_placed=yes
+report '1: placed=yes' "$status:$outcome placed=$copy_placed" \
+  'N9 写しを置けても、写しのディレクトリに移れなければ、写しを置いた後に、ケースを報告せずに 1 を返す'
+
+mkdir -p "$work/without-c/c.sh" || exit 1
+status=0
+outcome="$(run_without_neighbor_case c.sh 'N10' 2>/dev/null)" || status=$?
+report '1:' "$status:$outcome" 'N10 写しのディレクトリに移れても、除くファイルを消せなければ、ケースを報告せずに 1 を返す'
 
 exit "$cases_failed"
