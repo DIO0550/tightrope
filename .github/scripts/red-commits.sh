@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # PR の範囲(`<base>..<head>`)の中で Red の印を持つコミットを、完全なハッシュで 1 行に 1 つ出す。
+# 2 で終わるときも、途中までのハッシュを出していることがある。
 # git は呼んだ側のカレントのリポジトリへ打つ。
 #
 # 使い方:
@@ -13,7 +14,8 @@
 # 終了コード:
 #   0 = 拾い終えた(Red が 0 件でも 0)
 #   2 = 引数が 2 つでない・引数をコミットへ解決できない(空・存在しない revision)・浅いクローン・浅いクローンかを
-#       git から読めない・`git log` が失敗した・既定のシェルオプションへ戻せない。どれも理由を標準エラーに出す
+#       git から読めない・`git log` が失敗した・Red の印のコミットを出し切れない(選ぶ awk が失敗した・標準出力へ
+#       書けない)・既定のシェルオプションへ戻せない。どれも理由を標準エラーに出す
 #   127 = 読み込む `harness/githooks/lib/inherited-shell-state.sh` / `lib/usage.sh` / `lib/commit-range.sh` を
 #         読み込めない
 
@@ -49,4 +51,7 @@ awk '
   !/^\t/ { commit = $0; picked = 0; next }
   picked { next }
   substr($0, 2) == "red" { print commit; picked = 1 }
-' <<<"$log"
+' <<<"$log" || {
+  echo "red-commits: $base..$head の Red の印のコミットを出し切れない" >&2
+  exit 2
+}
