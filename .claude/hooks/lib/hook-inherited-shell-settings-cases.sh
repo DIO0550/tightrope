@@ -101,6 +101,8 @@
 #   拾わない)を、ほかは G1 の答え(KL1・KL2 は形のそろったフックの 2 つの終わり方、残りは欠けた形ごと)を見る。6 行のどの行にも、
 #   その行を照らさなければ G1 の答えが変わる偽のフックが 1 つ以上ある。2・3 行目を入れ替えたもの(KL12)と、2・3 行目の間(KL13)・
 #   4・5 行目の間(KL14)・5・6 行目の間(KL18)に別の行を挟んだものもある
+# - W1: パイプの容量を超えるフックの並び(どれも無いフック)を、here-string の一時ファイルを書けなくして(`cases-fixtures.sh` の
+#   `with_unwritable_here_string`)渡すと、G1 の答えは `照らせない` になる
 #
 # 字句で照らすもの
 # - 拾うフック: 根の `.claude/hooks` の直下の `*.sh`(`*-test.sh` を除く)
@@ -1164,5 +1166,10 @@ report_cases_ran gap_controls "$cases_before"
 report '.claude/hooks/answering.sh .claude/hooks/bare-read.sh .claude/hooks/command-kept.sh .claude/hooks/command-unset-before-posix.sh .claude/hooks/command-unset-without-posix.sh .claude/hooks/dirname-place.sh .claude/hooks/ending-at-restore.sh .claude/hooks/exported-place.sh .claude/hooks/other-ending.sh .claude/hooks/other-function-unset.sh .claude/hooks/posix-exported.sh .claude/hooks/posix-kept.sh .claude/hooks/restore-on-own-line.sh .claude/hooks/restore-without-set.sh .claude/hooks/restoring.sh .claude/hooks/work-after-place.sh .claude/hooks/work-before-command-unset.sh .claude/hooks/work-before-place.sh .claude/hooks/work-before-restore.sh' \
   "$(hooks_of "$control_root" | paste -sd ' ' -)" \
   'KL21 対照: .claude/hooks の直下の *.sh を拾い、*-test.sh と lib の下は拾わない'
+
+repeated_hooks="$(rows_repeated_past_pipe_capacity_of absent.sh)" || exit 1
+report 照らせない \
+  "$(gap_decision_of "$(with_unwritable_here_string restoration_gaps_of "$control_root" "$repeated_hooks")")" \
+  'W1 フックの並びを渡す here-string を読めなければ、欠け無しと答えず、照らせないと答える'
 
 exit "$cases_failed"

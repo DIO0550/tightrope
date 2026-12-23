@@ -25,7 +25,9 @@
 #
 # 照合の表は `find` で集めた実在の判定表にしか照合の関数を呼ばず、root で走らせると読み取りの権限を外した判定表も
 # 読めてしまうので、読めない判定表を表で置けない。照合の関数に無いファイルを渡したときに 0 以外を返すかは、表の外の
-# 1 件(D1)で見る。
+# 1 件(D1)で見る。判定表を並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、
+# 一覧を渡す here-string の一時ファイルを書けなくして照合の関数を呼び、判定表の一覧を読めない行を出して NG になるかは、表の外の
+# 1 件(R2)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -224,6 +226,14 @@ if place_chained_conditions_past_pipe_capacity "$tree" '偽の出力' 1; then
   unwritable_decision="$(with_unwritable_here_string chained_conditions_cases_outcome_of "$tree")"
 fi
 report "1:確かめられない" "$unwritable_decision" "R1 chained-conditions-cases.sh の出力を here-string の一時ファイルに書けなければ、ok / NG で始まる行の有無を無しと読まず、確かめられないと読む"
+
+past_root="$work/past-capacity"
+past_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(with_unwritable_here_string reporting_output_of report_tables_fail_when_cases_lib_unreadable "$past_root")"
+  past_decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表の一覧を読めない')"
+fi
+report NG "$past_decision" "R2 判定表の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 

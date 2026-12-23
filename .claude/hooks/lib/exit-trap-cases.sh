@@ -117,6 +117,9 @@
 # - D5: 無いファイルのパスだけを出して 0 で終わる偽の `find` の下で `report_unguarded_exit_traps` を呼ぶと NG になる
 # - D6: 許す形の判定表だけを置いた根で、一覧を出してから 2 で終わる偽の `find`(`cases-fixtures.sh` の
 #   `listed_then_failing_find_path_prefix_of`)の下で `report_unguarded_exit_traps` を呼ぶと NG になる
+# - D7: 並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の一時ファイルを
+#   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_unguarded_exit_traps` を呼ぶと、`*.sh` の
+#   一覧を読めない行を出して NG になる
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -924,5 +927,13 @@ if place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=fixtures,
   fi
 fi
 report NG "$listed_decision" "D6 find が一覧を出してから 0 以外で終わると、許す形の判定表だけの根でも NG にする"
+
+past_root="$work/past-capacity"
+past_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(with_unwritable_here_string reporting_output_of report_unguarded_exit_traps "$past_root" D7)"
+  past_decision="$(verdict_requiring_line_of "$past_output" 'の下の *.sh の一覧を読めない')"
+fi
+report NG "$past_decision" "D7 *.sh の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 exit "$cases_failed"

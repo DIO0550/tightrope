@@ -67,6 +67,9 @@
 #   (`a=1;f(){ :;}`)を持つ `chained-first.sh`・値がコマンド置換の代入の行(`x=$(cmd)`)を持つ `substitution-first.sh`・字下げした代入の行
 #   (`  x=1`)を持つ `indented-first.sh`・`export` の行(`export x=1`)を持つ `export-first.sh` が、どれも置き場の行より前に代入のほかの
 #   行がある
+# - W1・W2: パイプの容量を超える並びを、here-string の一時ファイルを書けなくして(`cases-fixtures.sh` の
+#   `with_unwritable_here_string`)渡すと、G1 の答え(W1)も G0 の答え(W2)も `照らせない` になる。並びの行はどれも、読めれば欠け・0 本と
+#   答えるもの
 #
 # 使い方: bash harness/githooks/lib/check-shell-options-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -507,5 +510,14 @@ report "$unrestorable_expected" "$(unrestorable_answer_of "$control" harness/git
   'K9 対照: 戻せずに理由の行を出す lib を読む、戻す行の形を持つ検出器は、標準エラーを lib の理由の行で終えて exit 2'
 report '終了コード 0・標準エラー 戻せない理由で終わる' "$(unrestorable_answer_of "$control" harness/githooks/lib/exits-zero.sh)" \
   'K10 対照: 戻す行の形を持ちつつ || exit 0 で終わる検出器は、戻せないときに exit 0 で終わり、戻せないときの動きの期待と食い違う'
+
+repeated_checks="$(rows_repeated_past_pipe_capacity_of absent.sh)" || exit 1
+report 照らせない \
+  "$(gap_decision_of "$(with_unwritable_here_string restoration_gaps_of "$control" "$repeated_checks")")" \
+  'W1 戻す検出器の並びを渡す here-string を読めなければ、欠け無しと答えず、照らせないと答える'
+repeated_picked_counts="$(rows_repeated_past_pipe_capacity_of 'pre-push|0')" || exit 1
+report 照らせない \
+  "$(with_unwritable_here_string picked_count_decision_of "$repeated_picked_counts")" \
+  'W2 拾えた本数の並びを渡す here-string を読めなければ、どれも1本以上と答えず、照らせないと答える'
 
 exit "$cases_failed"

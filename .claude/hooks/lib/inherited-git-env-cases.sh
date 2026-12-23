@@ -33,6 +33,10 @@
 #   置くものに表に無い行の綴りがあるケース(L20)の期待は `表に知らない綴りがある`
 # - D1: awk が読めないスクリプトは、読む行があっても NG にする
 # - D2: find が一覧を出してから落ちたら、一覧に出たスクリプトが読む行を持っていても NG にする
+# - D3: 並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の一時ファイルを
+#   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_scripts_not_sourcing_fixtures_first` を呼ぶと、判定表・テストの
+#   スクリプトの一覧を読めない行を出して NG になる。一覧を作る `scripts_required_to_source_fixtures_of` は、here-string で絞り込む手前の
+#   `shell_scripts_of` に差し替えて呼ぶ(差し替えないと、一覧を作る側が先に落ちて、照らすループまで届かない)
 # - R1: 本物の根で `report_scripts_not_sourcing_fixtures_first` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
 #
 # 字句で照らす規則は 1 つで、`cases-fixtures.sh` を行頭の `source` / `.` で読む行(パスは二重引用符で囲み、後ろは何も無いか
@@ -304,6 +308,17 @@ if place_scripts_from_line_names git_env_fixture_line_of a-cases.sh=fixtures "$w
   decision="$(PATH="$find_prefix$PATH" reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$work/half-listed" D)"
 fi
 report NG "$decision" "D2 一覧を出してから find が落ちれば、一覧に出たスクリプトが cases-fixtures.sh を読んでいても NG"
+
+past_root="$work/past-capacity"
+decision='判定表を置けなかった'
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(
+    scripts_required_to_source_fixtures_of() { shell_scripts_of "$1"; }
+    with_unwritable_here_string reporting_output_of report_scripts_not_sourcing_fixtures_first "$past_root" D3
+  )"
+  decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表・テストのスクリプトの一覧を読めない')"
+fi
+report NG "$decision" "D3 判定表・テストのスクリプトの一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 report_scripts_not_sourcing_fixtures_first "$repo_root" R1
 

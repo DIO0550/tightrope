@@ -88,6 +88,10 @@
 # 判定表の根)をカレントにして走らせ、`FUNCNEST=1`(QE2)・`TMOUT=0.000001`(QE3)を付けたときの答えが、付けずに走らせたときの答えと
 # 違う(`違う`。同じなら `同じ`)ことを示す。
 #
+# W1・W2 は、パイプの容量を超える並びを、here-string の一時ファイルを書けなくして(`cases-fixtures.sh` の
+# `with_unwritable_here_string`)渡し、QA(W1)・QO(W2)の答えが `照らせない` になることを見る。`own-set` は、並びのどのオプションも
+# 立っていないもの。W2 が書けなくするのは、`raised_set_options` を行に分ける here-string。
+#
 # 使い方: bash harness/githooks/lib/inherited-shell-state-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。既定の `set -o` を読めない・`SHELLOPTS` に並べるものが 1 つも無ければ、
 # ケースを走らせずに NG の行を出して exit 1。
@@ -347,7 +351,7 @@ set_lines_reached_answer_of() {
 }
 
 # QO の答え。`raised_set_options` に並べたオプションのうち、`own-set` で立っていないものが無ければ `届く`、あれば
-# `届かない(<名前>,…)`。`own-set` が無ければ `unreached_answer_of` の答え。
+# `届かない(<名前>,…)`。`own-set` が無ければ `unreached_answer_of` の答え。並べたオプションを 1 つも読めなければ `照らせない`。
 #
 # $1 書き出し場所
 raised_reached_answer_of() {
@@ -629,5 +633,17 @@ report 違う "$(fake_lib_users_change_answer_of FUNCNEST=1)" \
   "QE2 偽の lib を読む lib-users.sh は、FUNCNEST=1 を受け継ぐと、受け継がないときと違う答えを出す(E2 の対照)"
 report 違う "$(fake_lib_users_change_answer_of TMOUT=0.000001)" \
   "QE3 偽の lib を読む lib-users.sh は、TMOUT=0.000001 を受け継ぐと、受け継がないときと違う答えを出す(E3 の対照)"
+
+unset_observed="$work/observed/unset"
+place_file_under "$unset_observed" own-set <<<'set +o noglob' || exit 1
+repeated_set_lines="$(rows_repeated_past_pipe_capacity_of 'set -o noglob')" || exit 1
+report 照らせない \
+  "$(with_unwritable_here_string set_lines_reached_answer_of "$unset_observed" "$repeated_set_lines")" \
+  "W1 set +o の行の並びを渡す here-string を読めなければ、届くと答えず、照らせないと答える"
+repeated_set_options="$(rows_repeated_past_pipe_capacity_of noglob | paste -sd ':' -)" || exit 1
+report 照らせない \
+  "$(raised_set_options="$repeated_set_options"
+    with_unwritable_here_string raised_reached_answer_of "$unset_observed")" \
+  "W2 SHELLOPTS に並べた並びを行に分ける here-string を読めなければ、届くと答えず、照らせないと答える"
 
 exit "$cases_failed"
