@@ -25,7 +25,8 @@
 #   依存されても lib を持たないので、取り込まれなければ src へマクロを出せない
 # - `.rs` 以外のファイル。コードとして読むには `#[path]` か `include!` が要る
 # - 上の 2 つを src へ取り込む経路は `folder-deps.sh` が落とす。`#[path]`・`include!`・シンボリックリンクは読めない参照の
-#   形として、Cargo.toml の target の `path =`(`[lib]` など)と `[package]` の `build =` は検査できないとして落とす
+#   形として落とす。Cargo.toml の target の `path =`(`[lib]` など)と `[package]` の `build =` は、cargo がそれらの指定
+#   無しで見つける場所の外を指すものだけを、検査できないとして落とす
 #
 # 落とす側へ倒した代償と、避け方
 # - doc・コメント・文字列の中の語と、語を含む識別子(`my_macro_rules`) → 言い換える

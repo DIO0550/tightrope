@@ -20,6 +20,9 @@
 # E52 は `io_module_exceptions` の 2 行目に `std::FMT::Thing` を足した写しを、環境に `BASHOPTS=nocasematch` を付けて呼ぶ。E52 は、そうして起こした
 # bash が nocasematch を立てて走ること(`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ
 # 飛ばしたことを `skip` の行で出す。
+# E73 は、基準の木のメンバーの行をパイプの容量を超えるまで繰り返して出す偽の jq を PATH の先頭に置き、検査を一時ファイルを書けなくして
+# 呼ぶ。E73 は、一時ファイルを書けなくした bash で、その木の cargo metadata の出力の here-string が通り、偽の jq の出力の here-string が
+# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -39,6 +42,9 @@ source "$here/cases-allowlist.sh" || exit 1
 
 work="$(make_crate_workdir)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
+
+# CI は CARGO_TERM_COLOR=always を渡す。色が付くと cargo の標準エラーの行が `error:` で始まらず、照合が外れる。
+export CARGO_TERM_COLOR=never
 
 tree="$work/tree"
 
@@ -2027,6 +2033,25 @@ place_tree_b || exit 1
 printf '%s\n' '' '[lib]' 'path = "src/lib.rs.txt"' >>"$tree/crates/domain/Cargo.toml" || exit 1
 run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
   'E72 [lib] の path = が .rs で終わらないファイル(src/lib.rs.txt)を指していれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+unreadable_member_label='E73 メンバーの行がパイプの容量を超える木を一時ファイルを書けなくして走らせると、メンバーではないとせず、cargo metadata から作ったメンバーの行を 1 つも読めないことを出して検査できない'
+tree_metadata="$(cargo metadata --no-deps --format-version 1 --locked --offline --manifest-path "$tree/Cargo.toml" 2>/dev/null)" || exit 1
+repeated_member_lines="$(rows_repeated_past_pipe_capacity_of \
+  "$(printf 'member\t%s\n' domain application infrastructure presentation tightrope)")" || exit 1
+printf '%s\n' "$repeated_member_lines" >"$work/repeated-member-lines" || exit 1
+place_program "$work/repeating-jq-bin/jq" <<<"exec cat $(printf '%q' "$work/repeated-member-lines")" || exit 1
+unreadable_member_premise=no
+here_string_readable_without_temp_files "$tree_metadata" &&
+  ! here_string_readable_without_temp_files "$repeated_member_lines" &&
+  unreadable_member_premise=yes
+if [ "$unreadable_member_premise" = no ]; then
+  report_skipped_cases '一時ファイルを書けない bash で、その木の cargo metadata の出力の here-string が通り、偽の jq の出力の here-string が落ちる、が成り立たない' \
+    "$unreadable_member_label"
+else
+  run_unavailable_case "^$(literal_ere_of "folder-deps: $tree/Cargo.toml の cargo metadata から作ったメンバーの行を 1 つも読めません")\$" \
+    "$unreadable_member_label" run_with_unwritable_temp_files env PATH="$work/repeating-jq-bin:$PATH" bash "$script" "$tree"
+fi
 
 # 見ない形
 

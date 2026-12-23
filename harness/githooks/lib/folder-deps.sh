@@ -16,6 +16,7 @@
 #   隣の `root-directory.sh`・`cargo-metadata.sh`・`test-file-path.sh`・`rust-lexical.sh` のどれかを読み込めない /
 #   <根>/crates がディレクトリでない / `<根>/crates/*/Cargo.toml` が 1 つも無い / crate のディレクトリ名に `-` がある /
 #   cargo metadata からメンバーを読めない(cargo が Cargo.toml を拒むときを含む。理由は隣の `cargo-metadata.sh` の関数の doc) /
+#   cargo metadata から作ったメンバーの行を 1 つも読めない /
 #   `<根>/crates/*/Cargo.toml` が workspace のメンバーでない / メンバーが `<根>/crates` の直下の crate でない /
 #   package の名前かライブラリの名前がディレクトリ名と違う / crate の本体(lib・bin・test・example・bench・build script)が、
 #   cargo が `path =`・`build =` 無しで見つける場所(`src/lib.rs`・`src/main.rs`・`src/bin/<名前>.rs`・`src/bin/<名前>/main.rs`・
@@ -598,34 +599,34 @@ BEGIN {
 '
 
 # cargo metadata の出力から、workspace のメンバーごとに 1 行を出す jq のフィルタ。行は、参照に出る crate 名と crate の本体の
-# 場所をディレクトリ名から決められれば `member<TAB><crate のディレクトリ名>`、決められなければ `unreadable<TAB><理由>`。
-# `source` は、`targets` の 1 つから、本体の決まった場所(`place`。crate のディレクトリからの、`.rs` を除いたパスの正規表現)と、
-# 理由に出す書き方(`key`)を引く。`kind` の 1 つ目が一覧に無いもの(`lib`・`proc-macro` など)は、ライブラリとして読む。
+# 場所をディレクトリ名から決められれば `member<TAB><crate のディレクトリ名>`、決められなければ `unavailable<TAB><理由>`。
+# `default_source` は、`targets` の 1 つから、本体の決まった場所(`place`。crate のディレクトリからの、`.rs` を除いたパスの正規表現)と、
+# 理由に出す書き方(`spelling`)を引く。`kind` の 1 つ目が一覧に無いもの(`lib`・`proc-macro` など)は、ライブラリとして読む。
 member_lines_filter='
-  def source: {
-    "bin": {key: "[bin] に path =", place: "src/(main|bin/[^/]+(/main)?)"},
-    "test": {key: "[test] に path =", place: "tests/[^/]+(/main)?"},
-    "example": {key: "[example] に path =", place: "examples/[^/]+(/main)?"},
-    "bench": {key: "[bench] に path =", place: "benches/[^/]+(/main)?"},
-    "custom-build": {key: "[package] に build =", place: "build"}
-  }[.kind[0]] // {key: "[lib] に path =", place: "src/lib", is_library: true};
+  def default_source: {
+    "bin": {spelling: "[bin] に path =", place: "src/(main|bin/[^/]+(/main)?)"},
+    "test": {spelling: "[test] に path =", place: "tests/[^/]+(/main)?"},
+    "example": {spelling: "[example] に path =", place: "examples/[^/]+(/main)?"},
+    "bench": {spelling: "[bench] に path =", place: "benches/[^/]+(/main)?"},
+    "custom-build": {spelling: "[package] に build =", place: "build"}
+  }[.kind[0]] // {spelling: "[lib] に path =", place: "src/lib", is_library: true};
   "\(.workspace_root)/crates/" as $crates
   | workspace_member_packages[]
   | .manifest_path as $manifest
-  | ($manifest | rtrimstr("Cargo.toml")) as $crate_root
-  | ($crate_root | ltrimstr($crates) | rtrimstr("/")) as $crate_dir
+  | ($manifest | rtrimstr("Cargo.toml")) as $crate_path_prefix
+  | ($crate_path_prefix | ltrimstr($crates) | rtrimstr("/")) as $crate_dir
   | first(
       (select($crate_dir | contains("/")) | "\($manifest) は \($crates) の直下の crate ではありません"),
       (select(.name != $crate_dir) | "\($manifest) の [package] の name(\(.name))がディレクトリ名(\($crate_dir))と違います"),
-      (.targets[] | select(source.is_library and .name != $crate_dir)
+      (.targets[] | select(default_source.is_library) | select(.name != $crate_dir)
         | "\($manifest) の [lib] の name(\(.name))がディレクトリ名(\($crate_dir))と違います"),
-      (.targets[] | source as $source
-        | select(.src_path | ltrimstr($crate_root) | test("\\A\($source.place)\\.rs\\z") | not)
-        | "\($manifest) の \($source.key) があります(\(.src_path) は crate の本体の決まった場所ではありません)"),
+      (.targets[] | default_source as $default_source
+        | select(.src_path | ltrimstr($crate_path_prefix) | test("\\A\($default_source.place)\\.rs\\z") | not)
+        | "\($manifest) の \($default_source.spelling) があります(\(.src_path) は crate の本体の決まった場所ではありません)"),
       (.dependencies[] | select(.rename != null) | "\($manifest) に依存の別名(package =)があります(\(.rename))"),
       null
     ) as $reason
-  | (if $reason == null then ["member", $crate_dir] else ["unreadable", $reason] end)
+  | (if $reason == null then ["member", $crate_dir] else ["unavailable", $reason] end)
   | @tsv
 '
 
@@ -713,10 +714,13 @@ member_lines="$(workspace_member_lines_of "$root" folder-deps "$member_lines_fil
 
 # workspace のメンバーの crate のディレクトリ名(空白区切り。前後にも空白を置く)。
 member_names=' '
-while IFS=$'\t' read -r line_kind value; do
-  [ "$line_kind" = member ] || exit_unavailable "$value"
-  member_names="$member_names$value "
+read_member=no
+while IFS=$'\t' read -r line_kind crate_dir_or_reason; do
+  read_member=yes
+  [ "$line_kind" = member ] || exit_unavailable "$crate_dir_or_reason"
+  member_names="$member_names$crate_dir_or_reason "
 done <<<"$member_lines"
+[ "$read_member" = yes ] || exit_unavailable "$root/Cargo.toml の cargo metadata から作ったメンバーの行を 1 つも読めません"
 for crate_dir in $crate_names; do
   case "$member_names" in
     *" $crate_dir "*) ;;
