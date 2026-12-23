@@ -2079,6 +2079,20 @@ printf '[package]\nname = "dom"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/
 run_unavailable_case '^folder-deps: .*/crates/domain/Cargo\.toml の \[package\] の name\(dom\)がディレクトリ名\(domain\)と違います$' \
   'E78 [package] の name がディレクトリ名と違えば、両方の名前を出して検査できない' run_with_root "$tree"
 
+place_tree_b || exit 1
+printf '[workspace]\nmembers = ["crates/domain", "crates/application", "crates/infrastructure", "crates/presentation", "crates/tightrope"]\nresolver = "3"\n' \
+  >"$tree/Cargo.toml" || exit 1
+place_file_under "$tree" 'crates/domain application/Cargo.toml' <<<'[package]' || exit 1
+run_unavailable_case '^folder-deps: .*/crates/domain application/Cargo\.toml が workspace のメンバーではありません$' \
+  'E79 名前に空白を含むディレクトリ(domain application)がメンバーでなければ、2 つのメンバー名に割って読まずに検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[workspace]\nmembers = ["crates/domain", "crates/application", "crates/infrastructure", "crates/presentation", "crates/tightrope"]\nresolver = "3"\n' \
+  >"$tree/Cargo.toml" || exit 1
+place_file_under "$tree" 'crates/*/Cargo.toml' <<<'[package]' || exit 1
+run_unavailable_case '^folder-deps: .*/crates/\*/Cargo\.toml が workspace のメンバーではありません$' \
+  'E80 名前が * のディレクトリがメンバーでなければ、カレントディレクトリのファイル名に展開せずに検査できない' run_with_root "$tree"
+
 # 見ない形
 
 place_tree_b || exit 1

@@ -697,33 +697,34 @@ exit_if_table_allows_non_io_module
 
 [ -d "$root/crates" ] || exit_unavailable "$root/crates はディレクトリではありません"
 
-# 参照に出る crate 名とみなす、`crates/` の下のディレクトリ名(空白区切り)。
-crate_names=''
+# 参照に出る crate 名とみなす、`crates/` の下のディレクトリ名(1 要素 1 つ)。空白・改行・glob の文字を含む名前も綴りのまま持つ。
+crate_dirs=()
 for manifest in "$root"/crates/*/Cargo.toml; do
   [ -f "$manifest" ] || continue
-  crate_dir="$(basename -- "$(dirname -- "$manifest")")"
+  crate_dir="${manifest%/Cargo.toml}"
+  crate_dir="${crate_dir##*/}"
   case "$crate_dir" in
     *-*) exit_unavailable "$root/crates/$crate_dir の名前に - があります(参照に出る crate 名は _ になる)" ;;
   esac
-  crate_names="$crate_names $crate_dir"
+  crate_dirs+=("$crate_dir")
 done
-[ -n "$crate_names" ] || exit_unavailable "$root/crates/*/Cargo.toml が 1 つもありません"
+[ "${#crate_dirs[@]}" -gt 0 ] || exit_unavailable "$root/crates/*/Cargo.toml が 1 つもありません"
 
 metadata="$(cargo_metadata_of "$root" folder-deps)" || exit 2
 member_lines="$(workspace_member_lines_of "$root" folder-deps "$member_lines_filter" <<<"$metadata")" || exit 2
 
-# workspace のメンバーの crate のディレクトリ名(空白区切り。前後にも空白を置く)。
-member_names=' '
+# workspace のメンバーの crate のディレクトリ名(ディレクトリ名に入らない `/` で区切り、前後にも `/` を置く)。
+member_names='/'
 read_member=no
 while IFS=$'\t' read -r line_kind crate_dir_or_reason; do
   read_member=yes
   [ "$line_kind" = member ] || exit_unavailable "$crate_dir_or_reason"
-  member_names="$member_names$crate_dir_or_reason "
+  member_names="$member_names$crate_dir_or_reason/"
 done <<<"$member_lines"
 [ "$read_member" = yes ] || exit_unavailable "$root/Cargo.toml の cargo metadata から作ったメンバーの行を 1 つも読めません"
-for crate_dir in $crate_names; do
+for crate_dir in "${crate_dirs[@]}"; do
   case "$member_names" in
-    *" $crate_dir "*) ;;
+    *"/$crate_dir/"*) ;;
     *) exit_unavailable "$root/crates/$crate_dir/Cargo.toml が workspace のメンバーではありません" ;;
   esac
 done
@@ -734,7 +735,7 @@ symlink_status=$?
 [ "$symlink_status" -eq 0 ] ||
   exit_unavailable "$root/crates のシンボリックリンクの走査に失敗しました(終了コード $symlink_status)"
 
-violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
+violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="${crate_dirs[*]}" \
   FOLDER_DEPS_NON_IO_MODULES="$non_io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
   FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" FOLDER_DEPS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
   awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$violations_awk")"
