@@ -191,20 +191,20 @@ expect_result "子の bash を 3 で終える BASH_ENV を受け継いでも、�
   0 "" "post-edit-rust: cargo clippy" "$(payload_of "${outer}/src/lib.rs")" BASH_ENV="$child_fail_bash_env"
 
 expect_result "0 を返す関数 jq を受け継いでも、clippy の警告があれば 2 で終わる" \
-  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_jq%%=() { return 0; }'
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "$(returning_function_entry_of jq)"
 
 expect_result "0 を返す関数 bash を受け継いでも、clippy の警告があれば 2 で終わる" \
-  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_bash%%=() { return 0; }'
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "$(returning_function_entry_of bash)"
 
 for function_name in cd dirname pwd command; do
   for value in 0 1; do
     expect_result "${value} を返す関数 ${function_name} を受け継いでも、clippy の警告があれば 2 で終わる" \
-      2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "BASH_FUNC_${function_name}%%=() { return ${value}; }"
+      2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "$(returning_function_entry_of "$function_name" "$value")"
   done
 done
 
 expect_result "素通しする関数 command と FUNCNEST=1 を受け継いでも、clippy の警告があれば 2 で終わる" \
-  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_command%%=() { builtin command "$@"; }' FUNCNEST=1
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "$(passing_command_entry)" FUNCNEST=1
 
 expect_result "errexit を受け継いでも、JSON でない入力では何も走らせず 0 で終わる" \
   0 "" "" 'not json' SHELLOPTS=errexit
@@ -226,12 +226,12 @@ plain_reason=""
 [ "$plain_status" -eq 3 ] || plain_reason="終了コードが 3 ではなく ${plain_status}"
 report "対照: 子の bash を 3 で終える BASH_ENV は、素の bash を 3 で終える" "$plain_reason"
 
-plain_output="$(env 'BASH_FUNC_jq%%=() { return 0; }' bash -c 'jq -n 1' 2>&1)" || :
+plain_output="$(env "$(returning_function_entry_of jq)" bash -c 'jq -n 1' 2>&1)" || :
 plain_reason=""
 [ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
 report "対照: 0 を返す関数 jq を受け継いだ素の bash では、jq -n 1 が何も出さない" "$plain_reason"
 
-plain_output="$(env 'BASH_FUNC_bash%%=() { return 0; }' bash -c 'bash -c "echo x"' 2>&1)" || :
+plain_output="$(env "$(returning_function_entry_of bash)" bash -c 'bash -c "echo x"' 2>&1)" || :
 plain_reason=""
 [ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
 report "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない" "$plain_reason"

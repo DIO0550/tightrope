@@ -20,7 +20,8 @@
 #   置くものは `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `sourcing_line` の case)で、判定表の 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok`(ok の行だけを出し、`cases_failed` を立てない)か、
 #   `NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を空白区切りで並べたもの(NG の行を出し、`cases_failed` を
-#   立てる)。ケース名の「または」は `||` を指す(`|` は表の区切り)
+#   立てる)。置くものに表に無い行の綴りがあるケース(B25)の期待は `表に知らない綴りがある`。
+#   ケース名の「または」は `||` を指す(`|` は表の区切り)
 #
 # 照合の表は `find` で集めた実在の判定表にしか照合の関数を呼ばず、root で走らせると読み取りの権限を外した判定表も
 # 読めてしまうので、読めない判定表を表で置けない。照合の関数に無いファイルを渡したときに 0 以外を返すかは、表の外の
@@ -173,35 +174,13 @@ sourcing_line() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_sourcing_tables() {
-  local placements="$1" root="$2" placement path lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    path="$root/${placement%%=*}"
-    lines="${placement#*=}"
-    mkdir -p "$(dirname "$path")" || return 1
-    {
-      printf '%s\n' '#!/usr/bin/env bash'
-      for line in ${lines//,/ }; do
-        sourcing_line "$line" || return 1
-      done
-    } >"$path" || return 1
-  done
-}
-
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
   [ -n "$label" ] || continue
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_sourcing_tables "$placements" "$root"; then
+  if place_scripts_from_line_names sourcing_line "$placements" "$root"; then
     decision="$(reporting_verdict_of report_tables_fail_when_cases_lib_unreadable "$root")"
   fi
   report "$expected" "$decision" "$label"
@@ -230,6 +209,7 @@ NG a-cases.sh:2|B21 共有の lib を読む行の行末コメントの中に「�
 NG a-cases.sh:2|B22 共有の lib を読む行が「または exit 256」で終われば NG|a-cases.sh=exit-256
 NG a-cases.sh:3|B23 共有の lib を読む行が「または exit 255」で終われば報告しない|a-cases.sh=exit-255,bare
 NG d#&1/a-cases.sh:2|B24 ディレクトリ名に # と & を含む判定表の守られていない行を、元のパスと行番号で報告する|d#&1/a-cases.sh=bare
+表に知らない綴りがある|B25 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-cases.sh=unlisted-spelling,guarded b-cases.sh=guarded
 SOURCING_CASES
 report_cases_ran SOURCING_CASES "$cases_before"
 

@@ -104,7 +104,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_unguarded_exit_traps` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `exit_trap_fixture_line_of` の case)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
-#   空白区切りで並べたもの
+#   空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(T56)の期待は `表に知らない綴りがある`
 # - S1: 本物の根で集めた `*.sh` の一覧に、判定表の `.github/scripts/red-commits-cases.sh` とテストのスクリプトの
 #   `.claude/hooks/session-url-notice-test.sh` が入っている
 # - S2: 同じ一覧に、ほかのスクリプトの `.github/scripts/check-red-commits.sh` と `harness/deps/resolve.sh` が入っている
@@ -789,25 +790,6 @@ exit_trap_fixture_line_of() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_exit_trap_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        exit_trap_fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -815,7 +797,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_exit_trap_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names exit_trap_fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_unguarded_exit_traps "$root" T)"
   fi
   report "$expected" "$decision" "$(spelled_out "$label")"
@@ -875,6 +857,7 @@ NG lib/script.sh:2|T52 ほかのスクリプトの、SIGINT を無視した後�
 NG a-cases.sh:2 lib/script.sh:2|T53 EXIT 以外のシグナルの @trap@ と同じ行に続けた、rm を直に呼ぶ @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=term-then-direct lib/script.sh=term-then-direct
 NG lib/script.sh:2|T54 語 @trap@ の後をタブで空けた、rm を直に呼ぶ @trap@ は NG|lib/script.sh=direct-tab
 NG lib/cases-lib.sh:3|T55 名前に cases を含んでも -cases.sh で終わらないスクリプトは、ほかのスクリプトの規則で照らす|lib/cases-lib.sh=inline-ignore,direct
+表に知らない綴りがある|T56 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-cases.sh=unlisted-spelling,fixtures b-cases.sh=fixtures
 EXIT_TRAP_CASES
 report_cases_ran EXIT_TRAP_CASES "$cases_before"
 
@@ -934,7 +917,7 @@ report NG "$unreadable_decision" "D5 一覧にあるファイルを読めない�
 
 listed_root="$work/listed"
 listed_decision="置くものを置けなかった"
-if place_exit_trap_scripts "a-cases.sh=fixtures,helper" "$listed_root"; then
+if place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=fixtures,helper" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_unguarded_exit_traps "$listed_root" D6)"

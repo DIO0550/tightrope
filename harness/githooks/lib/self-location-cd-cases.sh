@@ -54,7 +54,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて、M・E1 は `report_bare_cd_self_location`、V は
 #   `report_misended_self_location` を呼ぶ。置くものは `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `self_location_line_of` の case)で、
 #   ファイルの 1 行目は `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行
-#   (`<根からのパス>:<行番号>`)を空白区切りで並べたもの
+#   (`<根からのパス>:<行番号>`)を空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(M23)の期待は `表に知らない綴りがある`
 # - E2: 照合の grep が 1 本のファイルを読めずに 2 で終わると、NG にする
 # - E3: `find` が一覧を出してから 0 以外で終わると、一覧を出せないとして NG にする
 # - E4: `*.sh` の一覧を渡す here-string を書けず、1 本も照らせないと NG にする
@@ -426,25 +427,6 @@ self_location_line_of() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_self_location_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        self_location_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 
 # 標準入力の照合の表(形はファイルの冒頭を参照)のケースごとに、置くものを新しいルートへ置いて報告の関数を呼び、その判定を
@@ -458,7 +440,7 @@ report_placed_script_cases() {
     tree_count=$((tree_count + 1))
     root="$work/tree-$tree_count"
     decision="表に知らない綴りがある"
-    if place_self_location_scripts "$placements" "$root"; then
+    if place_scripts_from_line_names self_location_line_of "$placements" "$root"; then
       decision="$(reporting_verdict_of "$reporting" "$root" "$label")"
     fi
     report "$expected" "$decision" "$(spelled_out "$label")"
@@ -489,6 +471,7 @@ NG a.sh:2 a.sh:3|M19 1 つのファイルに 2 行あれば、どちらの行も
 NG a.sh:3|M20 字下げしたコメント行は拾わない|a.sh=indented-comment,subst
 NG a.sh:3|M21 CDPATH= cd -- が 2 つ並ぶ行は拾わない|a.sh=twice-guarded,subst
 NG a.sh:2|M22 MYCDPATH= のように CDPATH の前に名前の字が続く変数を付けた @cd@ の行を拾う|a.sh=prefixed-cdpath
+表に知らない綴りがある|M23 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a.sh=unlisted-spelling,guarded b.sh=guarded
 NG|E1 .sh が 1 本も無い根は NG|-
 SELF_LOCATION_CASES
 report_cases_ran SELF_LOCATION_CASES "$cases_before"
@@ -529,7 +512,7 @@ report_cases_ran SELF_LOCATION_ENDING_CASES "$cases_before"
 
 unreadable_root="$work/unreadable"
 unreadable_decision="表に知らない綴りがある"
-if place_self_location_scripts "a.sh=guarded b.sh=subst" "$unreadable_root"; then
+if place_scripts_from_line_names self_location_line_of "a.sh=guarded b.sh=subst" "$unreadable_root"; then
   unreadable_decision="偽の grep を置けなかった"
   if unreadable_prefix="$(failing_program_path_prefix "$work" grep "$unreadable_root/b.sh")"; then
     unreadable_decision="$(PATH="$unreadable_prefix$PATH" reporting_verdict_of report_bare_cd_self_location \
@@ -540,7 +523,7 @@ report NG "$unreadable_decision" "E2 照合の grep が 1 本のファイルを�
 
 listed_root="$work/listed-then-failing"
 listed_decision="表に知らない綴りがある"
-if place_self_location_scripts "a.sh=guarded" "$listed_root"; then
+if place_scripts_from_line_names self_location_line_of "a.sh=guarded" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_bare_cd_self_location \
@@ -579,7 +562,7 @@ report NG "$past_decision" "E4 .sh の一覧を渡す here-string を書けず�
 
 unmatched_root="$work/unmatched"
 unmatched_decision="表に知らない綴りがある"
-if place_self_location_scripts "a-cases.sh=guarded+exit-1" "$unmatched_root"; then
+if place_scripts_from_line_names self_location_line_of "a-cases.sh=guarded+exit-1" "$unmatched_root"; then
   unmatched_decision="偽の sed を置けなかった"
   if unmatched_prefix="$(failing_program_path_prefix "$work" sed "-E -e")"; then
     unmatched_decision="$(PATH="$unmatched_prefix$PATH" reporting_verdict_of report_misended_self_location \
@@ -625,7 +608,7 @@ if [ -z "$utf8_locale" ]; then
 else
   locale_root="$work/non-utf8"
   locale_decision="表に知らない綴りがある"
-  if place_self_location_scripts "a.sh=non-utf8-tail" "$locale_root"; then
+  if place_scripts_from_line_names self_location_line_of "a.sh=non-utf8-tail" "$locale_root"; then
     locale_decision="$(LC_ALL=C reporting_verdict_of in_locale "$utf8_locale" report_bare_cd_self_location \
       "$locale_root" "$locale_label")"
   fi

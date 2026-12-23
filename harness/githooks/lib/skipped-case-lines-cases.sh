@@ -37,7 +37,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_stray_skip_lines` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `fixture_line_of` の表)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
-#   空白区切りで並べたもの
+#   空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(N4)の期待は `表に知らない綴りがある`
 #   - S1〜S18: 拾う形ごとに 1 行置き、その行を報告する(S4a〜S4f は色のエスケープの綴りごとで、S4f は `[…m` を続けない)。
 #     S11 は許す範囲の外で、範囲の境界(最初の `report_skipped_cases() {` だけの行・その後ろで最初の `}` だけの行・開きより
 #     前の行)ごとに 1 行ずつ置く。
@@ -213,25 +214,6 @@ FIXTURE_LINES
   return 1
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない綴りが
-# あれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_skip_line_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -239,7 +221,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_skip_line_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_stray_skip_lines "$root" "$label")"
   fi
   report "$expected" "$decision" "$(spelled_out "$label")"
@@ -278,6 +260,7 @@ NG control.sh:2|C9 名前の字が続いて変数の名前になる $名前@skip
 NG control.sh:2|C10 名前の字が前に続く myecho の引数の @skip@ は拾わない|a.sh=prefixed-echo control.sh=basic
 ok|N1 skip 系の行が無い木は ok|a.sh=plain
 NG|N2 .sh が 1 本も無い木は NG|a.txt=basic
+表に知らない綴りがある|N4 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a.sh=unlisted-spelling,plain b.sh=plain
 STRAY_LINE_CASES
 report_cases_ran STRAY_LINE_CASES "$cases_before"
 
@@ -294,7 +277,7 @@ report NG "$(reporting_verdict_of report_stray_skip_lines "$work/missing" "N3 �
 failing_program_verdict_of() {
   local placements="$1" root="$2" label="$3" prefix
   shift 3
-  place_skip_line_scripts "$placements" "$root" || {
+  place_scripts_from_line_names fixture_line_of "$placements" "$root" || {
     echo "表に知らない綴りがある"
     return 0
   }
@@ -319,7 +302,7 @@ report NG "$(failing_program_verdict_of "a.sh=basic" "$work/e5" "E5 sort" sort -
 
 listed_root="$work/e6"
 listed_decision="表に知らない綴りがある"
-if place_skip_line_scripts "a.sh=plain" "$listed_root"; then
+if place_scripts_from_line_names fixture_line_of "a.sh=plain" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$listed_root.bin")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_stray_skip_lines "$listed_root" \
