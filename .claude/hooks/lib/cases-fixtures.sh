@@ -508,20 +508,24 @@ sorted_unique_lines_of() {
   printf '%s\n' "$@" | grep -v '^$' | LC_ALL=C sort -u
 }
 
-# 表の行のうち、1 列目(`|` の前)が渡した値と一致する行の数を出す。
+# 表の行のうち、1 列目(`|` の前)が渡した値と一致する行の数を出す。表を読めなければ(パイプの容量を超える表で here-string の一時
+# ファイルを書けないときなど)、何も出さずに 1 を返す。
 #
 # $1 表(1 行 1 つ)
 # $2 1 列目の値
 row_count_of() {
   local first count=0
   while IFS='|' read -r first _; do
-    [ "$first" = "$2" ] && count=$((count + 1))
-  done <<<"$1"
+    if [ "$first" = "$2" ]; then
+      count=$((count + 1))
+    fi
+  done <<<"$1" || return 1
   echo "$count"
 }
 
 # 拾ったものごとに、2 つの表の 1 列目に合わせて 1 行だけあるかを `C:<拾ったもの> <文>` のケースとして `report` し(期待は `1`、
-# 判定は 2 つの表の行の数の和)、最後に `report_cases_ran` で 1 件以上走ったかを出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+# 判定は 2 つの表の行の数の和。表を読めなければ `表を読めない`)、最後に `report_cases_ran` で 1 件以上走ったかを出す。
+# `cases-report.sh` を読んだ判定表から呼ぶ。
 #
 # $1 拾ったもの(1 行 1 つ。空の行は飛ばす)
 # $2 表 1
@@ -532,7 +536,7 @@ report_listed_once_cases() {
   local picked before=$cases_reported rows
   while IFS= read -r picked; do
     [ -n "$picked" ] || continue
-    rows="$(($(row_count_of "$2" "$picked") + $(row_count_of "$3" "$picked")))"
+    rows="$(row_count_of "$2"$'\n'"$3" "$picked")" || rows=表を読めない
     report 1 "$rows" "C:$picked $4"
   done <<<"$1"
   report_cases_ran "$5" "$before"
@@ -653,12 +657,13 @@ checked_lib_dirs_of() {
 
 # ディレクトリの直下の `*.sh` のうち、実体が通常のファイルのもの(シンボリックリンクはリンク先で見る)を、写し先のディレクトリへ写す。
 # 写し先のディレクトリが無ければ作る。`*.sh` が 1 つも無ければ、写し先のディレクトリを作るだけで 0 を返す。写す元がディレクトリで
-# なければ、そのパスを標準エラーへ出して 1 を返す。写せなければ 1 を返す。
+# なければ、そのパスを標準エラーへ出して 1 を返す。写すものは 1 回の `cp` にまとめて渡す。写せないものがあれば 1 を返す(写せた
+# ものは写し先に残る)。
 #
 # $1 写す元のディレクトリ
 # $2 写し先のディレクトリ
 place_script_copies() {
-  local file
+  local file files=()
   if [ ! -d "$1" ]; then
     printf '%s はディレクトリではありません\n' "$1" >&2
     return 1
@@ -666,8 +671,10 @@ place_script_copies() {
   mkdir -p "$2" || return 1
   for file in "$1"/*.sh; do
     [ -f "$file" ] || continue
-    cp "$file" "$2/" || return 1
+    files+=("$file")
   done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  cp -- "${files[@]}" "$2/" || return 1
 }
 
 # `lib-users.sh` の表の lib と使う側の候補のディレクトリ(`checked_lib_dirs_of`)ごとに、元の根の下のそのディレクトリの `*.sh` を、

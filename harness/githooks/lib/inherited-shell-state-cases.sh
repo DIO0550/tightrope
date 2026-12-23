@@ -299,11 +299,17 @@ unreadable_lib_answer_of() {
 }
 
 # N の期待の、受け継がない側の終了コードと理由の行 `終了コード <n>・理由の行 <有り / 無し>`。表 `reasonless_users` にある使う側なら
-# `終了コード 127・理由の行 無し`、無ければ `終了コード 2・理由の行 有り`。
+# `終了コード 127・理由の行 無し`、無ければ `終了コード 2・理由の行 有り`。表を読めなければ
+# `表 reasonless_users を読めない`(どの答えとも一致しない)。
 #
 # $1 使う側の根からのパス
 unreadable_lib_expectation_of() {
-  if [ "$(row_count_of "$reasonless_users" "$1")" = 0 ]; then
+  local reasonless_rows
+  reasonless_rows="$(row_count_of "$reasonless_users" "$1")" || {
+    echo '表 reasonless_users を読めない'
+    return 0
+  }
+  if [ "$reasonless_rows" = 0 ]; then
     echo '終了コード 2・理由の行 有り'
     return 0
   fi
