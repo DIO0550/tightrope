@@ -7,9 +7,10 @@
 #   pass / exit=<n>   検査の終了コードが 0 なら `pass`、0 以外ならその終了コード
 #   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
-#   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行(`locked_hint_line_of`)1 行だけなら
-#                     `hint`、どちらの出力にも無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml の
-#                     パスをシェルの 1 語に直して `--manifest-path` で名指しするもの(R10・R11 だけは `--manifest-path` の無いもの)
+#   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行 1 行だけなら `hint`、どちらの出力にも
+#                     無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml のパスをシェルの 1 語に
+#                     直して `--manifest-path` で名指しするもの(`locked_hint_line_of`)。R10・R11 だけは `--manifest-path` の無い
+#                     もの(同じ関数)、R13 だけはクレートを決められないことを言うもの(`undetermined_crate_hint_line`)
 # 例外は次のとおり。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
 # 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
 # 診断の見出し、G5 は標準出力の rustfmt の差分の見出し、G6 は標準出力の落ちたテストの結果の行。G6 はさらに後ろに
@@ -24,7 +25,8 @@
 # R10 は R1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き(検査から見て、クレートが
 # リポジトリの根になる)、その写しで走らせる。R11 は R10 と同じ組み方で、`cargo locate-project` だけが落ちる偽の cargo で走らせる。
 # R11b は、R11 の検査が起動した偽の cargo が `locate-project` で落ちたかを、偽の cargo の終了コードで照らす。
-# R12 はパスに空白・引用符・`$` のあるクレートで組む。
+# R12 はパスに空白・引用符・`$` のあるクレートで組む。R13 は R1 と同じクレート(リポジトリの根でない)で、`cargo locate-project`
+# だけが落ちる偽の cargo で走らせる。
 # F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
 # 走らせ、検査が見出しの行を出して落ちたかと、その終了コード(`pass / deny exit=<終了コード> / broken exit=<終了コード>`、
@@ -94,6 +96,10 @@ locked_hint_line_of() {
   printf 'rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace%s で入れてください\n' "${1:+ --manifest-path $(printf '%q' "$1")}"
 }
 
+# リポジトリの根でないディレクトリで `--locked` に止められ、検査したクレートの Cargo.toml を `cargo locate-project` で決められない
+# ときに、検査が標準エラーに足す案内の行の全体。
+undetermined_crate_hint_line='rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。検査したクレートの Cargo.toml を cargo locate-project で決められませんでした。lock に足りない依存は bash harness/deps/resolve.sh update --workspace --manifest-path <クレート>/Cargo.toml の <クレート> を、検査したクレートのディレクトリの絶対パス(空白や $ などの特別な字があれば、シェルの引用符で囲む)に置き換えて入れてください'
+
 # `run_check_in_crate` がクレートの親に残した検査の出力の、`harness/deps/resolve.sh` を含む行を渡した案内の行と照らし、冒頭の要約の
 # 4 つ目の欄(`hint` の欄)の値を出す。
 #
@@ -113,9 +119,9 @@ hint_state_of() {
 #
 # $1 クレートのディレクトリ
 # $2 検査の名前(`rust-checks.sh` の第 1 引数)
-# $3 案内の行が名指しする Cargo.toml(省くと $1 の Cargo.toml、空なら `--manifest-path` の無い案内の行で照らす)
+# $3 照らす案内の行の全体(改行を含まない。省くと、$1 の Cargo.toml を名指しする `locked_hint_line_of` の行)
 outcome_of() {
-  local crate="$1" check="$2" manifest="${3-$1/Cargo.toml}" status=0 result lock_state=changed locked=- had_lock=no
+  local crate="$1" check="$2" hint_line="${3-$(locked_hint_line_of "$1/Cargo.toml")}" status=0 result lock_state=changed locked=- had_lock=no
   [ -e "$crate/Cargo.lock" ] && had_lock=yes
   if [ "$had_lock" = yes ]; then
     cp "$crate/Cargo.lock" "$crate/../Cargo.lock.before" || exit 1
@@ -129,7 +135,7 @@ outcome_of() {
     [ -e "$crate/Cargo.lock" ] || lock_state=kept
   fi
   grep -qF -e '--locked was passed to prevent this' "$crate/../stdout" "$crate/../stderr" && locked=locked
-  printf '%s:%s:%s:%s' "$result" "$lock_state" "$locked" "$(hint_state_of "$crate" "$(locked_hint_line_of "$manifest")")"
+  printf '%s:%s:%s:%s' "$result" "$lock_state" "$locked" "$(hint_state_of "$crate" "$hint_line")"
 }
 
 # path 依存を Cargo.toml に足してから lock を作り直した(lock が依存と合っている)クレートを置き、そのディレクトリを出す。
@@ -272,7 +278,7 @@ grep -qF 'needs to be updated but --locked was passed to prevent this' "$r9/../s
 report 旧い文言 "$r9_wording" "R9b R9 の標準エラーに、偽の cargo が出した cargo 1.85〜1.92 の文言がある"
 r10="$(crate_with_unlocked_dep_of r10)" || exit 1
 place_script_copies "$here" "$r10/harness/githooks/lib" || exit 1
-report exit=101:kept:locked:hint "$(script="$r10/harness/githooks/lib/rust-checks.sh" outcome_of "$r10" clippy '')" \
+report exit=101:kept:locked:hint "$(script="$r10/harness/githooks/lib/rust-checks.sh" outcome_of "$r10" clippy "$(locked_hint_line_of '')")" \
   "R10 リポジトリの根のクレートで --locked に止められると、--manifest-path を付けずに resolve.sh を案内して落ちる"
 r11="$(crate_with_unlocked_dep_of r11)" || exit 1
 place_script_copies "$here" "$r11/harness/githooks/lib" || exit 1
@@ -287,12 +293,17 @@ status=\$?
 exit "\$status"
 EOF
 report exit=101:kept:locked:hint \
-  "$(PATH="$work/r11/recording-cargo-bin:$PATH" script="$r11/harness/githooks/lib/rust-checks.sh" outcome_of "$r11" clippy '')" \
+  "$(PATH="$work/r11/recording-cargo-bin:$PATH" script="$r11/harness/githooks/lib/rust-checks.sh" outcome_of "$r11" clippy "$(locked_hint_line_of '')")" \
   "R11 リポジトリの根のクレートで cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる"
 report exit=2 "$(<"$r11_locate_project_status")" \
   "R11b R11 の検査が起動した偽の cargo は、locate-project で落ちて 2 で終わった"
 report exit=101:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of "r12 it's \$HOME")" clippy)" \
   "R12 クレートのパスに空白・引用符・\$ があっても、--manifest-path のパスをシェルの 1 語に直して resolve.sh を案内して落ちる"
+r13="$(crate_with_unlocked_dep_of r13)" || exit 1
+r13_failing_path_prefix="$(failing_program_path_prefix "$work/r13" cargo locate-project)" || exit 1
+report exit=101:kept:locked:hint \
+  "$(PATH="$r13_failing_path_prefix$PATH" outcome_of "$r13" clippy "$undetermined_crate_hint_line")" \
+  "R13 根でないクレートで cargo locate-project が落ちると、クレートを決められないことと、--manifest-path で名指しすることを案内して落ちる"
 
 report "exit=2 reason=yes" \
   "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: 無し）')" \
