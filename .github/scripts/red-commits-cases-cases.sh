@@ -135,6 +135,12 @@
 #   OV5 は、先のケースの行と後のケースの行を 1 行ずつ含み、パイプの容量を超える出力を、here-string の一時ファイルを書けない状態
 #   (`cases-fixtures.sh` の `with_unwritable_here_string`)で渡すと、`出力を読めない` になること
 #   OV6 は、空の出力を渡すと、`出力を読めない` ではなく `<先のケース名>: 該当 0 行` になること
+#   OV7 は、先のケースの行の綴りで始まる長い行・後のケースの行・先のケースの行の順に並ぶ出力で、`no` になること
+#   OV8 は、後のケースの行・先のケースの行・後のケースの行の綴りで始まる長い行の順に並ぶ出力で、`no` になること
+#   OV9 は、先のケース名が `先の*ケース` で、`先の別のケース` の行・後のケースの行・`先の*ケース` の行の順に並ぶ出力で、`no` に
+#   なること
+#   OV10 は、後のケース名が `後の*ケース` で、`後の*ケース` の行・先のケースの行・`後の別のケース` の行の順に並ぶ出力で、`no` に
+#   なること
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -539,5 +545,17 @@ report 出力を読めない "$(with_unwritable_here_string reported_before_of "
   "OV5 reported_before_of は、here-string の一時ファイルを書けず出力を読めなければ、該当の行数を答えずに 出力を読めない を出す"
 report '先のケース: 該当 0 行' "$(reported_before_of '' 先のケース 後のケース)" \
   "OV6 reported_before_of は、空の出力では、出力を読めない とせずに、先のケースの該当が 0 行だと出す"
+report no \
+  "$(reported_before_of "$earlier_report_line の続き"$'\n'"$later_report_line"$'\n'"$earlier_report_line" 先のケース 後のケース)" \
+  "OV7 reported_before_of は、先のケースの行の綴りで始まる長い行が後のケースの行より前にあっても、先のケースの行が後ろにあれば no を出す"
+report no \
+  "$(reported_before_of "$later_report_line"$'\n'"$earlier_report_line"$'\n'"$later_report_line の続き" 先のケース 後のケース)" \
+  "OV8 reported_before_of は、後のケースの行の綴りで始まる長い行が先のケースの行より後ろにあっても、後のケースの行が前にあれば no を出す"
+report no \
+  "$(reported_before_of 'ok   yes  先の別のケース'$'\n'"$later_report_line"$'\n''ok   yes  先の*ケース' '先の*ケース' 後のケース)" \
+  "OV9 reported_before_of は、先のケース名の * を字として読み、* に別の字が入る行が後のケースの行より前にあっても、先のケースの行が後ろにあれば no を出す"
+report no \
+  "$(reported_before_of 'ok   yes  後の*ケース'$'\n'"$earlier_report_line"$'\n''ok   yes  後の別のケース' 先のケース '後の*ケース')" \
+  "OV10 reported_before_of は、後のケース名の * を字として読み、* に別の字が入る行が先のケースの行より後ろにあっても、後のケースの行が前にあれば no を出す"
 
 exit "$cases_failed"
