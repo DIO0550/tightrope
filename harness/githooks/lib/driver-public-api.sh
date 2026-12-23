@@ -820,7 +820,7 @@ function check_use_leaf(ln, leaf, bound, use_path, checked,   rebinds, reexports
   rebinds = (bound in watched_name) && !((bound, use_path) in use_binder)
   if (rebinds) report(ln, "許可表と違うパスへ結んだ名前 " bound)
   if (!checked) return
-  reexports_unlisted = leaf == "self" || !(bound in exposable)
+  reexports_unlisted = !(bound in exposable)
   if (reexports_unlisted) report(ln, leaf)
 }
 function parse_use(k, checked,   e, j, t, prefix, depth, prefixes, leaf, use_path, bound, follows_as, ends_after_as, binds_after_as) {

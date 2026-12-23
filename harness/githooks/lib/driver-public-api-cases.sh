@@ -2940,6 +2940,95 @@ run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 CodebaseError"$
   'D211 ファイルの直下の pub でない inline の mod の本体に置いた、D210 の use の 12 行と、self を as で結び直した use の 2 行(mod m {<改行><use の 12 行><改行>use driver::{self as CodebaseError};<改行>use prelude::{self as Option};<改行>})は照らす項目と読まず、2〜12 行目と 14・15 行目の 許可表と違うパスへ結んだ名前 だけを出し、葉は出さない' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub use std::path::Path::{self};
+pub use std::path::{PathBuf::{self as PathBuf}};
+pub use std::option::Option::{self};
+pub use std::io::{self as Result};
+pub use crate::fake::Result::{self};
+pub use std::path::{self as Path};
+pub use std::io::{self};
+pub use std::fs::{self};
+pub use std::option::Option::{self, Some};
+pub use std::path::{PathBuf, self as Path};
+pub use std::fs::{self, File};
+pub use std::fs::{File, self};
+pub use std::io::ErrorKind::{self};
+pub use std::fs::{self as _};
+pub use std::fs::{self, *};
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:7: self"$'\n'"$r1:8: self"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:9: Some"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:11: self"$'\n'"$r1:11: File"$'\n'"$r1:12: File"$'\n'"$r1:12: self"$'\n'"$r1:13: self"$'\n'"$r1:15: self"$'\n'"$r1:15: *" \
+  'D212 ファイルの直下に置いた、self を葉にした pub use の 15 行(pub use std::path::Path::{self};<改行>pub use std::path::{PathBuf::{self as PathBuf}};<改行>pub use std::option::Option::{self};<改行>pub use std::io::{self as Result};<改行>pub use crate::fake::Result::{self};<改行>pub use std::path::{self as Path};<改行>pub use std::io::{self};<改行>pub use std::fs::{self};<改行>pub use std::option::Option::{self, Some};<改行>pub use std::path::{PathBuf, self as Path};<改行>pub use std::fs::{self, File};<改行>pub use std::fs::{File, self};<改行>pub use std::io::ErrorKind::{self};<改行>pub use std::fs::{self as _};<改行>pub use std::fs::{self, *};)は、self を前の段の名前(as があれば as の後ろの名前)に結んだ名前で照らし、出してよい型の名前 Path・PathBuf・Option・Result に結んだ 1〜6 行目と 9・10 行目は葉の self を出さず(3〜6 行目と 9・10 行目は 許可表と違うパスへ結んだ名前 を出す)、出してよい型でない io・fs・ErrorKind に結んだ 7・8 行目と 11〜13 行目と 15 行目は葉の self を出し、9・11・12 行目は並びの中の葉 Some・File・File も、15 行目は * も出し、as _ で結んだ 14 行目は何も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+use std::path::Path::{self};
+use std::path::{PathBuf::{self as PathBuf}};
+use std::option::Option::{self};
+use std::io::{self as Result};
+use crate::fake::Result::{self};
+use std::path::{self as Path};
+use std::io::{self};
+use std::fs::{self};
+use std::option::Option::{self, Some};
+use std::path::{PathBuf, self as Path};
+use std::fs::{self, File};
+use std::fs::{File, self};
+use std::io::ErrorKind::{self};
+use std::fs::{self as _};
+use std::fs::{self, *};
+}
+RS
+run_case deny "$r1:4: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:8: self"$'\n'"$r1:9: self"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:10: Some"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:12: self"$'\n'"$r1:12: File"$'\n'"$r1:13: File"$'\n'"$r1:13: self"$'\n'"$r1:14: self"$'\n'"$r1:16: self"$'\n'"$r1:16: *" \
+  'D213 impl の本体に pub を付けずに置いた、D212 の use の 15 行(impl CodebaseError {<改行><use の 15 行><改行>})は、pub でなくても照らし、D212 の違反の行を 1 行下げたもの(1〜6 行目と 9・10 行目の葉の self は出さない)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tr {
+use std::path::Path::{self};
+use std::path::{PathBuf::{self as PathBuf}};
+use std::option::Option::{self};
+use std::io::{self as Result};
+use crate::fake::Result::{self};
+use std::path::{self as Path};
+use std::io::{self};
+use std::fs::{self};
+use std::option::Option::{self, Some};
+use std::path::{PathBuf, self as Path};
+use std::fs::{self, File};
+use std::fs::{File, self};
+use std::io::ErrorKind::{self};
+use std::fs::{self as _};
+use std::fs::{self, *};
+}
+RS
+run_case deny "$r1:4: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:8: self"$'\n'"$r1:9: self"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:10: Some"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:12: self"$'\n'"$r1:12: File"$'\n'"$r1:13: File"$'\n'"$r1:13: self"$'\n'"$r1:14: self"$'\n'"$r1:16: self"$'\n'"$r1:16: *" \
+  'D214 pub な trait の本体に pub を付けずに置いた、D212 の use の 15 行(pub trait Tr {<改行><use の 15 行><改行>})は、pub でなくても照らし、D213 と同じ違反の行(1〜6 行目と 9・10 行目の葉の self は出さない)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub use std::{path::{Path::{self}}};
+pub use std::{io::{ErrorKind::{self}}};
+pub use ::std::path::Path::{self};
+pub use ::std::fs::{self};
+pub use std::{fs::{self}, path::Path::{self}};
+pub use std::{path::Path::{self}, fs::{self}};
+RS
+run_case deny "$r1:2: self"$'\n'"$r1:4: self"$'\n'"$r1:5: self"$'\n'"$r1:6: self" \
+  'D215 ファイルの直下に置いた、入れ子の中・先頭の :: の後ろ・1 つの use の 2 つ目の並びの self を葉にした pub use の 6 行(pub use std::{path::{Path::{self}}};<改行>pub use std::{io::{ErrorKind::{self}}};<改行>pub use ::std::path::Path::{self};<改行>pub use ::std::fs::{self};<改行>pub use std::{fs::{self}, path::Path::{self}};<改行>pub use std::{path::Path::{self}, fs::{self}};)は、どの self もその self の直前の段の名前に結んだ名前で照らし、出してよい型の名前 Path に結んだ 1・3 行目と 5・6 行目の Path::{self} は葉の self を出さず、出してよい型でない ErrorKind・fs に結んだ 2・4 行目と 5・6 行目の fs::{self} は葉の self を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub use std::path::Path::{self as' || exit 1
+run_case deny "$r1:1: self"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
+  'D216 as の後ろで項目の並びが終わる self(pub use std::path::Path::{self as)で終わるファイルは、self を前の段の名前 Path に結んだ名前で照らさず、葉の self と 読めない形(閉じない括弧)を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
