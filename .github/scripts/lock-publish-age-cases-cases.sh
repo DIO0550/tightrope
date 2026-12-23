@@ -30,6 +30,7 @@
 # - 崩れた版の行を足す: 件数の行を足す写しと同じ形で包みを置く。足すのは `malformed_denied_line` の 1 行
 # - 呼び出しの綴りを変える: 写しの `lock-publish-age.sh` の呼び出しの綴りを、`detector_call_spelling_pairs` の組のもう片方へ直す
 #   (`respell_detector_calls`)
+#   コメントの行(`comment_line_pattern`)の綴りは直さず、元のまま残す
 #
 # 改名せずに同じ名前で移すのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から作られ(`lib/commit-range.sh` の冒頭)、
 # 改名すると理由の行の綴りが変わるため。検出器が自分のディレクトリから `../../` で読む `harness/deps/lib/publish-age.sh` と
@@ -62,6 +63,7 @@
 # WS は、`detector_call_spelling_pairs` の組ごとに、組の 2 つの綴りのどちらが在るかを元の検出器と呼び出しの綴りを変えた写しの
 # 検出器で照らし(`spellings_present_in`)、元に在った綴りが写しに無く、もう片方が在ること。WS が落ちれば、W・WF の `ok` は綴りを
 # 変えていない写しの答えでありうる。どちらの綴りも元に無い組の WS は走らせず、飛ばしたことを出す。
+# 綴りが在るかは、WS でも下の W・WF でも、コメントの行を除いて見る(`non_comment_lines_of`)。
 #
 # 組のどちらの綴りも検出器に無い呼び出し(`lacks_listed_spelling`)の WF の行と、どの呼び出しもそうであるときの W の行は走らせず、
 # 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
@@ -185,13 +187,49 @@ detector_call_spelling_pairs=(
   '確かめる版を絞る awk' 'NR == FNR' 'NR==FNR'
 )
 
+# コメントの行(字下げを除いた行頭が `#` の行)に当たる拡張正規表現。行の途中から始まるコメントの行には当たらない。複数行の文字列の
+# 中の、`#` で始まる行にも当たる。
+comment_line_pattern='^[[:space:]]*#'
+
+# 渡した中身から、コメントの行(`comment_line_pattern`)を除いた行を順に出す。
+#
+# $1 スクリプトの中身
+non_comment_lines_of() {
+  local rest="$1"$'\n' line
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    [[ "$line" =~ $comment_line_pattern ]] || printf '%s\n' "$line"
+  done
+}
+
+# 渡した中身の、コメントの行(`comment_line_pattern`)でない行を、上から順に、渡した行で置き換えて出す。コメントの行はそのまま出す。
+#
+# $1 スクリプトの中身
+# $2 置き換える行。`non_comment_lines_of` が $1 から出した行と、数と順が同じもの
+lines_with_non_comments_replaced_of() {
+  local rest="$1"$'\n' replacements="$2"$'\n' line
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    if [[ ! "$line" =~ $comment_line_pattern ]]; then
+      line="${replacements%%$'\n'*}"
+      replacements="${replacements#*$'\n'}"
+    fi
+    printf '%s\n' "$line"
+  done
+}
+
 # 検出器の呼び出しの綴りを、`detector_call_spelling_pairs` の組ごとに、検出器にあるほうからもう片方へ直す。両方あれば 1 つ目を
 # 2 つ目へ直し、どちらも無い組は飛ばす。検出器を読めない・書けなければ 1 を返す。
+# コメントの行(`comment_line_pattern`)は、綴りが在るかを見るときに数えず、直さずに元のまま残す。
 #
 # $1 検出器のパス
 respell_detector_calls() {
   local detector="$1" text present other
   text="$(<"$detector")" || return 1
+  local original="$text"
+  text="$(non_comment_lines_of "$original")"
   set -- "${detector_call_spelling_pairs[@]}"
   while [ "$#" -ge 3 ]; do
     present="$2" other="$3"
@@ -199,17 +237,20 @@ respell_detector_calls() {
     shift 3
     text=${text//"$present"/"$other"}
   done
+  text="$(lines_with_non_comments_replaced_of "$original" "$text")"
   printf '%s\n' "$text" >"$detector"
 }
 
 # 渡した呼び出しの綴り(`detector_call_spelling_pairs` の組の 2 つ)が検出器に 1 つも無ければ 0 を、1 つでもあれば 1 を返す。
 # 検出器を読めないときも 1 を返す(綴りが無いことにしない)。
+# コメントの行(`comment_line_pattern`)にある綴りは、在ると数えない。
 #
 # $1 検出器のパス
 # $2 呼び出しの名前(省くと、どの呼び出しの綴りも見る)
 lacks_listed_spelling() {
   local call="${2:-}" text
   text="$(<"$1")" || return 1
+  text="$(non_comment_lines_of "$text")"
   set -- "${detector_call_spelling_pairs[@]}"
   while [ "$#" -ge 3 ]; do
     case "$call" in
@@ -224,6 +265,7 @@ lacks_listed_spelling() {
 }
 
 # 組の 2 つの綴りがそれぞれファイルに在るかを、`first=<yes|no> second=<yes|no>` で出す。ファイルを読めなければ `unreadable` を出す。
+# コメントの行(`comment_line_pattern`)にある綴りは、在ると数えない。
 #
 # $1 ファイルのパス
 # $2 組の 1 つ目の綴り
@@ -234,6 +276,7 @@ spellings_present_in() {
     printf unreadable
     return 0
   }
+  text="$(non_comment_lines_of "$text")"
   [[ "$text" != *"$2"* ]] || first=yes
   [[ "$text" != *"$3"* ]] || second=yes
   printf 'first=%s second=%s' "$first" "$second"
