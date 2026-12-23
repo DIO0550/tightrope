@@ -1472,8 +1472,9 @@ is_skipped_case_in_output() {
 # 組ごとに標準出力を `<ツリー>.out`、標準エラーを `<ツリー>.err` に書き、すべての組が終わってから、組を渡した順に `.err` の中身を
 # 標準エラーへ出す(`.err` が無い組は出さない)。標準出力へは何も出さない。組の終了コードは見ずに 0 を返す。組の標準入力は、
 # 非対話の bash が非同期のコマンドに渡す /dev/null。`<ツリー>.out` を作れない組(親のディレクトリが無いなど)は走らず、bash が
-# リダイレクトの失敗を標準エラーへ出す。組が無い・組の組み方が欠ける・コマンドが見つからなければ、そのことを標準エラーへ 1 行
-# 出し、何も走らせずに 2 を返す。
+# リダイレクトの失敗を標準エラーへ出す。組が無い・組の組み方が欠ける・コマンドが見つからない・同じツリーを 2 回渡せば、そのことを
+# 標準エラーへ 1 行出し、何も走らせずに 2 を返す。同じツリーかは綴りだけで見るので、`a` と `./a` のように綴りの違う同じツリーは
+# 断らない(出力の置き場が重なりうるので、呼ぶ側が綴りを揃える)。
 # 中断(SIGINT)されたら、すべての組が終わるまで待ち直してから、自分だけを SIGINT で止める。組は SIGINT を既定に戻して走る(非対話の
 # bash は非同期のコマンドで SIGINT を無視にする)ので、同じ SIGINT を受ければ止まる。サブシェルで走るので、呼ぶ側の INT の trap を
 # 変えず、呼ぶ側が先に起こした子は待たない。SIGINT を無視したまま起こされたとき(非対話の bash が非同期に起こしたときなど)は、
@@ -1482,7 +1483,7 @@ is_skipped_case_in_output() {
 # $1      走らせるコマンド(関数でもよい。ツリーと組み方を引数に受ける)
 # $2 $3.. ツリーと組み方の組(1 組以上)
 run_in_parallel_per_tree() (
-  local command="${1:-}" pairs_broken=no interrupts=0 interrupts_before=-1 tree trees=()
+  local command="${1:-}" pairs_broken=no interrupts=0 interrupts_before=-1 position tree trees=()
   [ "$#" -lt 3 ] && pairs_broken=yes
   [ $(($# % 2)) -eq 0 ] && pairs_broken=yes
   if [ "$pairs_broken" = yes ]; then
@@ -1494,10 +1495,17 @@ run_in_parallel_per_tree() (
     exit 2
   fi
   shift
+  for ((position = 1; position <= $#; position += 2)); do
+    for tree in ${trees[@]+"${trees[@]}"}; do
+      [ "$tree" = "${!position}" ] || continue
+      printf 'run_in_parallel_per_tree: ツリー %s を 2 回渡しています\n' "$tree" >&2
+      exit 2
+    done
+    trees+=("${!position}")
+  done
   trap 'interrupts=$((interrupts + 1))' INT
   while [ "$#" -ge 2 ]; do
     { trap - INT; "$command" "$1" "$2"; } >"$1.out" 2>"$1.err" &
-    trees+=("$1")
     shift 2
   done
   while [ "$interrupts" -ne "$interrupts_before" ]; do
