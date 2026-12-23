@@ -1082,6 +1082,11 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(includ
   'U18 std:: を付けた include!(std::include!("x.rs"))も読めない形で、std のモジュールへの参照とは読まない' run_with_root "$tree"
 
 place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'std::prelude::v1::include!("x.rs");' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(include!)' \
+  'U19 途中の段を通って書いた include!(std::prelude::v1::include!("x.rs"))も読めない形' run_with_root "$tree"
+
+place_tree_b || exit 1
 place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'macro_rules! reexport { ($p:path) => { use $p; } }' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(use の木)' \
   'U7 macro_rules! の中の use $p; は use の木' run_with_root "$tree"
@@ -1173,6 +1178,11 @@ place_file_under "$tree" crates/domain/tests/fixtures/a.rs <<<'#!/x' || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r2.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'U17 1 行目の内側の属性(#! と [ の間に空白とタブを挟んだものを含む)は shebang と読まず同じ行の参照を出し、tests/fixtures の下の shebang は見ない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '#!\v\f\r[allow(dead_code)] use std::env::Args;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'U20 1 行目の #! と [ の間に垂直タブ・改ページ・復帰を挟んだ内側の属性は shebang と読まず、同じ行の参照を出す' run_with_root "$tree"
 
 # 字句を読まないこと
 
@@ -1301,6 +1311,38 @@ use std::fs::File;
 RS
 run_case deny 'crates/domain/src/entity/r1.rs:5: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
   'S13 行頭の # に続く語(#include・##x)を引用符に続く語と読まず、後ろの行の参照まで読み終える' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'m!("a"r#x::std::fs::read);' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'S14 引用符に続く r# の後ろの語も引用符に続く語と読み、後ろの ::std をパスの続きの段と読まない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'m!("a"use std as x;);' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(根の別名)' \
+  'S15 引用符に続く use も use の宣言として照らし、use std as x; は根の別名' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!(""x);
+m!(""x);
+fn f() { r#x::std::fs::read(); }
+use std::env::Args;
+RS
+place_file_under "$tree" crates/domain/src/entity/r2.rs <<'RS' || exit 1
+fn f() { r#x::std::fs::read(); }
+m!(""x);
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:4: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S16 引用符に続く語の印を、どちらのファイルを先に読んでも次のファイルの同じ位置の字句(r#x)へ持ち越さない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!('a'#x::std::fs::read);
+m!('a'x::std::env::var);
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S17 '"'"' の後ろの # に続く語('"'"'a'"'"'#x の x)は引用符に続く語と読まず、'"'"' に空白なしで続く語('"'"'a'"'"'x の x)は読む' run_with_root "$tree"
 
 # 検査できない
 
