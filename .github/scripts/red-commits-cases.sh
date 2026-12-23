@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# `red-commits.sh`(PR の範囲から Red の印のコミットを拾う)と `check-red-commits.sh`(Red のコミットで
-# pre-push が落ち、PR の先端で通るかを確かめる)の判定表。使い捨てのリポジトリにコミットを積んで走らせ、
-# 拾ったコミットの件名・終了コード・拾い方と確かめ方の標準エラーの理由の行・最後の行の見出し・偽の pre-push が残したログを照らす。
+# `red-commits.sh`(PR の範囲から Red の印のコミットを拾う)と `check-red-commits.sh`(PR の Red の
+# コミットでそのコミットが変えた検査が落ち、PR の先端で pre-push が通ることを確かめる)の判定表。使い捨てのリポジトリに
+# コミットを積んで走らせ、拾ったコミットの件名・終了コード・拾い方と確かめ方の標準エラーの理由の行・最後の行の見出し・
+# 偽の pre-push が残したログを照らす。
 #
 # 拾い方が 2 で終わることを照らすケースは拾い方の標準エラーに、C10・C16 は確かめ方の標準エラーに、ケースごとの理由の行
 # (L9・L15・C10・C16 は使い方の節の 2 行目)の全体に当たる行があるかを照らす(`cases-allowlist.sh` の `line_presence_of`)。
@@ -18,6 +19,8 @@
 # git に渡す偽の git(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を置いたディレクトリを PATH の先頭に足し、`GIT_DIR` に
 # C14 と同じ形の別のリポジトリ(`main` と `pr` を持ち、Red の印が無い)の `.git` を入れて、確かめ方を走らせる。
 # C22 は、C21 と同じ偽の git を PATH の先頭に足し、`git rev-parse --local-env-vars` が挙げる変数を 1 つも渡さずに確かめ方を走らせる。
+# C30 は、空白で区切った引数の並びに `diff-tree` を含むなら標準出力へ何も出さずに落ち、それ以外は本物の git に渡す偽の git
+# (`failing_program_path_prefix`)を置いたディレクトリを PATH の先頭に足して、確かめ方を走らせる。
 #
 # 偽の git を置いたディレクトリを PATH の先頭に足して拾い方を走らせるケースの、偽の git は次のとおり。どれも、空白で区切った
 # 引数の並びに次の綴りを含まなければ、本物の git に渡す。
@@ -34,9 +37,15 @@
 # なるかを照らす。
 #
 # 偽の pre-push は `FAKE_PREPUSH_LOG` へ `<目印> <受け取った PRE_PUSH_REQUIRE_ALL>` を 1 行足し、本物の
-# `harness/githooks/lib/check-tally.sh` の `run_check` と `finish_checks` で結果行を出す。
+# `harness/githooks/lib/check-tally.sh` の `run_check` と `finish_checks` で結果行を出す。走らせる検査は、同じコミットに置く
+# `harness/fake-cases.sh`。中身に目印が入るので、どのコミットもこの検査を変えたことになる。
 # Why: 結果行を写さずに本物で作る。写しだと、`finish_checks` の行の形を変えた差分でもこの表が通り、
 # 読む側(`check-red-commits.sh`)が古い形のままでも気づけない。
+#
+# C23〜C29・C32〜C37 は複数の偽の検査を持つリポジトリ(`start_checks_repo_on_main_with_red_pr`。C32・C33 はその `pr` の先端に
+# コミットを 1 つ足す)で、C31 は本物の `harness/githooks/pre-push` を
+# 写したリポジトリで、Red の側で走った検査の並びも照らす。C31 は `run_check` だけを、検査を走らせずに記録する偽物に替える。
+# 本物の pre-push を写せなければ、表を止めずに C31 が NG になる(`red-commits-cases-cases.sh` の写しの木には pre-push が無い)。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -55,6 +64,7 @@ unset PRE_PUSH_REQUIRE_ALL
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 export FAKE_PREPUSH_LOG="$work/prepush.log"
+export FAKE_CHECKS_LOG="$work/checks.log"
 pick_stderr="$work/pick.err"
 check_stderr="$work/check.err"
 
@@ -90,35 +100,52 @@ commit_with_message() {
   git commit -q --allow-empty -F - <<<"$1" || exit 1
 }
 
-# 偽の pre-push の中身を出す。
+# 渡した検査を走らせる偽の pre-push の中身を出す。
 #
 # $1 目印(ログに残す)
-# $2 結果(pass = すべて通過 / fail = 検査が落ちた / skip = 飛ばした検査があるだけで、落ちた検査は無い)
-#    silent = 結果行を出さずに exit 0
-fake_prepush_of() {
-  local marker="$1" checks
-  case "$2" in
-    pass) checks='run_check 偽の検査 true' ;;
-    fail) checks='run_check 偽の検査 false' ;;
-    skip) checks=$'run_check 偽の検査 true\nskip_following_checks 偽の道具が無い\nrun_check 飛ばす偽の検査 true' ;;
-    silent) checks='exit 0' ;;
-  esac
+# $2 検査を走らせる行(`run_check` の行など。改行で区切る)
+fake_prepush_running_of() {
   cat <<EOF
 #!/usr/bin/env bash
-echo "$marker \${PRE_PUSH_REQUIRE_ALL-}" >>"\$FAKE_PREPUSH_LOG"
+echo "$1 \${PRE_PUSH_REQUIRE_ALL-}" >>"\$FAKE_PREPUSH_LOG"
 source $(printf '%q' "$tally_script")
-$checks
+$2
 finish_checks
 EOF
 }
 
-# `harness/githooks/pre-push` を偽物に差し替えてコミットする。
+# `harness/fake-cases.sh` を走らせる偽の pre-push の中身を出す。
 #
-# $1 目印(偽の pre-push がログに残す)
+# $1 目印(ログに残す)
+# $2 結果(pass / fail = 検査を走らせる。通るか落ちるかは `fake_check_of` が決める /
+#    skip = 飛ばした検査があるだけで、落ちた検査は無い / silent = 結果行を出さずに exit 0)
+fake_prepush_of() {
+  local checks='run_check "偽の検査" bash harness/fake-cases.sh'
+  case "$2" in
+    pass | fail) ;;
+    skip) checks=$'run_check 通る偽の検査 true\nskip_following_checks 偽の道具が無い\n'"$checks" ;;
+    silent) checks='exit 0' ;;
+  esac
+  fake_prepush_running_of "$1" "$checks"
+}
+
+# 偽の検査(`harness/fake-cases.sh`)の中身を出す。
+#
+# $1 目印(コミットごとに中身を変える)
+# $2 結果(fail なら落ち、それ以外なら通る)
+fake_check_of() {
+  printf '# %s\n' "$1"
+  [ "$2" != fail ] || echo 'exit 1'
+}
+
+# `harness/githooks/pre-push` と、それが走らせる `harness/fake-cases.sh` を偽物に差し替えてコミットする。
+#
+# $1 目印(偽の pre-push がログに残し、偽の検査の中身に入る)
 # $2 偽の pre-push の結果(`fake_prepush_of` の $2。none なら pre-push を置かない)
 # $3 コミットメッセージ
 commit_with_prepush() {
   mkdir -p harness/githooks || exit 1
+  fake_check_of "$1" "$2" >harness/fake-cases.sh
   if [ "$2" = none ]; then
     rm -f harness/githooks/pre-push
   else
@@ -140,6 +167,68 @@ start_repo_on_main_with_red_pr() {
   start_repo "$1"
   commit_with_prepush red "$2" "$(message_of red 'TDD: red')"
   commit_with_prepush head "$3" head
+  git checkout -q main || exit 1
+}
+
+# 木の目印と落とす検査を書き換え、ステージしていない変更ごとコミットする。
+#
+# $1 木の目印(偽の検査がログに残す)
+# $2 落とす検査(`place_logging_check` の検査が残す `<ファイル名>[ <引数>]`。空なら落とさない)
+# $3 コミットメッセージ
+commit_with_marker() {
+  echo "$1" >harness/marker
+  printf '%s\n' "$2" >harness/failing
+  git add -A || exit 1
+  commit_with_message "$3"
+}
+
+# `<木の目印> <ファイル名>[ <引数>]` を `FAKE_CHECKS_LOG` に足し、`harness/failing` に `<ファイル名>[ <引数>]` の行があれば落ちる
+# 偽の検査を置く。
+#
+# $1 置くパス
+place_logging_check() {
+  mkdir -p "$(dirname "$1")" || exit 1
+  cat >"$1" <<'SH' || exit 1
+checked="${0##*/}${1:+ $1}"
+echo "$(cat harness/marker) $checked" >>"$FAKE_CHECKS_LOG"
+! grep -qxF -e "$checked" harness/failing
+SH
+}
+
+# 複数の偽の検査を持つ `main` に、検査を置いたコミット・Red(`TDD: red`)・先端を持つ `pr` を積む。先端ではどの検査も通る。
+# HEAD は `main` に戻して終わる。
+#
+# $1 リポジトリの名前
+# $2 Red で落とす検査(`commit_with_marker` の $2)
+# $3 pre-push の最後に足す行(空なら足さない)
+# $4... Red が変えるファイル(無ければ作る)
+start_checks_repo_on_main_with_red_pr() {
+  local repo="$1" failing="$2" extra_checks="$3" path checks
+  shift 3
+  start_repo "$repo"
+  for path in harness/changed-cases.sh harness/changed-cases-cases.sh harness/looped.sh harness/continued.sh harness/joined.sh \
+    harness/quoted.sh harness/githooks/lib/rust-checks.sh; do
+    place_logging_check "$path"
+  done
+  checks="$(cat <<'SH'
+run_check "fmt" bash harness/githooks/lib/rust-checks.sh fmt
+run_check "clippy" bash harness/githooks/lib/rust-checks.sh clippy
+run_check "test" bash harness/githooks/lib/rust-checks.sh test
+run_check "変える偽の検査" bash harness/changed-cases.sh
+run_check "変えない偽の検査" bash harness/changed-cases-cases.sh
+for item in x y; do
+  run_check "並べる偽の検査(${item})" bash harness/looped.sh "$item"
+done
+SH
+)"
+  fake_prepush_running_of checks "$checks"$'\n'"$extra_checks" >harness/githooks/pre-push
+  commit_with_marker checks '' checks
+  for path in "$@"; do
+    mkdir -p "$(dirname "$path")" || exit 1
+    echo '# red' >>"$path" || exit 1
+  done
+  commit_with_marker red "$failing" "$(message_of red 'TDD: red')"
+  commit_with_marker head '' head
   git checkout -q main || exit 1
 }
 
@@ -198,6 +287,11 @@ logged_require_all() {
   tr ' ' '=' <"$FAKE_PREPUSH_LOG" | paste -sd , -
 }
 
+# Red の木で走った偽の検査を、走った順に , でつないで出す。
+logged_red_checks() {
+  sed -n 's/^red //p' "$FAKE_CHECKS_LOG" | paste -sd , -
+}
+
 # 確かめ方を走らせ、`exit=<終了コード> heading=<見出し> log=<目印>` を出す。
 # 確かめ方の標準エラーは `$check_stderr` に残す。`inherited_assignment` に `<名前>=<値>` を入れて呼ぶと、確かめ方の環境にそれを足す。
 #
@@ -205,8 +299,16 @@ logged_require_all() {
 check_summary_of() {
   local output status=0
   : >"$FAKE_PREPUSH_LOG"
+  : >"$FAKE_CHECKS_LOG"
   output="$(env ${inherited_assignment:+"$inherited_assignment"} bash "$check_script" "$@" 2>"$check_stderr")" || status=$?
   printf 'exit=%s heading=%s log=%s' "$status" "$(heading_of "$output")" "$(logged_markers)"
+}
+
+# `main` と `pr` で確かめ方を走らせ、`exit=<終了コード> heading=<見出し> red_checks=<Red の木で走った検査>` を出す。
+red_checks_summary_of() {
+  local summary
+  summary="$(check_summary_of main pr)"
+  printf '%s red_checks=%s' "${summary% log=*}" "$(logged_red_checks)"
 }
 
 # --- 拾い方(red-commits.sh) ---
@@ -362,8 +464,8 @@ report "exit=0 heading=通過(Red で落ち、PR の先端で通った) log=head
   "C1 Red で落ち、先端で通れば通す"
 
 start_repo_on_main_with_red_pr c2 pass pass
-report "exit=1 heading=失敗(Red のコミットで検査が落ちない log=head,red" "$(check_summary_of main pr)" \
-  "C2 Red で通れば落とす"
+report "exit=1 heading=失敗(Red のコミットが変えた検査が、Red で落ちない log=head,red" "$(check_summary_of main pr)" \
+  "C2 変えた検査が Red で通れば落とす"
 
 start_repo_on_main_with_red_pr c3 pass fail
 report "exit=1 heading=失敗(PR の先端で検査が通らない) log=head" "$(check_summary_of main pr)" \
@@ -413,7 +515,7 @@ report "exit=2 usage_on_stderr=yes log=" "${check_summary%% *} usage_on_stderr=$
   "C10 引数が 2 つでなければ使い方を出す"
 
 start_repo_on_main_with_red_pr c11 none pass
-report "exit=2 heading=確かめられない(Red のコミットの pre-push の結果を読めない) log=head" "$(check_summary_of main pr)" \
+report "exit=2 heading=確かめられない(Red のコミットが変えた検査を読めない) log=head" "$(check_summary_of main pr)" \
   "C11 Red の木に pre-push が無ければ通さない"
 
 start_repo_on_main_with_red_pr c12 skip pass
@@ -532,5 +634,112 @@ start_repo_on_main_with_red_pr c20 fail pass
 report "exit=0 heading=通過(Red で落ち、PR の先端で通った) log=head,red" \
   "$(inherited_assignment=SHELLOPTS=keyword check_summary_of main pr)" \
   "C20 SHELLOPTS=keyword を受け継いでも、Red で落ちて先端で通れば通す"
+
+# --- Red が変えた検査だけを走らせる ---
+
+passed_heading='exit=0 heading=通過(Red で落ち、PR の先端で通った)'
+not_failing_heading='exit=1 heading=失敗(Red のコミットが変えた検査が、Red で落ちない'
+folded_check=$'run_check "折り返した偽の検査" bash harness/continued.sh \\\n  extra'
+joined_checks='run_check "; でつないだ偽の検査" bash harness/joined.sh; true
+run_check "& でつないだ偽の検査" bash harness/joined.sh and && true
+run_check "| でつないだ偽の検査" bash harness/joined.sh or || true'
+quoted_checks=$'quoted_script=harness/quoted.sh
+run_check "二重引用符で囲んだ偽の検査" bash "harness/quoted.sh"
+run_check "一重引用符で囲んだ偽の検査" bash \'harness/quoted.sh\' single
+run_check "変数で書いた偽の検査" bash $quoted_script variable'
+
+start_checks_repo_on_main_with_red_pr c23 changed-cases.sh '' harness/changed-cases.sh
+report "$passed_heading red_checks=changed-cases.sh" "$(red_checks_summary_of)" \
+  "C23 変えた検査が Red で落ちれば通し、Red では変えた検査だけを走らせる"
+
+start_checks_repo_on_main_with_red_pr c24 changed-cases-cases.sh '' harness/changed-cases.sh
+report "$not_failing_heading red_checks=changed-cases.sh" "$(red_checks_summary_of)" \
+  "C24 変えていない検査(名前の頭が変えた検査と同じもの)だけが Red で落ちるなら落とす"
+
+start_checks_repo_on_main_with_red_pr c25 'continued.sh extra' "$folded_check" harness/helper.sh docs/crates/a.md
+report "exit=1 heading=失敗(Red のコミットが検査を 1 つも変えていない red_checks=" "$(red_checks_summary_of)" \
+  "C25 Red が検査を 1 つも変えていなければ(補助と docs/crates/ の下だけを変えた)、1 行で読めない綴りの検査が落ちる木でも、走らせずに落とす"
+
+start_checks_repo_on_main_with_red_pr c26 'rust-checks.sh test' '' crates/a/src/写し.rs
+report "$passed_heading red_checks=rust-checks.sh test" "$(red_checks_summary_of)" \
+  "C26 Red が crates/ の下(ASCII でない名前のファイル)を変えたら、Red では cargo test の検査だけを走らせる"
+
+start_checks_repo_on_main_with_red_pr c27 'rust-checks.sh clippy' '' crates/a/src/lib.rs
+report "$not_failing_heading red_checks=rust-checks.sh test" "$(red_checks_summary_of)" \
+  "C27 Red が crates/ の下を変え、clippy だけが落ちるなら落とす"
+
+start_checks_repo_on_main_with_red_pr c28 'looped.sh y' '' harness/looped.sh
+report "$passed_heading red_checks=looped.sh x,looped.sh y" "$(red_checks_summary_of)" \
+  "C28 for の中の検査を変えたら、その検査を for の回数だけ走らせる"
+
+start_checks_repo_on_main_with_red_pr c29 changed-cases.sh "$folded_check"$'\n'"$joined_checks"$'\n'"$quoted_checks" \
+  harness/changed-cases.sh
+report "$passed_heading red_checks=changed-cases.sh,continued.sh extra,joined.sh,joined.sh and,joined.sh or,quoted.sh,quoted.sh single,quoted.sh variable" \
+  "$(red_checks_summary_of)" \
+  "C29 1 行で読めない綴り(折り返し・; & | を含む行・スクリプトを引用符で囲んだ行・変数で書いた行)の検査は、変えていなくても消さずに走らせる"
+
+failing_diff_tree_git_prefix="$(failing_program_path_prefix "$work" git diff-tree)" || exit 1
+start_repo_on_main_with_red_pr c30 fail pass
+report "exit=2 heading=確かめられない(Red のコミットが変えた検査を読めない) log=head" \
+  "$(PATH="$failing_diff_tree_git_prefix$PATH" check_summary_of main pr)" \
+  "C30 Red が変えたファイルを git diff-tree で読めなければ、Red の pre-push を走らせずに確かめられないで止まる"
+
+start_checks_repo_on_main_with_red_pr c32 changed-cases.sh '' harness/changed-cases.sh
+git checkout -q pr || exit 1
+commit_with_marker head changed-cases-cases.sh failing-head
+git checkout -q main || exit 1
+report "exit=1 heading=失敗(PR の先端で検査が通らない) red_checks=" "$(red_checks_summary_of)" \
+  "C32 先端で、Red が変えていない検査だけが落ちても落とす"
+
+start_checks_repo_on_main_with_red_pr c33 changed-cases-cases.sh '' harness/changed-cases.sh
+git checkout -q pr || exit 1
+echo '# green' >>harness/changed-cases-cases.sh || exit 1
+commit_with_marker head '' green
+git checkout -q main || exit 1
+report "$not_failing_heading red_checks=changed-cases.sh" "$(red_checks_summary_of)" \
+  "C33 Red より後のコミットだけが変えた検査が Red で落ちても、Red が変えた検査が落ちなければ落とす"
+
+start_checks_repo_on_main_with_red_pr c34 'looped.sh y' '' crates/a/src/lib.rs harness/changed-cases.sh harness/looped.sh
+report "$passed_heading red_checks=rust-checks.sh test,changed-cases.sh,looped.sh x,looped.sh y" "$(red_checks_summary_of)" \
+  "C34 Red が crates/ の下と検査 2 本を変え、最後の検査だけが落ちるなら通し、Red では変えた検査をすべて走らせる"
+
+start_checks_repo_on_main_with_red_pr c35 $'changed-cases-cases.sh\ncontinued.sh a' \
+  'run_check "引数が 2 つの偽の検査" bash harness/continued.sh a b' harness/changed-cases.sh docs/changed-cases-cases.sh
+report "$not_failing_heading red_checks=changed-cases.sh" "$(red_checks_summary_of)" \
+  "C35 変えていない検査(変えたファイルとファイル名だけが同じもの・引数が 2 つのもの)は Red で走らせず、それだけが落ちるなら落とす"
+
+start_checks_repo_on_main_with_red_pr c36 'rust-checks.sh test' '' crates-notes.md
+report "exit=1 heading=失敗(Red のコミットが検査を 1 つも変えていない red_checks=" "$(red_checks_summary_of)" \
+  "C36 名前の頭が crates なだけのファイルを変えても、crates/ の下を変えたと数えずに落とす"
+
+start_checks_repo_on_main_with_red_pr c37 $'rust-checks.sh test\nchanged-cases-cases.sh' '' \
+  $'docs/part\ncrates/a.md' $'docs/part\nharness/changed-cases-cases.sh'
+report "exit=1 heading=失敗(Red のコミットが検査を 1 つも変えていない red_checks=" "$(red_checks_summary_of)" \
+  "C37 名前の改行の後ろだけが crates/ の下・変えていない検査のパスに当たるファイルを変えても、検査を変えたと数えずに落とす"
+
+start_repo c31
+mkdir -p crates/a/src harness/githooks/lib || exit 1
+cp "$repo_root/harness/githooks/pre-push" harness/githooks/pre-push
+cp "$repo_root/harness/githooks/lib/inherited-shell-state.sh" harness/githooks/lib/ || exit 1
+{ printf 'source %q\n' "$tally_script" && cat <<'SH'; } >harness/githooks/lib/check-tally.sh || exit 1
+run_check() {
+  local marker
+  marker="$(cat harness/marker)"
+  shift
+  echo "$marker $*" >>"$FAKE_CHECKS_LOG"
+  if [ "$marker" = red ]; then
+    checks_failed=$((checks_failed + 1))
+    return 0
+  fi
+  checks_passed=$((checks_passed + 1))
+}
+SH
+commit_with_marker checks '' checks
+echo '// red' >crates/a/src/lib.rs
+commit_with_marker red '' "$(message_of red 'TDD: red')"
+commit_with_marker head '' head
+git checkout -q main || exit 1
+report "$passed_heading red_checks=bash harness/githooks/lib/rust-checks.sh test" "$(red_checks_summary_of)" \
+  "C31 本物の pre-push で、Red が crates/ の下だけを変えたら、Red では cargo test の検査の 1 本だけを走らせる"
 
 exit "$cases_failed"
