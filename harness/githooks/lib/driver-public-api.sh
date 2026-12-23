@@ -815,7 +815,7 @@ function joined_path(prefix, name) {
 function last_segment_of(p) { sub(/.*::/, "", p); return p }
 function check_use_leaf(ln, leaf, bound, use_path, checked,   rebinds, reexports_unlisted) {
   rebinds = (bound in watched_name) && !((bound, use_path) in binder)
-  if (rebinds) { report(ln, "許可表と違うパスへ結んだ名前 " bound); return }
+  if (rebinds) report(ln, "許可表と違うパスへ結んだ名前 " bound)
   if (!checked) return
   reexports_unlisted = leaf == "self" || !(bound in exposable)
   if (reexports_unlisted) report(ln, leaf)
