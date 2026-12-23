@@ -68,7 +68,7 @@ run_case() {
   local expected="$1" self="$2" closing="$3" others="$4" label="$5" total="${6:-}"
   local json actual
 
-  json="$(mktemp)"
+  json="$(mktemp)" || exit 1
   result_json "$closing" "$others" "$total" >"$json"
   actual="$(PR_NUMBER="$self" bash "$script" "$json" 2>&1)"
   rm -f "$json"
@@ -209,7 +209,7 @@ run_comment_case() {
   local expected="$1" existing="$2" fail_on="$3" result="$4" label="$5"
   local dir calls actual=0
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   run_with_gh_stub "$dir" "$existing" "$fail_on" "$result" || actual=$?
   calls="$(tr '\n' ' ' <"$dir/calls" 2>/dev/null || true)"
   rm -rf "$dir"
@@ -231,7 +231,7 @@ run_comment_failure_case() {
   local existing="$1" fail_on="$2" label="$3"
   local dir actual=0 warned=false
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   run_with_gh_stub "$dir" "$existing" "$fail_on" "$with_duplicate" || actual=$?
   grep -qF '::warning::' "$dir/output" && warned=true
   rm -rf "$dir"
@@ -264,7 +264,7 @@ run_comment_failure_case '12345' PATCH 'コメントの差し替えに失敗し�
 run_upsert_temp_file_failure_case() {
   local label="$1" dir actual=0
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   TMPDIR="$dir/missing-dir" run_with_gh_stub "$dir" '' '' "$with_duplicate" || actual=$?
   rm -rf "$dir"
 
@@ -282,7 +282,7 @@ run_upsert_temp_file_failure_case 'コメントの共通スクリプトが一時
 run_without_comment_flag_case() {
   local label="$1" dir calls
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   install_gh_stub "$dir"
   printf '%s' "$with_duplicate" >"$dir/result.json"
   : >"$dir/calls"
@@ -308,7 +308,7 @@ run_without_comment_flag_case 'コメントの指定が無ければ、リポジ�
 run_without_upsert_case() {
   local label="$1" dir actual=0
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   install_gh_stub "$dir"
   place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
   place_file_under "$dir" harness/githooks/lib/inherited-shell-state.sh \
@@ -334,7 +334,7 @@ run_without_upsert_case 'コメントの共通スクリプトが見つからな�
 run_without_shell_options_lib_case() {
   local label="$1" dir actual=0 calls
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   install_gh_stub "$dir"
   place_file_under "$dir" .github/scripts/check-duplicate-issue-pr.sh <"$script" || exit 1
   place_file_under "$dir" .github/scripts/upsert-sticky-comment.sh <<<'echo UPSERT >>"$STUB_CALL_FILE"' || exit 1
@@ -369,7 +369,7 @@ run_without_shell_options_lib_case 'G-b 既定のシェルオプションへ戻�
 run_nocasematch_comment_flag_case() {
   local flag="$1" expected="$2" label="$3" dir actual=0 calls summary
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   install_gh_stub "$dir"
   printf '%s' "$with_duplicate" >"$dir/result.json"
   : >"$dir/calls"
@@ -407,7 +407,7 @@ run_body_case() {
   local expected="$1" result="$2" label="$3"
   local dir body
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   run_with_gh_stub "$dir" '' '' "$result"
   body="$(cat "$dir/body" 2>/dev/null || true)"
   rm -rf "$dir"

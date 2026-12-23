@@ -22,7 +22,7 @@ source "${hooks_dir}/lib/git-push-command.sh"
 # shellcheck source=lib/cases-fixtures.sh
 source "${hooks_dir}/lib/cases-fixtures.sh"
 
-workspace="$(mktemp -d)"
+workspace="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
@@ -130,7 +130,7 @@ expect_hook() {
   local expected_message="$6"
   local repo_kind="${7:-git}"
   local dir
-  dir="$(mktemp -d "${workspace}/repo.XXXXXX")"
+  dir="$(mktemp -d "${workspace}/repo.XXXXXX")" || exit 1
   make_repo "$dir" "$check_exit"
   if [ "$repo_kind" = "not-git" ]; then
     rm -rf "${dir}/.git"

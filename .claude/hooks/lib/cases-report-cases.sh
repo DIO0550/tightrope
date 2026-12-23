@@ -80,7 +80,7 @@ lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 
 source "$lib_dir/cases-report.sh" || exit 1
 source "$lib_dir/cases-fixtures.sh" || exit 1
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
 cases_before=$cases_reported
@@ -294,13 +294,13 @@ report 失敗 "$(with_grep_answering 0 0 count_verdict_of selected_line_count_of
 report 失敗 "$(with_grep_answering 1 1 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数 1 を出しても終了コード 1 で終われば、件数と終了コードが食い違うとして、件数を出さずに失敗する"
 report 失敗 "$(with_grep_answering 1 2 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数 1 を出しても終了コード 2 で終われば、件数を出さずに失敗する"
 report 失敗 "$(count_verdict_of selected_line_count_of -E '(' <<<'(' 2>/dev/null)" "正規表現が grep -E に通らなければ、件数を出さずに失敗する"
-count_input="$(mktemp "$work/count-input.XXXXXX")"
+count_input="$(mktemp "$work/count-input.XXXXXX")" || exit 1
 printf '[alpha] 1 件\n違反 0 件\n[alpha] 2 件\n' >"$count_input"
 report 件数=2 "$(count_verdict_of selected_line_count_of -E '^\[alpha\]' "$count_input" </dev/null)" "ファイルを渡せば、そのファイルの中で正規表現に当たる行の件数を出す"
 rm -f "$count_input"
 report 失敗 "$(with_grep_answering 'f:1' 0 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'[alpha] 1 件')" "grep が件数の行で数の前に別の語を出せば、終了コード 0 でも件数を出さずに失敗する"
 report 失敗 "$(with_grep_answering '' 1 count_verdict_of selected_line_count_of -E '^\[alpha\]' <<<'違反 0 件')" "grep が件数の行を空で出せば、終了コード 1 でも件数 0 と読まずに失敗する"
-count_files="$(mktemp -d "$work/count-files.XXXXXX")"
+count_files="$(mktemp -d "$work/count-files.XXXXXX")" || exit 1
 printf '違反 0 件\n' >"$count_files/1-none.txt"
 printf '[alpha] 1 件\n' >"$count_files/2-one.txt"
 report 失敗 "$(cd "$count_files" && count_verdict_of selected_line_count_of -E '^\[alpha\]' 1-none.txt 2-one.txt </dev/null)" "ファイルを 2 つ渡せば、件数の行が <ファイル>:<件数> になるので、件数を出さずに失敗する"

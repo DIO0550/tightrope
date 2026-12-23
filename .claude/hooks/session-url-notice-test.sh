@@ -13,7 +13,7 @@ hook="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/session-url-notice.sh" || exi
 bash_path="$(command -v bash)"
 git_path="$(command -v git)"
 source "${hook%/*}/lib/cases-fixtures.sh"
-workspace="$(mktemp -d)"
+workspace="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 failures=0
