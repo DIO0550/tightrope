@@ -52,10 +52,11 @@
 # - V10 は Q1 の包みを別のツリーへ写し、写す先の `wrapped-rust-checks-cases.sh` の位置に、`command -v cargo` の答えを標準出力へ
 #   出す偽の判定表を置いて、`stream_lines_summary_of` で照らす。期待のパスは、ディレクトリの名前を包みを置く補助と共有せずに
 #   直に書く(共有すると、名前を特別な字の無いものに変えても通る)
-# - V11〜V14 は、標準出力を書き換える O1・OE1 の包みを、`argued_wrapper_summary_of` で引数付きで走らせ、標準出力と標準エラーを
-#   照らす。偽の検査は、受け取った引数の数と引数を標準出力へ、`argued_fake_lines` を標準エラーへ出し、2 か 101 で終わる。
-#   VA の補助を使わないのは、その補助が、偽の検査の標準出力を包みがそのまま渡す期待しか組めないため
-# - V15 は、V10 と同じ包みと偽の判定表を、`cases-fixtures.sh` の `place_program_running` で引数付きで走らせて、V10 と同じく照らす
+# - V11〜V14 は、標準出力を書き換える O1・OE1 の包みを、`cases-fixtures.sh` の `wrapper_with_whole_stdout_summary_of` で引数付きで
+#   走らせ、標準出力と標準エラーを照らす。偽の検査は、受け取った引数の数と引数を標準出力へ、`argued_fake_lines` を標準エラーへ出し、
+#   2 か 101 で終わる。VA の補助を使わないのは、その補助が、偽の検査の標準出力を包みがそのまま渡す期待しか組めないため
+# - V15 は、V10 と同じ包みと偽の判定表を、`cases-fixtures.sh` の `place_program_running` で同じ引数(`wrapper_arguments`)付きで
+#   走らせて、V10 と同じく照らす
 #
 # 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しの番号|包みのファイル名|偽物の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
 # VA は、残りの包み(E1・W1・D1・EO1・P1・U1 の `rust-checks.sh` と Q1 の `rust-checks-cases.sh`)を、`cases-fixtures.sh` の
@@ -91,7 +92,7 @@ mistyped_stderr_lines=(
   ''
 )
 
-# `--manifest-path` の無い案内の行の、`update --workspace` まで(V8・VA の、偽の検査の出す行と期待の行を組む)。
+# `--manifest-path` の無い案内の行の、`update --workspace` まで(V8・V11〜V14・VA の、偽の検査の出す行と期待の行を組む)。
 locked_hint_head='rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace'
 
 # 偽の検査(V8)が標準エラーへ出す、`--locked` で止まったときの cargo のエラーの行・`--manifest-path` の無い案内の行・ある案内の
@@ -122,11 +123,8 @@ unformatted_stdout_lines=(
 argued_fake_lines=("$printf_format_line" "${mistyped_stderr_lines[@]}" "${locked_stderr_lines[@]}")
 printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 
-# V11〜V15 が包みに渡す引数と、偽の検査(V11〜V14)がそれを受けて標準出力へ出す行(引数の数と引数)を 1 行ずつ改行で終えて並べた
-# ものと、その各行の前に `! ` を付けたもの。
-argued_wrapper_arguments=('a b' '')
-printf -v argument_text '%s\n' "${#argued_wrapper_arguments[@]}" "${argued_wrapper_arguments[@]}"
-printf -v prefixed_argument_text '! %s\n' "${#argued_wrapper_arguments[@]}" "${argued_wrapper_arguments[@]}"
+# `cases-fixtures.sh` の `wrapper_argument_text` の各行の前に `! ` を付けたもの(V11・V12 の期待の標準出力)。
+printf -v prefixed_argument_text '! %s\n' "${#wrapper_arguments[@]}" "${wrapper_arguments[@]}"
 
 # 写したツリーの検査を `cases-fixtures.sh` の `place_renamed_wrapper` で改名し、元の位置に、改名した検査を受け取った引数のまま
 # 走らせ、標準エラーだけをフィルタに通して標準エラーへ出す包みを置く。標準出力と終了コードは検査のもののまま。置けなければ 1 を
@@ -222,26 +220,6 @@ place_wrapper_copy_over_stdout_fake_detector() {
   [ "$#" -eq 0 ] || text="$(printf '%s\n' "$@"; printf x)"
   printf 'printf %%s %q\n' "${text%x}" |
     place_wrapper_copy_over_fake_detector_with_added_lines renamed_wrap_target_of "$from" "$to" "$rust_checks_path" "$status"
-}
-
-# 検査の包みを `cases-fixtures.sh` の `place_wrapper_copy_over_argument_printing_fake_detector` で、`argued_fake_lines` を標準エラーへ
-# 出す偽の検査の上へ写し、`argued_wrapper_arguments` を渡して走らせ、`標準出力 <答え>・標準エラー <答え>`(どちらも
-# `stream_lines_summary_of` の答え)を出す。包みは、標準出力を照らすときと標準エラーを照らすときに 1 回ずつ、写す先のツリーの直下に
-# 置いた `run.sh` を通して走らせる。写せない・置けなければ、標準出力へ何も出さずに 1 を返す。
-#
-# $1 包みを置いたツリー
-# $2 写す先のツリー
-# $3 偽の検査の終了コード
-# $4 期待の標準出力の全体(どの行も、最後の行と空行も改行で終える。行が無ければ空文字列)
-# $5 期待の標準エラーの全体(書き方は $4 と同じ)
-argued_wrapper_summary_of() {
-  local from="$1" to="$2" status="$3" expected_stdout="$4" expected_stderr="$5"
-  place_wrapper_copy_over_argument_printing_fake_detector renamed_wrap_target_of "$from" "$to" "$rust_checks_path" "$status" \
-    "${argued_fake_lines[@]}" || return 1
-  place_program_running "$to/run.sh" "$to/$rust_checks_path" "${argued_wrapper_arguments[@]}" || return 1
-  printf '標準出力 %s・標準エラー %s\n' \
-    "$(stream_lines_summary_of stdout "$to/run.sh" ${expected_stdout:+"${expected_stdout%$'\n'}"})" \
-    "$(stream_lines_summary_of stderr "$to/run.sh" ${expected_stderr:+"${expected_stderr%$'\n'}"})"
 }
 
 # 表 BROKEN_COPIES・DECISION_ONLY_COPIES のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、
@@ -366,18 +344,22 @@ report 'exit=0 same=yes' \
   "V10 手元の cargo を特別な字のあるパスに置く写しの包みは、改名した判定表に、そのパスの cargo を見つけさせる"
 
 report '標準出力 exit=2 same=yes・標準エラー exit=2 same=yes' \
-  "$(argued_wrapper_summary_of "$work/O1" "$work/argued-O1-exit-2" 2 "$prefixed_argument_text" "$argued_fake_text")" \
+  "$(wrapper_with_whole_stdout_summary_of renamed_wrap_target_of "$work/O1" "$work/argued-O1-exit-2" "$rust_checks_path" 2 \
+    "$prefixed_argument_text" "$argued_fake_text" "${argued_fake_lines[@]}")" \
   "V11 標準出力の行の前に文字を付ける写しの包みは、引数があり偽の検査が 2 で終わるとき、引数をそのまま渡し、偽の検査の標準出力の各行の前に ! を付けて出し、標準エラーをそのまま流し、2 で終わる"
 report '標準出力 exit=101 same=yes・標準エラー exit=101 same=yes' \
-  "$(argued_wrapper_summary_of "$work/O1" "$work/argued-O1-exit-101" 101 "$prefixed_argument_text" "$argued_fake_text")" \
+  "$(wrapper_with_whole_stdout_summary_of renamed_wrap_target_of "$work/O1" "$work/argued-O1-exit-101" "$rust_checks_path" 101 \
+    "$prefixed_argument_text" "$argued_fake_text" "${argued_fake_lines[@]}")" \
   "V12 標準出力の行の前に文字を付ける写しの包みは、引数があり偽の検査が 101 で終わるとき、引数をそのまま渡し、偽の検査の標準出力の各行の前に ! を付けて出し、標準エラーをそのまま流し、101 で終わる"
 report '標準出力 exit=2 same=yes・標準エラー exit=2 same=yes' \
-  "$(argued_wrapper_summary_of "$work/OE1" "$work/argued-OE1-exit-2" 2 '' "$argument_text$argued_fake_text")" \
+  "$(wrapper_with_whole_stdout_summary_of renamed_wrap_target_of "$work/OE1" "$work/argued-OE1-exit-2" "$rust_checks_path" 2 \
+    '' "$wrapper_argument_text$argued_fake_text" "${argued_fake_lines[@]}")" \
   "V13 標準出力を標準エラーへ回す写しの包みは、引数があり偽の検査が 2 で終わるとき、引数をそのまま渡し、偽の検査の標準出力と標準エラーを出た順に標準エラーへ出し、標準出力へ何も出さずに 2 で終わる"
 report '標準出力 exit=101 same=yes・標準エラー exit=101 same=yes' \
-  "$(argued_wrapper_summary_of "$work/OE1" "$work/argued-OE1-exit-101" 101 '' "$argument_text$argued_fake_text")" \
+  "$(wrapper_with_whole_stdout_summary_of renamed_wrap_target_of "$work/OE1" "$work/argued-OE1-exit-101" "$rust_checks_path" 101 \
+    '' "$wrapper_argument_text$argued_fake_text" "${argued_fake_lines[@]}")" \
   "V14 標準出力を標準エラーへ回す写しの包みは、引数があり偽の検査が 101 で終わるとき、引数をそのまま渡し、偽の検査の標準出力と標準エラーを出た順に標準エラーへ出し、標準出力へ何も出さずに 101 で終わる"
-place_program_running "$work/fake-cases-under-Q1/run.sh" "$work/fake-cases-under-Q1/$rust_checks_cases_path" "${argued_wrapper_arguments[@]}" || exit 1
+place_program_running "$work/fake-cases-under-Q1/run.sh" "$work/fake-cases-under-Q1/$rust_checks_cases_path" "${wrapper_arguments[@]}" || exit 1
 report 'exit=0 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-cases-under-Q1/run.sh" "$work/Q1/cargo o'f \$HOME/cargo")" \
   "V15 手元の cargo を特別な字のあるパスに置く写しの包みは、引数があっても、改名した判定表に、そのパスの cargo を見つけさせる"
@@ -389,7 +371,7 @@ for line in "${argued_fake_lines[@]}"; do
   doubled_argued_fake_text+="$line"$'\n'"$line"$'\n'
 done
 cases_before=$cases_reported
-while IFS='|' read -r number copy wrapped fake_status expected_status stderr_change kind; do
+while IFS='|' read -r number copy wrapper fake_status expected_status stderr_change kind; do
   [ -n "$kind" ] || continue
   following_stdout=""
   case "$stderr_change" in
@@ -401,9 +383,9 @@ while IFS='|' read -r number copy wrapped fake_status expected_status stderr_cha
     *) expected_stderr="「$stderr_change」の期待が無い"$'\n' ;;
   esac
   report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
-    "$(wrapper_with_arguments_summary_of renamed_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" "harness/githooks/lib/$wrapped" "$fake_status" \
+    "$(wrapper_with_arguments_summary_of renamed_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" "harness/githooks/lib/$wrapper" "$fake_status" \
       "$following_stdout" "$expected_stderr" "${argued_fake_lines[@]}")" \
-    "VA$number ${kind}写しの $wrapped の包みは、引数があり包む先の偽物が $fake_status で終わるとき、引数と偽物の標準出力をそのまま渡し、標準エラーを$stderr_change、$expected_status で終わる"
+    "VA$number ${kind}写しの $wrapper の包みは、引数があり包む先の偽物が $fake_status で終わるとき、引数と偽物の標準出力をそのまま渡し、標準エラーを$stderr_change、$expected_status で終わる"
 done <<'WRAPPERS_WITH_ARGUMENTS'
 1|E1|rust-checks.sh|2|2|各行の前に ! を付けて出し|標準エラーの行の前に文字を付ける
 2|E1|rust-checks.sh|101|101|各行の前に ! を付けて出し|標準エラーの行の前に文字を付ける

@@ -36,7 +36,8 @@
 # なので、`work` を別のディレクトリにして、写しのディレクトリを N5 と分ける。N9 は、写しを置いた後の `cd` を、1 を返すだけの同じ名前の
 # 関数で落とし、写しのディレクトリに `fake-check.sh` が在る(写しを置いた後に落ちた)ことも照らす。`cd` の失敗で止まらない
 # `run_without_neighbor_case` は `/<除くファイル>` を消しに行くので、N9 は根の直下に在りえない名前の `n9-absent.sh` を除かせる。
-# N10 は、隣に無い `c.sh` を除かせ、写しのディレクトリの中にその名前のディレクトリを置いて、`rm -f` に消せなくする。
+# N10 は、隣に無い `c.sh` を除かせ、写しのディレクトリの中にその名前のディレクトリを置いて、`rm -f` に消せなくする。N9 と同じく、写しの
+# ディレクトリに `fake-check.sh` が在ることも照らす。
 #
 # D1〜D4・C1・C2・R1・R2 は、標準出力が 0 バイトでないものを空と読まないかを照らす。D1 は、標準出力へ改行だけを出してから
 # 理由を標準エラーへ出して 2 を返すコマンド(`unavailable_with_reasons_after_newline`)を `run_unavailable_case` に渡し、U3・U4 と
@@ -258,6 +259,9 @@ report '1: placed=yes' "$status:$outcome placed=$copy_placed" \
 mkdir -p "$work/without-c/c.sh" || exit 1
 status=0
 outcome="$(run_without_neighbor_case c.sh 'N10' 2>/dev/null)" || status=$?
-report '1:' "$status:$outcome" 'N10 写しのディレクトリに移れても、除くファイルを消せなければ、ケースを報告せずに 1 を返す'
+copy_placed=no
+[ -f "$work/without-c/fake-check.sh" ] && copy_placed=yes
+report '1: placed=yes' "$status:$outcome placed=$copy_placed" \
+  'N10 写しのディレクトリに移れても、除くファイルを消せなければ、写しを置いた後に、ケースを報告せずに 1 を返す'
 
 exit "$cases_failed"

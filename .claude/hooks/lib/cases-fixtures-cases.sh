@@ -28,8 +28,8 @@
 # 置く `place_wrapper_copy_over_fake_detector` と、その偽の検出器のシェバンの次に行を足す
 # `place_wrapper_copy_over_fake_detector_with_added_lines` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
-# `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
-# `stderr_capturing_head_lines_of` と、
+# `wrapper_with_arguments_summary_of`(`wrapper_with_whole_stdout_summary_of` に、期待の標準出力の先頭の行を足して
+# 委ねる)と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
