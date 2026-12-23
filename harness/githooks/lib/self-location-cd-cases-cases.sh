@@ -11,7 +11,8 @@
 # (`ケース名|期待|sed の編集|ケースの文`)の 3 列目で書き換え、写しの `self-location-cd-cases.sh` を 1 回走らせる(標準エラーは捨てる)。
 # 期待は、写しの出力から番号で選んだ R3 と R4 の行の先頭の語(`ok` / `NG`)を、この順に空白でつないだもの。写しのほかのケースと
 # 終了コードは見ない。
-# B5 は表の後ろに置き、B4 と同じ編集の写しを、環境に `here` を置いて走らせる。
+# B5 は表の後ろに置き、B4 と同じ編集の写しを、環境に `here` を置いて走らせる。どのケースの写しも、`cases-fixtures.sh` の
+# `run_in_parallel_per_tree` で同時に置いて走らせる。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -55,15 +56,47 @@ verdict_of_case_number() {
   printf '%s\n' "$line"
 }
 
+# `<根>` に写しを置き(`place_copy`)、写しの判定表を走らせて、出力の R3 と R4 の行の先頭の語を空白でつないで出す。写しを
+# 置けなければ `書き換えた写しを置けなかった` を出す。
+#
+# $1 写しの根
+# $2 `<環境に足す代入>|<sed の編集>`(代入が空なら環境に何も足さない)
+verdicts_of_edited_copy() {
+  local assignment="${2%%|*}" edit="${2#*|}" copy_output
+  place_copy "$1" "$edit" || {
+    echo "書き換えた写しを置けなかった"
+    return 0
+  }
+  copy_output="$(env ${assignment:+"$assignment"} bash "$1/harness/githooks/lib/self-location-cd-cases.sh" </dev/null 2>/dev/null)"
+  printf '%s %s\n' "$(verdict_of_case_number "$copy_output" R3)" "$(verdict_of_case_number "$copy_output" R4)"
+}
+
+# 空の写しの根を作り、`run_in_parallel_per_tree` へ渡す `copies` に、その根と `verdicts_of_edited_copy` の 2 つ目の引数を足す。
+# 根が既にあるか、作れなければ、理由を `NG` の行で出して 1 を返す。
+#
+# $1 ケースの番号(`$work` の下の根の名前)
+# $2 `verdicts_of_edited_copy` の 2 つ目の引数
+add_copy() {
+  if [ -e "$work/$1" ]; then
+    echo "NG   $1 の写しの根が既にある(ケースの番号が重なっている)"
+    return 1
+  fi
+  mkdir "$work/$1" || { echo "NG   $1 の写しを置けなかった"; return 1; }
+  copies+=("$work/$1" "$2")
+}
+
+copies=()
+add_copy B5 'here=inherited|s/^here=/place=/' || exit 1
+while IFS='|' read -r label expected edit sentence; do
+  [ -n "$sentence" ] || continue
+  add_copy "$label" "|$edit" || exit 1
+done <<<"$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" edited_tables)"
+run_in_parallel_per_tree verdicts_of_edited_copy "${copies[@]}" || exit 1
+
 cases_before=$cases_reported
 while IFS='|' read -r label expected edit sentence; do
   [ -n "$sentence" ] || continue
-  decision="書き換えた写しを置けなかった"
-  if place_copy "$work/$label" "$edit"; then
-    copy_output="$(bash "$work/$label/harness/githooks/lib/self-location-cd-cases.sh" </dev/null 2>/dev/null)"
-    decision="$(verdict_of_case_number "$copy_output" R3) $(verdict_of_case_number "$copy_output" R4)"
-  fi
-  report "$expected" "$decision" "$label $sentence"
+  report "$expected" "$(<"$work/$label.out")" "$label $sentence"
 done <<'edited_tables'
 B1|ok ok|s/^exit "\$cases_failed"$/report a b 落ちるケース; &/|comment-style-cases.sh に落ちるケースがあっても、R3・R4 は通る
 B2|ok NG|s/^exit "\$cases_failed"$/report a b 落ちるケース; &/; /^here=/s/ && pwd)/ >\/dev\/null&/|落ちるケースがあり、置き場の行が素の cd に書き戻しても 1 行のままなら、R4 だけが落ちる
@@ -72,12 +105,7 @@ B4|NG NG|s/^here=/place=/|置き場の行が here= で始まらなければ、R3
 edited_tables
 report_cases_ran edited_tables "$cases_before"
 
-inherited_decision="書き換えた写しを置けなかった"
-if place_copy "$work/B5" 's/^here=/place=/'; then
-  inherited_output="$(here=inherited bash "$work/B5/harness/githooks/lib/self-location-cd-cases.sh" </dev/null 2>/dev/null)"
-  inherited_decision="$(verdict_of_case_number "$inherited_output" R3) $(verdict_of_case_number "$inherited_output" R4)"
-fi
-report "NG NG" "$inherited_decision" \
+report "NG NG" "$(<"$work/B5.out")" \
   "B5 環境に here があっても、置き場の行が here= で始まらなければ、R3・R4 のどちらも落ちる"
 
 exit "$cases_failed"
