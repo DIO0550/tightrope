@@ -459,6 +459,9 @@ done <<'UNDECIDABLE'
 45|G64 base から Cargo.lock がシンボリックリンクなら、リンク先だけに足した版を数えないまま通さずに exit 2
 46|G65 Cargo.lock の blob が git のオブジェクトの置き場に無ければ、Cargo.lock が無いと読んで通さずに exit 2
 47|G66 コミットの木の Cargo.lock の行を git から読めなければ、Cargo.lock が無いと読んで通さずに exit 2
+48|G68 name を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
+49|G69 Cargo が書き出す形でない行が 2 行ある Cargo.lock は、最初の行の番号を出して exit 2
+50|G70 Cargo.lock がシンボリックリンクなら、通常のファイルでないことを出して exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 

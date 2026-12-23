@@ -76,6 +76,10 @@
 # 気づけないように。G64 は、base から Cargo.lock がシンボリックリンクのまま、リンク先だけを変える。G65 は、Cargo.lock の blob を git の
 # オブジェクトの置き場から消す。G66 は git の `ls-tree` を偽物で落とし、G26 と同じく、落とすコミットの後にもう 1 つ積む。G67 は、Cargo.lock の
 # 無いサブディレクトリから検出器を呼ぶ。
+#
+# G68 は、`fresh@1.0.0` の name を escape で書いて足し(Cargo は `fresh` と読む)、期間を経た後のコミットで `fresh` に直す。escape の
+# まま別の版と読めば、後のコミットの時刻で見て通す。G69・G70 は、理由の行の前に出す、読めない所の行を照らす。G69 は、形でない行を
+# 2 行置き、最初の行の番号が出ることを見る。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -1213,5 +1217,30 @@ write_lock base@1.0.0 fresh@1.0.0
 commit_at "$added_at" "adds fresh"
 report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(cd sub && summary_of "$index" "$fourteen_days" main pr)" \
   "G67 Cargo.lock の無いサブディレクトリから呼んでも、ルートの Cargo.lock を読み、期間を経ていない fresh を落とす"
+
+# --- 値の escape と、読めない所の行 ---
+
+start_repo g68
+printf '\n[[package]]\nname = "fre\\u0073h"\nversion = "1.0.0"\nsource = "%s"\nchecksum = "%s"\n' \
+  "$crates_io_source" "$checksum" >>Cargo.lock
+commit_at "$added_at" "adds fresh with an escaped name"
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$later" "unescapes the name"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr~1)" "$index" "$fourteen_days" main pr)" \
+  "G68 name を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2"
+
+start_repo g69
+printf '\n[root]\n%s\nnote = "x"\n' "$fresh_fields" >>Cargo.lock
+commit_at "$added_at" "adds two lines Cargo does not write"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の 11 行目が Cargo の書き出す形でない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G69 Cargo が書き出す形でない行が 2 行ある Cargo.lock は、最初の行の番号を出して exit 2"
+
+start_repo g70
+write_linked_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "replaces the lock with a symbolic link"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock が通常のファイルでない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G70 Cargo.lock がシンボリックリンクなら、通常のファイルでないことを出して exit 2"
 
 exit "$cases_failed"
