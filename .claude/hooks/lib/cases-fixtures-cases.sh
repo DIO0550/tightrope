@@ -33,7 +33,7 @@
 # `wrapper_with_arguments_summary_of`(`wrapper_with_whole_stdout_summary_of` に、期待の標準出力の先頭の行を足して
 # 委ねる)と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
-# `intercepting_program_path_prefix_in` と、
+# `intercepting_program_path_prefix_in` と、書けるファイルの大きさを限ってコマンドを走らせる `run_with_file_size_limit` と、
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
@@ -261,6 +261,8 @@
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
+# - FS1: `run_with_file_size_limit` に上限 2 を渡して走らせた bash は、2048 バイトのファイルを書けて(0)、2049 バイトのファイルを書けない(1)
+# - FS2: `run_with_file_size_limit` に数でない上限を渡すと、コマンドを走らせずに 1 で終わる
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -1945,5 +1947,23 @@ no_dirs_error="$(place_script_dir_copies "$work/dirs/src" "$work/dirs/none" 2>&1
 report '終了コード 2・place_script_dir_copies: 写すディレクトリを 1 つ以上渡してください・無い' \
   "終了コード $?・$no_dirs_error・$(entry_of "$work/dirs/none")" \
   "Q3 place_script_dir_copies は、ディレクトリを 1 つも渡さなければ、そのことを標準エラーに出し、何も写さずに 2 を返す"
+
+
+# 書けるファイルの大きさを限る
+
+# 上限 2 で走らせた bash に、渡したバイト数のファイルを書かせた終了コードを出す。
+#
+# $1 バイト数
+limited_write_status_of() {
+  run_with_file_size_limit 2 bash -c 'printf "%$1s" "" >"$2"' _ "$1" "$work/limited" 2>/dev/null
+  echo "$?"
+}
+
+report '2048 バイト 0・2049 バイト 1' \
+  "2048 バイト $(limited_write_status_of 2048)・2049 バイト $(limited_write_status_of 2049)" \
+  "FS1 run_with_file_size_limit は、上限を 1024 バイト単位で読み、上限ちょうどのファイルは書かせ、1 バイト超えるファイルは書かせない"
+rejected_limit_output="$(run_with_file_size_limit 数でない echo 走った 2>/dev/null)"
+report '終了コード 1・' "終了コード $?・$rejected_limit_output" \
+  "FS2 run_with_file_size_limit は、上限を掛けられなければ、コマンドを走らせずに 1 で終わる"
 
 exit "$cases_failed"
