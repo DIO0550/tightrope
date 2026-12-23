@@ -334,7 +334,8 @@ SH
 # 置き場に `started` の印(`place_interrupt_waiting_program` が置いたプログラムが置くもの)が見えたら(0.1 秒ごとに
 # `interrupt_wait_tries` 回まで見る)そのプロセスグループへ SIGINT を送ってから置き場に `interrupted` の印を置き、終わるのを待って
 # `終了コード=<n> 残り=<tmp/ に残ったもの(`.` で始まる名前も)の数> 片付けの rm=<偽の rm が tmp/ の直下を消そうとした回数>
-# SIGINT の後も走った=<置き場に after の印があれば はい、無ければ いいえ>` を出す。印が見えなければ SIGINT を送らずに終わるのを待って
+# SIGINT の後も走った=<置き場に after の印があれば はい、無ければ いいえ>` を出す。終わった後に tmp/ を読めなければ(無い・
+# ディレクトリでないときも)`残り=数えられない` にする。`started` の印が見えなければ SIGINT を送らずに終わるのを待って
 # `SIGINT を待つ偽物が始まらなかった` を、置き場・偽の `rm` を置けなければそのことを出す。
 #
 # $1      スクリプト
@@ -373,7 +374,7 @@ first_interrupt_answer_of() {
   wait "$pid"
   status=$?
   hits="$(wc -l <"$place/interrupted-rm.log")" || hits="数えられない"
-  remaining="$(shopt -s nullglob dotglob && set -- "$place/tmp"/* && echo "$#")"
+  remaining="$(entry_count_at_depth_of "$place/tmp" 1)" || remaining="数えられない"
   [ -e "$place/after" ] && ran_after=はい
   echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/} SIGINT の後も走った=$ran_after"
 }
@@ -522,15 +523,17 @@ place_mutants_block() {
   }
 }
 
-# 渡したコマンドの出力に続けて、` 差分の残り=<置き場の tmp/ の直下のディレクトリに残った diff の数>` を出す。
+# 渡したコマンドの出力に続けて、` 差分の残り=<置き場の tmp/ の直下のディレクトリに残った diff の数>` を出す。コマンドの後に tmp/ か
+# その直下のディレクトリを 1 つでも読めなければ(tmp/ が無い・ディレクトリでないときも)` 差分の残り=数えられない` にする。
 #
 # $1   置き場(コマンドが `tmp/` を作るもの)
 # $2.. 走らせるコマンド
 answer_with_diff_count_of() {
-  local place="$1" answer
+  local place="$1" answer diffs
   shift
   answer="$("$@")"
-  echo "$answer 差分の残り=$(shopt -s nullglob dotglob && set -- "$place/tmp"/*/diff && echo "$#")"
+  diffs="$(entry_count_at_depth_of "$place/tmp" 2 -name diff)" || diffs="数えられない"
+  echo "$answer 差分の残り=$diffs"
 }
 
 # 片付けの途中の SIGINT で見る本物の判定表・テストのスクリプトの、根からのパス(並びが E のケースの番号)。

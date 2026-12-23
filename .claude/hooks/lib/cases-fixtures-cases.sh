@@ -34,6 +34,7 @@
 # 委ねる)と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
 # `intercepting_program_path_prefix_in` と、
+# ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
@@ -204,6 +205,9 @@
 # - H8・H9: TMPDIR にファイルを置いてから、TMPDIR を改名して同じ名前の通常のファイルを置くスクリプト(H8)・TMPDIR を改名するだけの
 #   スクリプト(H9)を `interrupted_cleanup_answer_of` で走らせる(`cleanup_answer_of_lines`)と、残ったものを `数えられない` と答える。
 #   どちらのスクリプトも `rm` を呼ばず 0 で終わる。SIGINT は送られないので、この判定表が SIGINT を無視したまま起こされても飛ばさない
+# - H10〜H13: `entry_count_at_depth_of` は、深さ 1 なら `.` で始まる名前と改行を含む名前も 1 つずつ数え(H10)、深さ 2 で `-name diff` を
+#   渡せば、その深さの `diff` だけを `.` で始まるディレクトリの下も含めて数える(H11)。空のディレクトリなら `0` を出して 0 で終わる
+#   (H12)。本物の一覧を出してから 2 で終わる偽の `find` の下では、何も出さずに 1 を返す(H13。途中のディレクトリを読めない形の代わり)
 # - Y1・Y2: `renamed_wrap_target_of` は同じディレクトリの `wrapped-<ファイル名>` を、`moved_wrap_target_of` は検出器の
 #   ディレクトリの親の下の `wrapped/<ファイル名>` を、根からのパスで出す
 # - Y3・Y4: `place_renamed_wrapper` は、検出器を中身のまま `wrapped-<ファイル名>` へ改名し、元の位置に `#!/usr/bin/env bash` と
@@ -1612,6 +1616,22 @@ report '終了コード=0 残り=数えられない 片付けの rm=0' \
 report '終了コード=0 残り=数えられない 片付けの rm=0' \
   "$(cleanup_answer_of_lines "$work/tmpdir-gone" ': >"$TMPDIR/left" && mv -- "$TMPDIR" "$TMPDIR.moved"')" \
   "H9 interrupted_cleanup_answer_of は、スクリプトの後に TMPDIR が無ければ、残ったものを数えられないと答える"
+
+counted="$work/counted"
+mkdir -p "$counted/tree/a" "$counted/tree/.b" "$counted/tree/c/deep" "$counted/empty" || exit 1
+for counted_name in a/diff a/other .b/diff c/deep/diff diff $'改行\nを含む名前'; do
+  : >"$counted/tree/$counted_name" || exit 1
+done
+report 5 "$(entry_count_at_depth_of "$counted/tree" 1)" \
+  "H10 entry_count_at_depth_of は、深さ 1 なら、. で始まる名前と改行を含む名前も 1 つずつ数え、下のディレクトリの中は数えない"
+report 2 "$(entry_count_at_depth_of "$counted/tree" 2 -name diff)" \
+  "H11 entry_count_at_depth_of は、深さ 2 で名前の条件を渡せば、. で始まるディレクトリの下も含めて、その深さの合うものだけを数える"
+empty_count="$(entry_count_at_depth_of "$counted/empty" 1)"
+report '終了コード 0・0' "終了コード $?・$empty_count" "H12 entry_count_at_depth_of は、空のディレクトリなら 0 を出して 0 で終わる"
+failing_find_prefix="$(listed_then_failing_find_path_prefix_of "$counted")" || exit 1
+failed_count="$(PATH="$failing_find_prefix$PATH" && entry_count_at_depth_of "$counted/tree" 1)"
+report '終了コード 1・' "終了コード $?・$failed_count" \
+  "H13 entry_count_at_depth_of は、find が一覧を出してから落ちれば(途中のディレクトリを読めないときなど)、数を出さずに 1 を返す(H10 が対照)"
 
 
 # 検出器を包む・包みが走らせる位置に偽の検出器を置く
