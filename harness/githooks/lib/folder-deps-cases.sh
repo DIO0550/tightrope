@@ -1089,6 +1089,15 @@ place_file_under "$tree" crates/extra/tests/x.rs <<<'use std::fs;' || exit 1
 run_case deny 'extra/tests: 許可表に行が無い場所' \
   'L13 表に無いメンバーの tests/ は、src の行が 1 つも無いので許可表に行が無い場所' run_with_root "$tree"
 
+place_tree_b || exit 1
+for target_source in src/bin/x.rs src/bin/y/main.rs examples/e/main.rs benches/b.rs benches/c/main.rs tests/t/main.rs; do
+  place_file_under "$tree" "crates/domain/$target_source" <<<'fn main() {}' || exit 1
+done
+run_case deny 'domain/benches: 許可表に行が無い場所
+domain/examples: 許可表に行が無い場所
+domain/src/bin: 許可表に行が無い場所' \
+  'L14 cargo が既定の場所で見つける bin・example・bench・test は、検査できないとせずに場所で照らす' run_with_root "$tree"
+
 # 読めない形
 
 place_tree_b || exit 1
@@ -1997,6 +2006,27 @@ run_unavailable_case '^folder-deps: .*tools/x/Cargo\.toml は .*/crates/ の直�
 place_tree_b || exit 1
 run_without_neighbor_case cargo-metadata.sh \
   'E68 隣の cargo-metadata.sh を読み込めなければ、そのことを出して検査できない' "$tree" || exit 1
+
+place_tree_b || exit 1
+printf '%s\n' '' "[target.'cfg(unix)'.build-dependencies]" 'app = { package = "application", path = "../application" }' \
+  >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります' \
+  'E69 target 付きの build-dependencies の依存の別名があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' 'proc-macro = true' 'path = "tests/fixtures/lib.rs"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
+  'E70 proc-macro = true の [lib] の path = が決まった場所の外にあれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' 'proc-macro = true' 'name = "dom"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name' \
+  'E71 proc-macro = true の [lib] の name がディレクトリ名と違えば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' 'path = "src/lib.rs.txt"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] に path = があります' \
+  'E72 [lib] の path = が .rs で終わらないファイル(src/lib.rs.txt)を指していれば検査できない' run_with_root "$tree"
 
 # 見ない形
 

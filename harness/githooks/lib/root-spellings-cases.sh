@@ -48,8 +48,8 @@
 # - workflows: ワークフローのディレクトリを受け取る検査の木。toolchain ファイルの検査より前に cargo を起動するジョブを置く
 #
 # 使い方: bash harness/githooks/lib/root-spellings-cases.sh
-# 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。cargo と jq を使う(`crate-deps`・`lints-inheritance` が
-# cargo metadata を jq で読む)。
+# 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。cargo と jq を使う(`crate-deps`・`folder-deps`・
+# `lints-inheritance` が cargo metadata を jq で読む)。
 
 set -uo pipefail
 

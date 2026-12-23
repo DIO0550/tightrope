@@ -104,8 +104,11 @@ run_check "コメントの形" bash harness/githooks/lib/comment-style.sh crates
 run_check "コメントの形の判定表" bash harness/githooks/lib/comment-style-cases.sh
 
 # crate の中の役割フォルダの向きと、I/O・serde の置き場所(rules/architecture.md「依存方向のルール（必須要件）」)と、その判定表。
+# crate の名前と本体の場所を cargo metadata の答えから jq で読むので、cargo と jq の両方が要る。
+{ command -v cargo >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; } || skip_following_checks "cargo か jq が無い"
 run_check "フォルダの依存の許可表" bash harness/githooks/lib/folder-deps.sh
 run_check "フォルダの依存の許可表の判定表" bash harness/githooks/lib/folder-deps-cases.sh
+resume_checks
 
 # driver の公開 API に出す型(rules/architecture.md「依存方向のルール（必須要件）」)と、その判定表。
 run_check "driver の公開 API" bash harness/githooks/lib/driver-public-api.sh
@@ -248,7 +251,7 @@ run_check "lock の公開からの期間の判定表の判定表" bash .github/s
 resume_checks
 
 # 編集後の fmt / clippy フックのテストは使い捨てのクレートを作り、crate の依存と workspace の lints の継承の検査は cargo metadata を jq で読むので、cargo と jq の両方が要る。
-# 根の綴りの判定表と、それを写した根で走らせる lib の表のディレクトリの写し方の判定表は、その 2 つの検査も走らせる。
+# 根の綴りの判定表と、それを写した根で走らせる lib の表のディレクトリの写し方の判定表は、その 2 つの検査とフォルダの依存の検査も走らせる。
 { command -v cargo >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; } || skip_following_checks "cargo か jq が無い"
 run_check "編集後の fmt / clippy フックのテスト" bash .claude/hooks/post-edit-rust-test.sh
 run_check "crate の依存の許可表" bash harness/githooks/lib/crate-deps.sh
