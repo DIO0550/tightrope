@@ -24,9 +24,13 @@
 # リポジトリ内へログを置かないのは、作業ツリーが汚れて git status・pre-push 検査の
 # ノイズになる。ログはセッションと同じ寿命でよい(別セッションからの復元は
 # harness-record が「不明」と書く既存の扱いのまま)ので tmp に置く。
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「何もせずに終える終わり方」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 . "$hook_dir/lib/firings-log.sh" || exit 0

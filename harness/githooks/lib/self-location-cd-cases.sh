@@ -15,11 +15,12 @@
 #
 # 種類ごとの終わり方(根からのパスで、上から順に最初に当たった種類。綴りは `self_location_ending_of`)
 # - 判定表・テスト(`*-cases.sh` / `*-test.sh`): `|| exit 1`
-# - 層 3 のフック(`.claude/hooks/` の直下): `|| exit 0`
 # - CI のスクリプト(`.github/scripts/` の直下): `|| exit 127`
 # - 読み込まれる lib(`sourced_libs` に並べたパス): `|| return 1`
 # - それ以外(直接走らせる検査・ツール): `<ファイル名の頭>: 自分の置き場を解決できない` を標準エラーへ出して `exit 2`。
-#   `sourced_libs` に無い lib もここに入る
+#   `sourced_libs` に無い lib もここに入る。`.claude/hooks/` 直下のフックの頭は
+#   `.claude/hooks/lib/hook-inherited-shell-settings-cases.sh` の G1 が照らす。ここで拾ったら `exit 2`(PreToolUse では呼び出しを
+#   止める)にせず、G1 の 6 行の形へ直す
 #
 # どちらもコメント行(字下げしたものも)は照らさない。照らすのは字句で、行継続で分けた `cd` と、`dirname` を変数に入れてから
 # 渡す `cd` と、引用した `'cd'` は照らさない。`dirname` が空を返す形は、`cd -- ""` がカレントディレクトリの
@@ -115,10 +116,6 @@ self_location_ending_of() {
       ;;
   esac
   case "${relative%/*}" in
-    .claude/hooks)
-      printf '%s\n' ' || exit 0'
-      return 0
-      ;;
     .github/scripts)
       printf '%s\n' ' || exit 127'
       return 0
@@ -333,7 +330,6 @@ done <<'UNRESOLVED_SELF_LOCATION_CASES'
 1・無し|F1 置き場への cd に失敗した判定表は、何も読み込まずに 1 で終わる|run|harness/githooks/lib/io-outside-driver-cases.sh
 2・toolchain-files: 自分の置き場を解決できない|F2 置き場への cd に失敗した検査は、何も読み込まずに理由の行を出して 2 で終わる|run|harness/githooks/lib/toolchain-files.sh
 1・読み込んだ側へ戻った|F3 置き場への cd に失敗した lib は、何も読み込まずに 1 を返す|source|harness/githooks/lib/files-by-name.sh
-0・無し|F4 置き場への cd に失敗したフックは、何も読み込まずに 0 で終わる|run|.claude/hooks/post-merge-review.sh
 1・無し|F5 置き場への cd に失敗した set -e のテストは、何も読み込まずに 1 で終わる|run|.claude/hooks/hook-canary-test.sh
 UNRESOLVED_SELF_LOCATION_CASES
 report_cases_ran UNRESOLVED_SELF_LOCATION_CASES "$cases_before"
@@ -501,7 +497,6 @@ cases_before=$cases_reported
 report_placed_script_cases report_misended_self_location <<'SELF_LOCATION_ENDING_CASES'
 ok|V1 判定表は exit 1 で終わる行を通す|a-cases.sh=guarded+exit-1
 ok|V2 テストは exit 1 で終わる行を通す|a-test.sh=guarded+exit-1
-ok|V3 .claude/hooks の直下のフックは exit 0 で終わる行を通す|.claude/hooks/a.sh=guarded+exit-0
 ok|V4 .github/scripts の直下のスクリプトは exit 127 で終わる行を通す|.github/scripts/a.sh=guarded+exit-127
 ok|V5 一覧にある lib は return 1 で返る行を通す|harness/githooks/lib/files-by-name.sh=guarded+return-1
 ok|V6 直接走らせる検査は、ファイル名の頭を付けた理由の行を出して exit 2 で終わる行を通す|harness/githooks/lib/tool.sh=guarded+tool-exit-2
@@ -509,8 +504,8 @@ ok|V7 .claude/hooks・.github/scripts の直下でも、判定表・テストは
 ok|V8 置き場へ移る文に終わり方を続けた行を通す|a-test.sh=guarded-statement+exit-1
 ok|V9 字下げ・dirname の後ろの /..・pwd -P・固定のパスの続く行を通す|a-cases.sh=guarded-suffixed+exit-1
 ok|V10 -- の無い dirname に $0 を渡す行を通す|a-cases.sh=guarded-plain-dirname+exit-1
-NG .claude/hooks/a.sh:2 .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V11 どの種類も、終わり方の無い行は NG|a-cases.sh=guarded .claude/hooks/a.sh=guarded .github/scripts/a.sh=guarded harness/githooks/lib/files-by-name.sh=guarded harness/githooks/lib/tool.sh=guarded
-NG .claude/hooks/a.sh:2 .claude/hooks/lib/a.sh:2 .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V12 別の種類の終わり方は NG|a-cases.sh=guarded+exit-0 .claude/hooks/a.sh=guarded+exit-1 .claude/hooks/lib/a.sh=guarded+exit-0 .github/scripts/a.sh=guarded+exit-1 harness/githooks/lib/files-by-name.sh=guarded+exit-1 harness/githooks/lib/tool.sh=guarded+exit-1
+NG .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V11 どの種類も、終わり方の無い行は NG|a-cases.sh=guarded .github/scripts/a.sh=guarded harness/githooks/lib/files-by-name.sh=guarded harness/githooks/lib/tool.sh=guarded
+NG .claude/hooks/lib/a.sh:2 .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V12 別の種類の終わり方は NG|a-cases.sh=guarded+exit-0 .claude/hooks/lib/a.sh=guarded+exit-0 .github/scripts/a.sh=guarded+exit-1 harness/githooks/lib/files-by-name.sh=guarded+exit-1 harness/githooks/lib/tool.sh=guarded+exit-1
 NG harness/githooks/lib/other.sh:2|V13 理由の行の頭が別のファイルの名前なら NG|harness/githooks/lib/other.sh=guarded+tool-exit-2
 NG harness/githooks/lib/files-by-name.sh:2|V14 local を付けた代入は NG|harness/githooks/lib/files-by-name.sh=guarded-local+return-1
 NG a-cases.sh:2|V15 readonly を付けた代入は NG|a-cases.sh=guarded-readonly+exit-1

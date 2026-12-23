@@ -10,9 +10,13 @@
 # 記録の質は上がらない。このフック自体が読まれない実行環境がある（AGENTS.md「強制力の序列」）。
 #
 # 終了コード: 常に 0。
-hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 0
-command . "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「何もせずに終える終わり方」。
+hooks_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hooks_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 # shellcheck source=lib/gh-pr-merge-command.sh
 source "${hooks_dir}/lib/gh-pr-merge-command.sh"

@@ -8,9 +8,13 @@
 #
 # 終了コード: 0 = 何もしなかった（lib/inherited-shell-settings.sh を読めない・受け継いだシェルの設定を戻せないときを含む）/
 # 通った。2 = 診断を stderr に出した（PostToolUse の exit 2 は stderr を Claude に渡す。編集は取り消されない）。
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「何もせずに終える終わり方」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 
 # jq と cargo が無い環境では黙って通す。検査できないことを理由に編集を止めても、
