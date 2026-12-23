@@ -47,6 +47,7 @@
 # - S7: 通常のファイルの `.sh` を 3 つ置いた元を、起動ごとに記録のファイルへ 1 行足してから本物の `cp` に渡す偽の `cp` を PATH の
 #   先頭に置いて写すと、0 で終わり、3 つとも写り、`cp` の起動は 1 回
 # - C1: 写し先に `a.sh/` ディレクトリを置いた元の `a.sh` を写すと、写せずに 1 を返す
+# - C2: 写せる `a.sh` と、写し先に同じ名前のディレクトリがあって写せない `b.sh` を置いた元を写すと、1 を返し、`a.sh` は写し先に残る
 # - N1・N2: 元が通常のファイル・無いパスなら、そのパスを標準エラーに出して 1 を返す
 # - E1: 元に `*.sh` が 1 つも無くても 0 で終わり、写し先を空のディレクトリとして作る
 # - F1・R0〜R2: lib のパスが `/` で始まり、表のディレクトリに空の行が出る表(F1 で確かめる)で、0 で終わり、照らすディレクトリ
@@ -88,6 +89,7 @@
 # - Q3: `report_listed_once_cases` に、拾ったものを載せた 1 行の表と、拾ったものを載せたパイプの容量を超える表を、Q2 と同じく一時
 #   ファイルを書けなくして渡すと、1 行だけあると数えず、`表を読めない` と照らす。一時ファイルを書けない bash で 1 行の here-string も
 #   落ちる(bash 5.1 より前)なら、拾ったものを読めずにケースが走らないので飛ばす
+# - Q4: `report_listed_once_cases` に、拾ったものを 1 行ずつ載せた 2 つの表を渡すと、`2` と照らす
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -324,6 +326,14 @@ printf 'a' >"$work/blocked/a.sh" || exit 1
 blocked_status=0
 place_script_copies "$work/blocked" "$work/blocked-copy" 2>/dev/null || blocked_status=$?
 report 1 "$blocked_status" "C1 写し先に同じ名前のディレクトリがあって写せなければ、1 を返す"
+
+mkdir -p "$work/partly-blocked" "$work/partly-blocked-copy/b.sh" || exit 1
+printf 'a' >"$work/partly-blocked/a.sh" || exit 1
+printf 'b' >"$work/partly-blocked/b.sh" || exit 1
+partly_blocked_status=0
+place_script_copies "$work/partly-blocked" "$work/partly-blocked-copy" 2>/dev/null || partly_blocked_status=$?
+report '終了コード 1・通常のファイル:a' "終了コード $partly_blocked_status・$(entry_of "$work/partly-blocked-copy/a.sh")" \
+  "C2 写せる .sh と写せない .sh が混ざっていれば、1 を返し、写せたものは写し先に残る"
 
 
 # 元がディレクトリでなければ理由を出して 1、*.sh が無くても写し先を作る
@@ -588,6 +598,10 @@ else
   report_skipped_cases '一時ファイルを書けない bash で、1 行の here-string が通り、パイプの容量を超える here-string が落ちる、が成り立たない' \
     "$listed_once_label"
 fi
+
+listed_twice_output="$(report_listed_once_cases Q対象 "$(printf '%s\n' 'Qほか|a' 'Q対象|b')" 'Q対象|c' は一度だけ載る 表)"
+report 2 "$(reported_decision_of_case "$listed_twice_output" 'C:Q対象 は一度だけ載る')" \
+  "Q4 report_listed_once_cases は、両方の表に 1 行ずつ載るものを、1 行だけと数えず、2 と照らす"
 
 
 # ループに読ませるヒアドキュメントの中身を読む

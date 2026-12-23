@@ -134,6 +134,7 @@
 #   終わること。O3 は、壊さない写しの出力で L19 の行が C19 の行より前にあること
 # - D1 は、名前が .sh で終わるディレクトリを足した写しで、写しの判定表が `.github/scripts` と `.github/scripts/lib` の `*.sh` を写した
 #   後に走る C19 が `ok` になること(写すところで止まれば `該当 0 行`)
+# - D2 は、D1 の写しの `.github/scripts` と `.github/scripts/lib` のそれぞれに、`fixture.sh/` がディレクトリとしてあること(D1 の前提)
 # - OV の行は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
 #   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
 #   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること。
@@ -527,6 +528,9 @@ report ok "$(verdict_of_case "$silent_check_output" "$pick_without_usage_case")"
   "MC1 確かめ方が黙って 127 で終わる写しでも、「$pick_without_usage_case」は ok"
 report ok "$(verdict_of_case "$sh_named_dirs_output" "$check_without_usage_case")" \
   "D1 .github/scripts と .github/scripts/lib に名前が .sh で終わるディレクトリを足した写しでも、「$check_without_usage_case」は ok"
+sh_named_dirs="$(for dir in .github/scripts .github/scripts/lib; do [ ! -d "$sh_named_dirs_tree/$dir/fixture.sh" ] || echo "$dir/fixture.sh"; done)"
+report .github/scripts/fixture.sh,.github/scripts/lib/fixture.sh "${sh_named_dirs//$'\n'/,}" \
+  "D2 名前が .sh で終わるディレクトリを足した写しの .github/scripts と .github/scripts/lib には、どちらにもディレクトリ fixture.sh がある(, 区切り)"
 silent_check_status=0
 silent_check_stderr="$(bash "$silent_check_tree/.github/scripts/check-red-commits.sh" main pr </dev/null 2>&1 >/dev/null)" ||
   silent_check_status=$?
