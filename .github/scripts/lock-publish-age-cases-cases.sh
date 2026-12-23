@@ -3,14 +3,15 @@
 # lock の公開からの期間の判定表(`lock-publish-age-cases.sh`)の判定表。検出器(`lock-publish-age.sh`)が経っていたかを
 # 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出し、標準出力に最後の件数の行も形の崩れた版の行も出さない)を
 # 崩した写しで、判定表の決められない側のケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
-# あわせて、検出器の呼び出しを同じ意味の別の綴りに直した写しで、その呼び出しを偽物で落とすケースが ok のままかを確かめる。
+# あわせて、検出器の呼び出しを同じ意味の別の綴りに直した写しで、その呼び出しを偽物で落とすケースが ok のままかと、
+# git が自分の一時ファイルを書く環境でも、書けるファイルの大きさを限って走らせるケースが ok のままかを確かめる。
 #
 # 使い方: bash .github/scripts/lock-publish-age-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
 # `*.sh`(`cases-fixtures.sh` の `place_script_dir_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
-# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 9 つで、組み方ごとの写しは
+# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 10 個で、組み方ごとの写しは
 # `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
@@ -31,6 +32,8 @@
 # - 呼び出しの綴りを変える: 写しの `lock-publish-age.sh` の呼び出しの綴りを、`detector_call_spelling_pairs` の組のもう片方へ直す
 #   (`respell_detector_calls`)
 #   コメントの行(`comment_line_pattern`)の綴りは直さず、元のまま残す
+# - git に一時ファイルを書かせる: 写したまま、写しの判定表を、`git_temp_file_bytes` バイトのファイルを書いてから本物へ渡し、書けなければ
+#   128 で終わる偽の `git` を PATH の先頭に置いて走らせる(`temp_file_writing_git_path_prefix_in`)
 #
 # 改名せずに同じ名前で移すのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から作られ(`lib/commit-range.sh` の冒頭)、
 # 改名すると理由の行の綴りが変わるため。検出器が自分のディレクトリから `../../` で読む `harness/deps/lib/publish-age.sh` と
@@ -68,12 +71,21 @@
 # 組のどちらの綴りも検出器に無い呼び出し(`lacks_listed_spelling`)の WF の行と、どの呼び出しもそうであるときの W の行は走らせず、
 # 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
-# 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(G18・R26。前提を確かめて飛ばしうるもの)を飛ばした(そのケースの
+# 壊さない写しが表 `labels_skippable_in_copies` のケース(G18・R26。前提を確かめて飛ばしうるもの)を飛ばした(そのケースの
 # 飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする
 # X・P・M・U・I・N・XS・PS・MS・OS・NS の行を走らせず、飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
 #
 # 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18・R26 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
+#
+# 表の外の E1 は、git に一時ファイルを書かせる写しで G18 が `ok` になること。落ちれば、G18 が検出器の書けるファイルの大きさを、git の
+# 一時ファイルまで書けないほど限っていて、狙いの here-string より手前の `git` で止まった形でありうる。対照は U21。その写しの判定表が G18 を
+# 飛ばしたときは走らせず、飛ばしたことを出す。E2 は E1 の対照で、その写しを走らせた後に、偽の `git` が書いたファイル
+# (`git_temp_file_path_of`)が `git_temp_file_bytes` バイトであること。E2 が落ちれば、写しの判定表が偽の `git` を通らずに走っていて、E1 の
+# `ok` は `git` が一時ファイルを書かない環境の答えでありうる。E3 も E1 の対照で、その写しに置いた偽の `git` を、一時ファイルを書けなくして
+# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)直に走らせると、128 で終わること。E3 が落ちれば、偽の `git` は書けなくても
+# 止まらず、G18 が `git` の一時ファイルまで書けないほど限っていても E1 が `ok` でありうる。E3 は偽の `git` が書いたファイルを空に切り詰める
+# ので、E2 の後に走らせる。
 #
 # 表の外の B1 は、崩れた版の行を足す写しの G36 が `broken(標準出力に余計な行)` になること。G36 を選ぶのは、検出器が期間を経ていない
 # 版の行も出して 2 で終わるケースだから。対照は U・I で、G36 が `ok` になることを見る。
@@ -289,6 +301,26 @@ spellings_present_in() {
   printf 'first=%s second=%s' "$first" "$second"
 }
 
+# 偽の `git` が書くファイルの大きさ(バイト)。G18 が検出器に掛ける、書けるファイルの大きさの上限との関係は、上限を決める側に書く。
+git_temp_file_bytes=4096
+
+# 偽の `git`(`temp_file_writing_git_path_prefix_in`)が書くファイルのパスを出す。
+#
+# $1 偽の `git` を置くディレクトリ
+git_temp_file_path_of() {
+  printf '%s/temp-file' "$1"
+}
+
+# `git_temp_file_bytes` バイトのファイル(`git_temp_file_path_of`)を書いてから、置いた時点の PATH で見つかる本物の `git` へ受け取った
+# 引数のまま渡し、書けなければ 128 で終わる偽の `git` を渡したディレクトリに置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
+#
+# $1 置くディレクトリ
+temp_file_writing_git_path_prefix_in() {
+  intercepting_program_path_prefix_in "$1" git <<SH
+printf '%${git_temp_file_bytes}s' '' >$(printf '%q' "$(git_temp_file_path_of "$1")") || exit 128
+SH
+}
+
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml`・ワークフローを元と同じ相対パスで写し、
 # 組み方が決める形に壊す。写せない・壊せなければ 1 を返す。包みを置く組み方どうしで違うのは、包んだ検出器が 2 で終わったときに走らせる行
 # (`wrapper_undecidable_lines`)だけ。
@@ -296,7 +328,7 @@ spellings_present_in() {
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
 #    `標準エラーをそのまま流す` / `検出器が無い` / `件数の行を足す` / `崩れた版の行を足す` /
-#    `呼び出しの綴りを変える`。それ以外なら 1 を返す)
+#    `呼び出しの綴りを変える` / `git に一時ファイルを書かせる`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" wrapper_undecidable_lines
   place_script_dir_copies "$repo_root" "$tree" .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib || return 1
@@ -304,7 +336,7 @@ place_copy() {
   place_file_under "$tree" .github/workflows/lock-publish-age.yml <"$repo_root/.github/workflows/lock-publish-age.yml" ||
     return 1
   case "$kind" in
-    壊さない) return 0 ;;
+    壊さない | 'git に一時ファイルを書かせる') return 0 ;;
     検出器が無い)
       rm -- "$tree/.github/scripts/lock-publish-age.sh"
       return
@@ -334,13 +366,18 @@ place_copy() {
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
-# 写しを置けなければ標準出力へ何も出さない(`place_copy` の標準エラーは捨てない)。
+# 組み方が `git に一時ファイルを書かせる` なら、写しのツリーの `git-bin/` に置いた偽の `git` を PATH の先頭に足して走らせる。
+# 写しか偽の `git` を置けなければ標準出力へ何も出さない(置くときの標準エラーは捨てない)。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`place_copy` の $2)
 output_of_copy() {
+  local path_prefix=""
   place_copy "$1" "$2" || return 0
-  bash "$1/.github/scripts/lock-publish-age-cases.sh" 2>/dev/null
+  if [ "$2" = 'git に一時ファイルを書かせる' ]; then
+    path_prefix="$(temp_file_writing_git_path_prefix_in "$1/git-bin")" || return 0
+  fi
+  PATH="$path_prefix$PATH" bash "$1/.github/scripts/lock-publish-age-cases.sh" 2>/dev/null
 }
 
 intact_tree="$work/intact"
@@ -352,6 +389,7 @@ no_detector_tree="$work/no-detector"
 count_line_tree="$work/count-line"
 malformed_line_tree="$work/malformed-line"
 respelled_tree="$work/respelled"
+temp_file_writing_git_tree="$work/temp-file-writing-git"
 run_in_parallel_per_tree output_of_copy \
   "$intact_tree" 壊さない \
   "$replaced_reason_tree" 理由を差し替える \
@@ -361,7 +399,8 @@ run_in_parallel_per_tree output_of_copy \
   "$no_detector_tree" 検出器が無い \
   "$count_line_tree" 件数の行を足す \
   "$malformed_line_tree" 崩れた版の行を足す \
-  "$respelled_tree" 呼び出しの綴りを変える || exit 1
+  "$respelled_tree" 呼び出しの綴りを変える \
+  "$temp_file_writing_git_tree" 'git に一時ファイルを書かせる' || exit 1
 intact_output="$(<"$intact_tree.out")"
 replaced_reason_output="$(<"$replaced_reason_tree.out")"
 dropped_reason_output="$(<"$dropped_reason_tree.out")"
@@ -371,21 +410,22 @@ no_detector_output="$(<"$no_detector_tree.out")"
 count_line_output="$(<"$count_line_tree.out")"
 malformed_line_output="$(<"$malformed_line_tree.out")"
 respelled_output="$(<"$respelled_tree.out")"
+temp_file_writing_git_output="$(<"$temp_file_writing_git_tree.out")"
 
-# 壊さない写しの判定表が前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
-labels_skippable_in_intact_copy="$(cat <<'labels_skippable_in_intact_copy'
+# 壊さない写しと git に一時ファイルを書かせる写しの判定表が、前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
+labels_skippable_in_copies="$(cat <<'labels_skippable_in_copies'
 G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする
 R26 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2
-labels_skippable_in_intact_copy
+labels_skippable_in_copies
 )"
 reason_skipped_in_intact_copy='壊さない写しの判定表がこのケースを飛ばした'
 
-# 対象のケースが、`labels_skippable_in_intact_copy` にあり、壊さない写しの判定表が飛ばした(飛ばしの行を出した)ケースなら 0 を、そうでなければ
+# 対象のケースが、`labels_skippable_in_copies` にあり、壊さない写しの判定表が飛ばした(飛ばしの行を出した)ケースなら 0 を、そうでなければ
 # 1 を返す(`cases-fixtures.sh` の `is_skipped_case_in_output`)。
 #
 # $1 対象のケース名
 is_skipped_case() {
-  is_skipped_case_in_output "$intact_output" "$labels_skippable_in_intact_copy" "$1"
+  is_skipped_case_in_output "$intact_output" "$labels_skippable_in_copies" "$1"
 }
 
 reason_without_listed_spelling='検出器に組のどちらの綴りも無く、呼び出しの綴りを変えられない'
@@ -607,6 +647,19 @@ report_cases_ran noisy_table "$cases_before"
 ok_broken_lines="$(selected_line_count_of -E '^ok +broken' <<<"$intact_output")" || ok_broken_lines=数えられない
 report "$undecidable_rows" "$ok_broken_lines" \
   "K1 壊さない写しの出力では、ok broken で始まる行がちょうど $undecidable_rows 行(UNDECIDABLE の行のうち飛ばさなかったものの数)"
+
+size_limited_target='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
+size_limited_label="E1 git に一時ファイルを書かせる写しでも、「$size_limited_target」は ok"
+if is_skipped_case_in_output "$temp_file_writing_git_output" "$labels_skippable_in_copies" "$size_limited_target"; then
+  report_skipped_cases 'git に一時ファイルを書かせる写しの判定表がこのケースを飛ばした' "$size_limited_label"
+else
+  report ok "$(verdict_of_case "$temp_file_writing_git_output" "$size_limited_target")" "$size_limited_label"
+fi
+written_git_temp_file_bytes="$(wc -c <"$(git_temp_file_path_of "$temp_file_writing_git_tree/git-bin")")" || written_git_temp_file_bytes=読めない
+report "$git_temp_file_bytes" "${written_git_temp_file_bytes//[[:space:]]/}" \
+  "E2 git に一時ファイルを書かせる写しを走らせた後、偽の git が書いたファイルは $git_temp_file_bytes バイト"
+run_with_unwritable_temp_files "$temp_file_writing_git_tree/git-bin/git" --version >/dev/null 2>&1
+report 128 "$?" "E3 git に一時ファイルを書かせる写しの偽の git は、一時ファイルを書けなければ 128 で終わる"
 
 report 'exit=2 framed=yes' \
   "$(framed_stderr_summary_of "$work/framed-reason/.github/scripts/lock-publish-age.sh" "$work/framed-reason/.github/wrapped/lock-publish-age.sh")" \
