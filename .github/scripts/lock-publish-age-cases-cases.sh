@@ -465,6 +465,14 @@ done <<'UNDECIDABLE'
 48|G68 name を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
 49|G69 Cargo が書き出す形でない行が 2 行ある Cargo.lock は、最初の行の番号を出して exit 2
 50|G70 Cargo.lock がシンボリックリンクなら、通常のファイルでないことを出して exit 2
+51|G71 [[package]] の後ろのコメントに [[patch.unused]] と書いた見出しに書いた crates.io の版は、数えないまま通さずに exit 2
+52|G72 複数行の文字列を開く行と閉じる行が「checksum = "x"」で終わり、間に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2
+53|G73 複数行の文字列を開く行と閉じる行が「 "x",」で終わり、間に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2
+54|G74 複数行の文字列を開く行と閉じる行が「version = 4」で終わり、間に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2
+55|G75 複数行の文字列を開く行と閉じる行が「#」で終わり、間に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2
+56|G76 version を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
+57|G77 source を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
+58|G79 version の無い [[package]] の後ろに別の [[package]] が続く Cargo.lock は、version の無いほうの見出しの行の番号を出して exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
