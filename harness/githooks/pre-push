@@ -70,12 +70,14 @@ run_check "test" bash harness/githooks/lib/rust-checks.sh test
 run_check "cargo の検査の判定表" bash harness/githooks/lib/rust-checks-cases.sh
 run_check "cargo の検査の判定表の判定表" bash harness/githooks/lib/rust-checks-cases-cases.sh
 run_check "clippy の設定の判定表" bash harness/githooks/lib/clippy-config-cases.sh
-run_check "clippy の設定の判定表の判定表" bash harness/githooks/lib/clippy-config-cases-cases.sh
 run_check "infrastructure の driver の外の I/O" bash harness/githooks/lib/io-outside-driver.sh
 run_check "infrastructure の driver の外の I/O の判定表" bash harness/githooks/lib/io-outside-driver-cases.sh
 run_check "driver のスレッドのラッパーの外のスレッドの起動" bash harness/githooks/lib/spawn-outside-thread-driver.sh
 run_check "driver のスレッドのラッパーの外のスレッドの起動の判定表" bash harness/githooks/lib/spawn-outside-thread-driver-cases.sh
 resume_checks
+
+# clippy の設定の判定表の判定表。cargo を起動しない偽の rust-checks.sh を置いた写しを走らせ、cargo は要らないので飛ばさない。
+run_check "clippy の設定の判定表の判定表" bash harness/githooks/lib/clippy-config-cases-cases.sh
 
 # 行数の予算(AGENTS.md「常時ロードは増やさない」)。実測と予算がずれていれば落ちる。
 run_check "行数のラチェット" bash harness/records/count.sh --ratchet
