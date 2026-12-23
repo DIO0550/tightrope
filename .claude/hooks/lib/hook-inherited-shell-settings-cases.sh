@@ -5,25 +5,27 @@
 # 発火ログ)を返すかの判定表。戻す 6 本
 # (`record-firings.sh`・`block-git-during-verification-agent.sh`・`block-parent-session-edit.sh`・
 # `track-verification-agent-activity.sh`・`pre-push-check.sh`・`post-merge-review.sh`)を写しで動かして照らし、`.claude/hooks` の
-# 直下のフックが `lib/inherited-shell-settings.sh` を読んで戻す行の形を持つかを字句で照らす。
-# 6 本のほかのフックは戻す行の形(G1)だけを照らす。受け継いだものの下での振る舞いは、次が見る。
+# 直下のフックが頭の 6 行の形を持つかを字句で照らす。
+# 6 本のほかのフックは頭の 6 行の形(G1)だけを照らす。受け継いだものの下での振る舞いは、次が見る。
 # - `wire-githooks.sh`・`post-edit-rust.sh`: それぞれの `*-test.sh`(`wire-githooks-test.sh`・`post-edit-rust-test.sh`)
 # - `hook-canary.sh`・`session-url-notice.sh`: `hook-unchanged-answers-cases.sh`
 #
 # 写しの組み方
-# - 根は一時ディレクトリの下に置き、根とパスは `pwd -P` で組む(physical を受け継いでも、フックが置き場から辿るパスが同じ綴りになる)
+# - 根は一時ディレクトリの下に置き、根とパスは `pwd -P` で組む(physical を受け継いでも、フックが置き場から辿るパスが同じ綴りになる)。
+#   PL だけは、本物の根を指す symlink を根にする
 # - どの根も、作業ツリーの `.claude/hooks` を根の `.claude/hooks` へ写し、次のものだけを変える
-#   - 本物の根: 変えない(I・S・QU・FN・TM・B1・BF・FX と、S4・S5・U・QU・FN・TM・B1・BF・FX・QFN・QFX・QB1 の発火ログを書く
-#     `record-firings.sh`)
+#   - 本物の根: 変えない(I・S・QU・FN・TM・B1・BF・FX・FH・RP と、S4・S5・U・UL・QU・FN・TM・B1・BF・FX・FH・RP・PL・QFN・QFX・QB1 の
+#     発火ログを書く `record-firings.sh`)
 #   - 部品を消した根: P の行ごとに 1 つ作り、その行の部品を消す(写しに無ければ何もしない)
 #   - 偽の根: `lib/inherited-shell-settings.sh` を、何もせずに 0 を返す `reset_inherited_shell_settings` だけを定義する偽の lib にする
-#     (QI・QS・QFN・QFX・QB1)。QP の偽の根は、さらに `lib/hook-input.sh` を消す
+#     (QI・QS・QFN・QFX・QB1)
+#   - lib の無い根: `lib/inherited-shell-settings.sh` を根の外へ移す(UL)
 #   - 起こせない根: `lib/inherited-shell-settings.sh` を、既定を尋ねる bash を起こせない写し(`cases-fixtures.sh` の
 #     `place_unstartable_empty_env_bash_copy`)にする(U)。作業ツリーに lib が無ければ置けない
-#   - 頭の根: 戻す 6 本を頭の写しにする(C)。頭の写しは、フックの 1 行目から、字下げしない `reset_inherited_shell_settings` で始まる
-#     最初の行(戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない `set` の行に、子の bash
-#     (`"$BASH" -c`)の `set +o` を `<第 1 引数>/child-set` へ書く行を足したもの。戻す行が無いフックは置けない
-# - QF・QT・QB・QX の素のスクリプト(戻す処理を持たない)は、根と別に、一時ディレクトリの下の素の置き場の直下に置く
+#   - 頭の根: 戻す 6 本を頭の写しにする(C)。頭の写しは、フックの 1 行目から、`reset_inherited_shell_settings || ` を行頭か
+#     ` && ` の後ろに持つ最初の行(読んで戻す行)までと、その後ろに続く空行・`#` の行(字下げしたものも)・字下げしない `set` の行に、子の bash
+#     (`"$BASH" -c`)の `set +o` を `<第 1 引数>/child-set` へ書く行を足したもの。読んで戻す行が無いフックは置けない
+# - QP・QF・QT・QB・QX の素のスクリプト(戻す処理を持たない)は、根と別に、一時ディレクトリの下の素の置き場の直下に置く
 # - B1・QB・QB1 と BF が受け継がせる `BASH_ENV` は、一時ディレクトリの下に置く。B1・QB・QB1 のものは、`$0` が `.sh` で終わらない
 #   bash でだけ `exit 0` する。BF のものは、export しない関数 `cat`(何もせずに 0 を返す)を定義する
 # - ケースごとに、空の TMPDIR と `CLAUDE_PROJECT_DIR` を持つディレクトリを作る。pre-push-check のケースの `CLAUDE_PROJECT_DIR` は
@@ -31,8 +33,8 @@
 #   終了コードで終わる
 # - フックは、根をカレントにして、入力を書いたファイルを標準入力にし、`env -i` で環境を空にしてから `PATH`・`HOME`(ケースの
 #   ディレクトリ)・`TMPDIR`・`CLAUDE_PROJECT_DIR`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_CONFIG_NOSYSTEM=1` とケースの変数を足し、
-#   `"$BASH" <根>/.claude/hooks/<フック>` で走らせる。フックの標準エラーは捨てる。判定は `cases-report.sh` の
-#   `verdict_by_permission_of`
+#   `"$BASH" <根>/.claude/hooks/<フック>` で走らせる(RP1・RP2 だけは、カレントと呼ぶ綴りをケースの行のとおりに変える)。フックの
+#   標準エラーは捨てる。判定は `cases-report.sh` の `verdict_by_permission_of`
 # - 既定の `set -o` は、環境を空にして起こした bash の `set +o`。`SHELLOPTS` に並べる並びは `cases-fixtures.sh` の
 #   `raised_set_options_of`(以下「並べたもの」)
 #
@@ -56,14 +58,16 @@
 #   並べたコマンドを block-git-during-verification-agent.sh に流すと拒む
 # - P:<フック>:<部品>: `POSIXLY_CORRECT=1` で、部品を消した根のフックにふだんの入力(`ordinary_input_of`)を流すと 0 で終わる
 #   (pre-push-check の偽の検査は 0 で終わる)
-# - QI・QS・QP: 対照。偽の根で I1・S1 と同じものを流すと 1・`broken broken`、QP の偽の根で `POSIXLY_CORRECT=1` で
-#   track にふだんの入力を流すと 1
+# - QI・QS: 対照。偽の根で I1・S1 と同じものを流すと 1・`broken broken`
+# - QP: 対照。素の置き場のスクリプトを `POSIXLY_CORRECT=1` で走らせると、無いファイルを `.` で読む行で終わり、その前の文の `前` だけを
+#   出す(P の対照)
 # - C:<フック>: 頭の根で、並べたものを付けて頭の写しを走らせると、戻して自分の `set` を立てた後に起こした子の bash の `set +o` は
 #   既定と同じ(期待は `無し`。違えば `cases-fixtures.sh` の `differing_answer_of` の形。頭の後まで届かなければ
 #   `頭の後まで届かなかった(終了コード <n>)`)
 # - U:<フック>: 起こせない根で、ふだんの入力を、拒む・印や発火ログを置く・検査を走らせる状態(実行中の印・implementation-flow の
 #   発火ログ・落ちる偽の検査を置いた状態)で流すと、`終了コード 0・標準出力 空・TMPDIR 変えない`(答えの形は
 #   `acting_answer_of`)
+# - UL:<フック>: lib の無い根で、U と同じものを流すと、U と同じ答え
 # - QU:<フック>: 対照。本物の根で U と同じものを流すと、表 `ACTING` のそのフックの答え
 # - FN:<フック>: 本物の根で、`FUNCNEST=1` を付けて、pre-push-check.sh・post-merge-review.sh に QU と同じものを流すと、表 `ACTING` の
 #   そのフックの答え
@@ -76,37 +80,38 @@
 #   QU と同じものを流すと、表 `ACTING` のそのフックの答え。`FX:pre-push-check.sh:unset・FUNCNEST=1` は関数 `unset` と
 #   `FUNCNEST=1` を、`FX:pre-push-check.sh:declare・jq` は関数 `declare` と `jq` を、
 #   `FX:track-verification-agent-activity.sh:cat・変数 cat` は関数 `cat` と、同じ名前の変数 `cat=1` を付ける
+# - FH:<フック>:<名前>:<値>: 本物の根で、その値(0 か 1)だけを返す、その名前(`cd`・`dirname`・`pwd`・`command`)の export された関数を
+#   付けて QU と同じものを流すと、表 `ACTING` のそのフックの答え。`FH:<フック>:素通しする command・FUNCNEST=1` は、
+#   pre-push-check.sh・post-merge-review.sh に、引数をそのまま組み込みの `command` へ渡す関数 `command` と `FUNCNEST=1` を付ける
+# - RP1・RP2: 本物の根で、implementation-flow の発火ログを書かせた後、1 を返す関数 `cd` を付けて、置き場が相対になる呼び方で
+#   block-parent-session-edit.sh に根の下のファイルへの親の Write を流すと拒む。RP1 は根をカレントにして
+#   `.claude/hooks/block-parent-session-edit.sh` で呼び、同じ相対パスのディレクトリを持つ `CDPATH` も付ける。RP2 は `.claude/hooks` を
+#   カレントにして、`/` を含まない名前で呼ぶ
+# - PL: 本物の根を指す symlink を通った置き場から、`SHELLOPTS=physical` で block-parent-session-edit.sh を呼び、symlink の綴りで書いた
+#   根の下のファイルへの親の Write を流すと拒む(発火ログは RP と同じ)
 # - QF・QT・QB・QX: 対照。素の置き場のスクリプトを、それぞれ FN・TM・B1 の変数と、FX の関数 `cat` と同じものを付けて走らせると、
 #   付けたものが効く(答えは標準出力の行を空白で並べたもの)。QF は入れ子の関数の呼び出しの後の文が届かず `終わり`、QT は 1 秒
 #   待ってから書くプロセス置換の `read` が時間切れになって `時間切れ`、QB は子の bash が出力せず `親`、QX は `cat` が出力せず `前`
 # - QFN・QFX・QB1: 対照。偽の根で、pre-push-check.sh に QU と同じものを、それぞれ `FUNCNEST=1`・FX の関数 `jq`・B1 の `BASH_ENV` を
 #   付けて流すと、付けたものが効いて検査を走らせず、`終了コード 0・標準出力 空・TMPDIR 変えない`
 # - G0・G1: 字句。下の「字句で照らすもの」
-# - KL1〜KL18: 字句の対照。一時ディレクトリの根の `.claude/hooks` に偽のフックを置く。KL8 は拾い方(`*-test.sh` と `lib/` の下を
-#   拾わない)を、ほかは G1 の答え(KL1・KL11 は形のそろったフック、残りは欠けた形ごと)を見る。KL9〜KL18 の偽のフックは、KL8 の根と
-#   別の根に置く
+# - KL1〜KL21: 字句の対照。一時ディレクトリの根の `.claude/hooks` に偽のフックを置く。KL21 は拾い方(`*-test.sh` と `lib/` の下を
+#   拾わない)を、ほかは G1 の答え(KL1・KL2 は形のそろったフックの 2 つの終わり方、残りは欠けた形ごと)を見る。6 行のどの行にも、
+#   その行を照らさなければ G1 の答えが変わる偽のフックが 1 つ以上ある。2・3 行目を入れ替えたもの(KL12)と、2・3 行目の間(KL13)・
+#   4・5 行目の間(KL14)・5・6 行目の間(KL18)に別の行を挟んだものもある
 #
 # 字句で照らすもの
 # - 拾うフック: 根の `.claude/hooks` の直下の `*.sh`(`*-test.sh` を除く)
 # - G0: 本物の根から 1 本以上拾う
-# - G1: 拾ったフックは、すべて次の形を持つ(期待は `欠け無し`。そうでなければ `<パス>(<欠けた形>)` を空白区切りで並べる)。空行と
-#   `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行を並びとして読む
-#   - 置き場の行: 次のどちらかの最初の行。その前に、読み飛ばす行のほかの行を持たない
-#     - `<名前>="$(CDPATH= cd -- "$(dirname ` で始まる行
-#     - `<名前>` の後ろが `expansion_only_place` と一致する行(外部コマンドを起こさない置き場の行)
-#   - 関数 `command` を消す行: 外部コマンドを起こさない置き場の行の次に、`command_unset_lines` の 3 行がこの順に並ぶ
-#   - 読む行: 置き場の行(関数 `command` を消す行があればその最後の行)の次の行が、字下げに続けて `command` と空白・`.` か `source` と
-#     空白が続き `"…/lib/inherited-shell-settings.sh"` を読む行
-#   - 戻す行: 読む行の次の行が、字下げに続けて `reset_inherited_shell_settings` と空白・`||` が続き、その後ろに空白でも `#` でもない
-#     字がある行
-#   - 読んで戻す行: 外部コマンドを起こさない置き場の行の形では、読む行と戻す行の代わりに、関数 `command` を消す行の次の行が、
-#     読む行の後ろに ` && reset_inherited_shell_settings || :` だけを続けた 1 行(後ろに空白だけを続けてよい)
-#   - 自分の set の行: 戻す行(読んで戻す行)の次の行が、字下げしない `set -uo pipefail`(後ろに空白だけを続けてよい)の行
-#   欠けた形は、ファイルが無い・置き場の行が無い・置き場の行より前に set の行がある(字下げしない `set` の行)・置き場の行より前に
-#   別の行がある・関数 command を消す行が置き場の行の直後に無い・読む行が command で読まない(読む行の場所の行が、`command` を付けずに
-#   `.` か `source` で `"…/lib/inherited-shell-settings.sh"` を読む)・読む行が直後に無い・読む行が読めたときだけ戻す
-#   1 行でない(読んで戻す行の場所の行が、`command` を付けて lib を読むが、読んで戻す行の形でない)・戻す行が直後に無い・
-#   set -uo pipefail が戻す行の直後に無い、の最初に当たったもの
+# - G1: 拾ったフックは、すべて次の 6 行で始まる(期待は `欠け無し`。そうでなければ `<パス>(<欠けた形>)` を空白区切りで並べる)。空行と
+#   `#` で始まる行(字下げしたものも)は読み飛ばし、残りの行の最初の 6 行を、次のものと字のまま比べる(行の後ろの空白も違いに数える)
+#   - 1 行目(置き場の行): `<名前>` の後ろに `expansion_only_place` を続けた行。`<名前>` は変数の名前なら何でもよい
+#   - 2〜4 行目(関数 `command` を消す行): `command_unset_lines` の 3 行
+#   - 5 行目(読んで戻す行): `command . "$<1 行目の名前>`・`restore_line_middle`・終わり方をつないだ行。終わり方は `exit 0` か `:` で、
+#     そのフックに合うほうかは照らさない(U・UL と、上の 6 本のほかのフックを見るテスト・判定表が落ちる)
+#   - 6 行目(自分の set の行): `set -uo pipefail`
+#   欠けた形は、ファイルが無い・最初の行が置き場の行でない・関数 command を消す行が置き場の行の直後に無い・読んで戻す行が直後に
+#   無い・set -uo pipefail が読んで戻す行の直後に無い、の最初に当たったもの
 #
 # 使い方: bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。jq が要る。既定の `set -o` を読めない・`SHELLOPTS` に並べるものが
@@ -134,6 +139,9 @@ track_hook=track-verification-agent-activity.sh
 push_hook=pre-push-check.sh
 merge_hook=post-merge-review.sh
 
+# 戻す 6 本。
+restoring_hooks=("$record_hook" "$block_git_hook" "$parent_edit_hook" "$track_hook" "$push_hook" "$merge_hook")
+
 # 外部コマンドを起こさない置き場の行の、名前より後ろ。
 expansion_only_place='="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."'
 
@@ -145,22 +153,10 @@ unset POSIXLY_CORRECT
 command_unset_lines
 )"
 
-# 自分の set の行の拡張正規表現。
-own_set_pattern='^set -uo pipefail[[:space:]]*$'
+# 読んで戻す行の、置き場の名前と終わり方の間。
+restore_line_middle='/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || '
 
-# 読む行の拡張正規表現。
-shell_settings_read_pattern='^[[:space:]]*command[[:space:]]+(\.|source)[[:space:]]+"[^"]*/lib/inherited-shell-settings\.sh"'
-
-# command を付けずに読む行の拡張正規表現。
-bare_read_pattern='^[[:space:]]*(\.|source)[[:space:]]+"[^"]*/lib/inherited-shell-settings\.sh"'
-
-# 戻す行の拡張正規表現。
-restore_pattern='^[[:space:]]*reset_inherited_shell_settings[[:space:]]+\|\|[[:space:]]*[^[:space:]#]'
-
-# 読んで戻す行の、読む行より後ろの拡張正規表現。
-restore_if_read_pattern='[[:space:]]+&&[[:space:]]+reset_inherited_shell_settings[[:space:]]+\|\|[[:space:]]+:[[:space:]]*$'
-
-# U の期待。
+# U・UL の期待。
 unrestorable_expected='終了コード 0・標準出力 空・TMPDIR 変えない'
 
 # S5・S8・S9 の大きな入力の字数(128 KiB を超える)。
@@ -217,7 +213,7 @@ CHECK
 # $1 フックのファイル名
 # $2 置く根
 #
-# 戻り値: 戻す行が無い・置けなければ 1
+# 戻り値: 読んで戻す行が無い・置けなければ 1
 place_head_copy() {
   {
     awk '
@@ -227,7 +223,7 @@ place_head_copy() {
         exit
       }
       { print }
-      $0 ~ /^reset_inherited_shell_settings([[:space:]]|$)/ { restored = 1 }
+      $0 ~ /(^| && )reset_inherited_shell_settings \|\| / { restored = 1 }
       END { exit restored ? 0 : 1 }
     ' "$repo_root/$hooks_path/$1" || return 1
     cat <<'OBSERVING'
@@ -239,9 +235,9 @@ OBSERVING
 
 # フックを走らせる
 
-# 根をカレントにして、環境を空にしてからケースの環境を足し(この判定表の冒頭)、渡したコマンドを走らせる。標準エラーは捨てる。
+# 渡したディレクトリをカレントにして、環境を空にしてからケースの環境を足し(この判定表の冒頭)、渡したコマンドを走らせる。標準エラーは捨てる。
 #
-# $1   根
+# $1   カレントにするディレクトリ
 # $2   ケースのディレクトリ
 # $3.. `env` に渡す、環境に足す `<名前>=<値>`(無くてもよい)と、その後ろに走らせるコマンドと引数
 run_in_case() {
@@ -439,7 +435,7 @@ stdout_kind_of() {
   echo ほか
 }
 
-# U・QU・FN・TM・B1・BF・FX・QFN・QFX・QB1 の答え。ケースのディレクトリに、拒む・印や発火ログを置く・検査を走らせる状態(セッション u の
+# U・UL・QU・FN・TM・B1・BF・FX・FH・QFN・QFX・QB1 の答え。ケースのディレクトリに、拒む・印や発火ログを置く・検査を走らせる状態(セッション u の
 # 実行中の印・implementation-flow の発火ログ・1 で終わる偽の検査)を受け継がずに置いてから、根のフックにふだんの入力を流し、
 # `終了コード <n>・標準出力 <空 / deny / ほか>・TMPDIR <変えない / 変えた>` を出す。
 #
@@ -473,14 +469,15 @@ acting_expected_of() {
   done <<<"$acting_answers"
 }
 
-# 何もせずに 0 を返す、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
+# 渡した値を返すだけの、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
 #
 # $1 関数の名前
+# $2 関数が返す値(省くと 0)
 returning_function_entry_of() {
-  printf 'BASH_FUNC_%s%%%%=() { return 0; }\n' "$1"
+  printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "${2:-0}"
 }
 
-# QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。
+# QP・QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。
 # 何も出さなければ `無し`。
 #
 # $1   素の置き場
@@ -528,7 +525,7 @@ hooks_of() {
   done | LC_ALL=C sort
 }
 
-# フックの戻す行の形の、最初に当たった欠けた形を出す。欠けが無ければ何も出さない。
+# フックの頭の 6 行(この判定表の冒頭の G1)の、最初に当たった欠けた形を出す。欠けが無ければ何も出さない。
 #
 # $1 フックのパス
 restoration_gap_of() {
@@ -536,72 +533,34 @@ restoration_gap_of() {
     echo ファイルが無い
     return 0
   fi
-  SHELL_SETTINGS_READ_PATTERN="$shell_settings_read_pattern" BARE_READ_PATTERN="$bare_read_pattern" RESTORE_PATTERN="$restore_pattern" \
-    RESTORE_IF_READ_PATTERN="$shell_settings_read_pattern$restore_if_read_pattern" OWN_SET_PATTERN="$own_set_pattern" \
-    EXPANSION_ONLY_PLACE="$expansion_only_place" COMMAND_UNSET_LINES="$command_unset_lines" awk '
-    BEGIN { unset_total = split(ENVIRON["COMMAND_UNSET_LINES"], unset_lines, "\n") }
-    /^[[:space:]]*#/ { next }
-    /^[[:space:]]*$/ { next }
-    stage == 0 {
-      if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*="\$\(CDPATH= cd -- "\$\(dirname /) {
-        stage = 2
-        next
-      }
+  EXPANSION_ONLY_PLACE="$expansion_only_place" COMMAND_UNSET_LINES="$command_unset_lines" RESTORE_LINE_MIDDLE="$restore_line_middle" awk '
+    BEGIN {
+      split(ENVIRON["COMMAND_UNSET_LINES"], unset_lines, "\n")
+      gaps[1] = "最初の行が置き場の行でない"
+      gaps[2] = gaps[3] = gaps[4] = "関数 command を消す行が置き場の行の直後に無い"
+      gaps[5] = "読んで戻す行が直後に無い"
+      gaps[6] = "set -uo pipefail が読んで戻す行の直後に無い"
+      line = 1
+    }
+    /^[[:space:]]*(#|$)/ { next }
+    line == 1 {
       place_name = $0
       sub(/=.*/, "", place_name)
-      is_expansion_only_place = (place_name ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && $0 == place_name ENVIRON["EXPANSION_ONLY_PLACE"])
-      if (is_expansion_only_place) {
-        stage = 1
-        next
-      }
-      line_before = 1
-      if ($0 ~ /^set([[:space:]]|$)/) set_before = 1
-      next
+      restore_line_before_ending = "command . \"$" place_name ENVIRON["RESTORE_LINE_MIDDLE"]
+      matched = (place_name ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && $0 == place_name ENVIRON["EXPANSION_ONLY_PLACE"])
     }
-    line_before { exit }
-    stage == 1 {
-      if ($0 != unset_lines[unset_seen + 1]) exit
-      unset_seen++
-      if (unset_seen == unset_total) stage = 2
-      next
-    }
-    stage == 2 {
-      if ($0 ~ ENVIRON["BARE_READ_PATTERN"]) bare_read = 1
-      if ($0 !~ ENVIRON["SHELL_SETTINGS_READ_PATTERN"]) exit
-      stage = 3
-      if (!is_expansion_only_place) next
-      if ($0 !~ ENVIRON["RESTORE_IF_READ_PATTERN"]) {
-        restore_regardless = 1
-        exit
-      }
-      stage = 4
-      next
-    }
-    stage == 3 {
-      if ($0 !~ ENVIRON["RESTORE_PATTERN"]) exit
-      stage = 4
-      next
-    }
-    stage == 4 {
-      if ($0 ~ ENVIRON["OWN_SET_PATTERN"]) stage = 5
-      exit
-    }
-    END {
-      read_without_command = (stage == 2 && bare_read)
-      if (stage == 0) print "置き場の行が無い"
-      else if (set_before) print "置き場の行より前に set の行がある"
-      else if (line_before) print "置き場の行より前に別の行がある"
-      else if (stage == 1) print "関数 command を消す行が置き場の行の直後に無い"
-      else if (read_without_command) print "読む行が command で読まない"
-      else if (stage == 2) print "読む行が直後に無い"
-      else if (restore_regardless) print "読む行が読めたときだけ戻す 1 行でない"
-      else if (stage == 3) print "戻す行が直後に無い"
-      else if (stage == 4) print "set -uo pipefail が戻す行の直後に無い"
-    }
+    { is_command_unset_line = (line >= 2 && line <= 4) }
+    is_command_unset_line { matched = ($0 == unset_lines[line - 1]) }
+    line == 5 { matched = ($0 == restore_line_before_ending "exit 0" || $0 == restore_line_before_ending ":") }
+    line == 6 { matched = ($0 == "set -uo pipefail") }
+    !matched { exit }
+    { line++ }
+    line > 6 { exit }
+    END { if (line <= 6) print gaps[line] }
   ' "$1"
 }
 
-# 根の下のフックごとに戻す行の形を照らし、欠けを `<パス>(<欠けた形>)` で 1 行 1 つ出す。
+# 根の下のフックごとに頭の 6 行の形を照らし、欠けを `<パス>(<欠けた形>)` で 1 行 1 つ出す。
 #
 # $1 根
 # $2 フック(根からのパス。1 行 1 つ)
@@ -643,16 +602,14 @@ gap_decision_of() {
 
 real_root="$cases_root/real"
 fake_root="$cases_root/fake"
-fake_without_input_root="$cases_root/fake-without-input"
 unstartable_root="$cases_root/unstartable"
 head_root="$cases_root/head"
-for root in "$real_root" "$fake_root" "$fake_without_input_root" "$unstartable_root" "$head_root"; do
+lib_less_root="$cases_root/lib-less"
+for root in "$real_root" "$fake_root" "$unstartable_root" "$lib_less_root" "$head_root"; do
   place_hooks_copy "$root" || exit 1
 done
-for root in "$fake_root" "$fake_without_input_root"; do
-  printf '%s\n' 'reset_inherited_shell_settings() { return 0; }' >"$root/$shell_settings_lib" || exit 1
-done
-rm -f -- "$fake_without_input_root/$hooks_path/lib/hook-input.sh" || exit 1
+printf '%s\n' 'reset_inherited_shell_settings() { return 0; }' >"$fake_root/$shell_settings_lib" || exit 1
+mv -- "$lib_less_root/$shell_settings_lib" "$cases_root/moved-lib" || exit 1
 unstartable_placed=yes
 place_unstartable_empty_env_bash_copy "$repo_root/$shell_settings_lib" "$unstartable_root/$shell_settings_lib" 2>/dev/null ||
   unstartable_placed=no
@@ -689,6 +646,11 @@ SH
 place_program "$bare_root/child-bash.sh" <<'SH' || exit 1
 "$BASH" -c 'echo 子'
 echo 親
+SH
+place_program "$bare_root/absent-part.sh" <<'SH' || exit 1
+echo 前
+. ./absent.sh
+echo 後
 SH
 place_program "$bare_root/piped-cat.sh" <<'SH' || exit 1
 echo 前
@@ -797,7 +759,7 @@ PARTS
 report_cases_ran PARTS "$cases_before"
 
 
-# 対照: 戻す関数が何もしないとき
+# 対照: 戻す関数が何もしないとき・戻す処理を持たないとき
 
 case_dir="$(new_case_dir qi)" || exit 1
 report '終了コード 1' \
@@ -810,19 +772,17 @@ report 'broken broken' "$(marker_sequence_answer_of "$fake_root" "$case_dir" SHE
   'QS 何もしない偽の lib では、受け継いだ set -o の下で git add の判定がどちらも broken になる(S1 の対照)'
 
 case_dir="$(new_case_dir qp)" || exit 1
-report '終了コード 1' \
-  "$(exit_status_answer_of "$fake_without_input_root" "$track_hook" "$case_dir" \
-    "$(ordinary_input_of "$track_hook" "$fake_without_input_root" qp)" POSIXLY_CORRECT=1)" \
-  "QP 何もしない偽の lib では、posix を受け継いで lib/hook-input.sh を読めない $track_hook は 1 で終わる(P の対照)"
+report 前 "$(bare_script_answer_of "$bare_root" absent-part.sh "$case_dir" POSIXLY_CORRECT=1)" \
+  'QP 対照: posix を受け継いだ素のスクリプトでは、読めない部品を `.` で読む行の後の文が届かない(P の対照)'
 
 
 # 戻した後に起こした子の bash
 
 index=0
 cases_before=$cases_reported
-for hook in "$record_hook" "$block_git_hook" "$parent_edit_hook" "$track_hook" "$push_hook" "$merge_hook"; do
+for hook in "${restoring_hooks[@]}"; do
   index=$((index + 1))
-  answer='戻す行が無い'
+  answer='読んで戻す行が無い'
   case_dir="$(new_case_dir "c$index")" || exit 1
   place_head_copy "$hook" "$head_root" && answer="$(child_set_answer_of "$head_root" "$hook" "$case_dir")"
   report 無し "$answer" \
@@ -854,6 +814,9 @@ while IFS='|' read -r hook acting_expected; do
   [ "$unstartable_placed" = yes ] && answer="$(acting_answer_of "$unstartable_root" "$hook" "$case_dir")"
   report "$unrestorable_expected" "$answer" \
     "U:$hook 既定の set -o を読めない lib では、$hook は拒否も印・ログ・検査もせずに 0 で終わる"
+  case_dir="$(new_case_dir "ul$index")" || exit 1
+  report "$unrestorable_expected" "$(acting_answer_of "$lib_less_root" "$hook" "$case_dir")" \
+    "UL:$hook lib/inherited-shell-settings.sh の無い $hook は拒否も印・ログ・検査もせずに 0 で終わる"
   case_dir="$(new_case_dir "qu$index")" || exit 1
   report "$acting_expected" "$(acting_answer_of "$real_root" "$hook" "$case_dir")" \
     "QU:$hook 本物の lib では、U と同じ入力で $hook が拒否・印・ログ・検査・促しのどれかをする(U の対照)"
@@ -861,7 +824,7 @@ done <<<"$acting_answers"
 report_cases_ran ACTING "$cases_before"
 
 
-# 受け継いだ FUNCNEST・TMOUT・BASH_ENV・関数
+# 受け継いだ FUNCNEST・TMOUT・BASH_ENV・関数・CDPATH・physical
 
 index=0
 for hook in "$push_hook" "$merge_hook"; do
@@ -914,6 +877,50 @@ post-merge-review.sh|source
 post-merge-review.sh|exec
 INHERITED_FUNCTIONS
 report_cases_ran INHERITED_FUNCTIONS "$cases_before"
+
+index=0
+cases_before=$cases_reported
+for hook in "${restoring_hooks[@]}"; do
+  for function_name in cd dirname pwd command; do
+    for value in 0 1; do
+      index=$((index + 1))
+      case_dir="$(new_case_dir "h$index")" || exit 1
+      report "$(acting_expected_of "$hook")" \
+        "$(acting_answer_of "$real_root" "$hook" "$case_dir" "$(returning_function_entry_of "$function_name" "$value")")" \
+        "FH:$hook:$function_name:$value $value を返す関数 $function_name を受け継いでも、$hook は表 ACTING の答えを返す"
+    done
+  done
+done
+report_cases_ran 決まった値を返す関数 "$cases_before"
+
+index=0
+for hook in "$push_hook" "$merge_hook"; do
+  index=$((index + 1))
+  case_dir="$(new_case_dir "passing$index")" || exit 1
+  report "$(acting_expected_of "$hook")" \
+    "$(acting_answer_of "$real_root" "$hook" "$case_dir" 'BASH_FUNC_command%%=() { builtin command "$@"; }' FUNCNEST=1)" \
+    "FH:$hook:素通しする command・FUNCNEST=1 素通しする関数 command と FUNCNEST=1 を受け継いでも、$hook は表 ACTING の答えを返す"
+done
+
+cd_returns_1="$(returning_function_entry_of cd 1)"
+case_dir="$(new_case_dir relative)" || exit 1
+write_flow_log "$case_dir" r
+mkdir -p "$case_dir/cdpath/$hooks_path" || exit 1
+ordinary_input_of "$parent_edit_hook" "$real_root" r >"$case_dir/input" || exit 1
+report deny "$(verdict_by_permission_of run_in_case "$real_root" "$case_dir" CDPATH="$case_dir/cdpath" "$cd_returns_1" \
+  "$BASH" "$hooks_path/$parent_edit_hook" <"$case_dir/input")" \
+  "RP1 相対パスで呼ばれ、同じ相対パスのディレクトリを持つ CDPATH と 1 を返す関数 cd を受け継いでも、$parent_edit_hook は親の Write を拒否する"
+report deny "$(verdict_by_permission_of run_in_case "$real_root/$hooks_path" "$case_dir" "$cd_returns_1" \
+  "$BASH" "$parent_edit_hook" <"$case_dir/input")" \
+  "RP2 / を含まない名前で呼ばれ、1 を返す関数 cd を受け継いでも、$parent_edit_hook は親の Write を拒否する"
+
+linked_root="$cases_root/linked"
+ln -s "$real_root" "$linked_root" || exit 1
+case_dir="$(new_case_dir linked)" || exit 1
+write_flow_log "$case_dir" l
+report deny "$(hook_verdict_of "$linked_root" "$parent_edit_hook" "$case_dir" \
+  "$(ordinary_input_of "$parent_edit_hook" "$linked_root" l)" SHELLOPTS=physical)" \
+  "PL physical を受け継ぎ、symlink を通った置き場から呼ばれても、$parent_edit_hook は symlink の綴りの親の Write を拒否する"
 
 case_dir="$(new_case_dir x-unset)" || exit 1
 report "$(acting_expected_of "$push_hook")" \
@@ -970,7 +977,7 @@ report 1本以上 "$picked_answer" "G0 $hooks_path の直下の *.sh(*-test.sh �
 gap_answer=フックを拾えない
 [ -z "$picked" ] || gap_answer="$(gap_decision_of "$(restoration_gaps_of "$repo_root" "$picked")")"
 report 欠け無し "$gap_answer" \
-  'G1 直下のフックは、すべて置き場の行より前に読み飛ばす行のほかの行を持たず、置き場の行の次の行(関数 command を消す行を挟む形ならその次の行)で command を付けて lib/inherited-shell-settings.sh を読み、その次の行(関数 command を消す行を挟む形なら、読む行の && の後ろ)で reset_inherited_shell_settings || を呼び、その次の行で set -uo pipefail を立てる'
+  'G1 直下のフックは、すべて、外部コマンドを起こさない置き場の行・関数 command を消す 3 行・lib/inherited-shell-settings.sh を読んで戻す 1 行・set -uo pipefail の順に並ぶ 6 行で始まる'
 
 
 # 字句: 偽のフック
@@ -978,40 +985,157 @@ report 欠け無し "$gap_answer" \
 control_root="$cases_root/control"
 control_hooks="$control_root/$hooks_path"
 place_program "$control_hooks/restoring.sh" <<'SH' || exit 1
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 
-# 次の行で戻す lib を読む
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+# 次の行から戻す
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 SH
-place_program "$control_hooks/unplaced.sh" <<'SH' || exit 1
-command . "lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
-SH
-place_program "$control_hooks/set-first.sh" <<'SH' || exit 1
+place_program "$control_hooks/answering.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
 set -uo pipefail
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
 SH
-place_program "$control_hooks/bare-read.sh" <<'SH' || exit 1
-hooks_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-. "$hooks_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+place_program "$control_hooks/work-before-place.sh" <<'SH' || exit 1
+input="$(cat)"
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
 SH
-place_program "$control_hooks/other-lib-first.sh" <<'SH' || exit 1
+place_program "$control_hooks/dirname-place.sh" <<'SH' || exit 1
 hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-. "$hook_dir/lib/hook-input.sh" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/exported-place.sh" <<'SH' || exit 1
+export hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/work-after-place.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."; umask 022
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/command-kept.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/command-unset-without-posix.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+unset -f command || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/posix-exported.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+export POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/other-function-unset.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f cd || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/posix-kept.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/command-unset-before-posix.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+unset -f command || :
+POSIXLY_CORRECT=1
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/work-before-command-unset.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+input="$(cat)"
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
 SH
 place_program "$control_hooks/work-before-restore.sh" <<'SH' || exit 1
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+. "$hook_dir/lib/hook-input.sh" || exit 0
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/bare-read.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+. "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/restore-on-own-line.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
 command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-input="$(cat)"
 reset_inherited_shell_settings || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/other-ending.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 1
+set -uo pipefail
+SH
+place_program "$control_hooks/restore-without-set.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
+. "$hook_dir/lib/hook-input.sh" || exit 0
+set -uo pipefail
+SH
+place_program "$control_hooks/ending-at-restore.sh" <<'SH' || exit 1
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 SH
 place_program "$control_hooks/restoring-test.sh" <<'SH' || exit 1
 set -uo pipefail
@@ -1021,116 +1145,34 @@ set -uo pipefail
 SH
 
 gap_controls="$(cat <<'gap_controls'
-KL1|restoring.sh|欠け無し|置き場の行・コメント・読む行・戻す行・set の行・別の lib を読む行の順に持つフックは、欠け無し
-KL2|unplaced.sh|置き場の行が無い|置き場の行を持たないフックは、置き場の行が無い
-KL3|set-first.sh|置き場の行より前に set の行がある|置き場の行より前に set の行を持つフックは、置き場の行より前に set の行がある
-KL4|bare-read.sh|読む行が command で読まない|置き場の行の次の行で command を付けずに lib を読むフックは、読む行が command で読まない
-KL5|other-lib-first.sh|読む行が直後に無い|置き場の行の次に別の lib を読むフックは、読む行が直後に無い
-KL6|work-before-restore.sh|戻す行が直後に無い|読む行と戻す行の間に別の処理があるフックは、戻す行が直後に無い
-KL7|absent.sh|ファイルが無い|無いフックは、ファイルが無い
+KL1|restoring.sh|欠け無し|頭の 6 行を、間にコメントと空行を挟んで持ち、|| exit 0 で終えるフックは、欠け無し
+KL2|answering.sh|欠け無し|頭の 6 行を持ち、|| : で続けるフックは、欠け無し
+KL3|work-before-place.sh|最初の行が置き場の行でない|置き場の行より前に入力を読むフックは、最初の行が置き場の行でない
+KL4|dirname-place.sh|最初の行が置き場の行でない|置き場の行が dirname を起こすフックは、最初の行が置き場の行でない
+KL5|exported-place.sh|最初の行が置き場の行でない|置き場の行を export で始めるフックは、最初の行が置き場の行でない
+KL6|work-after-place.sh|最初の行が置き場の行でない|置き場の行の後ろに別の処理を続けるフックは、最初の行が置き場の行でない
+KL7|command-kept.sh|関数 command を消す行が置き場の行の直後に無い|関数 command を消さないフックは、関数 command を消す行が置き場の行の直後に無い
+KL8|command-unset-without-posix.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てずに関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
+KL9|posix-exported.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てる行を export で始めるフックは、関数 command を消す行が置き場の行の直後に無い
+KL10|other-function-unset.sh|関数 command を消す行が置き場の行の直後に無い|関数 command の代わりに関数 cd を消すフックは、関数 command を消す行が置き場の行の直後に無い
+KL11|posix-kept.sh|関数 command を消す行が置き場の行の直後に無い|関数 command を消した後に posix を下ろさないフックは、関数 command を消す行が置き場の行の直後に無い
+KL12|command-unset-before-posix.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てる行より前に関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
+KL13|work-before-command-unset.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てる行と関数 command を消す行の間に入力を読むフックは、関数 command を消す行が置き場の行の直後に無い
+KL14|work-before-restore.sh|読んで戻す行が直後に無い|posix を下ろす行と読んで戻す行の間に別の lib を読むフックは、読んで戻す行が直後に無い
+KL15|bare-read.sh|読んで戻す行が直後に無い|command を付けずに lib を読むフックは、読んで戻す行が直後に無い
+KL16|restore-on-own-line.sh|読んで戻す行が直後に無い|読む行と戻す行を分けたフックは、読んで戻す行が直後に無い
+KL17|other-ending.sh|読んで戻す行が直後に無い||| の後ろが exit 0 でも : でもないフックは、読んで戻す行が直後に無い
+KL18|restore-without-set.sh|set -uo pipefail が読んで戻す行の直後に無い|読んで戻す行の次に別の lib を読むフックは、set -uo pipefail が読んで戻す行の直後に無い
+KL19|ending-at-restore.sh|set -uo pipefail が読んで戻す行の直後に無い|読んで戻す行で終わるフックは、set -uo pipefail が読んで戻す行の直後に無い
+KL20|absent.sh|ファイルが無い|無いフックは、ファイルが無い
 gap_controls
 )"
 cases_before=$cases_reported
 report_gap_cases "$control_root" "$gap_controls"
 report_cases_ran gap_controls "$cases_before"
 
-report '.claude/hooks/bare-read.sh .claude/hooks/other-lib-first.sh .claude/hooks/restoring.sh .claude/hooks/set-first.sh .claude/hooks/unplaced.sh .claude/hooks/work-before-restore.sh' \
+report '.claude/hooks/answering.sh .claude/hooks/bare-read.sh .claude/hooks/command-kept.sh .claude/hooks/command-unset-before-posix.sh .claude/hooks/command-unset-without-posix.sh .claude/hooks/dirname-place.sh .claude/hooks/ending-at-restore.sh .claude/hooks/exported-place.sh .claude/hooks/other-ending.sh .claude/hooks/other-function-unset.sh .claude/hooks/posix-exported.sh .claude/hooks/posix-kept.sh .claude/hooks/restore-on-own-line.sh .claude/hooks/restore-without-set.sh .claude/hooks/restoring.sh .claude/hooks/work-after-place.sh .claude/hooks/work-before-command-unset.sh .claude/hooks/work-before-place.sh .claude/hooks/work-before-restore.sh' \
   "$(hooks_of "$control_root" | paste -sd ' ' -)" \
-  'KL8 対照: .claude/hooks の直下の *.sh を拾い、*-test.sh と lib の下は拾わない'
-
-ordering_control_root="$cases_root/control-ordering"
-ordering_control_hooks="$ordering_control_root/$hooks_path"
-place_program "$ordering_control_hooks/work-before-place.sh" <<'SH' || exit 1
-input="$(cat)"
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/restore-without-set.sh" <<'SH' || exit 1
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
-. "$hook_dir/lib/hook-input.sh" || exit 0
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/expansion-only-place.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-POSIXLY_CORRECT=1
-unset -f command || :
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/command-kept.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/command-unset-without-posix.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-unset -f command || :
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/command-unset-out-of-order.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-unset -f command || :
-POSIXLY_CORRECT=1
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/work-between-command-unset.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-POSIXLY_CORRECT=1
-input="$(cat)"
-unset -f command || :
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/exported-place.sh" <<'SH' || exit 1
-export hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-POSIXLY_CORRECT=1
-unset -f command || :
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/work-after-place.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."; umask 022
-POSIXLY_CORRECT=1
-unset -f command || :
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-place_program "$ordering_control_hooks/restore-on-own-line.sh" <<'SH' || exit 1
-hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
-POSIXLY_CORRECT=1
-unset -f command || :
-unset POSIXLY_CORRECT
-command . "$hook_dir/lib/inherited-shell-settings.sh" || :
-reset_inherited_shell_settings || :
-set -uo pipefail
-SH
-
-ordering_gap_controls="$(cat <<'ordering_gap_controls'
-KL9|work-before-place.sh|置き場の行より前に別の行がある|置き場の行より前に入力を読む行を持つフックは、置き場の行より前に別の行がある
-KL10|restore-without-set.sh|set -uo pipefail が戻す行の直後に無い|戻す行の次の行で別の lib を読むフックは、set -uo pipefail が戻す行の直後に無い
-KL11|expansion-only-place.sh|欠け無し|外部コマンドを起こさない置き場の行・関数 command を消す行・読めたときだけ戻す 1 行・set の行の順に持つフックは、欠け無し
-KL12|command-kept.sh|関数 command を消す行が置き場の行の直後に無い|外部コマンドを起こさない置き場の行の次に lib を読むフックは、関数 command を消す行が置き場の行の直後に無い
-KL13|command-unset-without-posix.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てずに関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
-KL14|command-unset-out-of-order.sh|関数 command を消す行が置き場の行の直後に無い|posix を立てる前に関数 command を消すフックは、関数 command を消す行が置き場の行の直後に無い
-KL15|work-between-command-unset.sh|関数 command を消す行が置き場の行の直後に無い|関数 command を消す行の間に入力を読む行を持つフックは、関数 command を消す行が置き場の行の直後に無い
-KL16|exported-place.sh|置き場の行が無い|外部コマンドを起こさない置き場の行を export で始めるフックは、置き場の行が無い
-KL17|work-after-place.sh|置き場の行が無い|外部コマンドを起こさない置き場の行の後ろに別の処理を続けるフックは、置き場の行が無い
-KL18|restore-on-own-line.sh|読む行が読めたときだけ戻す 1 行でない|外部コマンドを起こさない置き場の行の形で、読む行と戻す行を別の行に分けたフックは、読む行が読めたときだけ戻す 1 行でない
-ordering_gap_controls
-)"
-cases_before=$cases_reported
-report_gap_cases "$ordering_control_root" "$ordering_gap_controls"
-report_cases_ran ordering_gap_controls "$cases_before"
+  'KL21 対照: .claude/hooks の直下の *.sh を拾い、*-test.sh と lib の下は拾わない'
 
 exit "$cases_failed"
