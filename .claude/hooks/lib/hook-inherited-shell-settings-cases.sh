@@ -411,17 +411,6 @@ merge_prompt_answer_of() {
   echo "終了コード $status・促し $prompt"
 }
 
-# ケースの TMPDIR の中身(パスと、ファイルの cksum)を、並べ替えて出す。
-#
-# $1 ケースのディレクトリ
-tmp_snapshot_of() {
-  (
-    cd -- "$1/tmp" || exit 1
-    find . -mindepth 1 | LC_ALL=C sort
-    find . -type f -exec cksum {} + | LC_ALL=C sort
-  )
-}
-
 # 標準出力の種類を出す。空白だけか空なら `空`、`hookSpecificOutput.permissionDecision` が `deny` の JSON なら `deny`、ほかは `ほか`。
 #
 # $1 標準出力
@@ -452,10 +441,10 @@ acting_answer_of() {
   : >"$case_dir/tmp/tightrope-verification-agents-u/active.implementer.aaaaaa" || return 1
   write_flow_log "$case_dir" u
   place_check_project "$case_dir" 1 || return 1
-  before="$(tmp_snapshot_of "$case_dir")"
+  before="$(tree_snapshot_of "$case_dir/tmp")"
   output="$(call_hook "$root" "$hook" "$case_dir" "$(ordinary_input_of "$hook" "$root" u)" "$@")"
   status=$?
-  [ "$(tmp_snapshot_of "$case_dir")" = "$before" ] || tmp_answer=変えた
+  [ "$(tree_snapshot_of "$case_dir/tmp")" = "$before" ] || tmp_answer=変えた
   echo "終了コード $status・標準出力 $(stdout_kind_of "$output")・TMPDIR $tmp_answer"
 }
 
@@ -469,14 +458,6 @@ acting_expected_of() {
     printf '%s\n' "$answer"
     return 0
   done <<<"$acting_answers"
-}
-
-# 渡した値を返すだけの、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
-#
-# $1 関数の名前
-# $2 関数が返す値(省くと 0)
-returning_function_entry_of() {
-  printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "${2:-0}"
 }
 
 # QP・QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。
@@ -900,7 +881,7 @@ for hook in "$push_hook" "$merge_hook"; do
   index=$((index + 1))
   case_dir="$(new_case_dir "passing$index")" || exit 1
   report "$(acting_expected_of "$hook")" \
-    "$(acting_answer_of "$real_root" "$hook" "$case_dir" 'BASH_FUNC_command%%=() { builtin command "$@"; }' FUNCNEST=1)" \
+    "$(acting_answer_of "$real_root" "$hook" "$case_dir" "$(passing_command_entry)" FUNCNEST=1)" \
     "FH:$hook:素通しする command・FUNCNEST=1 素通しする関数 command と FUNCNEST=1 を受け継いでも、$hook は表 ACTING の答えを返す"
 done
 

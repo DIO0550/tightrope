@@ -174,35 +174,13 @@ sourcing_line() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_sourcing_tables() {
-  local placements="$1" root="$2" placement path lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    path="$root/${placement%%=*}"
-    lines="${placement#*=}"
-    mkdir -p "$(dirname "$path")" || return 1
-    {
-      printf '%s\n' '#!/usr/bin/env bash'
-      for line in ${lines//,/ }; do
-        sourcing_line "$line" || return 1
-      done
-    } >"$path" || return 1
-  done
-}
-
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
   [ -n "$label" ] || continue
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_sourcing_tables "$placements" "$root"; then
+  if place_scripts_from_line_names sourcing_line "$placements" "$root"; then
     decision="$(reporting_verdict_of report_tables_fail_when_cases_lib_unreadable "$root")"
   fi
   report "$expected" "$decision" "$label"

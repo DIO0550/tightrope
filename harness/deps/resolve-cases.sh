@@ -64,7 +64,7 @@ with_age_root="$work/with-age"
 place_root "$without_age_root" without-age
 place_root "$with_age_root" with-age
 
-report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" 'BASH_FUNC_grep%%=() { return 0; }')" \
+report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" "$(returning_function_entry_of grep)")" \
   "P1 期間の無い根で、0 を返す関数 grep を export して受け継いでも、cargo を起こさずに 1 で終わる"
 report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" '')" \
   "P2 期間の無い根で、受け継がなければ cargo を起こさずに 1 で終わる"
@@ -75,7 +75,7 @@ idle_deps="$work/idle/harness/deps"
 place_file_under "$work/idle" harness/githooks/lib/inherited-shell-state.sh <<<'reset_inherited_shell_state() { return 0; }' || exit 1
 mkdir -p "$idle_deps" && cp "$resolve_script" "$idle_deps/resolve.sh" || exit 1
 report "exit=0 cargo=+nightly --version,+nightly -Zmin-publish-age update" \
-  "$(resolve_script="$idle_deps/resolve.sh" && resolve_summary_of "$without_age_root" 'BASH_FUNC_grep%%=() { return 0; }')" \
+  "$(resolve_script="$idle_deps/resolve.sh" && resolve_summary_of "$without_age_root" "$(returning_function_entry_of grep)")" \
   "P4 対照: 受け継いだ関数を消す lib が何もしなければ、期間の無い根でも、0 を返す関数 grep を受け継ぐと偽の cargo を起こす(P1 の対照)"
 
 exit "$cases_failed"

@@ -63,15 +63,6 @@ place_outer_repo() {
   git -C "$1/outer" worktree add -q --detach "$1/worktree"
 }
 
-# ディレクトリの下のすべてのパスと、ファイルの中身のチェックサムを、並べ替えて出す。読めなければ 0 以外を返す。
-#
-# $1 ディレクトリ
-tree_snapshot_of() (
-  cd -- "$1" || exit 1
-  find . -print | LC_ALL=C sort || exit 1
-  find . -type f -exec cksum {} + | LC_ALL=C sort
-)
-
 # コマンドをディレクトリの中で走らせ(標準入力は /dev/null、出力は捨てる)、終了コードを出す。
 #
 # $1   ディレクトリ
@@ -267,25 +258,6 @@ git_env_fixture_line_of() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_fixtures_sourcing_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        git_env_fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -293,7 +265,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_fixtures_sourcing_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names git_env_fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$root" L)"
   fi
   report "$expected" "$decision" "$label"
@@ -320,14 +292,14 @@ FIXTURES_SOURCING_CASES
 report_cases_ran FIXTURES_SOURCING_CASES "$cases_before"
 
 decision='スクリプトか、落ちる awk を置けなかった'
-if place_fixtures_sourcing_scripts a-cases.sh=fixtures "$work/unreadable" &&
+if place_scripts_from_line_names git_env_fixture_line_of a-cases.sh=fixtures "$work/unreadable" &&
   awk_prefix="$(failing_program_path_prefix "$work" awk "$work/unreadable/a-cases.sh")"; then
   decision="$(PATH="$awk_prefix$PATH" reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$work/unreadable" D 2>/dev/null)"
 fi
 report NG "$decision" "D1 読めないスクリプトは、cases-fixtures.sh を読む行があっても NG"
 
 decision='スクリプトか、一覧を出してから落ちる find を置けなかった'
-if place_fixtures_sourcing_scripts a-cases.sh=fixtures "$work/half-listed" &&
+if place_scripts_from_line_names git_env_fixture_line_of a-cases.sh=fixtures "$work/half-listed" &&
   find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
   decision="$(PATH="$find_prefix$PATH" reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$work/half-listed" D)"
 fi

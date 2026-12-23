@@ -3,6 +3,8 @@
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
 # 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
+# Bash の呼び出しの入力を組むもの、表に行の名前で書いた置くものをスクリプトとして置くもの、ディレクトリの中身を並べて出すもの、
+# 決まった値を返す関数・素通しする関数 `command` を受け継がせる環境の綴りを出すもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
@@ -56,6 +58,14 @@ subagent_call_fields() {
   printf '"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_event_name":"PreToolUse","tool_name":"%s",' "$1"
 }
 
+# Bash の PreToolUse の入力のうち、フックが読む `tool_name` と `tool_input.command` だけを持つ JSON を出す。jq は使わない(jq の無い
+# PATH で走るテストからも呼べる)。コマンドは JSON の文字列の中身としてそのまま入れるので、`"` などは呼ぶ側が `\"` と書いて渡す。
+#
+# $1 Bash のコマンド
+bash_command_input_of() {
+  printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"
+}
+
 # 実行できるプログラムを置く。中身は `#!/usr/bin/env bash` の行に、標準入力から読んだ行を続けたもの。置き場の
 # ディレクトリが無ければ作る。
 #
@@ -74,6 +84,40 @@ place_file_under() {
   mkdir -p "$(dirname "$1/$2")" || return 1
   cat >"$1/$2"
 }
+
+# 表に書いた置くもの(`<パス>=<行の名前>,<行の名前>,…` の空白区切り。`-` なら根だけを作り、何も置かない)を、根の下へ `place_program` で置く。
+# 1 行目は `#!/usr/bin/env bash`、2 行目からは、行の名前を 1 つずつ渡した関数が出すものを書いた順に並べる。関数が 0 以外を返す名前が
+# あるか、置けなければ、そこで止めて 1 を返す(それまでに置いたものは残る)。
+#
+# $1 行の名前を 1 つ受け取って行を出す関数(知らない名前なら 0 以外を返す)
+# $2 表に書いた置くもの
+# $3 根(無ければ作る)
+place_scripts_from_line_names() (
+  set -o pipefail
+  mkdir -p "$3" || exit 1
+  [ "$2" = "-" ] && exit 0
+  for placement in $2; do
+    line_names="${placement#*=}"
+    {
+      for line_name in ${line_names//,/ }; do
+        "$1" "$line_name" || exit 1
+      done
+    } | place_program "$3/${placement%%=*}" || exit 1
+  done
+)
+
+# ディレクトリの下のすべてのパスと、ファイルの中身のチェックサムを、それぞれ並べ替えて出す。前後の出力を比べて、中身が変わったかを
+# 見るのに使う。ディレクトリに入れなければ何も出さずに、パスか中身を読めなければ読めた分を出してから、0 以外を返す。
+#
+# $1 ディレクトリ
+tree_snapshot_of() (
+  set -o pipefail
+  status=0
+  cd -- "$1" || exit 1
+  find . -print | LC_ALL=C sort || status=1
+  find . -type f -exec cksum {} + | LC_ALL=C sort || status=1
+  exit "$status"
+)
 
 # 前のケースが置いたものを消し、ケースの木の根を空のディレクトリとして置き直す。
 #
@@ -1288,6 +1332,19 @@ differing_answer_of() {
 # $1 既定の `set +o` の出力(環境を空にして起こした bash の答え)
 raised_set_options_of() {
   awk -v unlisted='^(noexec|onecmd|emacs|posix)$' '$2 == "+o" && $3 !~ unlisted { print $3 }' <<<"$1" | paste -sd ':' -
+}
+
+# 渡した値を返すだけの、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
+#
+# $1 関数の名前
+# $2 関数が返す値(省くと 0)
+returning_function_entry_of() {
+  printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "${2:-0}"
+}
+
+# 引数をそのまま組み込みの `command` へ渡すだけの、export された関数 `command` を受け継がせる環境の `<名前>=<値>` を出す。
+passing_command_entry() {
+  printf '%s\n' 'BASH_FUNC_command%%=() { builtin command "$@"; }'
 }
 
 # 渡した文の `@<英字>@`(`@cd@`・`@skip@` など)を、前後の `@` を外した綴りに戻して出す。字句で照らす判定表は、照らす綴りを

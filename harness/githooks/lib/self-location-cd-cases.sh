@@ -427,25 +427,6 @@ self_location_line_of() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_self_location_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        self_location_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 
 # 標準入力の照合の表(形はファイルの冒頭を参照)のケースごとに、置くものを新しいルートへ置いて報告の関数を呼び、その判定を
@@ -459,7 +440,7 @@ report_placed_script_cases() {
     tree_count=$((tree_count + 1))
     root="$work/tree-$tree_count"
     decision="表に知らない綴りがある"
-    if place_self_location_scripts "$placements" "$root"; then
+    if place_scripts_from_line_names self_location_line_of "$placements" "$root"; then
       decision="$(reporting_verdict_of "$reporting" "$root" "$label")"
     fi
     report "$expected" "$decision" "$(spelled_out "$label")"
@@ -531,7 +512,7 @@ report_cases_ran SELF_LOCATION_ENDING_CASES "$cases_before"
 
 unreadable_root="$work/unreadable"
 unreadable_decision="表に知らない綴りがある"
-if place_self_location_scripts "a.sh=guarded b.sh=subst" "$unreadable_root"; then
+if place_scripts_from_line_names self_location_line_of "a.sh=guarded b.sh=subst" "$unreadable_root"; then
   unreadable_decision="偽の grep を置けなかった"
   if unreadable_prefix="$(failing_program_path_prefix "$work" grep "$unreadable_root/b.sh")"; then
     unreadable_decision="$(PATH="$unreadable_prefix$PATH" reporting_verdict_of report_bare_cd_self_location \
@@ -542,7 +523,7 @@ report NG "$unreadable_decision" "E2 照合の grep が 1 本のファイルを�
 
 listed_root="$work/listed-then-failing"
 listed_decision="表に知らない綴りがある"
-if place_self_location_scripts "a.sh=guarded" "$listed_root"; then
+if place_scripts_from_line_names self_location_line_of "a.sh=guarded" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_bare_cd_self_location \
@@ -581,7 +562,7 @@ report NG "$past_decision" "E4 .sh の一覧を渡す here-string を書けず�
 
 unmatched_root="$work/unmatched"
 unmatched_decision="表に知らない綴りがある"
-if place_self_location_scripts "a-cases.sh=guarded+exit-1" "$unmatched_root"; then
+if place_scripts_from_line_names self_location_line_of "a-cases.sh=guarded+exit-1" "$unmatched_root"; then
   unmatched_decision="偽の sed を置けなかった"
   if unmatched_prefix="$(failing_program_path_prefix "$work" sed "-E -e")"; then
     unmatched_decision="$(PATH="$unmatched_prefix$PATH" reporting_verdict_of report_misended_self_location \
@@ -627,7 +608,7 @@ if [ -z "$utf8_locale" ]; then
 else
   locale_root="$work/non-utf8"
   locale_decision="表に知らない綴りがある"
-  if place_self_location_scripts "a.sh=non-utf8-tail" "$locale_root"; then
+  if place_scripts_from_line_names self_location_line_of "a.sh=non-utf8-tail" "$locale_root"; then
     locale_decision="$(LC_ALL=C reporting_verdict_of in_locale "$utf8_locale" report_bare_cd_self_location \
       "$locale_root" "$locale_label")"
   fi

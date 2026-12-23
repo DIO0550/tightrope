@@ -790,25 +790,6 @@ exit_trap_fixture_line_of() {
   esac
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない
-# 綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_exit_trap_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        exit_trap_fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -816,7 +797,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_exit_trap_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names exit_trap_fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_unguarded_exit_traps "$root" T)"
   fi
   report "$expected" "$decision" "$(spelled_out "$label")"
@@ -936,7 +917,7 @@ report NG "$unreadable_decision" "D5 一覧にあるファイルを読めない�
 
 listed_root="$work/listed"
 listed_decision="置くものを置けなかった"
-if place_exit_trap_scripts "a-cases.sh=fixtures,helper" "$listed_root"; then
+if place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=fixtures,helper" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_unguarded_exit_traps "$listed_root" D6)"

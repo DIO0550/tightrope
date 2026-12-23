@@ -17,6 +17,9 @@
 # `place_program_with_stderr_lines`・`place_program_with_stderr_text`(W のケースの偽の包みと検出器を置く `place_stderr_program`・
 # `place_stderr_text_program` がそのまま委ねる)と、置いてあるプログラムのシェバンの次に行を足す `add_lines_after_shebang` と、
 # 渡したプログラムを渡した引数で走らせるプログラムを置く `place_program_running` と、
+# 表に行の名前で書いた置くものをスクリプトとして置く `place_scripts_from_line_names` と、ディレクトリの中身を並べて出す
+# `tree_snapshot_of` と、決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、素通しする関数
+# `command` のそれを出す `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
 # プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
@@ -87,6 +90,18 @@
 #   0 以外を返し、そのパスを標準エラーに出し、標準出力にはパスの行のほかに何も出さない(`listing_answer_with_file_of`)
 # - H6・H7: 改行を含む名前でも、`.sh` で終わらないファイル(H6)・`node_modules` の下の `.sh`(H7)なら、`shell_scripts_of` は、
 #   そのパスを標準エラーに出さずに 0 で終わる(H4・H5 と同じ答えで照らす)
+# - A1〜A5: `place_scripts_from_line_names` に、行の名前 `one`・`two` を `echo 1`・`echo 2` の行にし、ほかの名前では何も出さずに 1 を返す関数
+#   (`numbered_line_of`)を渡す。2 本を書いた順の行の実行できるスクリプトとして置き、親のディレクトリも作る(A1・A2)。知らない名前が
+#   前の 1 本の途中にあれば、`pipefail` を下ろしたシェルから呼んでも 1 を返す(A3)。`-` なら空の根だけを作って 0 で終わる(A4)。
+#   `-` でも、根のパスに通常のファイルがあれば 1 を返す(A5)
+# - V1〜V8: `tree_snapshot_of` の、変える前と後の出力が、何も変えなければ同じで(V1)、同じ大きさのまま中身を変えたファイル(V2)・
+#   空のディレクトリを足した木(V3)なら違う(`snapshot_change_of`)。`pipefail` を下ろしたシェルから呼んでも、パスを並べる `find` が
+#   落ちれば中身のチェックサムを(V4)、`cksum` が落ちればパスを(V5)出してから 0 以外を返す(`failing_snapshot_answer_of`)。無い
+#   ディレクトリなら何も出さずに 0 以外を返す(V6)。ファイルの無い木でも 0 で終わる(V7)。`find` が一覧を逆の順に出しても、
+#   昇順に出すときと同じものを出す(V8。`listing_order_answer_of`)
+# - X1・X2: `returning_function_entry_of` の綴りを環境に足して起こした bash で、その関数は、値を省けば 0(X1)、3 を渡せば 3(X2)を返す
+# - X3: `passing_command_entry` の綴りを環境に足して起こした bash で、`command` は関数で、引数のコマンドを走らせる
+# - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` も含めてそのまま入れた JSON を、末尾の改行無しで出す
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
 #   (`raised_set_options_answer_of`)
@@ -620,6 +635,166 @@ report "0 で終わった 標準エラーのパス=無し 標準出力のほか�
 report "0 で終わった 標準エラーのパス=無し 標準出力のほかの行=0" \
   "$(listing_answer_with_file_of "$work/newline-pruned" $'node_modules/a\nb.sh')" \
   "H7 shell_scripts_of は、名前に改行を含む .sh が node_modules の下なら 0 で終わる"
+
+
+# 表に行の名前で書いた置くものを、スクリプトとして置く
+
+# 行の名前 `one`・`two` を、`echo 1`・`echo 2` の行にする。ほかの名前なら何も出さずに 1 を返す。
+#
+# $1 行の名前
+numbered_line_of() {
+  case "$1" in
+    one) echo 'echo 1' ;;
+    two) echo 'echo 2' ;;
+    *) return 1 ;;
+  esac
+}
+
+placed="$work/line-names"
+placed_status=0
+place_scripts_from_line_names numbered_line_of 'a.sh=one,two lib/deep/b.sh=two' "$placed" || placed_status=$?
+report '終了コード 0・#!/usr/bin/env bash|echo 1|echo 2|' "終了コード $placed_status・$(tr '\n' '|' <"$placed/a.sh")" \
+  "A1 place_scripts_from_line_names は、名前の指す行を書いた順にシェバンの次から並べたスクリプトを置いて 0 で終わる"
+report 2 "$("$placed/lib/deep/b.sh" 2>/dev/null)" \
+  "A2 place_scripts_from_line_names は、2 本目も、親のディレクトリを作って実行できるスクリプトとして置く"
+
+unlisted_status=0
+(
+  set +o pipefail
+  place_scripts_from_line_names numbered_line_of 'a.sh=one,unlisted,two b.sh=one' "$work/line-names-unlisted"
+) || unlisted_status=$?
+report 1 "$unlisted_status" \
+  "A3 place_scripts_from_line_names は、pipefail を下ろしたシェルから呼んでも、知らない名前が 1 本目の途中にあれば 1 を返す"
+
+empty_status=0
+place_scripts_from_line_names numbered_line_of - "$work/line-names-empty" || empty_status=$?
+report '終了コード 0・ディレクトリ・0 件' \
+  "終了コード $empty_status・$(entry_of "$work/line-names-empty")・$(entry_count_of "$work/line-names-empty") 件" \
+  "A4 place_scripts_from_line_names は、- なら空の根だけを作って 0 で終わる"
+
+: >"$work/line-names-file" || exit 1
+blocked_root_status=0
+place_scripts_from_line_names numbered_line_of - "$work/line-names-file" 2>/dev/null || blocked_root_status=$?
+report 1 "$blocked_root_status" "A5 place_scripts_from_line_names は、何も置かないときでも、根のパスに通常のファイルがあれば 1 を返す"
+
+
+# ディレクトリの中身を並べて出す
+
+# `d/a.txt`(中身は `abc`)を置いた木の `tree_snapshot_of` の出力が、渡したコマンドを木の中で走らせる前と後で `同じ` か `違う` かを出す。
+# 置けない・読めない・コマンドが落ちれば `比べられなかった` を出す。
+#
+# $1   置く木のルート
+# $2.. 木の中で走らせるコマンド
+snapshot_change_of() {
+  local root="$1" before after
+  shift
+  {
+    place_file_under "$root" d/a.txt <<<abc &&
+      before="$(tree_snapshot_of "$root")" &&
+      (cd -- "$root" && "$@") &&
+      after="$(tree_snapshot_of "$root")"
+  } || {
+    echo 比べられなかった
+    return 0
+  }
+  [ "$before" = "$after" ] && echo 同じ || echo 違う
+}
+
+report 同じ "$(snapshot_change_of "$work/snapshot-same" true)" "V1 tree_snapshot_of は、何も変えなければ前後で同じものを出す"
+report 違う "$(snapshot_change_of "$work/snapshot-content" sh -c 'echo abd >d/a.txt')" \
+  "V2 tree_snapshot_of は、大きさを変えずに中身だけを変えたファイルがあれば、前後で違うものを出す"
+report 違う "$(snapshot_change_of "$work/snapshot-directory" mkdir d/empty)" \
+  "V3 tree_snapshot_of は、空のディレクトリが増えれば、前後で違うものを出す"
+
+# `d/a.txt` を置いた木で、`pipefail` を下ろしたシェルから、渡したプログラムを落ちる偽物にして `tree_snapshot_of` を呼び、
+# `終了コード <0 / 0 以外>・パス <あり / 無し>・チェックサム <あり / 無し>` を出す。置けなければ `置けなかった` を出す。
+#
+# $1 置く木のルート
+# $2 落とすプログラムの名前
+# $3 落ちる引数の綴り(省くと、どの引数でも落ちる)
+failing_snapshot_answer_of() {
+  local root="$1" prefix output ended=0 paths=無し checksums=無し
+  shift
+  { place_file_under "$root" d/a.txt <<<abc && prefix="$(failing_program_path_prefix "$root.bin" "$@")"; } || {
+    echo 置けなかった
+    return 0
+  }
+  output="$(
+    set +o pipefail
+    PATH="$prefix$PATH"
+    tree_snapshot_of "$root" 2>/dev/null
+  )" || ended="0 以外"
+  grep -qxF ./d/a.txt <<<"$output" && paths=あり
+  grep -qE '^[0-9]+ 4 \./d/a\.txt$' <<<"$output" && checksums=あり
+  echo "終了コード $ended・パス $paths・チェックサム $checksums"
+}
+
+report '終了コード 0 以外・パス 無し・チェックサム あり' "$(failing_snapshot_answer_of "$work/snapshot-find" find '. -print')" \
+  "V4 tree_snapshot_of は、pipefail を下ろしたシェルから呼んでも、パスを並べる find が落ちれば、チェックサムを出してから 0 以外を返す"
+report '終了コード 0 以外・パス あり・チェックサム 無し' "$(failing_snapshot_answer_of "$work/snapshot-cksum" cksum)" \
+  "V5 tree_snapshot_of は、pipefail を下ろしたシェルから呼んでも、cksum が落ちれば、パスを出してから 0 以外を返す"
+missing_snapshot_ended=0
+missing_snapshot="$(tree_snapshot_of "$work/snapshot-missing" 2>/dev/null)" || missing_snapshot_ended="0 以外"
+report '終了コード 0 以外・' "終了コード $missing_snapshot_ended・$missing_snapshot" \
+  "V6 tree_snapshot_of は、無いディレクトリを渡すと、何も出さずに 0 以外を返す"
+mkdir -p "$work/snapshot-empty" || exit 1
+empty_snapshot_ended=0
+empty_snapshot="$(tree_snapshot_of "$work/snapshot-empty")" || empty_snapshot_ended="0 以外"
+report '終了コード 0・.' "終了コード $empty_snapshot_ended・$empty_snapshot" \
+  "V7 tree_snapshot_of は、ファイルが 1 つも無い木でも、パスだけを出して 0 で終わる"
+
+# 本物の `find` の出力を `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
+#
+# $1   偽の `find` を置くディレクトリ
+# $2.. `sort` の引数
+sorting_find_path_prefix_of() {
+  local directory="$1" real_find
+  shift
+  real_find="$(command -v find)" || return 1
+  printf '%q "$@" | LC_ALL=C sort %s\n' "$real_find" "$*" | place_program "$directory/find" || return 1
+  printf '%s:' "$directory"
+}
+
+# `a.txt`・`b.txt` を置いた木で、`find` が一覧を昇順に出すときと逆の順に出すときの、`find` の一覧と `tree_snapshot_of` の出力を比べ、
+# `find の一覧 <同じ / 違う>・tree_snapshot_of <同じ / 違う>` を出す。置けないか、読めなければ `比べられなかった` を出す。
+#
+# $1 置く木のルート
+listing_order_answer_of() {
+  local root="$1" ascending descending listings=違う snapshots=違う
+  local ascending_listing descending_listing ascending_snapshot descending_snapshot
+  {
+    place_file_under "$root" a.txt <<<abc &&
+      place_file_under "$root" b.txt <<<abd &&
+      ascending="$(sorting_find_path_prefix_of "$root.ascending")" &&
+      descending="$(sorting_find_path_prefix_of "$root.descending" -r)" &&
+      ascending_listing="$(PATH="$ascending$PATH" && find "$root")" &&
+      descending_listing="$(PATH="$descending$PATH" && find "$root")" &&
+      ascending_snapshot="$(PATH="$ascending$PATH" && tree_snapshot_of "$root")" &&
+      descending_snapshot="$(PATH="$descending$PATH" && tree_snapshot_of "$root")"
+  } || {
+    echo 比べられなかった
+    return 0
+  }
+  [ "$ascending_listing" = "$descending_listing" ] && listings=同じ
+  [ "$ascending_snapshot" = "$descending_snapshot" ] && snapshots=同じ
+  echo "find の一覧 $listings・tree_snapshot_of $snapshots"
+}
+
+report 'find の一覧 違う・tree_snapshot_of 同じ' "$(listing_order_answer_of "$work/snapshot-order")" \
+  "V8 tree_snapshot_of は、find が一覧を逆の順に出しても、昇順に出すときと同じものを出す"
+
+
+# 受け継がせる関数の環境の綴りと、Bash の呼び出しの入力を出す
+
+report 0 "$(env "$(returning_function_entry_of git)" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')" \
+  "X1 returning_function_entry_of の綴りを受け継いだ bash では、値を省いた関数が 0 を返す"
+report 3 "$(env "$(returning_function_entry_of git 3)" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')" \
+  "X2 returning_function_entry_of の綴りを受け継いだ bash では、3 を渡した関数が 3 を返す"
+report 'function 素通し' "$(env "$(passing_command_entry)" "$BASH" -c 'echo "$(type -t command) $(command echo 素通し)"')" \
+  "X3 passing_command_entry の綴りを受け継いだ bash では、command が関数で、引数のコマンドを走らせる"
+
+report '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"%s\""}}|' "$(bash_command_input_of 'git commit -m \"%s\"'; echo '|')" \
+  "I1 bash_command_input_of は、渡したコマンドをそのまま入れた JSON を、末尾の改行無しで出す"
 
 
 # 飛ばしたケースの行を出す

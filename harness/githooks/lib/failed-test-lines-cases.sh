@@ -141,22 +141,6 @@ FIXTURE_LINES
   return 1
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り)を `<root>` の下へ置く。行に表の知らない綴りがあれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_failed_test_line_scripts() {
-  local placements="$1" root="$2" placement lines line
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        failed_test_fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -164,7 +148,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_failed_test_line_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names failed_test_fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_lines_bypassing_failed_test_line "$root" "$label")"
   fi
   report "$expected" "$decision" "$label"
@@ -194,14 +178,14 @@ BYPASSING_LINE_CASES
 report_cases_ran BYPASSING_LINE_CASES "$cases_before"
 
 decision="スクリプトか、落ちる awk を置けなかった"
-if place_failed_test_line_scripts a-test.sh=called "$work/unreadable" &&
+if place_scripts_from_line_names failed_test_fixture_line_of a-test.sh=called "$work/unreadable" &&
   awk_prefix="$(failing_program_path_prefix "$work" awk "$work/unreadable/a-test.sh")"; then
   decision="$(PATH="$awk_prefix$PATH" reporting_verdict_of report_lines_bypassing_failed_test_line "$work/unreadable" E1 2>/dev/null)"
 fi
 report NG "$decision" "E1 照らす awk がファイルを読めなければ、外れる行の無い木でも NG にする"
 
 decision="スクリプトか、一覧を出してから落ちる find を置けなかった"
-if place_failed_test_line_scripts a-test.sh=called "$work/half-listed" &&
+if place_scripts_from_line_names failed_test_fixture_line_of a-test.sh=called "$work/half-listed" &&
   find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
   decision="$(PATH="$find_prefix$PATH" reporting_verdict_of report_lines_bypassing_failed_test_line "$work/half-listed" E2 2>/dev/null)"
 fi

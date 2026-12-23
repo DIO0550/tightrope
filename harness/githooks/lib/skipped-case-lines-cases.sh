@@ -214,25 +214,6 @@ FIXTURE_LINES
   return 1
 }
 
-# 表に書いた置くもの(`パス=行,行,…` の空白区切り。`-` なら何も置かない)を `<root>` の下へ置く。行に表の知らない綴りが
-# あれば 1 を返す。
-#
-# $1 表に書いた置くもの
-# $2 置くルート
-place_skip_line_scripts() {
-  local placements="$1" root="$2" placement lines line
-  mkdir -p "$root" || return 1
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    lines="${placement#*=}"
-    {
-      for line in ${lines//,/ }; do
-        fixture_line_of "$line" || return 1
-      done
-    } | place_program "$root/${placement%%=*}" || return 1
-  done
-}
-
 tree_count=0
 cases_before=$cases_reported
 while IFS='|' read -r expected label placements; do
@@ -240,7 +221,7 @@ while IFS='|' read -r expected label placements; do
   tree_count=$((tree_count + 1))
   root="$work/tree-$tree_count"
   decision="表に知らない綴りがある"
-  if place_skip_line_scripts "$placements" "$root"; then
+  if place_scripts_from_line_names fixture_line_of "$placements" "$root"; then
     decision="$(reporting_verdict_of report_stray_skip_lines "$root" "$label")"
   fi
   report "$expected" "$decision" "$(spelled_out "$label")"
@@ -296,7 +277,7 @@ report NG "$(reporting_verdict_of report_stray_skip_lines "$work/missing" "N3 �
 failing_program_verdict_of() {
   local placements="$1" root="$2" label="$3" prefix
   shift 3
-  place_skip_line_scripts "$placements" "$root" || {
+  place_scripts_from_line_names fixture_line_of "$placements" "$root" || {
     echo "表に知らない綴りがある"
     return 0
   }
@@ -321,7 +302,7 @@ report NG "$(failing_program_verdict_of "a.sh=basic" "$work/e5" "E5 sort" sort -
 
 listed_root="$work/e6"
 listed_decision="表に知らない綴りがある"
-if place_skip_line_scripts "a.sh=plain" "$listed_root"; then
+if place_scripts_from_line_names fixture_line_of "a.sh=plain" "$listed_root"; then
   listed_decision="偽の find を置けなかった"
   if listed_prefix="$(listed_then_failing_find_path_prefix_of "$listed_root.bin")"; then
     listed_decision="$(PATH="$listed_prefix$PATH" reporting_verdict_of report_stray_skip_lines "$listed_root" \

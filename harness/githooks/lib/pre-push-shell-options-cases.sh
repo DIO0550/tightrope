@@ -744,7 +744,7 @@ report '子 有り / 自身 有り' \
   "$(child_and_own_answer_of "$function_plain" "$function_plain_status" functions environment_function_answer_of)" \
   "Q6 戻す処理を持たないフックを export された関数を付けて流すと、子の bash もフック自身もその関数を持つ(P15・P16 の対照)"
 
-returning_read='BASH_FUNC_read%%=() { return 0; }'
+returning_read="$(returning_function_entry_of read)"
 silent_declare='BASH_FUNC_declare%%=() { :; }'
 silent_unset='BASH_FUNC_unset%%=() { :; }'
 
