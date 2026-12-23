@@ -14,6 +14,11 @@
 # 本物の grep に渡す偽の grep を置いたディレクトリを PATH の先頭に足す。C17 は標準出力へ何も出さずに落ちる偽物
 # (`cases-fixtures.sh` の `failing_program_path_prefix`)、C18 は `0` を出して落ちる偽物(`zero_count_failing_program_path_prefix`)。
 #
+# C21 は、空白で区切った引数の並びに `--local-env-vars` を含むなら、`GIT_INDEX_FILE` の 1 行を出してから 2 で落ち、それ以外は本物の
+# git に渡す偽の git(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を置いたディレクトリを PATH の先頭に足し、`GIT_DIR` に
+# C14 と同じ形の別のリポジトリ(`main` と `pr` を持ち、Red の印が無い)の `.git` を入れて、確かめ方を走らせる。
+# C22 は、C21 と同じ偽の git を PATH の先頭に足し、`git rev-parse --local-env-vars` が挙げる変数を 1 つも渡さずに確かめ方を走らせる。
+#
 # 偽の git を置いたディレクトリを PATH の先頭に足して拾い方を走らせるケースの、偽の git は次のとおり。どれも、空白で区切った
 # 引数の並びに次の綴りを含まなければ、本物の git に渡す。
 # - L21: `log` を含むなら、pr の完全なハッシュの 1 行を出してから 2 で落ちる(`cases-fixtures.sh` の
@@ -449,6 +454,20 @@ start_repo_on_main_with_red_pr c18 fail pass
 report "exit=2 heading=確かめられない(Red のコミットを数えられない) log=" \
   "$(PATH="$zero_count_failing_grep_prefix$PATH" check_summary_of main pr)" \
   "C18 Red の件数を数えるのに失敗して 0 が出ても、0 件と読まずに、pre-push を走らせずに確かめられないで止まる"
+
+failing_local_env_vars_git_prefix="$(failing_program_path_prefix_in "$work/fakes/c21" GIT_INDEX_FILE git --local-env-vars)" || exit 1
+
+start_repo c21-other
+commit_with_message head
+start_repo_on_main_with_red_pr c21 fail pass
+report "exit=2 heading=確かめられない(消す git の環境変数の一覧を git から読めない) log=" \
+  "$(PATH="$failing_local_env_vars_git_prefix$PATH" GIT_DIR="$work/c21-other/.git" check_summary_of main pr)" \
+  "C21 消す git の環境変数の一覧を git から読めなければ、受け継いだ GIT_DIR のリポジトリの答えで通さずに、確かめられないで止まる"
+
+start_repo_on_main_with_red_pr c22 fail pass
+report "exit=2 heading=確かめられない(消す git の環境変数の一覧を git から読めない) log=" \
+  "$(PATH="$failing_local_env_vars_git_prefix$PATH" check_summary_of main pr)" \
+  "C22 GIT_DIR などを受け継いでいなくても、消す git の環境変数の一覧を git から読めなければ、確かめられないで止まる"
 
 # --- 受け継いだシェルの状態 ---
 
