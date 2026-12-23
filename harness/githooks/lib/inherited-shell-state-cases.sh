@@ -330,19 +330,23 @@ posix_answer_of() {
 
 # 渡した `set +o` の行のうち、`own-set` に無いものが無ければ `届く`、あれば `届かない(<名前>,…)`(名前は行の 3 語目)。`own-set` が
 # 無ければ `unreached_answer_of` の答え。
+# 渡した行を 1 つも読めなければ `照らせない`。
 #
 # $1 書き出し場所
 # $2 `set +o` の行(1 行 1 つ)
 set_lines_reached_answer_of() {
   local line missing=()
+  local scanned=0
   if [ ! -f "$1/own-set" ]; then
     unreached_answer_of "$1"
     return 0
   fi
   while IFS= read -r line; do
     [ -n "$line" ] || continue
+    scanned=$((scanned + 1))
     grep -qxF "$line" "$1/own-set" || missing+=("${line##* }")
   done <<<"$2"
+  [ "$scanned" -gt 0 ] || { echo 照らせない; return 0; }
   if [ "${#missing[@]}" -eq 0 ]; then
     echo 届く
     return 0

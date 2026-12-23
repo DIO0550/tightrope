@@ -546,16 +546,20 @@ restoration_gap_of() {
 }
 
 # 根の下のフックごとに頭の 6 行の形を照らし、欠けを `<パス>(<欠けた形>)` で 1 行 1 つ出す。
+# フックを 1 つも読めなければ `照らせない` を出す。
 #
 # $1 根
 # $2 フック(根からのパス。1 行 1 つ)
 restoration_gaps_of() {
   local hook gap
+  local scanned=0
   while IFS= read -r hook; do
     [ -n "$hook" ] || continue
+    scanned=$((scanned + 1))
     gap="$(restoration_gap_of "$1/$hook")" || gap='照らせない'
     [ -z "$gap" ] || printf '%s(%s)\n' "$hook" "$gap"
   done <<<"$2"
+  [ "$scanned" -gt 0 ] || echo 照らせない
 }
 
 # 偽のフックの表の行ごとに、根の `.claude/hooks` の下のそのフックの欠けた形を照らして `report` する(KL)。

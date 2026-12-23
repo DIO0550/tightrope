@@ -144,11 +144,13 @@ late_or_missing_fixtures_sourcing_of() {
 # `<root>` の下の判定表・テストのスクリプトごとに、`cases-fixtures.sh` を最初の `mktemp` より前に読むかを 1 行で出す。読まなければ、
 # NG の行に続けて `<根からのパス>:<行番号>: <理由>` を字下げして出し、`cases_failed` を立てる。読めないファイルは、その旨の NG の行を
 # 出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を出して `cases_failed` を立てる。
+# 一覧を 1 行も読めないときも同じ。
 #
 # $1 探すルート
 # $2 行の頭に出すケース名
 report_scripts_not_sourcing_fixtures_first() {
   local root="$1" head="$2" scripts script label missing
+  local scanned=0
   if ! scripts="$(scripts_required_to_source_fixtures_of "$root")"; then
     printf 'NG   %s %s の下の判定表・テストのスクリプトを一覧にできない\n' "$head" "$root"
     cases_failed=1
@@ -160,6 +162,7 @@ report_scripts_not_sourcing_fixtures_first() {
     return 0
   fi
   while IFS= read -r script; do
+    scanned=$((scanned + 1))
     label="${script#"$root"/}"
     if ! missing="$(late_or_missing_fixtures_sourcing_of "$script")"; then
       printf 'NG   %s %s を読めない\n' "$head" "$label"
@@ -174,6 +177,9 @@ report_scripts_not_sourcing_fixtures_first() {
     printf '       %s:%s\n' "$label" "$missing"
     cases_failed=1
   done <<<"$scripts"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s %s の下の判定表・テストのスクリプトの一覧を読めない\n' "$head" "$root"
+  cases_failed=1
 }
 
 g1_label='G1 cases-fixtures.sh を読んだだけのスクリプトが git init しても、受け継いだ GIT_DIR の指すリポジトリは変わらない'

@@ -470,10 +470,12 @@ tables_sourcing_cases_report() {
 
 # `<root>` の下で `cases-report.sh` を source している判定表ごとに、最後の文が `exit "$cases_failed"` かを
 # 1 行で出す。1 本も見つからなければ、集め方が壊れているので NG にする。
+# 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 report_tables_exit_with_cases_failed() {
   local root="$1" tables table
+  local scanned=0
   tables="$(tables_sourcing_cases_report "$root")"
   if [ -z "$tables" ]; then
     printf 'NG   %s の下に cases-report.sh を source する判定表が見つからない\n' "$root"
@@ -481,8 +483,12 @@ report_tables_exit_with_cases_failed() {
     return 0
   fi
   while IFS= read -r table; do
+    scanned=$((scanned + 1))
     report_exits_with_cases_failed "$table" "${table#"$root"/}"
   done <<<"$tables"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s の下の cases-report.sh を source する判定表の一覧を読めない\n' "$root"
+  cases_failed=1
 }
 
 # 最後の文の照合の表に書いた終わり方を、判定表の末尾の行にする。表に知らない終わり方なら 1 を返す。

@@ -72,10 +72,12 @@ unguarded_cases_lib_sourcing_lines_of() {
 # 終えない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <行>` を字下げして並べ、`cases_failed` を立てる。
 # 読めない判定表は、その旨の NG の行を出して `cases_failed` を立てる。判定表が 1 本も見つからなければ、集め方が壊れて
 # いるので NG にする。
+# 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 report_tables_fail_when_cases_lib_unreadable() {
   local root="$1" tables table label unguarded line
+  local scanned=0
   tables="$(tables_of "$root")"
   if [ -z "$tables" ]; then
     printf 'NG   %s の下に判定表が見つからない\n' "$root"
@@ -83,6 +85,7 @@ report_tables_fail_when_cases_lib_unreadable() {
     return 0
   fi
   while IFS= read -r table; do
+    scanned=$((scanned + 1))
     label="${table#"$root"/}"
     if ! unguarded="$(unguarded_cases_lib_sourcing_lines_of "$table")"; then
       printf 'NG   %s を読めない\n' "$label"
@@ -99,6 +102,9 @@ report_tables_fail_when_cases_lib_unreadable() {
     done <<<"$unguarded"
     cases_failed=1
   done <<<"$tables"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s の下の判定表の一覧を読めない\n' "$root"
+  cases_failed=1
 }
 
 # 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を `<tree>` の下へ同じ相対の並びで写す。

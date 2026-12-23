@@ -216,11 +216,13 @@ exit_trap_violations_of() {
 # 1 行で出す。許す形でない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <理由>: <行>` を字下げして並べ、`cases_failed` を
 # 立てる。読めないファイルは、その旨の NG の行を出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を
 # 出して `cases_failed` を立てる。
+# 一覧を 1 行も読めないときも同じ。
 #
 # $1 探すルート
 # $2 行の頭に出すケース名
 report_unguarded_exit_traps() {
   local root="$1" head="$2" scripts script label lines line
+  local scanned=0
   if ! scripts="$(shell_scripts_of "$root")"; then
     printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
     cases_failed=1
@@ -232,6 +234,7 @@ report_unguarded_exit_traps() {
     return 0
   fi
   while IFS= read -r script; do
+    scanned=$((scanned + 1))
     label="${script#"$root"/}"
     if ! lines="$(exit_trap_violations_of "$script")"; then
       printf 'NG   %s %s を読めない\n' "$head" "$label"
@@ -248,6 +251,9 @@ report_unguarded_exit_traps() {
     done <<<"$lines"
     cases_failed=1
   done <<<"$scripts"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s %s の下の *.sh の一覧を読めない\n' "$head" "$root"
+  cases_failed=1
 }
 
 # 置き場の下の空の `tmp/` を TMPDIR にして、スクリプトに残りの引数を渡して `bash` で走らせ(標準入力は /dev/null、出力は捨てる)、

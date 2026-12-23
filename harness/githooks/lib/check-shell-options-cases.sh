@@ -140,14 +140,18 @@ checks_with_usage_line_under() {
 
 # 拾えた本数の並び(1 行 `<拾い方>|<本数>`)を、どれも 1 本以上なら `どれも1本以上`、そうでなければ 0 本の拾い方を
 # `0 本: <拾い方> …` で出す。
+# 並びを 1 行も読めなければ `照らせない` を出す。
 #
 # $1 拾えた本数の並び
 picked_count_decision_of() {
   local way count missing=""
+  local scanned=0
   while IFS='|' read -r way count; do
     [ -n "$way" ] || continue
+    scanned=$((scanned + 1))
     [ "$count" -gt 0 ] || missing="$missing $way"
   done <<<"$1"
+  [ "$scanned" -gt 0 ] || { echo 照らせない; return 0; }
   if [ -z "$missing" ]; then
     echo どれも1本以上
     return 0
@@ -203,16 +207,20 @@ restoration_gap_of() {
 }
 
 # 根の下の検出器ごとに戻す行の形を照らし、欠けを `<パス>(<欠けた形>)` で 1 行 1 つ出す。
+# 検出器を 1 つも読めなければ `照らせない` を出す。
 #
 # $1 根
 # $2 検出器(根からのパス。1 行 1 つ)
 restoration_gaps_of() {
   local check gap
+  local scanned=0
   while IFS= read -r check; do
     [ -n "$check" ] || continue
+    scanned=$((scanned + 1))
     gap="$(restoration_gap_of "$1/$check")" || gap='照らせない'
     [ -z "$gap" ] || printf '%s(%s)\n' "$check" "$gap"
   done <<<"$2"
+  [ "$scanned" -gt 0 ] || echo 照らせない
 }
 
 # 欠けの並びを、空なら `欠け無し`、そうでなければ空白区切りで 1 行にして出す。
