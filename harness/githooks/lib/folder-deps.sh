@@ -289,7 +289,7 @@ function emit_word(t, ln, word_follows_quote) { emit(t, ln); follows_quote[ntok]
 function follows_quote_at(line, i) {
   if (substr(line, i - 2, 2) == "r#") i -= 2
   if (substr(line, i - 1, 1) == "\047") return 1
-  while (substr(line, i - 1, 1) == "#") i--
+  while (i > 1 && substr(line, i - 1, 1) == "#") i--
   return substr(line, i - 1, 1) == "\""
 }
 function opens_dollar_crate(line, i) {

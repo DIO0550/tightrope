@@ -1291,6 +1291,17 @@ crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|dom
 crates/domain/src/entity/r1.rs:3: std::net(許可表の行 domain/src/entity|domain::value_object)' \
   'S12 文字列を読み分けないので、"a"#x の x も文字列の頭の x・use も接尾辞と区別せず、後ろの std から始まるパスを参照に数える' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+const C: &str = "
+#include <a>
+##x::std::env::var
+";
+use std::fs::File;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:5: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'S13 行頭の # に続く語(#include・##x)を引用符に続く語と読まず、後ろの行の参照まで読み終える' run_with_root "$tree"
+
 # 検査できない
 
 place_tree_b || exit 1
