@@ -51,6 +51,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/inherited-git-env-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）が受け継いだ git の環境の判定表。代表のスクリプトを `GIT_DIR` 付きで走らせて、その指すリポジトリが変わらないかを見て、それらのスクリプトが `cases-fixtures.sh` を最初の `mktemp` より前に読むかを字句で照らす（ケースは冒頭。外す 1 本は `scripts_required_to_source_fixtures_of` の doc） |
 | `lib/hook-canary-test-cases.sh` | `harness/githooks/pre-push` | `hook-canary-test.sh` の判定表。フックの標準エラーがパイプの容量を超えても、写しの `hook-canary-test.sh` が出るべき文言・出てはいけない文言を取り違えないかを見る |
 | `lib/hook-test-stdin-cases.sh` | `harness/githooks/pre-push` | `session-url-notice-test.sh`・`post-merge-review-test.sh` の判定表。フックへ JSON を書く側の出力がパイプの容量を超えても、2 本がフックの結果だけで ok / FAIL を決め、書く側が落ちたこと(SIGPIPE の 141 か EPIPE の 1)で落ちないかを見る |
+| `lib/hook-test-stdin-cases-cases.sh` | `harness/githooks/pre-push` | `hook-test-stdin-cases.sh` の判定表。サブシェルの書き手の本来の出力の後ろに、パイプの容量を超える改行を足して走らせても、`hook-test-stdin-cases.sh` の答えが書き手と読み手のどちらが先に終わるかで変わらないかを見る（足す書き手の範囲は冒頭） |
 | `lib/cases-fixtures.sh` | これを source する判定表・テストのスクリプト（どの形のスクリプトかは `lib/cases-fixtures.sh` の冒頭） | 判定表・テストのスクリプトが共有する、ケースの前提の置き方と照らす相手の読み方（何を持つかは `lib/cases-fixtures.sh` の冒頭）。読まれた時点で、読んだスクリプトを受け継いだ git の環境（`GIT_DIR` など）から切り離す。前提が成り立たずに飛ばしたケースの行の綴りの約束は `report_skipped_cases` の doc、`.claude/hooks` の `*-test.sh` が食い違ったケースに出す行の綴りの約束は `failed_test_line_of` の doc |
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `lib/cases-fixtures.sh` の補助の判定表（何を見るかは `lib/cases-fixtures-cases.sh` の冒頭） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
@@ -69,7 +70,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる
 （この 2 本は判定でフックの出力を jq で読むので jq が要り、層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。
 `inherited-shell-settings.sh` は、`verification-agent-cases.sh` / `parent-session-edit-cases.sh` と
-`hook-inherited-shell-settings-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` も `NG` になる
+`hook-inherited-shell-settings-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` と、それを走らせる `hook-test-stdin-cases-cases.sh` も `NG` になる
 （どれも jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`）。`post-edit-rust-test.sh` / `wire-githooks-test.sh` も `FAIL` に
 なる（`post-edit-rust-test.sh` は cargo と jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`。`wire-githooks-test.sh` は git
 だけで走り、層 2 で飛ばさない）。`hook-unchanged-answers-cases.sh`（git だけで走る）と `hook-canary-test-cases.sh` も `NG` になる
@@ -327,6 +328,7 @@ bash .claude/hooks/lib/exit-trap-cases.sh
 bash .claude/hooks/lib/inherited-git-env-cases.sh
 bash .claude/hooks/lib/hook-canary-test-cases.sh
 bash .claude/hooks/lib/hook-test-stdin-cases.sh
+bash .claude/hooks/lib/hook-test-stdin-cases-cases.sh
 
 # 発火ログが書き出されること(見出し + skill の 2 行)
 d="$(mktemp -d)"
