@@ -2109,6 +2109,675 @@ run_case deny "$r1:3: std::fs::File"$'\n'"$r1:4: std::fs::ReadDir"$'\n'"$r1:6: s
   'D179 impl の本体の、外側の doc コメントか 2 つの属性が付いた pub でない static と、属性か外側の doc コメントが付いたバリアントとフィールド(impl CodebaseError {<改行>/// d<改行>static A: std::fs::File;<改行>#[cfg(test)] #[doc(hidden)] static B: std::fs::ReadDir;<改行>enum E {<改行>#[cfg(test)] A(std::fs::File),<改行>/// d<改行>B(std::fs::ReadDir),<改行>}<改行>struct S {<改行>#[cfg(test)] pub a: std::fs::File,<改行>/// d<改行>pub b: std::fs::ReadDir,<改行>}<改行>})は照らす項目と読み、static の型の std::fs::File と std::fs::ReadDir と、バリアントのフィールドの std::fs::File と std::fs::ReadDir と、pub なフィールドの std::fs::File と std::fs::ReadDir を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: *"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: 型引数 X"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::Metadata" \
+  'D180 impl の本体に置いた、use の 10 行(use std::io::Result;<改行>use std::io::{Result};<改行>use std::io::Error as Result;<改行>use ::std::io::Result;<改行>use std::{io::{Result}};<改行>use ::std::path::{Path, PathBuf};<改行>use std::{io::Read as _, path::Path};<改行>use std::{fs::*, io::Result};<改行>use std::fs::{*};<改行>use std::fs::*;)と、定義の 10 行(mod io {}<改行>struct Result;<改行>struct ConfigFileError(std::fs::Metadata, pub std::fs::File);<改行>struct ThreadError<X>(X);<改行>union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }<改行>enum ThreadError { A(std::fs::Metadata) }<改行>union Option { a: u8 }<改行>enum Vec {}<改行>type String = Path;<改行>trait Send {})(impl CodebaseError {<改行><use の 10 行><改行><定義の 10 行><改行>})は、Result を許可表と違うパスへ結んだ use の行に 許可表と違うパスへ結んだ名前 Result を、glob の use の行に * を出し、許可表の結ぶものへ結んだ use と as _ の use は出さず、定義の 10 行は 許可表の名前を定義した項目 を出さず、driver の名前を pub でないフィールドまで照らす項目と読み替えず、pub なフィールドの std::fs::File と、型引数 X と、enum のバリアントのフィールドの std::fs::Metadata だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl Send for CodebaseError {
+#[cfg(test)] use std::io::Result;
+use std::io::{Result};
+/** d */ use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+/** d */ use std::fs::{*};
+#[cfg(test)] use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: *"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: 型引数 X"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::Metadata" \
+  'D181 trait の impl の本体に置いた、D180 の use の 10 行の 1 行目と 10 行目に #[cfg(test)] を、3 行目と 9 行目に /** d */ を付けたものと、D180 の定義の 10 行(impl Send for CodebaseError {<改行><属性と doc コメントを付けた use の 10 行><改行><定義の 10 行><改行>})は、D180 と同じ違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tp {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: *"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: 型引数 X"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::Metadata" \
+  'D182 pub な trait の本体に置いた D180 の use の 10 行と定義の 10 行(pub trait Tp {<改行><use の 10 行><改行><定義の 10 行><改行>})は、D180 と同じ違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub(crate) trait Tq {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: *"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:15: 型引数 X"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: std::fs::Metadata" \
+  'D183 pub(crate) な trait の本体に置いた D180 の use の 10 行と定義の 10 行(pub(crate) trait Tq {<改行><use の 10 行><改行><定義の 10 行><改行>})は、D180 と同じ違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+}
+RS
+run_case deny "$r1:12: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:15: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:16: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:17: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:20: *"$'\n'"$r1:20: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:21: *"$'\n'"$r1:22: *" \
+  'D184 pub でない trait の本体に置いた、D180 の定義の 10 行と、D180 の use の 10 行の前に use std::option::Option::{self}; を足した use の 11 行(trait Tr {<改行><定義の 10 行><改行><use の 11 行><改行>})は照らす項目と読まず、use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * だけを出し、定義の 10 行はどれも出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait To {
+trait Ti {
+use std::fs::*;
+use std::fs::{*};
+use std::{fs::*, io::Result};
+use std::{io::Read as _, path::Path};
+use ::std::path::{Path, PathBuf};
+use std::{io::{Result}};
+use ::std::io::Result;
+use std::io::Error as Result;
+use std::io::{Result};
+use std::io::Result;
+use std::option::Option::{self};
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: *"$'\n'"$r1:4: *"$'\n'"$r1:5: *"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Option" \
+  'D185 pub でない trait の中の pub でない trait の本体に置いた、D184 の use の 11 行を逆の順にしたもの(use std::fs::*; で始まり use std::option::Option::{self}; で終わる)と、D180 の定義の 10 行(trait To {<改行>trait Ti {<改行><逆の順の use の 11 行><改行><定義の 10 行><改行>}<改行>})は、D184 と同じく use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern "C" {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:15: std::fs::File"$'\n'"$r1:16: 型引数 X"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:18: std::fs::Metadata" \
+  'D186 impl の本体の pub でない extern のブロックの本体に置いた D180 の use の 10 行と定義の 10 行(impl CodebaseError {<改行>extern "C" {<改行><use の 10 行><改行><定義の 10 行><改行>}<改行>})は、D180 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+extern "C" {
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+use std::fs::*;
+use std::fs::{*};
+use std::{fs::*, io::Result};
+use std::{io::Read as _, path::Path};
+use ::std::path::{Path, PathBuf};
+use std::{io::{Result}};
+use ::std::io::Result;
+use std::io::Error as Result;
+use std::io::{Result};
+use std::io::Result;
+use std::option::Option::{self};
+}
+}
+RS
+run_case deny "$r1:13: *"$'\n'"$r1:14: *"$'\n'"$r1:15: *"$'\n'"$r1:15: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:18: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:19: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:20: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:21: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:22: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:23: 許可表と違うパスへ結んだ名前 Option" \
+  'D187 pub でない trait の本体の pub でない extern のブロックの本体に置いた、D180 の定義の 10 行と D185 の逆の順の use の 11 行(trait Tr {<改行>extern "C" {<改行><定義の 10 行><改行><逆の順の use の 11 行><改行>}<改行>})は、D184 と同じく use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+mod m {
+mod io {}
+#[cfg(test)] struct Result;
+#[cfg(test)] struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+/** d */ struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+/** d */ union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+}
+}
+RS
+run_case deny "$r1:3: 許可表の名前を定義した項目 io"$'\n'"$r1:4: 許可表の名前を定義した項目 Result"$'\n'"$r1:5: std::fs::File"$'\n'"$r1:5: std::fs::Metadata"$'\n'"$r1:6: 型引数 X"$'\n'"$r1:7: std::fs::File"$'\n'"$r1:7: std::fs::Metadata"$'\n'"$r1:8: std::fs::Metadata"$'\n'"$r1:9: 許可表の名前を定義した項目 Option"$'\n'"$r1:10: 許可表の名前を定義した項目 Vec"$'\n'"$r1:11: 許可表の名前を定義した項目 String"$'\n'"$r1:12: 許可表の名前を定義した項目 Send"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:15: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:16: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:17: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:18: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:21: *"$'\n'"$r1:21: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:22: *"$'\n'"$r1:23: *" \
+  'D188 impl の本体の inline の mod の本体に置いた、D180 の定義の 10 行の 2 行目と 3 行目に #[cfg(test)] を、4 行目と 7 行目に /** d */ を付けたものと、D184 の use の 11 行(impl CodebaseError {<改行>mod m {<改行><属性と doc コメントを付けた定義の 10 行><改行><use の 11 行><改行>}<改行>})は、driver の名前でない名前を定義した項目の行に 許可表の名前を定義した項目 を出し、driver の名前のタプル struct と union は pub でないフィールドも照らして std::fs::Metadata と std::fs::File を、driver の名前の enum はバリアントのフィールドの std::fs::Metadata を、driver の名前の型引数を宣言したタプル struct は 型引数 X を出し、use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern "C" {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:13: 許可表の名前を定義した項目 io"$'\n'"$r1:14: 許可表の名前を定義した項目 Result"$'\n'"$r1:15: std::fs::File"$'\n'"$r1:15: std::fs::Metadata"$'\n'"$r1:16: 型引数 X"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:17: std::fs::Metadata"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: 許可表の名前を定義した項目 Option"$'\n'"$r1:20: 許可表の名前を定義した項目 Vec"$'\n'"$r1:21: 許可表の名前を定義した項目 String"$'\n'"$r1:22: 許可表の名前を定義した項目 Send" \
+  'D189 ファイルの直下の pub でない extern のブロックの本体に置いた D184 の use の 11 行と D180 の定義の 10 行(extern "C" {<改行><use の 11 行><改行><定義の 10 行><改行>})は、D188 と同じく、driver の名前でない名前を定義した項目の行に 許可表の名前を定義した項目 を、driver の名前のタプル struct と union の pub でないフィールドを含む std::fs::Metadata と std::fs::File と、driver の名前の enum のバリアントのフィールドの std::fs::Metadata と、型引数 X と、use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:13: 許可表の名前を定義した項目 io"$'\n'"$r1:14: 許可表の名前を定義した項目 Result"$'\n'"$r1:15: std::fs::File"$'\n'"$r1:15: std::fs::Metadata"$'\n'"$r1:16: 型引数 X"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:17: std::fs::Metadata"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: 許可表の名前を定義した項目 Option"$'\n'"$r1:20: 許可表の名前を定義した項目 Vec"$'\n'"$r1:21: 許可表の名前を定義した項目 String"$'\n'"$r1:22: 許可表の名前を定義した項目 Send" \
+  'D190 ファイルの直下の pub でない inline の mod の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(mod m {<改行><use の 11 行><改行><定義の 10 行><改行>})は、D189 と同じ行に同じ違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+#[cfg(test)]
+mod m {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *"$'\n'"$r1:14: 許可表の名前を定義した項目 io"$'\n'"$r1:15: 許可表の名前を定義した項目 Result"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:16: std::fs::Metadata"$'\n'"$r1:17: 型引数 X"$'\n'"$r1:18: std::fs::File"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: 許可表の名前を定義した項目 Option"$'\n'"$r1:21: 許可表の名前を定義した項目 Vec"$'\n'"$r1:22: 許可表の名前を定義した項目 String"$'\n'"$r1:23: 許可表の名前を定義した項目 Send" \
+  'D191 #[cfg(test)] を付けた、ファイルの直下の pub でない inline の mod の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(#[cfg(test)]<改行>mod m {<改行><use の 11 行><改行><定義の 10 行><改行>})は、D189 の違反の行を 1 行下げたものを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+mod m {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *"$'\n'"$r1:14: 許可表の名前を定義した項目 io"$'\n'"$r1:15: 許可表の名前を定義した項目 Result"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:16: std::fs::Metadata"$'\n'"$r1:17: 型引数 X"$'\n'"$r1:18: std::fs::File"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: 許可表の名前を定義した項目 Option"$'\n'"$r1:21: 許可表の名前を定義した項目 Vec"$'\n'"$r1:22: 許可表の名前を定義した項目 String"$'\n'"$r1:23: 許可表の名前を定義した項目 Send" \
+  'D192 pub でない trait の本体の inline の mod の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(trait Tr {<改行>mod m {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>})は、D189 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+trait Ti {
+mod m {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+}
+RS
+run_case deny "$r1:4: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:13: *"$'\n'"$r1:14: *"$'\n'"$r1:15: 許可表の名前を定義した項目 io"$'\n'"$r1:16: 許可表の名前を定義した項目 Result"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:17: std::fs::Metadata"$'\n'"$r1:18: 型引数 X"$'\n'"$r1:19: std::fs::File"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: std::fs::Metadata"$'\n'"$r1:21: 許可表の名前を定義した項目 Option"$'\n'"$r1:22: 許可表の名前を定義した項目 Vec"$'\n'"$r1:23: 許可表の名前を定義した項目 String"$'\n'"$r1:24: 許可表の名前を定義した項目 Send" \
+  'D193 impl の本体の pub でない trait の本体の inline の mod の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(impl CodebaseError {<改行>trait Ti {<改行>mod m {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>}<改行>})は、D189 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern "C" {
+mod m {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+}
+RS
+run_case deny "$r1:4: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:13: *"$'\n'"$r1:14: *"$'\n'"$r1:15: 許可表の名前を定義した項目 io"$'\n'"$r1:16: 許可表の名前を定義した項目 Result"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:17: std::fs::Metadata"$'\n'"$r1:18: 型引数 X"$'\n'"$r1:19: std::fs::File"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: std::fs::Metadata"$'\n'"$r1:21: 許可表の名前を定義した項目 Option"$'\n'"$r1:22: 許可表の名前を定義した項目 Vec"$'\n'"$r1:23: 許可表の名前を定義した項目 String"$'\n'"$r1:24: 許可表の名前を定義した項目 Send" \
+  'D194 impl の本体の pub でない extern のブロックの本体の inline の mod の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(impl CodebaseError {<改行>extern "C" {<改行>mod m {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>}<改行>})は、D189 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+extern "C" {
+extern "C" {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+}
+RS
+run_case deny "$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:17: 型引数 X"$'\n'"$r1:18: std::fs::File"$'\n'"$r1:19: std::fs::Metadata" \
+  'D195 impl の本体の pub でない extern のブロックの中の pub でない extern のブロックの本体に置いた D180 の use の 10 行と定義の 10 行(impl CodebaseError {<改行>extern "C" {<改行>extern "C" {<改行><use の 10 行><改行><定義の 10 行><改行>}<改行>}<改行>})は、D180 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+extern "C" {
+extern "C" {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *"$'\n'"$r1:14: 許可表の名前を定義した項目 io"$'\n'"$r1:15: 許可表の名前を定義した項目 Result"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:16: std::fs::Metadata"$'\n'"$r1:17: 型引数 X"$'\n'"$r1:18: std::fs::File"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: 許可表の名前を定義した項目 Option"$'\n'"$r1:21: 許可表の名前を定義した項目 Vec"$'\n'"$r1:22: 許可表の名前を定義した項目 String"$'\n'"$r1:23: 許可表の名前を定義した項目 Send" \
+  'D196 ファイルの直下の pub でない extern のブロックの中の pub でない extern のブロックの本体に置いた D184 の use の 11 行と D180 の定義の 10 行(extern "C" {<改行>extern "C" {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>})は、D189 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+extern "C" {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *"$'\n'"$r1:14: 許可表の名前を定義した項目 io"$'\n'"$r1:15: 許可表の名前を定義した項目 Result"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:16: std::fs::Metadata"$'\n'"$r1:17: 型引数 X"$'\n'"$r1:18: std::fs::File"$'\n'"$r1:18: std::fs::Metadata"$'\n'"$r1:19: std::fs::Metadata"$'\n'"$r1:20: 許可表の名前を定義した項目 Option"$'\n'"$r1:21: 許可表の名前を定義した項目 Vec"$'\n'"$r1:22: 許可表の名前を定義した項目 String"$'\n'"$r1:23: 許可表の名前を定義した項目 Send" \
+  'D197 ファイルの直下の pub でない inline の mod の本体の pub でない extern のブロックの本体に置いた D184 の use の 11 行と D180 の定義の 10 行(mod m {<改行>extern "C" {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>})は、D189 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+impl CodebaseError {
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:15: std::fs::File"$'\n'"$r1:16: 型引数 X"$'\n'"$r1:17: std::fs::File"$'\n'"$r1:18: std::fs::Metadata" \
+  'D198 ファイルの直下の pub でない inline の mod の本体の impl の本体に置いた D180 の use の 10 行と定義の 10 行(mod m {<改行>impl CodebaseError {<改行><use の 10 行><改行><定義の 10 行><改行>}<改行>})は、D180 と同じ形の違反の行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+trait Tr {
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+}
+}
+RS
+run_case deny "$r1:3: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:11: *"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:12: *"$'\n'"$r1:13: *" \
+  'D199 ファイルの直下の pub でない inline の mod の本体の pub でない trait の本体に置いた D184 の use の 11 行と D180 の定義の 10 行(mod m {<改行>trait Tr {<改行><use の 11 行><改行><定義の 10 行><改行>}<改行>})は、D184 と同じく use の行の 許可表と違うパスへ結んだ名前 Option と 許可表と違うパスへ結んだ名前 Result と * だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'use std::io::r#Result;' || exit 1
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Result" \
+  'D200 ファイルの直下の、葉を生の識別子で書いた use(use std::io::r#Result;)は、r# を外した名前 Result で照らし、許可表と違うパスへ結んだ名前 Result を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::option::Option::{self};
+use std::io::Result;
+use std::io::{Result};
+use std::io::Error as Result;
+use ::std::io::Result;
+use std::{io::{Result}};
+use ::std::path::{Path, PathBuf};
+use std::{io::Read as _, path::Path};
+use std::{fs::*, io::Result};
+use std::fs::{*};
+use std::fs::*;
+mod io {}
+struct Result;
+struct ConfigFileError(std::fs::Metadata, pub std::fs::File);
+struct ThreadError<X>(X);
+union CodebaseError { a: std::fs::Metadata, pub b: std::fs::File }
+enum ThreadError { A(std::fs::Metadata) }
+union Option { a: u8 }
+enum Vec {}
+type String = Path;
+trait Send {}
+RS
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:2: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:9: *"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:12: 許可表の名前を定義した項目 io"$'\n'"$r1:13: 許可表の名前を定義した項目 Result"$'\n'"$r1:14: std::fs::File"$'\n'"$r1:14: std::fs::Metadata"$'\n'"$r1:15: 型引数 X"$'\n'"$r1:16: std::fs::File"$'\n'"$r1:16: std::fs::Metadata"$'\n'"$r1:17: std::fs::Metadata"$'\n'"$r1:18: 許可表の名前を定義した項目 Option"$'\n'"$r1:19: 許可表の名前を定義した項目 Vec"$'\n'"$r1:20: 許可表の名前を定義した項目 String"$'\n'"$r1:21: 許可表の名前を定義した項目 Send" \
+  'D201 ファイルの直下に置いた D184 の use の 11 行と D180 の定義の 10 行(<use の 11 行><改行><定義の 10 行>)は、D189 の違反の行を 1 行上げたものを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::io::{self as Result};
+use std::fs::{File, *};
+pub struct Result;
+struct Option<T>(T);
+RS
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:2: *"$'\n'"$r1:3: 許可表の名前を定義した項目 Result"$'\n'"$r1:4: 許可表の名前を定義した項目 Option" \
+  'D202 ファイルの直下に置いた、self を as で結び直した use と、{} の中の , の後ろに glob を置いた use と、pub な struct と、型引数を宣言した pub でない struct(use std::io::{self as Result};<改行>use std::fs::{File, *};<改行>pub struct Result;<改行>struct Option<T>(T);)は、self の前の段 io でなく as の後ろの名前 Result で照らした 許可表と違うパスへ結んだ名前 Result と、* と、可視性と型引数によらず 許可表の名前を定義した項目 Result と 許可表の名前を定義した項目 Option を出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1

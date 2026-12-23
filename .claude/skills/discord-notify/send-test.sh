@@ -126,10 +126,7 @@ expect "3 通のうち 2 通目で jq が落ちれば、2 通目から先を送�
 
 # ここから下は偽の jq を使わない。jq が無いケースは、send.sh と偽の curl が使うものだけを並べた PATH で走らせる。
 rm -- "$work/bin/jq" || exit 1
-mkdir "$work/no-jq" || exit 1
-for tool in bash cat wc; do
-  ln -s "$(command -v "$tool")" "$work/no-jq/$tool" || exit 1
-done
+place_program_links "$work/no-jq" bash cat wc || exit 1
 expect "jq が無ければ、curl を 1 回も呼ばず、何通目かを標準エラーに出して失敗する" \
   $'終了コード=1 curl=0 回\n1/2' \
   "$(PATH="$work/no-jq" sending_answer_of "" 204 "$long"; grep -oE '[0-9]+/[0-9]+' "$work/stderr")"

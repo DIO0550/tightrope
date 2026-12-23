@@ -35,7 +35,7 @@
 # - D2: find が一覧を出してから落ちたら、一覧に出たスクリプトが読む行を持っていても NG にする
 # - D3: 並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の一時ファイルを
 #   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_scripts_not_sourcing_fixtures_first` を呼ぶと、判定表・テストの
-#   スクリプトの一覧を読めない行を出して NG になる。一覧を作る `scripts_required_to_source_fixtures_of` は、here-string で絞り込む手前の
+#   スクリプトの一覧を読めない行を出して NG になる。一覧を作る `case_scripts_of` は、here-string で絞り込む手前の
 #   `shell_scripts_of` に差し替えて呼ぶ(差し替えないと、一覧を作る側が先に落ちて、照らすループまで届かない)
 # - D4: 読む行の無い判定表・照らす `awk` が落ちて読めない判定表・読む行のある判定表を並べた根と、`*.sh` の無い根で
 #   `report_scripts_not_sourcing_fixtures_first` を呼んだ報告を、行を `/` でつないで全文で照らす
@@ -110,20 +110,6 @@ inherited_git_dir_answer_of() {
   echo "終了コード=$without_status/$with_status 外のリポジトリ=$change"
 }
 
-# `cases-fixtures.sh` を読ませるスクリプトとして、根の下の判定表・テストのスクリプト(名前が `*-cases.sh` / `*-test.sh` の `*.sh`。
-# `shell_scripts_of` が見ない場所は見ない)を、1 行 1 本で並べて出す。`*.sh` を一覧にできなければ 0 以外を返す。
-#
-# $1 探す根
-scripts_required_to_source_fixtures_of() {
-  local root="$1" scripts script
-  scripts="$(shell_scripts_of "$root")" || return 1
-  while IFS= read -r script; do
-    case "${script##*/}" in
-      *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
-    esac
-  done <<<"$scripts"
-}
-
 # ファイルが `cases-fixtures.sh` を読む行(ファイルの冒頭の規則)を持たなければ、`<行番号>: <理由>` を出す。行番号は、読む行より前に
 # ある最初の `mktemp` の行か、`mktemp` の行も無ければ最後の行。持てば何も出さない。
 #
@@ -150,7 +136,7 @@ late_or_missing_fixtures_sourcing_of() {
 # $2 行の頭に出すケース名
 report_scripts_not_sourcing_fixtures_first() {
   local root="$1" head="$2" scripts
-  if ! scripts="$(scripts_required_to_source_fixtures_of "$root")"; then
+  if ! scripts="$(case_scripts_of "$root")"; then
     printf 'NG   %s %s の下の判定表・テストのスクリプトを一覧にできない\n' "$head" "$root"
     cases_failed=1
     return 0
@@ -245,18 +231,8 @@ git_env_fixture_line_of() {
   esac
 }
 
-tree_count=0
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  decision="表に知らない綴りがある"
-  if place_scripts_from_line_names git_env_fixture_line_of "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_scripts_not_sourcing_fixtures_first "$root" L)"
-  fi
-  report "$expected" "$decision" "$label"
-done <<'FIXTURES_SOURCING_CASES'
+report_placed_script_cases report_scripts_not_sourcing_fixtures_first git_env_fixture_line_of "$work/placed" <<'FIXTURES_SOURCING_CASES'
 ok|L1 source で cases-fixtures.sh を読めば ok|a-cases.sh=fixtures,mktemp
 ok|L2 . で cases-fixtures.sh を読めば ok|a-cases.sh=fixtures-dot,mktemp
 ok|L3 または exit の無い source で cases-fixtures.sh を読んでも ok|a-cases.sh=fixtures-bare,mktemp
@@ -296,7 +272,7 @@ past_root="$work/past-capacity"
 decision='判定表を置けなかった'
 if place_tables_past_pipe_capacity "$past_root"; then
   past_output="$(
-    scripts_required_to_source_fixtures_of() { shell_scripts_of "$1"; }
+    case_scripts_of() { shell_scripts_of "$1"; }
     with_unwritable_here_string reporting_output_of report_scripts_not_sourcing_fixtures_first "$past_root" D3
   )"
   decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表・テストのスクリプトの一覧を読めない')"

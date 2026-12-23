@@ -160,16 +160,7 @@ sourcing_line() {
 }
 
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  decision="表に知らない綴りがある"
-  if place_scripts_from_line_names sourcing_line "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_tables_fail_when_cases_lib_unreadable "$root")"
-  fi
-  report "$expected" "$decision" "$label"
-done <<'SOURCING_CASES'
+report_placed_script_cases report_tables_fail_when_cases_lib_unreadable sourcing_line "$work/placed" <<'SOURCING_CASES'
 ok|B1 共有の lib を読む行が「または exit 1」で終われば ok|a-cases.sh=guarded
 NG a-cases.sh:2|B2 共有の lib を読む行が「または exit」で終わらなければ NG|a-cases.sh=bare
 NG a-cases.sh:2|B3 . で共有の lib を読む行が「または exit」で終わらなければ NG|a-cases.sh=dot

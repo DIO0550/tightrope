@@ -21,10 +21,7 @@ trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 # フックが使うコマンドのうち jq だけを置かない PATH。jq が無い環境を作る。
 no_jq_path="${workspace}/no-jq-path"
-mkdir -p "$no_jq_path"
-for tool in dirname cat sed tr; do
-  ln -s "$(command -v "$tool")" "${no_jq_path}/${tool}"
-done
+place_program_links "$no_jq_path" dirname cat sed tr || exit 1
 
 failures=0
 

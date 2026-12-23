@@ -157,10 +157,8 @@ place_stderr_filtering_wrapper() {
 #
 # $1 写したツリー(PATH に足すので絶対パス)
 place_special_cargo_path_wrapper() {
-  local cargo_dir="$1/cargo o'f \$HOME" real_cargo
-  real_cargo="$(command -v cargo)" || return 1
-  mkdir -p "$cargo_dir" || return 1
-  ln -s "$real_cargo" "$cargo_dir/cargo" || return 1
+  local cargo_dir="$1/cargo o'f \$HOME"
+  place_program_links "$cargo_dir" cargo || return 1
   printf '%s\n' "export PATH=$(printf '%q' "$cargo_dir"):\"\$PATH\"" \
     'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks-cases.sh" "$@"' |
     place_renamed_wrapper "$1" "$rust_checks_cases_path"
@@ -245,13 +243,12 @@ output_of_placed_copy() {
 # $1 写しの番号
 # $2 表の行の並び(BROKEN_COPIES・DECISION_ONLY_COPIES の行)
 copy_description_of() {
-  local copy="$1" number rest
-  while IFS='|' read -r number rest; do
-    [ "$number" = "$copy" ] || continue
-    printf '%s\n' "${rest##*|}"
+  local rest
+  rest="$(row_rest_of "$1" <<<"$2")" || {
+    printf '%s の説明が無い\n' "$1"
     return 0
-  done <<<"$2"
-  printf '%s の説明が無い\n' "$copy"
+  }
+  printf '%s\n' "${rest##*|}"
 }
 
 broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"

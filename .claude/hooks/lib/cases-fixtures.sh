@@ -3,16 +3,18 @@
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
 # 渡した行を先に走らせてから本物へ渡すプログラム・失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・一覧を並べ替えて出す `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
-# Bash の呼び出しの入力を組むもの、表に行の名前で書いた置くものをスクリプトとして置くもの、ディレクトリの中身を並べて出すもの、
-# 決まった値を返す関数・素通しする関数 `command` を受け継がせる環境の綴りを出すもの、
+# Bash の呼び出しの入力を組むもの、渡した名前のプログラムだけを並べたディレクトリを置くもの、
+# 表に行の名前で書いた置くものをスクリプトとして置くもの、ディレクトリの中身を並べて出すもの、
+# 決まった値を返す関数・何もしない関数・素通しする関数 `command` を受け継がせる環境の綴りを出すもの、
 # 使い捨ての git リポジトリを外の git の環境から切り離して入るもの、偽の sparse index に版を置くもの、
 # 公開からの期間の設定ファイルを置いて検出器へ渡すもの、cargo を走らせる使い捨てのクレートを置くもの、
 # workspace のメンバーの crate を置くもの、workspace に Cargo.lock を置くもの、スクリプトのヒアドキュメントの中身を読むものと
 # それを置き換えた写しを置くもの、スクリプトのループに読ませるヒアドキュメントの中身を読むもの、
 # pre-push の `run_check` の行が走らせる `harness/githooks/lib` の検査の名前を読むもの、ディレクトリの直下の使い方の行を持つスクリプトを
-# 読むもの、行の並びを並べ替えて重複を除くもの、表の 1 列目が値と一致する行を数えるもの、拾ったものが 2 つの表のどちらか 1 つにだけ
-# 行を持つか・表の 1 列目が拾ったものか・外す表の行が理由を持つかのケースを報告するもの、lib の `# 使う側` の一覧の項を根からのパスで
-# 読むもの、`lib-users.sh` の表から lib の照らすディレクトリを読むもの、環境を空にして bash を起こすスクリプトをその bash を起こせないように書き換えて写すもの、
+# 読むもの、行の並びを並べ替えて重複を除くもの、表の 1 列目が値と一致する行を数えるものと、その最初の行の残りの列を出すもの、
+# 拾ったものが 2 つの表のどちらか 1 つにだけ行を持つか・表の 1 列目が拾ったものか・外す表の行が理由を持つか・表に書いた置くものを
+# 置いた根の判定が期待と合うかのケースを報告するもの、lib の `# 使う側` の一覧の項を根からのパスで読むもの、
+# `lib-users.sh` の表から lib の照らすディレクトリを読むもの、環境を空にして bash を起こすスクリプトをその bash を起こせないように書き換えて写すもの、
 # `lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
 # 写すものと、渡したディレクトリごとのそれを同じ根からのパスへ写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
@@ -41,11 +43,13 @@
 # 標準エラーを照らすものと、そのとき渡す引数を偽の検出器が出す行を期待の標準出力の先頭に足して照らすもの、写しに置いた包みを
 # 引数付きで照らしたか・包みを置かない写しに理由があるかのケースを報告するもの、
 # 包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
-# 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばした
-# ケースの行を出すものと、判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、テストのスクリプト(`*-test.sh`)の食い違ったケースの行を出すもの、
+# 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるものと、そのうち判定表・テストのスクリプトだけを
+# 並べるものと、渡したパスがどれも `*.sh` の一覧にあるかを見るもの、前提が成り立たずに飛ばしたケースの行を出すものと、
+# 判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、テストのスクリプト(`*-test.sh`)の食い違ったケースの行を出すもの、
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
 # ディレクトリから渡した深さにあるものの数を出すもの、
-# 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
+# 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すものと、
+# その前に置き場を用意するものと、その後に答えを組み立てるもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
 # SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの。
 #
@@ -77,6 +81,25 @@ place_program() {
   mkdir -p "$(dirname "$1")" || return 1
   { printf '#!/usr/bin/env bash\n' && cat; } >"$1" || return 1
   chmod +x "$1"
+}
+
+# 渡した名前のプログラムだけを並べたディレクトリを置く(PATH にすると、並べなかったプログラムの無い環境になる)。並べるのは、置いた時点の
+# PATH で見つかる実行ファイルへのリンク(同じ名前の関数・組み込みは見ない)。ディレクトリが無ければ作る。PATH に無い名前があれば、
+# それを標準エラーへ出して 1 を、リンクを置けなければ 1 を返す。それまでに置いたリンクは残る。
+#
+# $1   置くディレクトリ
+# $2.. プログラムの名前
+place_program_links() {
+  local directory="$1" name real_program
+  shift
+  mkdir -p "$directory" || return 1
+  for name in "$@"; do
+    real_program="$(type -P "$name")" || {
+      printf 'place_program_links: %s が PATH に無い\n' "$name" >&2
+      return 1
+    }
+    ln -s "$real_program" "$directory/$name" || return 1
+  done
 }
 
 # ディレクトリの下に、そこからのパスでファイルを置く。中身は標準入力から読んだもの。親のディレクトリが無ければ作る。
@@ -539,6 +562,20 @@ row_count_of() {
   echo "$count"
 }
 
+# 標準入力の表の行のうち、1 列目(最初の `|` の前)が渡した値と一致する最初の行の、残りの列(最初の `|` の後ろ)を出す。一致する行が
+# 無ければ、何も出さずに 1 を返す。値はパターンとして読まない。残りが 1 列だけで行末が `|` なら、その `|` は出さない。
+#
+# $1 1 列目の値
+row_rest_of() {
+  local first rest
+  while IFS='|' read -r first rest; do
+    [ "$first" = "$1" ] || continue
+    printf '%s\n' "$rest"
+    return 0
+  done
+  return 1
+}
+
 # 拾ったものごとに、2 つの表の 1 列目に合わせて 1 行だけあるかを `C:<拾ったもの> <文>` のケースとして `report` し(期待は `1`、
 # 判定は 2 つの表の行の数の和。表を読めなければ `表を読めない`)、最後に `report_cases_ran` で 1 件以上走ったかを出す。
 # `cases-report.sh` を読んだ判定表から呼ぶ。
@@ -588,6 +625,28 @@ report_reasoned_rows_cases() {
     report yes "$has_reason" "X:$first 外す行は理由を持つ"
   done <<<"$1"
   report_cases_ran "${2:-excluded_checks}" "$before"
+}
+
+# 標準入力の照合の表(1 行 `期待|ケース名|置くもの`。ケース名の無い行は飛ばす)の行ごとに、置くものを新しい根へ置き
+# (`place_scripts_from_line_names`)、その根を照らした判定(`reporting_verdict_of`)を期待と `report` で照らす。置けなければ
+# (知らない行の名前に限らず)`表に知らない綴りがある` を判定にする。報告に出すケース名は、`@<英字>@` を戻したもの(`spelled_out`)。
+# 行の無い表なら何も報告しないので、1 件以上走ったかは、呼ぶ側が表の後で `report_cases_ran` を呼んで確かめる。`cases-report.sh` を
+# 読んだ判定表から呼ぶ。
+#
+# $1 照らして報告する関数(根と、表に書いたままのケース名を渡して呼ぶ)
+# $2 行の名前を 1 つ受け取って行を出す関数(`place_scripts_from_line_names` に渡すもの)
+# $3 根の置き場(行の順に `tree-1` から並べる。呼ぶたびに別のディレクトリを渡す)
+report_placed_script_cases() {
+  local expected label placements decision tree_count=0
+  while IFS='|' read -r expected label placements; do
+    [ -n "$label" ] || continue
+    tree_count=$((tree_count + 1))
+    decision="表に知らない綴りがある"
+    if place_scripts_from_line_names "$2" "$placements" "$3/tree-$tree_count"; then
+      decision="$(reporting_verdict_of "$1" "$3/tree-$tree_count" "$label")"
+    fi
+    report "$expected" "$decision" "$(spelled_out "$label")"
+  done
 }
 
 # 根の下の lib の冒頭の `# 使う側` の一覧(読み方は `harness/githooks/lib/lib-users.sh` の冒頭の「一覧」)の項の名前を、根からの
@@ -1482,6 +1541,13 @@ returning_function_entry_of() {
   printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "${2:-0}"
 }
 
+# 何もしない(`:` だけの)export された関数を受け継がせる環境の綴り `BASH_FUNC_<名前>%%=() { :; }` を出す。
+#
+# $1 関数の名前(`a*` のようなパターンの字も、字のまま入れる)
+silent_function_entry_of() {
+  printf 'BASH_FUNC_%s%%%%=() { :; }\n' "$1"
+}
+
 # 引数をそのまま組み込みの `command` へ渡すだけの、export された関数 `command` を受け継がせる環境の `<名前>=<値>` を出す。
 passing_command_entry() {
   printf '%s\n' 'BASH_FUNC_command%%=() { builtin command "$@"; }'
@@ -1512,6 +1578,42 @@ shell_scripts_of() (
     -path $'*\n*' -exec sh -c 'printf "shell_scripts_of: パスに改行を含むので 1 行 1 本で並べられない: %s\n" "$@" >&2; exit 1' sh {} + |
     LC_ALL=C sort
 )
+
+# 根の下の判定表・テストのスクリプト(名前が `*-cases.sh` / `*-test.sh` の `*.sh`)を、1 行 1 本で並べて出す。見ない場所は
+# `shell_scripts_of` と同じ。1 本も無ければ何も出さずに 0 を返す。`*.sh` を一覧にできなければ 0 以外を返す。
+#
+# $1 探す根
+case_scripts_of() {
+  local scripts script
+  scripts="$(shell_scripts_of "$1")" || return 1
+  while IFS= read -r script; do
+    case "$script" in
+      *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
+    esac
+  done <<<"$scripts"
+}
+
+# 根の下の `*.sh` の一覧(`shell_scripts_of`)に、渡したパスがすべて入っていれば `範囲にある`、1 つでも無ければ `範囲に無い`、一覧を
+# 出せない・件数を確かめられなければ `一覧を出せなかった` を出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+#
+# $1   探す根
+# $2.. 根からのパス(1 つ以上。同じパスを 2 回渡さない)
+shell_script_range_answer_of() {
+  local root="$1" scripts count path patterns=()
+  shift
+  for path in "$@"; do
+    patterns+=(-e "$root/$path")
+  done
+  scripts="$(shell_scripts_of "$root")" && count="$(selected_line_count_of -xF "${patterns[@]}" <<<"$scripts")" || {
+    echo "一覧を出せなかった"
+    return 0
+  }
+  [ "$count" = "$#" ] || {
+    echo "範囲に無い"
+    return 0
+  }
+  echo "範囲にある"
+}
 
 # 前提が成り立たずにケースを走らせないとき、渡したケース名ごとに `skip <ケース名>(<理由>ので飛ばした)` の行を出す。
 # 行頭の `skip ` は CI が数えて判定表を失敗にする(`harness/githooks/lib/check-tally.sh` の `relay_rejecting_skipped_cases`)ので、
@@ -1650,34 +1752,51 @@ entry_count_at_depth_of() {
   echo "${#marks}"
 }
 
-# 置き場の下の空の `tmp/` を TMPDIR にし、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)を PATH の
-# 先頭に足して、スクリプトに残りの引数を渡して `bash` で走らせ(標準入力は /dev/null、出力は捨てる)、`終了コード=<n> 残り=<tmp/ に
-# 残ったもの(`.` で始まる名前も)の数> 片付けの rm=<偽の rm が tmp/ の直下を消そうとした回数>` を出す。スクリプトの後に tmp/ を
-# 読めなければ(無い・ディレクトリでないときも)`残り=数えられない` にする。置き場・偽の `rm` を置けなければ、そのことを出す。
+# 置き場の下に、空の `tmp/` と、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)と、その記録の空の
+# ファイル `interrupted-rm.log` を置き、PATH の先頭に足す値を出す。置けなければ、代わりに `置き場を作れなかった` か
+# `偽の rm を置けなかった` を出して 1 を返す。
+#
+# $1 置き場(無ければ作る)
+interrupted_cleanup_path_prefix_of() {
+  { mkdir -p "$1/tmp" && : >"$1/interrupted-rm.log"; } || {
+    echo "置き場を作れなかった"
+    return 1
+  }
+  interrupting_rm_path_prefix_of "$1" "$1/tmp" "$1/interrupted-rm.log" || {
+    echo "偽の rm を置けなかった"
+    return 1
+  }
+}
+
+# `interrupted_cleanup_path_prefix_of` の置き場を使って走らせた後の答え `終了コード=<n> 残り=<tmp/ に残ったもの(`.` で始まる
+# 名前も)の数> 片付けの rm=<偽の rm が tmp/ の直下を消そうとした回数>` を出す。tmp/ を読めなければ(無い・ディレクトリでないときも)
+# `残り=数えられない`、記録を読めなければ `片付けの rm=数えられない` にする。
+#
+# $1 置き場
+# $2 走らせたスクリプトの終了コード
+finished_cleanup_answer_of() {
+  local hits remaining
+  hits="$(wc -l <"$1/interrupted-rm.log")" || hits="数えられない"
+  remaining="$(entry_count_at_depth_of "$1/tmp" 1)" || remaining="数えられない"
+  echo "終了コード=$2 残り=$remaining 片付けの rm=${hits//[[:space:]]/}"
+}
+
+# `interrupted_cleanup_path_prefix_of` の置き場で、`tmp/` を TMPDIR にし、偽の `rm` を PATH の先頭に足して、スクリプトに残りの引数を
+# 渡して `bash` で走らせ(標準入力は /dev/null、出力は捨てる)、`finished_cleanup_answer_of` の答えを出す。置き場・偽の `rm` を
+# 置けなければ、走らせずにそのことを出す。
 #
 # $1      スクリプト
 # $2      置き場(無いディレクトリ)
 # $3 $4.. スクリプトに渡す引数(無くてもよい)
 interrupted_cleanup_answer_of() {
-  local script="$1" place="$2" prefix status hits remaining
+  local script="$1" place="$2" prefix_or_failure
   shift 2
-  mkdir -p "$place/tmp" || {
-    echo "置き場を作れなかった"
+  prefix_or_failure="$(interrupted_cleanup_path_prefix_of "$place")" || {
+    echo "$prefix_or_failure"
     return 0
   }
-  : >"$place/interrupted-rm.log" || {
-    echo "置き場を作れなかった"
-    return 0
-  }
-  prefix="$(interrupting_rm_path_prefix_of "$place" "$place/tmp" "$place/interrupted-rm.log")" || {
-    echo "偽の rm を置けなかった"
-    return 0
-  }
-  PATH="$prefix$PATH" TMPDIR="$place/tmp" bash "$script" "$@" </dev/null >/dev/null 2>&1
-  status=$?
-  hits="$(wc -l <"$place/interrupted-rm.log")" || hits="数えられない"
-  remaining="$(entry_count_at_depth_of "$place/tmp" 1)" || remaining="数えられない"
-  echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/}"
+  PATH="$prefix_or_failure$PATH" TMPDIR="$place/tmp" bash "$script" "$@" </dev/null >/dev/null 2>&1
+  finished_cleanup_answer_of "$place" "$?"
 }
 
 # EXIT の trap から呼び(`trap 'remove_ignoring_interrupts "$work"' EXIT`)、SIGINT を無視にしてから、渡したパスを `rm -rf --` で消す。

@@ -5,14 +5,15 @@
 # 表の中身をパイプの容量を超えるまで繰り返した写しを、一時ファイルを書けなくして走らせるケース(`run_past_capacity_rows_case`
 # と、ヒアドキュメントの表の写しを置いてそれを呼ぶ `run_past_capacity_table_case`)もある。検査が読み込む隣のファイルの
 # ヒアドキュメントの表の中身を、パイプの容量を超えるまで繰り返した写しも置ける(`script_copy_with_neighbor_table_past_capacity_of`)。
+# ケースごとの workspace(`$work/<workspace のディレクトリの名前>`)で検査を走らせる関数(`infrastructure_dir_of`・`with_case_target`・`run_with_case_root`)もある。
 #
 # 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of`・`run_without_neighbor_case`・
 # `run_past_capacity_rows_case`・`run_past_capacity_table_case`・`script_copy_with_neighbor_table_past_capacity_of` は、
 # `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
-#   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`script_copy_of`・
+#   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`run_with_case_root`・`script_copy_of`・
 #            `run_without_neighbor_case`・`run_past_capacity_rows_case`・`run_past_capacity_table_case`・
 #            `script_copy_with_neighbor_table_past_capacity_of` を使う表だけが要る
-#   work     標準出力・標準エラーを書く置き場のディレクトリ
+#   work     標準出力・標準エラーを書き、ケースごとの workspace を置くディレクトリ
 #   heading  検査が違反を報告するときの見出しの正規表現(`grep -E` に渡す)。判定を出す `decision_of` と、それを(直接か間接に)呼ぶ
 #            `run_case`・`run_unavailable_case`・`run_without_neighbor_case`・`run_past_capacity_rows_case`・
 #            `run_past_capacity_table_case`、違反の行を出す `violations_of`・`show_violation_lines` を使う表だけが要る
@@ -176,6 +177,33 @@ run_with_relative_root() {
 # $1 workspace の根
 run_in_root() {
   (cd "$1" && bash "$script")
+}
+
+# ケースの workspace(`$work/<workspace のディレクトリの名前>`)の infrastructure の crate のディレクトリを出す。
+#
+# $1 workspace のディレクトリの名前(`P1` など。報告に出すケース名とは別)
+infrastructure_dir_of() {
+  printf '%s/%s/crates/infrastructure' "$work" "$1"
+}
+
+# target をケースの workspace の下に置いて、コマンドを走らせる。
+#
+# $1 workspace のディレクトリの名前(`P1` など。報告に出すケース名とは別)
+# $2 以降 走らせるコマンド
+with_case_target() {
+  local workspace_name="$1"
+  shift
+  CARGO_TARGET_DIR="$work/$workspace_name/target" "$@"
+}
+
+# ケースの workspace の根を引数に渡して、検査を走らせる。
+#
+# $1 workspace のディレクトリの名前(`P1` など。報告に出すケース名とは別)
+# $2 以降 検査に渡す環境変数(`<名前>=<値>`。省くと何も足さない)
+run_with_case_root() {
+  local workspace_name="$1"
+  shift
+  with_case_target "$workspace_name" env "$@" bash "$script" "$work/$workspace_name"
 }
 
 # 検査のスクリプト(`script`)の写しを、同じディレクトリの、実体が通常のファイルの `*.sh`(検査が読み込む隣のファイルを含む)ごと置き

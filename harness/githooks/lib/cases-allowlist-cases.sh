@@ -2,7 +2,8 @@
 #
 # 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
 # ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)と、判定(`cases-allowlist.sh` の `decision_of`)が標準出力の空を
-# 0 バイトで読むかと、行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)の判定表。
+# 0 バイトで読むかと、行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)と、ケースごとの workspace での走らせ方
+# (`cases-allowlist.sh` の `run_with_case_root` など)の判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -55,6 +56,10 @@
 # 1 行目の全体を渡して `yes`。L2 は行頭を欠いた `理由 A`、L3 は行末を欠いた `検査できない: 理由`、L4 は 1 行目の `:` を
 # 正規表現で何にでも当たる `.` に変えた行を渡して、どれも `no`。L5 は U2・U3 と同じく、1 行でパイプの容量を超える理由の行を
 # here-string の一時ファイルに書けない状態(`with_unwritable_here_string`)で渡して `unverifiable`。
+#
+# W1〜W3 は、別の `CARGO_TARGET_DIR` を受け継いだ中で、ケースごとの workspace の関数を呼ぶ。W1 は `infrastructure_dir_of` の出すパス、
+# W2 は `with_case_target` が走らせたコマンドの `CARGO_TARGET_DIR`、W3 は `run_with_case_root` が `script` に渡す引数・渡した環境変数・
+# `CARGO_TARGET_DIR` を照らす。
 
 set -uo pipefail
 
@@ -266,5 +271,16 @@ copy_placed=no
 [ -f "$work/without-c/fake-check.sh" ] && copy_placed=yes
 report '1: placed=yes' "$status:$outcome placed=$copy_placed" \
   'N10 写しのディレクトリに移れても、除くファイルを消せなければ、写しを置いた後に、ケースを報告せずに 1 を返す'
+
+report "$work/w1/crates/infrastructure" "$(infrastructure_dir_of w1)" \
+  'W1 infrastructure_dir_of は、ケースの workspace の infrastructure の crate のディレクトリを出す'
+report "$work/w2/target:a b" \
+  "$(export CARGO_TARGET_DIR="$work/elsewhere"; with_case_target w2 bash -c 'echo "$CARGO_TARGET_DIR:$1"' bash 'a b')" \
+  'W2 with_case_target は、別の CARGO_TARGET_DIR を受け継いでも、ケースの workspace の target を渡してコマンドを走らせる'
+script="$work/printing-check.sh"
+place_program "$script" <<<'echo "$#:$1:${GIVEN-}:$CARGO_TARGET_DIR"' || exit 1
+report "1:$work/w3:x y:$work/w3/target 1:$work/w3::$work/w3/target" \
+  "$(export CARGO_TARGET_DIR="$work/elsewhere"; echo "$(run_with_case_root w3 GIVEN='x y') $(run_with_case_root w3)")" \
+  'W3 run_with_case_root は、ケースの workspace の根だけを引数に、渡した環境変数と target を付けて検査を走らせる'
 
 exit "$cases_failed"
