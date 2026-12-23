@@ -17,6 +17,7 @@
 # C21 は、空白で区切った引数の並びに `--local-env-vars` を含むなら、`GIT_INDEX_FILE` の 1 行を出してから 2 で落ち、それ以外は本物の
 # git に渡す偽の git(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を置いたディレクトリを PATH の先頭に足し、`GIT_DIR` に
 # C14 と同じ形の別のリポジトリ(`main` と `pr` を持ち、Red の印が無い)の `.git` を入れて、確かめ方を走らせる。
+# C22 は、C21 と同じ偽の git を PATH の先頭に足し、`git rev-parse --local-env-vars` が挙げる変数を 1 つも渡さずに確かめ方を走らせる。
 #
 # 偽の git を置いたディレクトリを PATH の先頭に足して拾い方を走らせるケースの、偽の git は次のとおり。どれも、空白で区切った
 # 引数の並びに次の綴りを含まなければ、本物の git に渡す。
@@ -462,6 +463,11 @@ start_repo_on_main_with_red_pr c21 fail pass
 report "exit=2 heading=確かめられない(消す git の環境変数の一覧を git から読めない) log=" \
   "$(PATH="$failing_local_env_vars_git_prefix$PATH" GIT_DIR="$work/c21-other/.git" check_summary_of main pr)" \
   "C21 消す git の環境変数の一覧を git から読めなければ、受け継いだ GIT_DIR のリポジトリの答えで通さずに、確かめられないで止まる"
+
+start_repo_on_main_with_red_pr c22 fail pass
+report "exit=2 heading=確かめられない(消す git の環境変数の一覧を git から読めない) log=" \
+  "$(PATH="$failing_local_env_vars_git_prefix$PATH" check_summary_of main pr)" \
+  "C22 GIT_DIR などを受け継いでいなくても、消す git の環境変数の一覧を git から読めなければ、確かめられないで止まる"
 
 # --- 受け継いだシェルの状態 ---
 
