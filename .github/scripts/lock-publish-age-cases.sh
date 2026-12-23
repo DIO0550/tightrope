@@ -38,7 +38,7 @@
 # G22〜G35 は、検出器と、それが読み込む lib が決められないとして止める枝のうち、ケースの無かった枝ごとに、その枝の理由の行の全体を
 # 照らす。コミットで足した [[package]] の一覧・確かめる crates.io の版の一覧を 1 行も読めない枝は、作れないので置かない。
 # git・comm・sort・awk の呼び出しを落とすケースは、偽物を PATH の先頭に足して検出器を走らせる(`run_detector_with_path_prefix`)。
-# 偽物は、G22・G25・G26・G29 は `cases-fixtures.sh` の `failing_program_path_prefix` が、G33 は
+# 偽物は、G22・G25・G26・G29・G66 は `cases-fixtures.sh` の `failing_program_path_prefix` が、G33 は
 # `comm_failing_after_first_path_prefix_of` が、G28・G30・G34 は `program_failing_on_matching_arguments_path_prefix_of` が置く。
 # G28・G30・G34 の偽物が落とす呼び出しは、引数を 1 つずつ見る関数で選ぶ。G28 は `has_committer_time_format`、G30 は
 # `is_field_separator_option`、G34 は `is_existing_file` で見る。
@@ -65,6 +65,36 @@
 # 頭から上書きしても後ろが残るようにする。G48 で手で残した行が残れば、決められない側のケースは、前の
 # ケースが残した理由の行を自分のものとして照らしうる。G49 の関数で走らせた標準エラーを読むケースは G49 のほかに無く、G49 が守るのは、
 # その関数の doc の約束(標準エラーは `$run_stderr` に残す)だけ。
+#
+# G56〜G61 は、Cargo は `fresh@1.0.0` を crates.io の版として読むが、Cargo が書き出す形ではない Cargo.lock を足す。見出しだけが
+# 違うものは表 HANDWRITTEN_HEADINGS(`番号|書き方|見出し`)が持つ。G61 のリンク先の名前を `#` で始めるのは、git が中身として出す
+# リンク先のパスがコメントの行の形になるように。G62 は G56〜G61 の対照で、ほかのケースが置かない、Cargo が書き出す
+# 行(`replace` と、冒頭に残す手書きのコメント)のある Cargo.lock を足す。
+#
+# G63〜G67 は、Cargo.lock を git から読む呼び出しを見る。G63 は、中身が `#lock.toml` の通常のファイルの Cargo.lock を、`#lock.toml` への
+# シンボリックリンクに変え(どちらも同じ blob で、種類だけが違う)、次のコミットで通常のファイルに戻す。戻すのは、head の種類だけを見ても
+# 気づけないように。G64 は、base から Cargo.lock がシンボリックリンクのまま、リンク先だけを変える。G65 は、Cargo.lock の blob を git の
+# オブジェクトの置き場から消す。G66 は git の `ls-tree` を偽物で落とし、G26 と同じく、落とすコミットの後にもう 1 つ積む。G67 は、Cargo.lock の
+# 無いサブディレクトリから検出器を呼ぶ。
+#
+# G68・G76・G77 は、`fresh@1.0.0` の値の 1 つを escape で書いて足し(Cargo は escape を解き、同じ crates.io の版と読む)、期間を経た
+# 後のコミットで直す。escape のまま別の版と読めば、後のコミットの時刻で見て通す。違いは表
+# ESCAPED_FIELDS(`番号|キー|escape で書く部分|escape`)が持つ。
+# G69・G70・G79 は、理由の行の前に出す、読めない所の行を照らす。G69 は、形でない行を 2 行置き、最初の行の番号が出ることを見る。
+# G79 は、読めない [[package]] の見出しの行の番号が出ることを見る。G80 は、G79 の標準エラーに行の番号を言う行が 1 行だけであることを
+# 見る。
+#
+# G71〜G75 は、Cargo が書き出す形の行を行の一部にだけ含む行で `fresh@1.0.0` を足す(Cargo は crates.io の版として読む)。G71 は見出しで、
+# 表 HANDWRITTEN_HEADINGS に置く。`[[patch.unused]]` の行と読めば、版を数えないまま通す。G72〜G75 は、複数行の文字列を開く行と閉じる行の
+# 終わりに形の行を置き、間に git の source の行を挟む。開く行と閉じる行を形の行と読めば、git の版と読んで通す。置く形の行は表
+# LINES_INSIDE_STRING(`番号|形の行`)が持つ。
+#
+# G78 は、読めない Cargo.lock が main に既にあるとき、Cargo.lock を変えない範囲を止めないことを見る。G81・G82 は、ほかのケースが置かない、
+# 実行権限の付いた Cargo.lock と `version = 3` の Cargo.lock を足し、読んで `fresh@1.0.0` を落とすことを見る。
+#
+# G83 は、`fresh@1.0.0` の source のホスト名を大文字で書いて足し(Cargo は同じ crates.io の版と読む)、期間を経た後のコミットで直す。
+# 足した綴りの版は head に無いので、head にある版の source だけを見れば、後のコミットの時刻で見て通す。G84 は G83 の対照で、main の
+# Cargo.lock にある別の registry の版を、main を取り込むマージで受け取る。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -1083,5 +1113,232 @@ printf '%s\n' "$earlier_stderr_line" >"$run_stderr" || exit 1
 stdout_summary_of_command finish_with_lines_after_stderr_line "$own_stderr_line" 0 "$handmade_count_line" >/dev/null
 report "$own_stderr_line" "$(paste -sd '|' - <"$run_stderr")" \
   'G49 前のケースが標準エラーのファイルに行を残していても、`stdout_summary_of_command` で走らせた後に残るのは、走らせたコマンドが標準エラーに出した行だけ'
+
+# --- Cargo が書き出す形でない Cargo.lock ---
+
+fresh_fields="$(printf 'name = "fresh"\nversion = "1.0.0"\nsource = "%s"\nchecksum = "%s"' "$crates_io_source" "$checksum")"
+
+# コミットの Cargo.lock を [[package]] として読めないときの理由の行を出す。
+#
+# $1 コミット
+unreadable_lock_reason_of() {
+  printf 'lock-publish-age: %s の Cargo.lock の [[package]] を読めない' "$(git rev-parse "$1")"
+}
+
+# Cargo.lock を、渡した版を並べた `#lock.toml` へのシンボリックリンクに置き換える。
+#
+# $@ 版(`write_lock` の $@)
+write_linked_lock() {
+  rm -f Cargo.lock || exit 1
+  write_lock "$@"
+  mv Cargo.lock '#lock.toml' || exit 1
+  ln -s '#lock.toml' Cargo.lock || exit 1
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r number spelling heading; do
+  [ -n "$heading" ] || continue
+  start_repo "handwritten-heading-$number"
+  printf '\n%s\n%s\n' "$heading" "$fresh_fields" >>Cargo.lock
+  commit_at "$added_at" "adds fresh under a handwritten heading"
+  report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+    "$number ${spelling}に書いた crates.io の版は、数えないまま通さずに exit 2"
+done <<'HANDWRITTEN_HEADINGS'
+G56|package の a を Unicode の escape で書いた見出し|[["p\u0061ckage"]]
+G57|[root] の見出し|[root]
+G71|[[package]] の後ろのコメントに [[patch.unused]] と書いた見出し|[[package]] # [[patch.unused]]
+HANDWRITTEN_HEADINGS
+report_cases_ran HANDWRITTEN_HEADINGS "$cases_before"
+
+start_repo g58
+printf 'version = 4\npackage = [{ name = "base", version = "1.0.0", source = "%s" }, { name = "fresh", version = "1.0.0", source = "%s" }]\n' \
+  "$crates_io_source" "$crates_io_source" >Cargo.lock
+commit_at "$added_at" "rewrites the lock as an inline array with fresh"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G58 [[package]] をインラインの配列 package = [{ ... }] で書いた crates.io の版は、数えないまま通さずに exit 2"
+
+start_repo g59
+printf '\xef\xbb\xbf[[package]]\n%s\n\n[[package]]\nname = "base"\nversion = "1.0.0"\nsource = "%s"\nchecksum = "%s"\n' \
+  "$fresh_fields" "$crates_io_source" "$checksum" >Cargo.lock
+commit_at "$added_at" "adds fresh under the first heading after a BOM"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G59 BOM のすぐ後の [[package]] に書いた crates.io の版は、数えないまま通さずに exit 2"
+
+start_repo g60
+printf '\n[[package]]\n%s\nnote = """\nsource = "git+https://github.com/example/fresh#%s"\n"""\n' \
+  "$fresh_fields" "${checksum:0:40}" >>Cargo.lock
+commit_at "$added_at" "adds fresh with a git source inside a multi-line string"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G60 [[package]] の複数行の文字列の中に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2"
+
+start_repo g61
+write_linked_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "replaces the lock with a symbolic link"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G61 Cargo.lock を # で始まる名前の lock へのシンボリックリンクにすれば、リンク先の版を数えないまま通さずに exit 2"
+
+start_repo g62
+write_lock base@1.0.0 fresh@1.0.0@path fresh@1.0.0
+printf 'replace = "fresh 1.0.0"\n' >>Cargo.lock
+lock_with_comment="$(sed '2a # 手書きのコメント' Cargo.lock)" || exit 1
+printf '%s\n' "$lock_with_comment" >Cargo.lock
+commit_at "$added_at" "adds a replaced fresh and a top comment"
+report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G62 replace の行と冒頭の手書きのコメントのある lock は、Cargo が書き出す形として読み、期間を経ていない fresh を落とす(G56〜G61 の対照)"
+
+# --- Cargo.lock を git から読む呼び出し ---
+
+start_repo g63
+printf '#lock.toml' >Cargo.lock
+commit_at "$added_at" "replaces the lock with a file holding a path"
+write_linked_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "turns the lock into a symbolic link of the same blob"
+rm Cargo.lock || exit 1
+printf '#lock.toml' >Cargo.lock
+commit_at "$next_day" "turns the lock back into a file of the same blob"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr~1)" "$index" "$fourteen_days" main pr)" \
+  "G63 範囲の途中のコミットが Cargo.lock を同じ blob のままシンボリックリンクに変えれば、変わっていないと読んで通さずに exit 2"
+
+start_repo g64
+write_linked_lock base@1.0.0
+commit_at "$based_at" "links the lock on base"
+git branch -q -f main pr || exit 1
+write_linked_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh behind the link"
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G64 base から Cargo.lock がシンボリックリンクなら、リンク先だけに足した版を数えないまま通さずに exit 2"
+
+start_repo g65
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh"
+lock_blob="$(git rev-parse pr:Cargo.lock)" || exit 1
+rm -f -- ".git/objects/${lock_blob:0:2}/${lock_blob:2}" || exit 1
+! git cat-file -e "$lock_blob" 2>/dev/null || exit 1
+report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+  "G65 Cargo.lock の blob が git のオブジェクトの置き場に無ければ、Cargo.lock が無いと読んで通さずに exit 2"
+
+start_repo g66
+write_lock base@1.0.0 old@1.0.0
+commit_at "$added_at" "adds old"
+write_lock a@1.0.0 base@1.0.0 old@1.0.0
+commit_at "$next_day" "adds a"
+ls_tree_failing_path="$(failing_program_path_prefix "$work/fakes/g66" git ls-tree)" || exit 1
+report "broken reason=yes" "$(undecidable_summary_of_command "$(unreadable_lock_reason_of pr~1)" \
+  run_detector_with_path_prefix "$ls_tree_failing_path" "$index" "$fourteen_days" main pr)" \
+  "G66 コミットの木の Cargo.lock の行を git から読めなければ、Cargo.lock が無いと読んで通さずに exit 2"
+
+start_repo g67
+mkdir sub || exit 1
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "adds fresh"
+report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(cd sub && summary_of "$index" "$fourteen_days" main pr)" \
+  "G67 Cargo.lock の無いサブディレクトリから呼んでも、ルートの Cargo.lock を読み、期間を経ていない fresh を落とす"
+
+# --- 値の escape と、読めない所の行 ---
+
+cases_before=$cases_reported
+while IFS='|' read -r number key plain_part escaped_part; do
+  [ -n "$escaped_part" ] || continue
+  start_repo "escaped-field-$number"
+  printf '\n[[package]]\n%s\n' "${fresh_fields/"$plain_part"/"$escaped_part"}" >>Cargo.lock
+  commit_at "$added_at" "adds fresh with an escaped $key"
+  write_lock base@1.0.0 fresh@1.0.0
+  commit_at "$later" "unescapes the $key"
+  report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr~1)" "$index" "$fourteen_days" main pr)" \
+    "$number $key を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2"
+done <<'ESCAPED_FIELDS'
+G68|name|"fresh"|"fre\u0073h"
+G76|version|"1.0.0"|"1.0\u002e0"
+G77|source|crates.io-index|crates.io\u002dindex
+ESCAPED_FIELDS
+report_cases_ran ESCAPED_FIELDS "$cases_before"
+
+start_repo g69
+printf '\n[root]\n%s\nnote = "x"\n' "$fresh_fields" >>Cargo.lock
+commit_at "$added_at" "adds two lines Cargo does not write"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の 11 行目が Cargo の書き出す形でない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G69 Cargo が書き出す形でない行が 2 行ある Cargo.lock は、最初の行の番号を出して exit 2"
+
+start_repo g70
+write_linked_lock base@1.0.0 fresh@1.0.0
+commit_at "$added_at" "replaces the lock with a symbolic link"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock が通常のファイルでない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G70 Cargo.lock がシンボリックリンクなら、通常のファイルでないことを出して exit 2"
+
+# --- 形の行を行の一部にだけ含む行と、止めない側 ---
+
+cases_before=$cases_reported
+while IFS='|' read -r number written_line; do
+  [ -n "$written_line" ] || continue
+  start_repo "line-inside-string-$number"
+  printf '\n[[package]]\n%s\nnote = """%s\nsource = "git+https://github.com/example/fresh#%s"\n""" # %s\n' \
+    "$fresh_fields" "$written_line" "${checksum:0:40}" "$written_line" >>Cargo.lock
+  commit_at "$added_at" "adds fresh with a git source between lines ending like Cargo's"
+  report "broken reason=yes" "$(undecidable_summary_of "$(unreadable_lock_reason_of pr)" "$index" "$fourteen_days" main pr)" \
+    "$number 複数行の文字列を開く行と閉じる行が「${written_line}」で終わり、間に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2"
+done <<'LINES_INSIDE_STRING'
+G72|checksum = "x"
+G73| "x",
+G74|version = 4
+G75|#
+LINES_INSIDE_STRING
+report_cases_ran LINES_INSIDE_STRING "$cases_before"
+
+start_repo g78
+printf '\n[metadata]\n' >>Cargo.lock
+commit_at "$based_at" "adds a table the detector does not read on base"
+git branch -q -f main pr || exit 1
+note_at "$added_at" "note on pr"
+report "pass commits=1 checked=0 denied=" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G78 読めない Cargo.lock が main に既にあっても、Cargo.lock を変えない PR は止めずに通す"
+
+start_repo g79
+write_lock base@1.0.0 noversion@ old@1.0.0
+commit_at "$added_at" "adds noversion and old"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: $(git rev-parse pr) の Cargo.lock の 11 行目の [[package]] の name か version を読めない" \
+  "$index" "$fourteen_days" main pr)" \
+  "G79 version の無い [[package]] の後ろに別の [[package]] が続く Cargo.lock は、version の無いほうの見出しの行の番号を出して exit 2"
+numbered_lines="$(selected_line_count_of 行目 "$run_stderr")" || numbered_lines=数えられない
+report 1 "$numbered_lines" \
+  "G80 G79 の標準エラーで、読めない所の行の番号を言う行は 1 行だけ"
+
+start_repo g81
+write_lock base@1.0.0 fresh@1.0.0
+chmod +x Cargo.lock || exit 1
+commit_at "$added_at" "adds fresh to an executable lock"
+report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G81 実行権限の付いた Cargo.lock は通常のファイルとして読み、期間を経ていない fresh を落とす"
+
+start_repo g82
+write_lock base@1.0.0 fresh@1.0.0
+version_3_lock="$(sed 's/^version = 4$/version = 3/' Cargo.lock)" || exit 1
+printf '%s\n' "$version_3_lock" >Cargo.lock
+commit_at "$added_at" "adds fresh to a version 3 lock"
+report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G82 version = 3 の Cargo.lock も読み、期間を経ていない fresh を落とす"
+
+# --- head に残っていない版の source ---
+
+start_repo g83
+printf '\n[[package]]\n%s\n' "${fresh_fields/github.com/GITHUB.COM}" >>Cargo.lock
+commit_at "$added_at" "adds fresh with an upper-case host"
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$later" "lowers the host"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: fresh 1.0.0 の source 'registry+https://GITHUB.COM/rust-lang/crates.io-index' は crates.io 以外の registry で、公開の時刻を読む先が無い" \
+  "$index" "$fourteen_days" main pr)" \
+  "G83 source のホスト名を大文字で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2"
+
+start_repo g84
+git checkout -q main || exit 1
+write_lock base@1.0.0 other@1.0.0@other
+commit_at "$added_at" "main adds other"
+git checkout -q pr || exit 1
+merge_at "$next_day" main base@1.0.0 other@1.0.0@other
+write_lock base@1.0.0 old@1.0.0 other@1.0.0@other
+commit_at "$later" "adds old"
+report "pass commits=2 checked=1 denied=" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G84 main にある crates.io 以外の registry の版を、main を取り込むマージで受け取っても止めず、足した old だけを確かめて通す(G83 の対照)"
 
 exit "$cases_failed"

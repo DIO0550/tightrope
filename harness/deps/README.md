@@ -136,10 +136,23 @@ bash .github/scripts/lock-publish-age-cases-cases.sh        # 判定表の判定
   甘くならない。何をどう確かめるかは `lock-publish-age.sh` の冒頭
 - **解決した時刻は残らないので、committer の時刻は甘い側に寄る。** 期間内の版を足したコミットを、公開から期間を
   経た後に rebase して時刻を新しくすると通る
+- **`Cargo.lock` に Cargo が書き出す形でない行があれば止まる**（別の書き方で手書きした行・コンフリクトの跡・
+  CRLF など）。止めた最初の行の番号が標準エラーに出る。シンボリックリンクでも止まる。範囲の途中のコミットの
+  lock も読むので、直すのはその行を入れたコミット。Cargo が読める lock なら、
+  `bash harness/deps/resolve.sh update --workspace` で Cargo の形に書き直せる。次は書き直されないので手で直す
+  - シンボリックリンク: 通常のファイルに置き直す（リンク先だけが書き直される）
+  - `[metadata]`: 消す（Cargo が残す）
+  - CRLF だけの違い: LF に直す
+- **範囲で足した版の source が、Cargo の書き出す crates.io の綴り・git・path のどれでもなければ止まる。** crates.io 以外の
+  registry と、ホスト名を大文字にしたような crates.io の別の綴りが当たる。後のコミットで消しても書き換えても止まるので、
+  直すのはその版を足したコミット。main の lock に既にある版では止まらない
+- **読めない lock が main に入った後は、それを直す PR も 1 回は止まる**（直すコミットの親の lock も読むため）
+- **Cargo 自身が書いた行で止まるなら、`lock-publish-age.sh` の `packages_of` が受け付ける形に足す**
 - **main への直接 push は見ない。** 走るのは PR だけ
 - **判定は PR 自身の設定・スクリプト・コミットで行う。** 期間を縮める・スクリプトを変える・committer の時刻を
-  未来にする、のどれでも通せるので、それらを変えた PR は人が差分を見る。下限を下げる差分も人が見る差分に出る
-  （下げ方は `cargo-config-keys.sh` の冒頭）
+  未来にする・`.gitattributes` で `Cargo.lock` を取り出すときの文字コードを変える（検査が読む中身と Cargo が読む
+  中身が違ってくる）、のどれでも通せるので、それらを変えた PR は人が差分を見る。下限を下げる差分も人が見る差分に
+  出る（下げ方は `cargo-config-keys.sh` の冒頭）
 
 ## 前提として引き受けること
 
