@@ -201,6 +201,9 @@
 #   直下を消そうとしたのは 1 回。台本とケース名の trap は `@trap@` と書いて `spelled_out` で戻す。この判定表が SIGINT を
 #   無視したまま起こされた(`is_started_ignoring_interrupts`)なら、偽の `rm` の SIGINT が届かないので飛ばす。偽の `rm` が
 #   SIGINT を届けていることは `exit-trap-cases.sh` の C1 が見る
+# - H8・H9: TMPDIR にファイルを置いてから、TMPDIR を改名して同じ名前の通常のファイルを置くスクリプト(H8)・TMPDIR を改名するだけの
+#   スクリプト(H9)を `interrupted_cleanup_answer_of` で走らせる(`cleanup_answer_of_lines`)と、残ったものを `数えられない` と答える。
+#   どちらのスクリプトも `rm` を呼ばず 0 で終わる。SIGINT は送られないので、この判定表が SIGINT を無視したまま起こされても飛ばさない
 # - Y1・Y2: `renamed_wrap_target_of` は同じディレクトリの `wrapped-<ファイル名>` を、`moved_wrap_target_of` は検出器の
 #   ディレクトリの親の下の `wrapped/<ファイル名>` を、根からのパスで出す
 # - Y3・Y4: `place_renamed_wrapper` は、検出器を中身のまま `wrapped-<ファイル名>` へ改名し、元の位置に `#!/usr/bin/env bash` と
@@ -1589,6 +1592,26 @@ SCRIPT
   report "終了コード=3 残り=0 片付けの rm=1" \
     "$(interrupted_cleanup_answer_of "$work/exit-trap/exits-3.sh" "$work/exit-trap/h3" "$here/cases-fixtures.sh")" "$h3_label"
 fi
+
+
+# 中断したスクリプトが TMPDIR に残したものを数える
+
+# 置き場に、渡した行のスクリプト `script.sh` を置き、`<置き場>/run` を置き場に `interrupted_cleanup_answer_of` で走らせた答えを出す。
+# スクリプトを置けなければ、何も出さずに 1 を返す。
+#
+# $1 置き場(無ければ作る)
+# $2 スクリプトのシェバンの次からの行
+cleanup_answer_of_lines() {
+  place_program "$1/script.sh" <<<"$2" || return 1
+  interrupted_cleanup_answer_of "$1/script.sh" "$1/run" 2>/dev/null
+}
+
+report '終了コード=0 残り=数えられない 片付けの rm=0' \
+  "$(cleanup_answer_of_lines "$work/tmpdir-replaced" ': >"$TMPDIR/left" && mv -- "$TMPDIR" "$TMPDIR.moved" && : >"$TMPDIR"')" \
+  "H8 interrupted_cleanup_answer_of は、TMPDIR にファイルを残したスクリプトが TMPDIR を通常のファイルに置き換えたら、残ったものを数えられないと答える"
+report '終了コード=0 残り=数えられない 片付けの rm=0' \
+  "$(cleanup_answer_of_lines "$work/tmpdir-gone" ': >"$TMPDIR/left" && mv -- "$TMPDIR" "$TMPDIR.moved"')" \
+  "H9 interrupted_cleanup_answer_of は、スクリプトの後に TMPDIR が無ければ、残ったものを数えられないと答える"
 
 
 # 検出器を包む・包みが走らせる位置に偽の検出器を置く
