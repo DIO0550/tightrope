@@ -2016,7 +2016,7 @@ run_without_neighbor_case cargo-metadata.sh \
 place_tree_b || exit 1
 printf '%s\n' '' "[target.'cfg(unix)'.build-dependencies]" 'app = { package = "application", path = "../application" }' \
   >>"$tree/crates/domain/Cargo.toml" || exit 1
-run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります' \
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります\(app\)$' \
   'E69 target 付きの build-dependencies の依存の別名があれば検査できない' run_with_root "$tree"
 
 place_tree_b || exit 1
@@ -2052,6 +2052,32 @@ else
   run_unavailable_case "^$(literal_ere_of "folder-deps: $tree/Cargo.toml の cargo metadata から作ったメンバーの行を 1 つも読めません")\$" \
     "$unreadable_member_label" run_with_unwritable_temp_files env PATH="$work/repeating-jq-bin:$PATH" bash "$script" "$tree"
 fi
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' 'path = "src/policy.rs"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*/crates/domain/Cargo\.toml の \[lib\] に path = があります\(.*/crates/domain/src/policy\.rs は crate の本体の決まった場所ではありません\)$' \
+  'E74 [lib] の path = が src の中の決まった場所でないファイル(src/policy.rs)を指していれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[[bin]]' 'name = "x"' 'path = "src/policy.rs"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*/crates/domain/Cargo\.toml の \[bin\] に path = があります\(.*/crates/domain/src/policy\.rs は crate の本体の決まった場所ではありません\)$' \
+  'E75 [[bin]] の path = が src の中の決まった場所でないファイル(src/policy.rs)を指していれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_member "$tree/crates/app" app || exit 1
+printf '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/app"]\nresolver = "3"\n' >"$tree/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*/crates/app/Cargo\.toml が workspace のメンバーではありません$' \
+  'E76 workspace のメンバーから外れた crate の名前(app)がメンバーの名前(application)の頭と同じでも検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '%s\n' '' '[lib]' 'path = "src/lib_rs"' >>"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*/crates/domain/Cargo\.toml の \[lib\] に path = があります\(.*/crates/domain/src/lib_rs は crate の本体の決まった場所ではありません\)$' \
+  'E77 [lib] の path = が .rs の . を別の字にしたファイル(src/lib_rs)を指していれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[package]\nname = "dom"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*/crates/domain/Cargo\.toml の \[package\] の name\(dom\)がディレクトリ名\(domain\)と違います$' \
+  'E78 [package] の name がディレクトリ名と違えば、両方の名前を出して検査できない' run_with_root "$tree"
 
 # 見ない形
 
