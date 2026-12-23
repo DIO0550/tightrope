@@ -35,7 +35,8 @@
 # `place_wrapper_copy_over_fake_detector_with_added_lines` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
 # `wrapper_with_arguments_summary_of`(`wrapper_with_whole_stdout_summary_of` に、期待の標準出力の先頭の行を足して
-# 委ねる)と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
+# 委ねる)と、写しに置いた包みを引数付きで照らしたかのケースを報告する `report_argued_wrapper_cases` と、包む先の標準エラーと終了コードを
+# 受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
 # `intercepting_program_path_prefix_in` と、書けるファイルの大きさを限ってコマンドを走らせる `run_with_file_size_limit` と、
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
@@ -269,6 +270,23 @@
 # - Y24・Y25: `wrapper_with_whole_stdout_summary_of` に、期待の標準出力の全体として空文字列を、期待の標準エラーに Y17 と同じ行を
 #   渡す。標準出力へ何も出さない包みは、どちらも `same=yes`(Y24)。偽の検出器の標準出力をそのまま漏らす包み(Y17 と同じ包み)は、
 #   標準出力だけが `same=no`(Y25)
+# - Y26〜Y36・Y38・Y39: `report_argued_wrapper_cases` に、`place_moved_wrappers` で 2 つの包みを置いた写し `moved`・`place_renamed_wrapper` で
+#   包みを置いた写し `renamed`・包みを置かない写し `bare` の置き場と、`bare` に理由を付けた表を渡す(`argued_wrapper_answer_of`)。置いた包みを
+#   すべて引数付きで照らしてあれば NG の行を出さない(Y26)。ほかは、NG の行がその写しか包みの 1 行だけになる: 照らしていない包み
+#   (Y27 は 2 つの位置の片方、Y28 は改名した形)・包みが消えていて照らせなかった包み(Y29)・照らした記録がディレクトリで読めない写しの
+#   包み(Y38)・表に無い包みの無い写し(Y30)・包みを置いた記録が空のファイルの、表に無い写し(Y39)・理由の空の行(Y31)・
+#   包みのある写しの行(Y32)・写しの無い行(Y33)・表に 2 行ある写し(Y36)。包みを置いた記録を読めなければ、読めないことが NG の行に
+#   なる。写しが 1 つも無い置き場(Y34。ほかの NG の行は照らさない)も、2 つの写しの記録のうち `moved` のものだけがディレクトリで読めない置き場
+#   (Y35。NG の行はその 1 行だけ)もそうなる
+# - Y37: 包みを置いた記録を書く位置がディレクトリで書けなければ、`place_renamed_wrapper` と `place_moved_wrappers` は 1 を返す
+# - Y40: 包みを引数付きで照らした記録を書く位置がディレクトリで書けなければ、`wrapper_with_arguments_summary_of` は、Y17 と同じ包みでも、
+#   標準出力へ何も出さずに 1 を返す
+# - Y41: PATH の先頭に失敗する `mkdir`(`failing_program_path_prefix`)を足して、検出器を改名した後に包みを置けなくすると、
+#   `place_renamed_wrapper` は標準出力へ何も出さずに 1 を返し、元の位置には何も置かない。包みを置いた後に記録しない
+#   `place_renamed_wrapper` でも通る対照で、包みを置けなかったことを、続く記録の成功が隠さないことを見る
+# - Y42・Y43: `report_argued_wrapper_cases` に、Y26 と同じ 3 つの写しに名前が `.` で始まる写しを足した置き場と、Y26 と同じ表を渡す
+#   (`argued_wrapper_answer_of`)。`place_renamed_wrapper` で包みを置いた `.argued` と `.unargued` のうち、引数付きで照らしていない
+#   `.unargued` の包みだけが NG になり(Y42)、包みを置いた記録の無い、表に無い写し `.unlisted` だけが NG になる(Y43)
 # - U1〜U5: `failing_program_path_prefix_in` に、引数の数と引数を 1 行ずつ標準出力へ出し、標準入力を写して 5 で終わる `tool` を PATH の
 #   先頭に置いて渡す。置くディレクトリの後ろに `:` を付けた値を出して 0 で終わる(U1。一時ディレクトリの頭を除いて照らす)。綴り `b* c` を
 #   渡して置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる(U2)。
@@ -1808,7 +1826,7 @@ place_moved_wrappers "$wrapping/moved-without-lib" .github/scripts/first.sh <<<'
 report 1 "$moved_without_lib_status" \
   "Y6 place_moved_wrappers は、検出器のディレクトリに lib/ が無ければ 1 を返す(Y5 が対照)"
 
-# 偽の検出器(Y7・Y8・Y10〜Y12・Y15・Y17〜Y21・Y24・Y25)が標準エラーへ出す行。末尾を空行にする。
+# 偽の検出器(Y7・Y8・Y10〜Y12・Y15・Y17〜Y21・Y24・Y25・Y40)が標準エラーへ出す行。末尾を空行にする。
 fake_detector_lines=(
   '偽の検出器: 決められない'
   '  字下げした行'
@@ -1993,6 +2011,157 @@ unadded_lines_status=0
 ) 2>/dev/null || unadded_lines_status=$?
 report 1 "$unadded_lines_status" \
   "Y23 place_wrapper_copy_over_argument_printing_fake_detector は、偽の検出器を置いた後に tail が失敗して行を足せなければ 1 を返す(Y22 の 1 回目が対照)"
+
+# 置き場の直下に、`run_in_parallel_per_tree` が走らせたのと同じ形(`<写し>.out` を持つ)の写しを 3 つ置く。写しは、
+# `place_moved_wrappers` で `first.sh`・`second.sh` を包んだ `moved`・`place_renamed_wrapper` で `first.sh` を包んだ `renamed`・包みを
+# 置かない `bare`。置けなければ 1 を返す。
+#
+# $1 置き場(無いディレクトリ)
+place_moved_renamed_bare_copies() {
+  local dir="$1"
+  place_file_under "$dir/moved" .github/scripts/first.sh <<<: || return 1
+  place_file_under "$dir/moved" .github/scripts/second.sh <<<: || return 1
+  place_file_under "$dir/moved" .github/scripts/lib/any.sh <<<: || return 1
+  place_file_under "$dir/renamed" .github/scripts/first.sh <<<: || return 1
+  mkdir -p "$dir/bare" || return 1
+  : >"$dir/moved.out" >"$dir/renamed.out" >"$dir/bare.out" || return 1
+  place_moved_wrappers "$dir/moved" .github/scripts/first.sh .github/scripts/second.sh <<<: || return 1
+  place_renamed_wrapper "$dir/renamed" .github/scripts/first.sh <<<:
+}
+
+# `place_moved_renamed_bare_copies` で置いた包みのうち渡したものを、`wrapper_with_arguments_summary_of` で引数付きで照らす。照らした
+# 答えは捨てる。照らせない包みがあっても、残りを照らして 0 を返す。
+#
+# $1   置き場
+# $2.. 照らす包み(`<写し>/<ファイル名>`)
+run_wrappers_with_arguments() {
+  local dir="$1" wrapper copy target_of
+  shift
+  for wrapper in "$@"; do
+    copy="${wrapper%%/*}" target_of=moved_wrap_target_of
+    [ "$copy" = moved ] || target_of=renamed_wrap_target_of
+    wrapper_with_arguments_summary_of "$target_of" "$dir/$copy" "$dir/argued-$copy-${wrapper#*/}" ".github/scripts/${wrapper#*/}" 0 '' '' >/dev/null
+  done
+  return 0
+}
+
+# `report_argued_wrapper_cases` をサブシェルで走らせ、`終了コード <n>・ok <ok の行の数>・NG <NG の行の、ケース名の頭(空白まで)を , で
+# つないだもの>` を出す。ok の行を数えられなければ `ok 数えられない`、NG の行が無ければ `NG 無し`。
+#
+# $1 写しの置き場のディレクトリ
+# $2 包みを置かない写しの表
+argued_wrapper_answer_of() {
+  local output status=0 ok_lines ng_labels
+  output="$(report_argued_wrapper_cases "$1" "$2" 2>/dev/null)" || status=$?
+  ok_lines="$(selected_line_count_of '^ok ' <<<"$output")" || ok_lines=数えられない
+  ng_labels="$(sed -nE 's/^NG   (expected=[^ ]* got=[^ ]*  )?([^ ]+) .*/\2/p' <<<"$output" | paste -sd , -)"
+  printf '終了コード %s・ok %s・NG %s\n' "$status" "$ok_lines" "${ng_labels:-無し}"
+}
+
+all_argued=(moved/first.sh moved/second.sh renamed/first.sh)
+bare_row='bare|写したまま走らせる'
+place_moved_renamed_bare_copies "$wrapping/all-argued" || exit 1
+run_wrappers_with_arguments "$wrapping/all-argued" "${all_argued[@]}"
+report '終了コード 0・ok 10・NG 無し' "$(argued_wrapper_answer_of "$wrapping/all-argued" "$bare_row")" \
+  "Y26 report_argued_wrapper_cases は、置いた包みをすべて引数付きで照らし、包みを置かない写しに理由があれば、NG の行を出さない"
+place_moved_renamed_bare_copies "$wrapping/second-unargued" || exit 1
+run_wrappers_with_arguments "$wrapping/second-unargued" moved/first.sh renamed/first.sh
+report '終了コード 0・ok 9・NG T:moved/.github/scripts/second.sh' "$(argued_wrapper_answer_of "$wrapping/second-unargued" "$bare_row")" \
+  "Y27 report_argued_wrapper_cases は、place_moved_wrappers で置いた 2 つの包みの片方だけを照らしていなければ、その包みを NG にする(Y26 が対照)"
+place_moved_renamed_bare_copies "$wrapping/renamed-unargued" || exit 1
+run_wrappers_with_arguments "$wrapping/renamed-unargued" moved/first.sh moved/second.sh
+report '終了コード 0・ok 9・NG T:renamed/.github/scripts/first.sh' "$(argued_wrapper_answer_of "$wrapping/renamed-unargued" "$bare_row")" \
+  "Y28 report_argued_wrapper_cases は、place_renamed_wrapper で置いた包みを照らしていなければ、同じファイル名の包みを別の写しで照らしていても、NG にする(Y26 が対照)"
+place_moved_renamed_bare_copies "$wrapping/wrapper-gone" || exit 1
+run_wrappers_with_arguments "$wrapping/wrapper-gone" moved/first.sh moved/second.sh
+rm -- "$wrapping/wrapper-gone/renamed/.github/scripts/first.sh" || exit 1
+run_wrappers_with_arguments "$wrapping/wrapper-gone" renamed/first.sh 2>/dev/null
+report '終了コード 0・ok 9・NG T:renamed/.github/scripts/first.sh' "$(argued_wrapper_answer_of "$wrapping/wrapper-gone" "$bare_row")" \
+  "Y29 report_argued_wrapper_cases は、置いた後に消えて引数付きで走らせられなかった包みを、照らした包みに数えない(Y26 が対照)"
+place_moved_renamed_bare_copies "$wrapping/unlisted-copy" || exit 1
+run_wrappers_with_arguments "$wrapping/unlisted-copy" "${all_argued[@]}"
+: >"$wrapping/unlisted-copy/unlisted.out" || exit 1
+report '終了コード 0・ok 10・NG C:unlisted' "$(argued_wrapper_answer_of "$wrapping/unlisted-copy" "$bare_row")" \
+  "Y30 report_argued_wrapper_cases は、包みを置いた記録の無い写しが包みを置かない写しの表に無ければ、その写しを NG にする(Y26 が対照)"
+report '終了コード 0・ok 9・NG X:bare' "$(argued_wrapper_answer_of "$wrapping/all-argued" 'bare|')" \
+  "Y31 report_argued_wrapper_cases は、包みを置かない写しの表の行の理由が空なら、その行を NG にする(Y26 が対照)"
+report '終了コード 0・ok 11・NG T:renamed' "$(argued_wrapper_answer_of "$wrapping/all-argued" "$bare_row"$'\n''renamed|包みを置いてある')" \
+  "Y32 report_argued_wrapper_cases は、包みを置いた写しが包みを置かない写しの表にあれば、その行を NG にする(Y26 が対照)"
+report '終了コード 0・ok 11・NG T:gone' "$(argued_wrapper_answer_of "$wrapping/all-argued" "$bare_row"$'\n''gone|写しごと消した')" \
+  "Y33 report_argued_wrapper_cases は、写しの無い行が包みを置かない写しの表にあれば、その行を NG にする(Y26 が対照)"
+mkdir -p "$wrapping/no-copies" || exit 1
+unreadable_record_label='T:包みを置いた記録を読めない'
+no_copies_answer="$(argued_wrapper_answer_of "$wrapping/no-copies" "$bare_row")"
+[[ ",${no_copies_answer##*・NG }," == *",$unreadable_record_label,"* ]] && no_copies_answer="NG の行に $unreadable_record_label がある"
+report "NG の行に $unreadable_record_label がある" "$no_copies_answer" \
+  "Y34 report_argued_wrapper_cases は、写しが 1 つも無い置き場では、照らすものが無いとして通さず、包みを置いた記録を読めないことを NG にする"
+place_moved_renamed_bare_copies "$wrapping/unreadable-record" || exit 1
+run_wrappers_with_arguments "$wrapping/unreadable-record" "${all_argued[@]}"
+rm -f -- "$wrapping/unreadable-record/moved.placed-wrappers" || exit 1
+mkdir "$wrapping/unreadable-record/moved.placed-wrappers" || exit 1
+report "終了コード 0・ok 8・NG $unreadable_record_label" "$(argued_wrapper_answer_of "$wrapping/unreadable-record" "$bare_row")" \
+  "Y35 report_argued_wrapper_cases は、写しの 1 つの包みを置いた記録を読めなければ、読めた記録の包みだけを照らして通さず、記録を読めないことを NG にする(Y26 が対照)"
+report '終了コード 0・ok 11・NG C:bare' "$(argued_wrapper_answer_of "$wrapping/all-argued" "$bare_row"$'\n''bare|理由を 2 回書いた')" \
+  "Y36 report_argued_wrapper_cases は、包みを置かない写しの表に同じ写しの行が 2 行あれば、その写しを NG にする(Y26 が対照)"
+
+for copy in renamed moved; do
+  place_file_under "$wrapping/unwritable-record/$copy" .github/scripts/first.sh <<<: || exit 1
+  place_file_under "$wrapping/unwritable-record/$copy" .github/scripts/lib/any.sh <<<: || exit 1
+  mkdir "$wrapping/unwritable-record/$copy.placed-wrappers" || exit 1
+done
+unrecorded_renamed_status=0
+place_renamed_wrapper "$wrapping/unwritable-record/renamed" .github/scripts/first.sh <<<: 2>/dev/null || unrecorded_renamed_status=$?
+unrecorded_moved_status=0
+place_moved_wrappers "$wrapping/unwritable-record/moved" .github/scripts/first.sh <<<: 2>/dev/null || unrecorded_moved_status=$?
+report '改名する補助 1・移す補助 1' "改名する補助 $unrecorded_renamed_status・移す補助 $unrecorded_moved_status" \
+  "Y37 place_renamed_wrapper と place_moved_wrappers は、包みを置いた記録を書けなければ 1 を返す(Y3・Y5 が対照)"
+
+place_moved_renamed_bare_copies "$wrapping/unreadable-argued-record" || exit 1
+run_wrappers_with_arguments "$wrapping/unreadable-argued-record" "${all_argued[@]}"
+rm -f -- "$wrapping/unreadable-argued-record/renamed.argued-wrappers" || exit 1
+mkdir "$wrapping/unreadable-argued-record/renamed.argued-wrappers" || exit 1
+report '終了コード 0・ok 9・NG T:renamed/.github/scripts/first.sh' "$(argued_wrapper_answer_of "$wrapping/unreadable-argued-record" "$bare_row")" \
+  "Y38 report_argued_wrapper_cases は、写しの 1 つの、包みを引数付きで照らした記録を読めなければ、その写しの包みを NG にする(Y26 が対照)"
+
+place_moved_renamed_bare_copies "$wrapping/empty-record" || exit 1
+run_wrappers_with_arguments "$wrapping/empty-record" "${all_argued[@]}"
+: >"$wrapping/empty-record/emptied.out" >"$wrapping/empty-record/emptied.placed-wrappers" || exit 1
+report '終了コード 0・ok 10・NG C:emptied' "$(argued_wrapper_answer_of "$wrapping/empty-record" "$bare_row")" \
+  "Y39 report_argued_wrapper_cases は、包みを置いた記録が空のファイルの写しを、包みを置いた写しに数えず、包みを置かない写しの表に無ければ NG にする(Y26 が対照)"
+
+place_errors_printing_wrapper "$wrapping/unwritable-argued-record" 'printf '"'"'%s'"'"' "$errors"' || exit 1
+mkdir "$wrapping/unwritable-argued-record.argued-wrappers" || exit 1
+unrecorded_argued_status=0
+unrecorded_argued_summary="$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/unwritable-argued-record" "$wrapping/argued-unwritable-argued-record" \
+  .github/scripts/wrapper.sh 3 '' "$argued_fake_text" "${argued_fake_lines[@]}" 2>/dev/null)" || unrecorded_argued_status=$?
+report '終了コード 1・出したもの ' "終了コード $unrecorded_argued_status・出したもの $unrecorded_argued_summary" \
+  "Y40 wrapper_with_arguments_summary_of は、包みを引数付きで照らした記録を書けなければ、標準出力へ何も出さずに 1 を返す(Y17 が対照)"
+
+place_file_under "$wrapping/renamed-unplaced" .github/scripts/first.sh <<<'検出器' || exit 1
+failing_mkdir_prefix="$(failing_program_path_prefix "$wrapping" mkdir)" || exit 1
+unplaced_status=0
+unplaced_output="$(PATH="$failing_mkdir_prefix$PATH" && place_renamed_wrapper "$wrapping/renamed-unplaced" .github/scripts/first.sh <<<'包み' 2>/dev/null)" ||
+  unplaced_status=$?
+report '終了コード 1・出したもの ・包む先 検出器・元の位置 無い' \
+  "終了コード $unplaced_status・出したもの $unplaced_output・包む先 $(lines_joined_of "$wrapping/renamed-unplaced/.github/scripts/wrapped-first.sh")・元の位置 $(lines_joined_of "$wrapping/renamed-unplaced/.github/scripts/first.sh")" \
+  "Y41 place_renamed_wrapper は、検出器を改名した後に mkdir が失敗して包みを置けなければ、標準出力へ何も出さずに 1 を返す(Y3 が対照)"
+
+place_moved_renamed_bare_copies "$wrapping/dotted-unargued" || exit 1
+run_wrappers_with_arguments "$wrapping/dotted-unargued" "${all_argued[@]}"
+for copy in .argued .unargued; do
+  place_file_under "$wrapping/dotted-unargued/$copy" .github/scripts/first.sh <<<: || exit 1
+  place_renamed_wrapper "$wrapping/dotted-unargued/$copy" .github/scripts/first.sh <<<: || exit 1
+  : >"$wrapping/dotted-unargued/$copy.out" || exit 1
+done
+wrapper_with_arguments_summary_of renamed_wrap_target_of "$wrapping/dotted-unargued/.argued" "$wrapping/dotted-unargued/argued-dotted" \
+  .github/scripts/first.sh 0 '' '' >/dev/null || exit 1
+report '終了コード 0・ok 11・NG T:.unargued/.github/scripts/first.sh' "$(argued_wrapper_answer_of "$wrapping/dotted-unargued" "$bare_row")" \
+  "Y42 report_argued_wrapper_cases は、名前が . で始まる 2 つの写しの包みのうち、引数付きで照らしていないほうだけを NG にする(Y26 が対照)"
+place_moved_renamed_bare_copies "$wrapping/dotted-unlisted" || exit 1
+run_wrappers_with_arguments "$wrapping/dotted-unlisted" "${all_argued[@]}"
+: >"$wrapping/dotted-unlisted/.unlisted.out" || exit 1
+report '終了コード 0・ok 10・NG C:.unlisted' "$(argued_wrapper_answer_of "$wrapping/dotted-unlisted" "$bare_row")" \
+  "Y43 report_argued_wrapper_cases は、名前が . で始まる写しに包みを置いた記録が無く、包みを置かない写しの表にも無ければ、その写しを NG にする(Y26 が対照)"
 
 
 # 読めなかったと言って落ちる偽物を置く

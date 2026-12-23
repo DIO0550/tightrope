@@ -40,7 +40,8 @@
 # 写したツリーの検出器を改名するか兄弟のディレクトリへ移して包みを置くものと、改名した・移した検出器の位置(包みが走らせる位置)を
 # 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くものと、その偽の検出器のシェバンの次に行を足すものと、
 # その偽の検出器を受け取った引数も標準出力へ出すものにするものと、包みをその偽の検出器の上で引数付きで走らせて標準出力と
-# 標準エラーを照らすものと、そのとき渡す引数を偽の検出器が出す行を期待の標準出力の先頭に足して照らすもの、
+# 標準エラーを照らすものと、そのとき渡す引数を偽の検出器が出す行を期待の標準出力の先頭に足して照らすもの、写しに置いた包みを
+# 引数付きで照らしたか・包みを置かない写しに理由があるかのケースを報告するもの、
 # 包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
 # 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるものと、そのうち判定表・テストのスクリプトだけを
 # 並べるものと、渡したパスがどれも `*.sh` の一覧にあるかを見るもの、前提が成り立たずに飛ばしたケースの行を出すものと、
@@ -612,9 +613,10 @@ report_picked_rows_cases() {
 }
 
 # 外す表(1 行 `<1 列目>|<理由>`)の行ごとに、理由を持つかを `X:<1 列目> 外す行は理由を持つ` のケースとして `report` し(期待は
-# `yes`)、最後に `report_cases_ran` で 1 件以上走ったかを `excluded_checks` の名前で出す。`cases-report.sh` を読んだ判定表から呼ぶ。
+# `yes`)、最後に `report_cases_ran` で 1 件以上走ったかを出す。`cases-report.sh` を読んだ判定表から呼ぶ。
 #
 # $1 外す表
+# $2 `report_cases_ran` に渡す名前(省くと `excluded_checks`)
 report_reasoned_rows_cases() {
   local first reason before=$cases_reported has_reason
   while IFS='|' read -r first reason; do
@@ -622,7 +624,7 @@ report_reasoned_rows_cases() {
     [ -n "$reason" ] && has_reason=yes
     report yes "$has_reason" "X:$first 外す行は理由を持つ"
   done <<<"$1"
-  report_cases_ran excluded_checks "$before"
+  report_cases_ran "${2:-excluded_checks}" "$before"
 }
 
 # 標準入力の照合の表(1 行 `期待|ケース名|置くもの`。ケース名の無い行は飛ばす)の行ごとに、置くものを新しい根へ置き
@@ -1196,22 +1198,38 @@ moved_wrap_target_of() {
   printf '%s/wrapped/%s\n' "$(dirname -- "$(dirname -- "$1")")" "$(basename -- "$1")"
 }
 
+# 包みを写しに置いた・引数付きで照らしたことを、`<写し>.<記録の名前>` へ `<写しのディレクトリの名前>/<包みの根からのパス>` の 1 行で
+# 足す。ツリーの中には書かない。書けなければ 1 を返す。記録は `report_argued_wrapper_cases` が読む。
+#
+# $1   記録の名前(`placed-wrappers` / `argued-wrappers`)
+# $2   写したツリー
+# $3.. 包みの根からのパス
+record_wrappers() {
+  local record="$1" tree="$2" wrapper
+  shift 2
+  for wrapper in "$@"; do
+    printf '%s/%s\n' "${tree##*/}" "$wrapper" >>"$tree.$record" || return 1
+  done
+}
+
 # 写したツリーの検出器を `renamed_wrap_target_of` の位置へ改名し、元の位置に、標準入力から読んだ中身の包みを `place_program` で
-# 置く。改名できない(検出器が無いなど)・置けなければ 1 を返す。検出器と、それが読み込む lib のどれかが、理由の行の頭を `$0`
-# から組むなら使わない(改名で理由の行の綴りが変わる。そのときは `place_moved_wrappers`)。
+# 置いて、`record_wrappers` で記録する。改名できない(検出器が無いなど)・置けない・記録できなければ 1 を返す。検出器と、それが
+# 読み込む lib のどれかが、理由の行の頭を `$0` から組むなら使わない(改名で理由の行の綴りが変わる。そのときは `place_moved_wrappers`)。
 #
 # $1 写したツリー
 # $2 検出器の根からのパス
 place_renamed_wrapper() {
   mv -- "$1/$2" "$1/$(renamed_wrap_target_of "$2")" || return 1
-  place_program "$1/$2"
+  place_program "$1/$2" || return 1
+  record_wrappers placed-wrappers "$1" "$2"
 }
 
 # 写したツリーの、同じディレクトリにある検出器を、それぞれ同じ名前のまま `moved_wrap_target_of` の位置(兄弟の `wrapped/`)へ
 # 移し、検出器のディレクトリの `lib/` の `*.sh` を、移した先の隣の `lib/` へ `place_script_copies` で写す(写す元は写したツリーの
 # 中)。最初に渡した検出器の元の位置に、標準入力から読んだ中身の包みを `place_program` で置き、残りの検出器の元の位置へ同じ包みを
 # 写す。兄弟の `wrapped/` へ同じ名前で移すので、移した先の検出器が `../..` で読むファイルと、`$0` から組む名前は包む前と同じに
-# なる。移せない(検出器が無いときを含む)・写せない(検出器のディレクトリに `lib/` が無いときを含む)・置けなければ 1 を返す。
+# なる。置いた包みは `record_wrappers` で記録する。移せない(検出器が無いときを含む)・写せない(検出器のディレクトリに `lib/` が
+# 無いときを含む)・置けない・記録できなければ 1 を返す。
 #
 # $1   写したツリー
 # $2.. 同じディレクトリにある検出器の根からのパス(1 つ以上)
@@ -1229,6 +1247,7 @@ place_moved_wrappers() {
   for detector in "${@:2}"; do
     cp -- "$tree/$first" "$tree/$detector" || return 1
   done
+  record_wrappers placed-wrappers "$tree" "$@"
 }
 
 # 包みを置いたツリーの包みを、写す先のツリーの同じパスへ写し、写す先のツリーの包みが走らせる位置(包む先のパスを出すコマンドに
@@ -1283,7 +1302,8 @@ printf -v wrapper_argument_text '%s\n' "${#wrapper_arguments[@]}" "${wrapper_arg
 # 包みを `place_wrapper_copy_over_argument_printing_fake_detector` で偽の検出器の上へ写し、`wrapper_arguments` を渡して
 # 走らせ、`標準出力 <答え>・標準エラー <答え>`(どちらも `stream_lines_summary_of` の答え)を出す。包みは、標準出力を照らすときと
 # 標準エラーを照らすときに 1 回ずつ、写す先のツリーの直下に `place_program_running` で置いた `run.sh` を通して走らせる。写せない
-# (包みを置いたツリーに包みが無いときを含む)・置けなければ、標準出力へ何も出さずに 1 を返す。
+# (包みを置いたツリーに包みが無いときを含む)・置けない・照らしたことを `record_wrappers` で記録できなければ、標準出力へ何も出さずに
+# 1 を返す。
 #
 # 偽の検出器は、`wrapper_argument_text` を標準出力へ、渡した行を標準エラーへ出し、渡した終了コードで終わる。偽の検出器の標準出力を
 # そのまま渡す包みは、期待の標準出力の先頭の引数の数と引数の行を組む `wrapper_with_arguments_summary_of` で照らす。
@@ -1304,6 +1324,7 @@ wrapper_with_whole_stdout_summary_of() {
   shift 7
   place_wrapper_copy_over_argument_printing_fake_detector "$target_of" "$from" "$to" "$wrapper" "$status" "$@" || return 1
   place_program_running "$to/run.sh" "$to/$wrapper" "${wrapper_arguments[@]}" || return 1
+  record_wrappers argued-wrappers "$from" "$wrapper" || return 1
   printf '標準出力 %s・標準エラー %s\n' \
     "$(stream_lines_summary_of stdout "$to/run.sh" ${expected_stdout:+"${expected_stdout%$'\n'}"})" \
     "$(stream_lines_summary_of stderr "$to/run.sh" ${expected_stderr:+"${expected_stderr%$'\n'}"})"
@@ -1317,6 +1338,38 @@ wrapper_with_whole_stdout_summary_of() {
 # $7..   `wrapper_with_whole_stdout_summary_of` の $7 から後ろ
 wrapper_with_arguments_summary_of() {
   wrapper_with_whole_stdout_summary_of "${@:1:5}" "$wrapper_argument_text$6" "${@:7}"
+}
+
+# 判定表の判定表が `run_in_parallel_per_tree` で走らせた写し(置き場の直下の `<写し>.out` があるもの)の包みを、引数付きで照らしたかの
+# ケースを `report` する。名前が `.` で始まる写しも見る。呼ぶ側の `dotglob` は変えない。`cases-report.sh` を読んだ判定表から、
+# 引数付きのケースをすべて走らせた後に呼ぶ。0 を返す。
+# - T:<写し>/<包みの根からのパス>: 写しに置いた包み(`place_renamed_wrapper`・`place_moved_wrappers` の記録)は、
+#   `wrapper_with_whole_stdout_summary_of`(`wrapper_with_arguments_summary_of` を含む)で照らした包みの 1 つ
+# - C:<写し>: 包みを置いた記録の無い写しは、包みを置かない写しの表に 1 行だけある
+# - T:<写し>・X:<写し>: 表の写しは、包みを置いた記録の無い写しで、理由を持つ
+#
+# 2 つの補助を通さずに置いた包みは記録に出ない。写しの包みがそれだけなら C が落ちるが、補助で置いた包みもある写しでは見分けない。
+# 照らしたのが、どの終了コードの経路かは見ない。包みを置く判定表の判定表がこの関数を呼び忘れても、知らせるものは無い。
+# 包みを置かない写しの表が空なら NG になる。
+#
+# $1 写しの置き場のディレクトリ
+# $2 包みを置かない写しの表(1 行 `<写しのディレクトリの名前>|<包みを置かない理由>`)
+report_argued_wrapper_cases() {
+  local placed argued output copy unwrapped
+  placed="$(shopt -s dotglob; cat -- "$1"/*.placed-wrappers)" || placed="${placed:+$placed$'\n'}包みを置いた記録を読めない"
+  argued="$(shopt -s dotglob; cat -- "$1"/*.argued-wrappers)"
+  unwrapped="$(
+    shopt -s dotglob
+    for output in "$1"/*.out; do
+      [ -e "$output" ] || continue
+      copy="${output%.out}"
+      [ -s "$copy.placed-wrappers" ] || printf '%s\n' "${copy##*/}"
+    done
+  )"
+  report_picked_rows_cases "$argued" "$placed" '写しに置いた包みは、引数付きで照らした包み' 写しに置いた包み
+  report_listed_once_cases "$unwrapped" "$2" '' '包みを置いた記録の無い写しは、包みを置かない写しの表に 1 行だけある' 包みを置いた記録の無い写し
+  report_picked_rows_cases "$unwrapped" "$2" '包みを置かない写しの表の写しは、包みを置いた記録の無い写し' 包みを置かない写しの表
+  report_reasoned_rows_cases "$2" 包みを置かない写しの表の理由
 }
 
 # 包みの中身の前半の 4 行を出す。4 行は、包む先を受け取った引数のまま走らせ、その標準出力はそのまま流し、標準エラーを `errors` に、

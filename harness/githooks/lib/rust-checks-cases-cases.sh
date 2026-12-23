@@ -61,7 +61,10 @@
 # 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しの番号|包みのファイル名|偽物の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
 # VA は、残りの包み(E1・W1・D1・EO1・P1・U1 の `rust-checks.sh` と Q1 の `rust-checks-cases.sh`)を、`cases-fixtures.sh` の
 # `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、そこで見分けない壊し方はその doc)。偽物は V11〜V14 と
-# 同じ行を出し、2 か 101 で終わる。I1 は包みを置かない。
+# 同じ行を出し、2 か 101 で終わる。
+#
+# 引数付きのケースをすべて走らせた後に、表 `copies_without_wrapper` を渡した `cases-fixtures.sh` の `report_argued_wrapper_cases` で
+# 照らす(何を照らすかと表の書式はその doc)。
 #
 # V と VA は、ほかに次の壊し方も見分けない。
 # - 引数が無い経路でだけ壊した包み。W1 には引数無しで包みを走らせる V が無い(写しの判定表を通した WG1 が、2 で終わる経路の
@@ -478,5 +481,12 @@ UG1|U1|R1 lock に無い依存があると、clippy は lock を書き換えず 
 QG1|Q1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|exit=101:kept:locked:hint
 CHECKED_DECISIONS
 report_cases_ran CHECKED_DECISIONS "$cases_before"
+
+# 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
+copies_without_wrapper="$(cat <<'copies_without_wrapper'
+I1|写しの isolated-clippy.sh を消すだけで、検査も判定表も包まない
+copies_without_wrapper
+)"
+report_argued_wrapper_cases "$work" "$copies_without_wrapper" || exit 1
 
 exit "$cases_failed"

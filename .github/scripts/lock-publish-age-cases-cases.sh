@@ -143,6 +143,9 @@
 # 引数付きで走らせて照らす。標準出力の期待で引数の行の後に続くのは、偽の検出器が 2 で終わる V16 の `added_count_line` と V18 の
 # `malformed_denied_line` の 1 行だけで、4 で終わる V17・V19 では何も続かない。標準エラーの期待はどれも `argued_fake_lines` のまま。
 #
+# 引数付きのケースをすべて走らせた後に、表 `copies_without_wrapper` を渡した `cases-fixtures.sh` の `report_argued_wrapper_cases` で
+# 照らす(何を照らすかと表の書式はその doc)。
+#
 # V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包み(そのうち N の標準エラーと終了コードは、1 と 127 で
 # 終わる経路を V5・V6 が見る)と、偽の検出器が 2 と 4 以外で終わり引数がある経路でだけ壊した包みも見分けない。
 set -uo pipefail
@@ -802,5 +805,15 @@ respell_detector_calls "$spellings_around_call" || exit 1
 report '# 時刻は --format=%ct で読む|git show -s --format=%ct # 秒|  # 字下げした --pretty=format:%ct' \
   "$(paste -sd '|' - <"$spellings_around_call")" \
   "L3 コメントの行に組の 1 つ目の綴り、呼び出しに 2 つ目の綴りが在るファイルでは、呼び出しだけを 1 つ目の綴りへ直し、コメントの行は元のまま残す"
+
+# 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
+copies_without_wrapper="$(cat <<'copies_without_wrapper'
+intact|写したまま走らせる
+no-detector|検出器を消すだけで、包む相手が無い
+respelled|検出器の呼び出しの綴りを直すだけで、検出器を包まない
+temp-file-writing-git|PATH の git を差し替えるだけで、検出器を包まない
+copies_without_wrapper
+)"
+report_argued_wrapper_cases "$work" "$copies_without_wrapper" || exit 1
 
 exit "$cases_failed"
