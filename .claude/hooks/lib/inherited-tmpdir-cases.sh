@@ -13,7 +13,7 @@
 # C6 が `copy`、残りが `repo`。T9 は、`probe.sh` の代わりに、`.claude/hooks` の直下の本物の `*-test.sh` を 1 本ずつ走らせる
 # (1 本も無ければ NG)。カレントディレクトリは、どれもリポジトリの外の `cwd`。答えは
 # `終了コード=<n> 標準出力=<無し / 受け継いだまま / ほか> 標準エラー=<無し / TMPDIR の理由だけ(<理由>) / ほか>`(`tmpdir_answer_of`)で、
-# C7 は後ろに ` 残ったもの=<TMPDIR の直下の名前>` を付ける。
+# C7 は後ろに ` 残ったもの=<TMPDIR の直下の名前。読めなければ 読めなかった>` を付ける。
 #
 # T11 は、リポジトリの所有者が実行者と違うと git にみなさせる環境変数 `GIT_TEST_ASSUME_DIFFERENT_OWNER` を付けて走らせる。
 # その変数を付けた git がリポジトリを断り、`-c 'safe.directory=*'` を足すと答える、が成り立たなければ T11 を飛ばす。
@@ -247,8 +247,9 @@ report "$passed" "$(tmpdir_answer_of -uTMPDIR -u "$work/probe.sh" "$work/repo")"
   'C5 TMPDIR が無ければ、無い変数を読むと落ちる bash でも止まらず、子にも無い'
 report "$passed" "$(tmpdir_answer_of "TMPDIR=$work/outside" "$work/probe.sh" "$work/copy")" \
   'C6 リポジトリでない写しのスクリプトに渡した、リポジトリの外の TMPDIR は、そのまま子へ渡る'
-report "$passed 残ったもの=" \
-  "$(tmpdir_answer_of "TMPDIR=$work/outside/tmp" "$work/probe.sh" "$work/repo") 残ったもの=$(ls -A "$work/outside/tmp")" \
+answer="$(tmpdir_answer_of "TMPDIR=$work/outside/tmp" "$work/probe.sh" "$work/repo")"
+remaining="$(ls -A "$work/outside/tmp")" || remaining=読めなかった
+report "$passed 残ったもの=" "$answer 残ったもの=$remaining" \
   'C7 使える TMPDIR の直下には、何も残らない'
 
 tree_count=0
