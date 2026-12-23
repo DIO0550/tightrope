@@ -47,8 +47,12 @@ for chunk in "${chunks[@]}"; do
     continue
   fi
   : "${DISCORD_WEBHOOK_URL:?DISCORD_WEBHOOK_URL が未設定です}"
+  payload="$(jq -n --arg c "$chunk" '{content: $c}')" || {
+    echo "$index/$total 通目の本文を JSON にできないので送りません（jq の終了コード $?）" >&2
+    exit 1
+  }
   status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-    -d "$(jq -n --arg c "$chunk" '{content: $c}')" "$DISCORD_WEBHOOK_URL")"
+    -d "$payload" "$DISCORD_WEBHOOK_URL")"
   case "$status" in
     2??) ;;
     *) echo "Discord が $index/$total 通目に http $status を返しました" >&2; exit 1 ;;

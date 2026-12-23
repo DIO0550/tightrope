@@ -14,7 +14,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # `cases-fixtures.sh` の `make_crate_workdir` で作った置き場(このリポジトリの `target/` の下)に、`harness/githooks/lib` と
-# `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの
+# `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_dir_copies`)を元と同じ相対パスで写し、写しの
 # `rust-checks-cases.sh` を走らせる。写しの判定表が組むクレートも写しの下(`make_crate_workdir` の Why のとおり、上の階層を
 # このリポジトリにする)に置かれ、cargo が上へ探す `.cargo/config.toml` と toolchain はこのリポジトリのものになる。
 # 写しは `place_copy` が組み方ごとに組み、何を崩すかは表の写しの説明が持つ。
@@ -174,10 +174,8 @@ place_special_cargo_path_wrapper() {
 #    `標準エラーを標準出力へ回す` / `案内の --manifest-path を差し替えるか付ける` / `標準エラーの各行を 2 回出す` /
 #    `手元の cargo を特別な字のあるパスに置く`。それ以外なら 1 を返す)
 place_copy() {
-  local tree="$1" kind="$2" dir
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" kind="$2"
+  place_script_dir_copies "$repo_root" "$tree" harness/githooks/lib .claude/hooks/lib || return 1
   case "$kind" in
     'clippy の起動が無い') rm -- "$tree/harness/githooks/lib/isolated-clippy.sh" ;;
     標準エラーの行の前に文字を付ける) place_stderr_filtering_wrapper "$tree" "sed 's/^/! /'" ;;

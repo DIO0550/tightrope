@@ -174,7 +174,7 @@ copy_cases
 
 copied_tables=()
 while IFS='|' read -r case_id form table missing_dir expected statement; do
-  [ ! -e "$work/$case_id" ] || { echo "NG   $case_id の根が既にある(ケースの番号が重なっている)"; exit 1; }
+  [ ! -e "$work/$case_id" ] || { echo "NG   $case_id の根が既にある(ケースの番号が、ほかの番号か形の名前と重なっている)"; exit 1; }
   cp -R "$work/$form" "$work/$case_id" || { echo "NG   $case_id の根を $form の根から写せなかった"; exit 1; }
   copied_tables+=("$work/$case_id" "$table")
 done <<<"$copy_cases"

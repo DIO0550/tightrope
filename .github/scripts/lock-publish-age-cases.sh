@@ -361,14 +361,11 @@ run_detector_with_path_prefix() {
 #
 # $1 置き場のディレクトリ
 comm_failing_after_first_path_prefix_of() {
-  local directory="$1/comm-failing-after-first-bin" called_once="$1/comm-called-once" real_comm
-  real_comm="$(command -v comm)" || return 1
-  place_program "$directory/comm" <<SH || return 1
+  local called_once="$1/comm-called-once"
+  intercepting_program_path_prefix_in "$1/comm-failing-after-first-bin" comm <<SH
 [ ! -e $(printf '%q' "$called_once") ] || exit 1
 : >$(printf '%q' "$called_once")
-exec $(printf '%q' "$real_comm") "\$@"
 SH
-  printf '%s:' "$directory"
 }
 
 # 引数が committer の時刻の書式(`%ct`)を含めば 0 を、含まなければ 1 を返す。
@@ -401,19 +398,16 @@ is_existing_file() {
 # $3 落ちるのに要る、当たる引数の数
 # $4 引数を 1 つ受け取り、当たれば 0 を返す関数の名前(定義を偽物へ写すので、ほかの関数や変数を使わないもの)
 program_failing_on_matching_arguments_path_prefix_of() {
-  local directory="$1/$2-failing-on-matching-arguments-bin" real_program predicate
-  real_program="$(command -v "$2")" || return 1
+  local predicate
   predicate="$(declare -f "$4")" || return 1
-  place_program "$directory/$2" <<SH || return 1
+  intercepting_program_path_prefix_in "$1/$2-failing-on-matching-arguments-bin" "$2" <<SH
 $predicate
 matching=0
 for argument in "\$@"; do
   ! $4 "\$argument" || matching=\$((matching + 1))
 done
 [ "\$matching" -lt $3 ] || { echo $(printf '%q' "$2: cannot open") >&2; exit 2; }
-exec $(printf '%q' "$real_program") "\$@"
 SH
-  printf '%s:' "$directory"
 }
 
 # 検出器と、それが読み込む lib を、元と同じ根からのパスで写したツリーを置き、渡した lib を除く。置けない・除く lib がツリーに
@@ -422,10 +416,7 @@ SH
 # $1 置くツリー
 # $2 除く lib の根からのパス(省くと除かない)
 place_detector_tree() {
-  local dir
-  for dir in .github/scripts .github/scripts/lib harness/deps/lib harness/githooks/lib; do
-    place_script_copies "$repo_root/$dir" "$1/$dir" || return 1
-  done
+  place_script_dir_copies "$repo_root" "$1" .github/scripts .github/scripts/lib harness/deps/lib harness/githooks/lib || return 1
   [ "$#" -lt 2 ] || rm -- "$1/$2"
 }
 

@@ -7,7 +7,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # ケースごとに一時ディレクトリの下に根を 1 つ置き、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の
-# `place_script_copies`)と、`crates/infrastructure`(C1 が写しの根の driver を照らす)を元と同じ相対パスで写す。写しの
+# `place_script_dir_copies`)と、`crates/infrastructure`(C1 が写しの根の driver を照らす)を元と同じ相対パスで写す。写しの
 # `driver-public-api-cases.sh` は、前置き(見出し `# 出さない` の行の手前まで)と、見出し `# 許可表の照合` の行から後ろだけを
 # 残したもの(報告するケースは C1 だけ)にする。写しの `driver-public-api.sh` の先頭には、ケースが決める 1 行を足す。写しの
 # `driver-public-api-cases.sh` を 1 回だけ走らせ(標準エラーは捨てる)、その出力の報告の行(行頭が `ok ` か `NG ` の行)が
@@ -38,10 +38,8 @@ c1_label='C1 exposable_spellings のどの行も、外すとこのリポジト�
 # $1 写しの根
 # $2 写しの `driver-public-api.sh` の先頭に足す行(空なら何も足さない)
 place_copy() {
-  local root="$1" head_line="$2" lib="$1/harness/githooks/lib" dir
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$root/$dir" || return 1
-  done
+  local root="$1" head_line="$2" lib="$1/harness/githooks/lib"
+  place_script_dir_copies "$repo_root" "$root" harness/githooks/lib .claude/hooks/lib || return 1
   mkdir -p "$root/crates" || return 1
   cp -R "$repo_root/crates/infrastructure" "$root/crates/infrastructure" || return 1
   awk '

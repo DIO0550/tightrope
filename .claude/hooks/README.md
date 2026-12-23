@@ -58,6 +58,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
 | `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックのうち 6 本(どの 6 本かと、残りを何が見るかは冒頭)を、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが頭の 6 行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
+| `lib/hook-inherited-shell-settings-cases-cases.sh` | `harness/githooks/pre-push` | `hook-inherited-shell-settings-cases.sh` の判定表。フックを走らせる前か後の TMPDIR の中身を読めなかったケースが、読めなかったと答えて `NG` になるかを、選んだケースでだけ落ちる `cksum` を PATH に足して走らせて見る（ケースは冒頭） |
 | `lib/hook-unchanged-answers-cases.sh` | `harness/githooks/pre-push` | `hook-canary.sh`・`session-url-notice.sh` が、受け継いだ関数・`TMOUT` などの下でも、`lib/inherited-shell-settings.sh` を読めない・戻せないときも、決まった答えを返すかを見る（ケースは冒頭） |
 
 **部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
@@ -71,7 +72,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる
 （この 2 本は判定でフックの出力を jq で読むので jq が要り、層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。
 `inherited-shell-settings.sh` は、`verification-agent-cases.sh` / `parent-session-edit-cases.sh` と
-`hook-inherited-shell-settings-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` と、それを走らせる `hook-test-stdin-cases-cases.sh` も `NG` になる
+`hook-inherited-shell-settings-cases.sh`（この部品のファイルが無い・開けないときは、`NG` の行を出さずに 1 で終わる）/ `hook-inherited-shell-settings-cases-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` と、それを走らせる `hook-test-stdin-cases-cases.sh` も `NG` になる
 （どれも jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`）。`post-edit-rust-test.sh` / `wire-githooks-test.sh` も `FAIL` に
 なる（`post-edit-rust-test.sh` は cargo と jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`。`wire-githooks-test.sh` は git
 だけで走り、層 2 で飛ばさない）。`hook-unchanged-answers-cases.sh`（git だけで走る）と `hook-canary-test-cases.sh` も `NG` になる
@@ -321,6 +322,7 @@ bash .claude/hooks/post-merge-review-test.sh
 bash .claude/hooks/lib/verification-agent-cases.sh
 bash .claude/hooks/lib/parent-session-edit-cases.sh
 bash .claude/hooks/lib/hook-inherited-shell-settings-cases.sh
+bash .claude/hooks/lib/hook-inherited-shell-settings-cases-cases.sh
 bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 bash .claude/hooks/lib/cases-report-cases.sh
 bash .claude/hooks/lib/cases-fixtures-cases.sh
