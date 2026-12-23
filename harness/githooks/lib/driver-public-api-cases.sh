@@ -1958,6 +1958,30 @@ run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'pub fn f() -> m::let!(std::fs::File) { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R406 戻り値の型の位置の、最後の段がキーワードのマクロ(-> m::let!(std::fs::File))は m::let を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出して括弧の中を読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Self::m::let!() { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R407 戻り値の型の位置の、Self:: で始まり最後の段がキーワードのマクロ(-> Self::m::let!())は Self:: の次の名前として飛ばさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::let! { std::fs::File } { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: std::fs::File" \
+  'R408 戻り値の型の位置の、最後の段がキーワードの波括弧のマクロ(-> m::let! { std::fs::File } { loop {} })は 読めない形(型の位置のマクロ)を出して括弧の中を読まず、照らす範囲がマクロの { の前で終わるので後ろの { を 読めない形(項目でない字句 {)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::let![std::fs::File] { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R411 戻り値の型の位置の、最後の段がキーワードの角括弧のマクロ(-> m::let![std::fs::File])は m::let を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出して括弧の中を読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 place_case <<<'pub fn f() -> ret! { std::fs::File, inner! {} } { loop {} }' || exit 1
 run_case deny "$r1:1: 読めない形(型の位置のマクロ)" \
   'R20 型の位置のマクロの括弧の中(ret! { std::fs::File, inner! {} })は読まず、読めない形(型の位置のマクロ)だけを出す' \
