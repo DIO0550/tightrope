@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # lock の公開からの期間の判定表(`lock-publish-age-cases.sh`)の判定表。検出器(`lock-publish-age.sh`)が経っていたかを
-# 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出し、標準出力に最後の件数の行を出さない)を
+# 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出し、標準出力に最後の件数の行も形の崩れた版の行も出さない)を
 # 崩した写しで、判定表の決められない側のケースが ok にならず、崩した形のとおりの判定で落ちるかを確かめる。
 # あわせて、検出器の呼び出しを同じ意味の別の綴りに直した写しで、その呼び出しを偽物で落とすケースが ok のままかを確かめる。
 #
@@ -10,7 +10,7 @@
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
 # `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
-# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 8 つで、組み方ごとの写しは
+# 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 9 つで、組み方ごとの写しは
 # `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `lock-publish-age.sh` を同じ名前のまま `.github/wrapped/lock-publish-age.sh` へ移し
@@ -27,8 +27,10 @@
 # - 検出器が無い: 写しの `lock-publish-age.sh` を消す(判定表が走らせる bash が 127 で終わる)
 # - 件数の行を足す: 理由を差し替える写しと同じ形で包みを置く。包みは標準エラーと終了コードを変えず、終了コードが 2 のときだけ
 #   標準出力の後ろに `added_count_line` の 1 行を足す
+# - 崩れた版の行を足す: 件数の行を足す写しと同じ形で包みを置く。足すのは `malformed_denied_line` の 1 行
 # - 呼び出しの綴りを変える: 写しの `lock-publish-age.sh` の呼び出しの綴りを、`detector_call_spelling_pairs` の組のもう片方へ直す
 #   (`respell_detector_calls`)
+#   コメントの行(`comment_line_pattern`)の綴りは直さず、元のまま残す
 #
 # 改名せずに同じ名前で移すのは、`lib/commit-range.sh` が出す理由の行の頭がファイル名から作られ(`lib/commit-range.sh` の冒頭)、
 # 改名すると理由の行の綴りが変わるため。検出器が自分のディレクトリから `../../` で読む `harness/deps/lib/publish-age.sh` と
@@ -61,6 +63,7 @@
 # WS は、`detector_call_spelling_pairs` の組ごとに、組の 2 つの綴りのどちらが在るかを元の検出器と呼び出しの綴りを変えた写しの
 # 検出器で照らし(`spellings_present_in`)、元に在った綴りが写しに無く、もう片方が在ること。WS が落ちれば、W・WF の `ok` は綴りを
 # 変えていない写しの答えでありうる。どちらの綴りも元に無い組の WS は走らせず、飛ばしたことを出す。
+# 綴りが在るかは、WS でも下の W・WF でも、コメントの行を除いて見る(`non_comment_lines_of`)。
 #
 # 組のどちらの綴りも検出器に無い呼び出し(`lacks_listed_spelling`)の WF の行と、どの呼び出しもそうであるときの W の行は走らせず、
 # 飛ばしたことを `cases-fixtures.sh` の `report_skipped_cases` で出す。
@@ -71,6 +74,14 @@
 #
 # 表の外のうち K1 は、壊さない写しの出力のうち `ok broken` で始まる行の数が、UNDECIDABLE の行の数(G18・R26 を飛ばしたときは
 # それを除いた数)とちょうど同じであることを照らす。決められない側のケースを UNDECIDABLE に載せずに足すと落ちる。
+#
+# 表の外の B1 は、崩れた版の行を足す写しの G36 が `broken(標準出力に余計な行)` になること。G36 を選ぶのは、検出器が期間を経ていない
+# 版の行も出して 2 で終わるケースだから。対照は U・I で、G36 が `ok` になることを見る。
+#
+# 表の外の L1〜L3 は、検出器の代わりの短いファイルで、コメントの行の綴りを呼び出しの綴りと数えないことを照らす。L1 は WS が使う
+# `spellings_present_in`、L2 は W・WF を飛ばすかを決める `lacks_listed_spelling`、L3 は写しを直す `respell_detector_calls` を見る。
+# L3 は、行の途中から始まるコメントを持つ呼び出しの行も直すことと、コメントの行が元のまま残ることも見る(検出器が出す使い方は、
+# 検出器の冒頭のコメントの行から読む。`.github/scripts/lib/usage.sh`)。
 #
 # 表の外の V1〜V6 は、写しの包み(`.github/scripts/lock-publish-age.sh`)を写しの判定表を通さずに直に走らせて照らす。そう照らす
 # 理由は `cases-fixtures.sh` の `stream_lines_summary_of` の doc が持つ。
@@ -97,7 +108,7 @@
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
 #
-# 表の外の V7〜V14 は、X・I・OS・P・N の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
+# 表の外の V7〜V15 は、X・I・OS・P・N・B1 の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
 # `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
 # - V7 は、理由を差し替える写しの包みが、標準エラーを `lock-publish-age: 決められない` の 1 行だけにして 2 で終わること
 #   (`exit=2 same=yes`)
@@ -107,6 +118,8 @@
 #   出して(V12)、2 で終わること(`exit=2 same=yes`)
 # - V13・V14 は、理由の行の前後に文字を付ける写し(V13)・自分の理由の行だけを落とす写し(V14)の包みが、V4・V3 と同じ偽の検出器(2 で
 #   終わる)の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
+# - V15 は、崩れた版の行を足す写しの包みが、標準出力へ `malformed_denied_line` の 1 行だけを出して 2 で終わること
+#   (`exit=2 same=yes`)
 #
 # 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
 # VA は、X・N・P・I の写しの包みを、`cases-fixtures.sh` の `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、
@@ -114,8 +127,9 @@
 # 2 で終わるときは写しの組み方のとおりに書き換えたもの、4 で終わるときは `argued_fake_lines` のまま。標準出力の期待には、引数の行の
 # 後に続く行は無い。
 #
-# V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包みと、件数の行を足す写しの包みを引数のある経路や 2 以外の
-# 経路でだけ壊した形も見分けない(前者のうち N の標準エラーと終了コードは V5・V6 が見る)。
+# V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包みと、件数の行・崩れた版の行を足す写しの包みを
+# 引数のある経路や 2 以外の経路でだけ壊した形も見分けない(前者のうち N の標準エラーと終了コードは V5・V6 が見る)。崩れた版の行を
+# 足す写しの包みが標準エラーを変えることは、B1 も見分けない(標準出力に余計な行があれば、判定表は理由の行を照らさない)。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -128,7 +142,7 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 
 # 写しの組み方が `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
-# `標準エラーをそのまま流す` / `件数の行を足す` の包みに共通の前半。
+# `標準エラーをそのまま流す` / `件数の行を足す` / `崩れた版の行を足す` の包みに共通の前半。
 # 包んだ検出器の標準出力はそのまま流し、標準エラーを `errors` に、終了コードを `status` に受け
 # (`cases-fixtures.sh` の `stderr_capturing_head_lines_of`)、終了コードが 2 でなければ標準エラーをそのまま出して
 # その終了コードで終わる。
@@ -137,7 +151,7 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
-# 偽の検出器(V3〜V14)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
+# 偽の検出器(V3〜V15)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
 # 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
 # 頭が続く)を並べる。
 fake_detector_lines=(
@@ -157,6 +171,9 @@ printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 # 件数の行を足す写しの包みが標準出力へ足す行。検出器の最後の行の形をしている。
 added_count_line='lock-publish-age: 000000000000..111111111111 の 0 コミットを見て、足した版 0 件を確かめた'
 
+# 崩れた版の行を足す写しの包みが標準出力へ足す行。期間を経ていない版の行と同じ頭と末尾で、間に公開の時刻も足したコミットも無い。
+malformed_denied_line='lock-publish-age: missing 1.0.0 は 不明 日経っていない'
+
 # 検出器のパス。
 detector="$here/lock-publish-age.sh"
 
@@ -170,13 +187,49 @@ detector_call_spelling_pairs=(
   '確かめる版を絞る awk' 'NR == FNR' 'NR==FNR'
 )
 
+# コメントの行(字下げを除いた行頭が `#` の行)に当たる拡張正規表現。行の途中から始まるコメントを持つ行には当たらない。複数行の文字列の
+# 中の、`#` で始まる行にも当たる。
+comment_line_pattern='^[[:space:]]*#'
+
+# 渡した中身から、コメントの行(`comment_line_pattern`)を除いた行を順に出す。
+#
+# $1 スクリプトの中身
+non_comment_lines_of() {
+  local rest="$1"$'\n' line
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    [[ "$line" =~ $comment_line_pattern ]] || printf '%s\n' "$line"
+  done
+}
+
+# 渡した中身の、コメントの行(`comment_line_pattern`)でない行を、上から順に、渡した行で置き換えて出す。コメントの行はそのまま出す。
+#
+# $1 スクリプトの中身
+# $2 置き換える行。`non_comment_lines_of` が $1 から出した行と、数と順が同じもの
+lines_with_non_comment_lines_replaced_of() {
+  local rest="$1"$'\n' replacements="$2"$'\n' line
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    if [[ ! "$line" =~ $comment_line_pattern ]]; then
+      line="${replacements%%$'\n'*}"
+      replacements="${replacements#*$'\n'}"
+    fi
+    printf '%s\n' "$line"
+  done
+}
+
 # 検出器の呼び出しの綴りを、`detector_call_spelling_pairs` の組ごとに、検出器にあるほうからもう片方へ直す。両方あれば 1 つ目を
 # 2 つ目へ直し、どちらも無い組は飛ばす。検出器を読めない・書けなければ 1 を返す。
+# コメントの行(`comment_line_pattern`)は、綴りが在るかを見るときに数えず、直さずに元のまま残す。
 #
 # $1 検出器のパス
 respell_detector_calls() {
   local detector="$1" text present other
   text="$(<"$detector")" || return 1
+  local original="$text"
+  text="$(non_comment_lines_of "$original")"
   set -- "${detector_call_spelling_pairs[@]}"
   while [ "$#" -ge 3 ]; do
     present="$2" other="$3"
@@ -184,17 +237,20 @@ respell_detector_calls() {
     shift 3
     text=${text//"$present"/"$other"}
   done
+  text="$(lines_with_non_comment_lines_replaced_of "$original" "$text")"
   printf '%s\n' "$text" >"$detector"
 }
 
 # 渡した呼び出しの綴り(`detector_call_spelling_pairs` の組の 2 つ)が検出器に 1 つも無ければ 0 を、1 つでもあれば 1 を返す。
 # 検出器を読めないときも 1 を返す(綴りが無いことにしない)。
+# コメントの行(`comment_line_pattern`)にある綴りは、在ると数えない。
 #
 # $1 検出器のパス
 # $2 呼び出しの名前(省くと、どの呼び出しの綴りも見る)
 lacks_listed_spelling() {
   local call="${2:-}" text
   text="$(<"$1")" || return 1
+  text="$(non_comment_lines_of "$text")"
   set -- "${detector_call_spelling_pairs[@]}"
   while [ "$#" -ge 3 ]; do
     case "$call" in
@@ -209,6 +265,7 @@ lacks_listed_spelling() {
 }
 
 # 組の 2 つの綴りがそれぞれファイルに在るかを、`first=<yes|no> second=<yes|no>` で出す。ファイルを読めなければ `unreadable` を出す。
+# コメントの行(`comment_line_pattern`)にある綴りは、在ると数えない。
 #
 # $1 ファイルのパス
 # $2 組の 1 つ目の綴り
@@ -219,6 +276,7 @@ spellings_present_in() {
     printf unreadable
     return 0
   }
+  text="$(non_comment_lines_of "$text")"
   [[ "$text" != *"$2"* ]] || first=yes
   [[ "$text" != *"$3"* ]] || second=yes
   printf 'first=%s second=%s' "$first" "$second"
@@ -229,7 +287,8 @@ spellings_present_in() {
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
-#    `標準エラーをそのまま流す` / `検出器が無い` / `件数の行を足す` / `呼び出しの綴りを変える`。それ以外なら 1 を返す)
+#    `標準エラーをそのまま流す` / `検出器が無い` / `件数の行を足す` / `崩れた版の行を足す` /
+#    `呼び出しの綴りを変える`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
@@ -264,6 +323,11 @@ place_copy() {
         "printf '%s\\n' $(printf '%q' "$added_count_line")" 'exit 2' |
         place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
       ;;
+    崩れた版の行を足す)
+      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' \
+        "printf '%s\\n' $(printf '%q' "$malformed_denied_line")" 'exit 2' |
+        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      ;;
     呼び出しの綴りを変える) respell_detector_calls "$tree/.github/scripts/lock-publish-age.sh" ;;
     *) return 1 ;;
   esac
@@ -286,6 +350,7 @@ framed_reason_tree="$work/framed-reason"
 passed_through_tree="$work/passed-through"
 no_detector_tree="$work/no-detector"
 count_line_tree="$work/count-line"
+malformed_line_tree="$work/malformed-line"
 respelled_tree="$work/respelled"
 run_in_parallel_per_tree output_of_copy \
   "$intact_tree" 壊さない \
@@ -295,6 +360,7 @@ run_in_parallel_per_tree output_of_copy \
   "$passed_through_tree" 標準エラーをそのまま流す \
   "$no_detector_tree" 検出器が無い \
   "$count_line_tree" 件数の行を足す \
+  "$malformed_line_tree" 崩れた版の行を足す \
   "$respelled_tree" 呼び出しの綴りを変える || exit 1
 intact_output="$(<"$intact_tree.out")"
 replaced_reason_output="$(<"$replaced_reason_tree.out")"
@@ -303,6 +369,7 @@ framed_reason_output="$(<"$framed_reason_tree.out")"
 passed_through_output="$(<"$passed_through_tree.out")"
 no_detector_output="$(<"$no_detector_tree.out")"
 count_line_output="$(<"$count_line_tree.out")"
+malformed_line_output="$(<"$malformed_line_tree.out")"
 respelled_output="$(<"$respelled_tree.out")"
 
 # 壊さない写しの判定表が前提を確かめて飛ばしうるケース。1 行 1 つのケース名。
@@ -607,5 +674,37 @@ report 'exit=2 same=yes' \
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-count-line-exit-2/.github/scripts/lock-publish-age.sh" "$added_count_line")" \
   "V12 件数の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ件数の行の 1 行だけを出して 2 で終わる"
+
+malformed_line_target='G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない'
+report 'broken(標準出力に余計な行)' "$(reported_decision_of_case "$malformed_line_output" "$malformed_line_target")" \
+  "B1 崩れた版の行を足す写しでは、「$malformed_line_target」は 2 で終わって標準出力に余計な行がある(broken(標準出力に余計な行))と照らされる"
+
+place_wrapper_copy_over_fake_detector moved_wrap_target_of "$malformed_line_tree" "$work/fake-under-malformed-line-exit-2" .github/scripts/lock-publish-age.sh 2 \
+  "${fake_detector_lines[@]}" || exit 1
+
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-under-malformed-line-exit-2/.github/scripts/lock-publish-age.sh" "$malformed_denied_line")" \
+  "V15 崩れた版の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ崩れた版の行の 1 行だけを出して 2 で終わる"
+
+# 組の綴りがコメントの行にだけ在り、呼び出しは組に無い綴りのファイル。
+spelling_only_in_comments="$work/spelling-only-in-comments.sh"
+printf '%s\n' '# 時刻は --format=%ct で読む' '  # 字下げした --format=%ct' 'git show -s --format=%ci' \
+  >"$spelling_only_in_comments" || exit 1
+report 'first=no second=no' "$(spellings_present_in "$spelling_only_in_comments" '--format=%ct' '--pretty=format:%ct')" \
+  "L1 組の綴りがコメントの行(字下げしたものを含む)にだけ在るファイルでは、組のどちらの綴りも無いと答える"
+lacks_call_spelling=no
+lacks_listed_spelling "$spelling_only_in_comments" 'committer の時刻を読む git' && lacks_call_spelling=yes
+report yes "$lacks_call_spelling" \
+  "L2 組の綴りがコメントの行(字下げしたものを含む)にだけ在るファイルでは、その呼び出しの綴りが無いと答える"
+
+# 組の 1 つ目の綴りがコメントの行に、2 つ目の綴りが呼び出しとコメントの行に在るファイル。呼び出しの行は、行の途中から始まる
+# コメントを持つ。
+spellings_around_call="$work/spellings-around-call.sh"
+printf '%s\n' '# 時刻は --format=%ct で読む' 'git show -s --pretty=format:%ct # 秒' '  # 字下げした --pretty=format:%ct' \
+  >"$spellings_around_call" || exit 1
+respell_detector_calls "$spellings_around_call" || exit 1
+report '# 時刻は --format=%ct で読む|git show -s --format=%ct # 秒|  # 字下げした --pretty=format:%ct' \
+  "$(paste -sd '|' - <"$spellings_around_call")" \
+  "L3 コメントの行に組の 1 つ目の綴り、呼び出しに 2 つ目の綴りが在るファイルでは、呼び出しだけを 1 つ目の綴りへ直し、コメントの行は元のまま残す"
 
 exit "$cases_failed"
