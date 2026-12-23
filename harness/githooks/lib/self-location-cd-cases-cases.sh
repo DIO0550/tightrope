@@ -70,15 +70,11 @@ verdicts_of_edited_copy() {
 }
 
 # 空の写しの根を作り、`run_in_parallel_per_tree` へ渡す `copies` に、その根と `verdicts_of_edited_copy` の 2 つ目の引数を足す。
-# 根が既にあるか、作れなければ、理由を `NG` の行で出して 1 を返す。
+# 根を作れなければ(既にあるときを含む)、理由を `NG` の行で出して 1 を返す。
 #
 # $1 ケースの番号(`$work` の下の根の名前)
 # $2 `verdicts_of_edited_copy` の 2 つ目の引数
 add_copy() {
-  if [ -e "$work/$1" ]; then
-    echo "NG   $1 の写しの根が既にある(ケースの番号が重なっている)"
-    return 1
-  fi
   mkdir "$work/$1" || { echo "NG   $1 の写しを置けなかった"; return 1; }
   copies+=("$work/$1" "$2")
 }
