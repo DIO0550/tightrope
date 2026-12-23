@@ -2156,6 +2156,90 @@ run_case deny "$r1:1: ::super::X"$'\n'"$r1:2: std::fs::File" \
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'pub fn f() where ::X: Sized {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Sized"$'\n'"$r1:2: std::fs::File" \
+  'R390 where 句の :: で始まる 1 段の名前(where ::X: Sized)は、後ろに : が続いても引数・フィールドの名前と読まず、先頭の :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() where let::X: Sized {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Sized"$'\n'"$r1:2: std::fs::File" \
+  'R391 where 句のキーワード(let)の後ろの :: で始まる 1 段の名前(where let::X: Sized)は、キーワードをパスの段に数えず、後ろに : が続いても引数・フィールドの名前と読まず、キーワードの後ろの :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(x: u8) where <u8 as Tr>::X: Sized {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Sized"$'\n'"$r1:1: Tr"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File" \
+  'R392 where 句の <u8 as Tr>:: の後ろの 1 段の名前(where <u8 as Tr>::X: Sized)は、後ろに : が続いても引数・フィールドの名前と読まず、:: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Foo<::X = u8> {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Foo"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File" \
+  'R393 <> の中の :: で始まる 1 段の名前(-> Foo<::X = u8>)は、後ろに = が続いても関連型の束縛と読まず、先頭の :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Foo<let::X = u8> {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Foo"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File" \
+  'R394 <> の中のキーワード(let)の後ろの :: で始まる 1 段の名前(-> Foo<let::X = u8>)は、キーワードをパスの段に数えず、後ろに = が続いても関連型の束縛と読まず、キーワードの後ろの :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>() -> ::T {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::T"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: std::fs::File" \
+  'R395 型引数 T を宣言した項目の :: で始まる 1 段の名前(pub fn f<T>() -> ::T)は、宣言した型引数と読まず、先頭の :: を残した ::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>() -> let::T {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::T"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: std::fs::File" \
+  'R396 型引数 T を宣言した項目のキーワード(let)の後ろの :: で始まる 1 段の名前(pub fn f<T>() -> let::T)は、キーワードをパスの段に数えず、宣言した型引数と読まず、キーワードの後ろの :: を残した ::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>() -> <u8 as Tr>::T {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::T"$'\n'"$r1:1: Tr"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: std::fs::File" \
+  'R397 型引数 T を宣言した項目の <u8 as Tr>:: の後ろの 1 段の名前(pub fn f<T>() -> <u8 as Tr>::T)は、宣言した型引数と読まず、:: を残した ::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Foo<<u8 as Tr>::X = u8> {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Foo"$'\n'"$r1:1: Tr"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File" \
+  'R398 <> の中の <u8 as Tr>:: の後ろの 1 段の名前(-> Foo<<u8 as Tr>::X = u8>)は、後ろに = が続いても関連型の束縛と読まず、:: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<A>() where A: Sized, ::X: Sized {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Sized"$'\n'"$r1:1: Sized"$'\n'"$r1:1: 型引数 A"$'\n'"$r1:2: std::fs::File" \
+  'R399 where 句の , の後ろの :: で始まる 1 段の名前(where A: Sized, ::X: Sized)は、後ろに : が続いても引数・フィールドの名前と読まず、先頭の :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>(x: ::T) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::T"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: std::fs::File" \
+  'R402 型引数 T を宣言した項目の : の後ろの :: で始まる 1 段の名前(pub fn f<T>(x: ::T))は、宣言した型引数と読まず、先頭の :: を残した ::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>() -> Vec<::T> {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::T"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: std::fs::File" \
+  'R403 型引数 T を宣言した項目の <> の中の :: で始まる 1 段の名前(pub fn f<T>() -> Vec<::T>)は、宣言した型引数と読まず、先頭の :: を残した ::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Foo<u8, ::X = u8> {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:1: Foo"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File" \
+  'R404 <> の中の , の後ろの :: で始まる 1 段の名前(-> Foo<u8, ::X = u8>)は、後ろに = が続いても関連型の束縛と読まず、先頭の :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() where ::\nX: Sized {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: ::X"$'\n'"$r1:2: Sized"$'\n'"$r1:3: std::fs::File" \
+  'R405 where 句の :: で改行した 1 段の名前(where ::<改行>X: Sized)は、後ろに : が続いても引数・フィールドの名前と読まず、:: の行ではなく名前 X の行に、先頭の :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 printf 'm::thread_local! { static X: u8 = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
   'R39 パスの付いた項目の位置のマクロ(m::thread_local! { … })は m と :: を項目でない字句として出さず 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
