@@ -144,44 +144,27 @@ unguarded_mktemp_lines_of() {
   ' "$1"
 }
 
-# `<root>` の下の判定表・テストのスクリプトごとに、`mktemp` の行がどれも通す形(ファイルの冒頭)かを 1 行で出す。違えば、NG の行に
-# 続けて `<根からのパス>:<行番号>: <行>` を字下げして並べ、`cases_failed` を立てる。読めないファイルがある・一覧にできない・
-# 1 本も見つからないときも、NG の行を出して `cases_failed` を立てる。
+# `<root>` の下の判定表・テストのスクリプトごとに、`mktemp` の行がどれも通す形(ファイルの冒頭)かを
+# `report_no_picked_lines_per_file` で報告する。`*.sh` を一覧にできないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探す根
 # $2 行の頭に出すケース名
 report_unguarded_mktemp() {
-  local root="$1" head="$2" scripts script label lines line checked=0
-  if ! scripts="$(shell_scripts_of "$root")"; then
+  local root="$1" head="$2" listed script scripts
+  if ! listed="$(shell_scripts_of "$root")"; then
     printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
     cases_failed=1
     return 0
   fi
-  while IFS= read -r script; do
-    case "$script" in
-      *-cases.sh | *-test.sh) ;;
-      *) continue ;;
-    esac
-    checked=$((checked + 1))
-    label="${script#"$root"/}"
-    if ! lines="$(unguarded_mktemp_lines_of "$script")"; then
-      printf 'NG   %s %s を読めない\n' "$head" "$label"
-      cases_failed=1
-      continue
-    fi
-    if [ -z "$lines" ]; then
-      printf 'ok   %s %s に、失敗しても止まらない mktemp の行は無い\n' "$head" "$label"
-      continue
-    fi
-    printf 'NG   %s %s に、`%s` の形(exit は return でもよい)でない mktemp の行がある\n' "$head" "$label" "$guarded_line"
-    while IFS= read -r line; do
-      printf '       %s:%s\n' "$label" "$line"
-    done <<<"$lines"
-    cases_failed=1
-  done <<<"$scripts"
-  [ "$checked" -eq 0 ] || return 0
-  printf 'NG   %s %s の下に判定表・テストのスクリプトが見つからない\n' "$head" "$root"
-  cases_failed=1
+  scripts="$(
+    while IFS= read -r script; do
+      case "$script" in
+        *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
+      esac
+    done <<<"$listed"
+  )"
+  report_no_picked_lines_per_file unguarded_mktemp_lines_of "$scripts" '判定表・テストのスクリプト' "$root" "$head " \
+    ' に、失敗しても止まらない mktemp の行は無い' " に、\`$guarded_line\` の形(exit は return でもよい)でない mktemp の行がある"
 }
 
 place_case_tree >/dev/null 2>&1 || {

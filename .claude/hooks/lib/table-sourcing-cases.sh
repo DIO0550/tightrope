@@ -52,12 +52,13 @@ tables_of() {
 }
 
 # 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`source` / `.` から `;`・`&`・`|`・`#` の文字を
-# 挟まずに `|| exit <1〜255>` で行を終えていないものを `<行番号>:<行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの
+# 挟まずに `|| exit <1〜255>` で行を終えていないものを `<行番号>: <行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの
 # 中も行として読む。`cases-*.sh` でない名前の lib・`if ! source`・`builtin source`・行継続で分けた読み方は照らさない。
 #
 # $1 判定表のパス
 #
-# 判定表を読めなければ何も出さずに 2 を返し、それ以外は 0 を返す。
+# 判定表を読めなければ何も出さずに 2 を返す。行番号の後ろに空白を足す `sed` が 0 以外で終われば、その終了コードを返す。それ以外は
+# 0 を返す。
 unguarded_cases_lib_sourcing_lines_of() {
   local sourcing status
   sourcing="$(grep -nE '^[[:space:]]*(source|\.)[[:space:]].*cases-[A-Za-z0-9_-]*\.sh' "$1")"
@@ -65,47 +66,18 @@ unguarded_cases_lib_sourcing_lines_of() {
   [ "$status" -ge 2 ] && return 2
   [ -n "$sourcing" ] || return 0
   printf '%s\n' "$sourcing" |
-    grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|#]*\|\|[[:space:]]*exit[[:space:]]+([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[[:space:]]*$'
-  return 0
+    grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|#]*\|\|[[:space:]]*exit[[:space:]]+([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[[:space:]]*$' |
+    LC_ALL=C sed 's/:/: /'
+  return "${PIPESTATUS[2]}"
 }
 
-# `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを 1 行で出す。
-# 終えない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <行>` を字下げして並べ、`cases_failed` を立てる。
-# 読めない判定表は、その旨の NG の行を出して `cases_failed` を立てる。判定表が 1 本も見つからなければ、集め方が壊れて
-# いるので NG にする。
-# 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
+# `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを
+# `report_no_picked_lines_per_file` で報告する。
 #
 # $1 探すルート
 report_tables_fail_when_cases_lib_unreadable() {
-  local root="$1" tables table label unguarded line
-  local scanned=0
-  tables="$(tables_of "$root")"
-  if [ -z "$tables" ]; then
-    printf 'NG   %s の下に判定表が見つからない\n' "$root"
-    cases_failed=1
-    return 0
-  fi
-  while IFS= read -r table; do
-    scanned=$((scanned + 1))
-    label="${table#"$root"/}"
-    if ! unguarded="$(unguarded_cases_lib_sourcing_lines_of "$table")"; then
-      printf 'NG   %s を読めない\n' "$label"
-      cases_failed=1
-      continue
-    fi
-    if [ -z "$unguarded" ]; then
-      printf 'ok   %s は共有の lib を読み込めなければ 0 以外で終える\n' "$label"
-      continue
-    fi
-    printf 'NG   %s に、共有の lib を読み込めなくても続ける行がある\n' "$label"
-    while IFS= read -r line; do
-      printf '       %s:%s: %s\n' "$label" "${line%%:*}" "${line#*:}"
-    done <<<"$unguarded"
-    cases_failed=1
-  done <<<"$tables"
-  [ "$scanned" -gt 0 ] && return 0
-  printf 'NG   %s の下の判定表の一覧を読めない\n' "$root"
-  cases_failed=1
+  report_no_picked_lines_per_file unguarded_cases_lib_sourcing_lines_of "$(tables_of "$1")" 判定表 "$1" '' \
+    ' は共有の lib を読み込めなければ 0 以外で終える' ' に、共有の lib を読み込めなくても続ける行がある'
 }
 
 # 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を `<tree>` の下へ同じ相対の並びで写す。

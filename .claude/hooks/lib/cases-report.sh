@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 判定表（`*-cases.sh`）が共有する、判定の読み取りと報告と、
-# 判定表の最後の文の照合と、表のケースが 1 件以上走ったかの照合と、照合を 1 回呼んだときの判定の取り出し。
+# 判定表の最後の文の照合と、表のケースが 1 件以上走ったかの照合と、照合を 1 回呼んだときの判定の取り出しと、
+# ファイルの一覧を 1 ファイルずつ照らした結果の報告。
 #
 # 使い方: source したうえで、ケースごとに `decide` で判定を決めて `report` に渡し、最後の文を
 # `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
@@ -17,7 +18,8 @@
 # 持っている出力なら `decide_by_permission`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
 # 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ（照合だけを別の状態の下で走らせるなら、`reporting_output_of` を
 # その状態の下で走らせ、出力を `verdict_of_reporting_output` に渡す。出力に求める行があるかも見るなら、代わりに
-# `verdict_requiring_line_of <出力> <求める行が含む綴り>` に渡す）。ケースの並べ方と検出器の
+# `verdict_requiring_line_of <出力> <求める行が含む綴り>` に渡す）。ファイルの一覧を、行を拾う関数で 1 ファイルずつ照らして
+# 報告するなら `report_no_picked_lines_per_file` を呼ぶ（引数はその関数の doc）。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
 # 1 ファイルか木か）ので、
 # そこは各判定表が持つ。判定表の最後の文が `exit "$cases_failed"` かを照合するなら
@@ -292,6 +294,49 @@ verdict_requiring_line_of() {
   verdict="$(verdict_of_reporting_output "$1")"
   grep -qF -- "$2" <<<"$1" || verdict+="・「$2」の行が無い"
   echo "$verdict"
+}
+
+# 渡した一覧のファイルごとに、照合の関数が行を拾わなければ ok の行を出し、拾えば NG の行に続けて `<根からのパス>:<拾った行>` を
+# 字下げして並べる。照合の関数が 0 以外を返したファイルは、読めない旨の NG の行を出して次へ進む。一覧が空のときと、一覧を
+# 1 行も読めないときも NG の行を出す。NG の行を出したら `cases_failed` を立てる。`cases_reported` は変えない。
+#
+# $1 照合の関数（ファイルのパスを渡して呼ぶ。拾った行を `<行番号>: ` で始めて出し、照らせなければ 0 以外を返すもの）
+# $2 ファイルの一覧（1 行 1 本。パスは $4 の下）
+# $3 一覧に並ぶものの名前（「<根> の下に」と「が見つからない」、「<根> の下の」と「の一覧を読めない」の間に置く。間を
+#    空けるなら前後の空白も渡す）
+# $4 根
+# $5 行の頭（無ければ空。間を空けるなら後ろの空白も渡す）
+# $6 拾った行が無いファイルの文（根からのパスの後ろに続ける。間を空けるなら前の空白も渡す）
+# $7 拾った行があるファイルの文（$6 と同じ）
+report_no_picked_lines_per_file() {
+  local lines_of="$1" files="$2" kind="$3" root="$4" head="$5" none_picked="$6" some_picked="$7"
+  local file label lines line scanned=0
+  if [ -z "$files" ]; then
+    printf 'NG   %s%s の下に%sが見つからない\n' "$head" "$root" "$kind"
+    cases_failed=1
+    return 0
+  fi
+  while IFS= read -r file; do
+    scanned=$((scanned + 1))
+    label="${file#"$root"/}"
+    if ! lines="$("$lines_of" "$file")"; then
+      printf 'NG   %s%s を読めない\n' "$head" "$label"
+      cases_failed=1
+      continue
+    fi
+    if [ -z "$lines" ]; then
+      printf 'ok   %s%s%s\n' "$head" "$label" "$none_picked"
+      continue
+    fi
+    printf 'NG   %s%s%s\n' "$head" "$label" "$some_picked"
+    while LC_ALL=C IFS= read -r line; do
+      printf '       %s:%s\n' "$label" "$line"
+    done <<<"$lines"
+    cases_failed=1
+  done <<<"$files"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s%s の下の%sの一覧を読めない\n' "$head" "$root" "$kind"
+  cases_failed=1
 }
 
 # コメント行と空行を除いた、ファイルの最後の行を出す。1 行で書いた文を想定していて、複数行に
