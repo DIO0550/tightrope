@@ -30,6 +30,12 @@
 #   オプションをそのまま出して 0 で終わるので、`--is-shallow-repository` を知らない git と同じ答えになる
 # - L23: `--is-shallow-repository` を含むなら、`false` の 1 行を出してから 2 で落ちる(`failing_program_path_prefix_in`)
 #
+# L24 は、偽の awk を置いたディレクトリを PATH の先頭に足して拾い方を走らせる。偽の awk は標準入力を読み切り、その中に Red の
+# コミットの完全なハッシュがあれば、そのハッシュの 1 行を出してから 1 で落ち、無ければ読んだ中身を本物の awk に渡す。引数でなく中身で
+# 選ぶのは、拾い方を包むスクリプトが同じ PATH の下で使う awk を落とさないため。Red の上にもう 1 つコミットを積むので、範囲の
+# 両端のハッシュだけを持つ理由の行を読む awk は落ちない。L25 は、拾い方の標準出力を、読み取り専用で開いて書き込みが失敗する
+# `/dev/null` の記述子にする。
+#
 # L19・L20・C19・C20 は、受け継いだシェルの状態の下で拾い方・確かめ方を走らせる。L19・C19 は、`lib/usage.sh` を除いた写しの根
 # (`place_scripts_without_usage`)で、受け継がない側と `SHELLOPTS=posix` を受け継いだ側のどちらも 127 で終わり、標準エラーの最後の
 # 行が写しの `lib/usage.sh` を指すかを照らす(`inherited_posix_summary_of`)。L20 は `true` を出すだけの関数 `git` を export した環境、
@@ -456,6 +462,37 @@ reason_on_stderr="$(line_presence_of "$pick_stderr" \
   'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
 report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
   "L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる"
+
+start_repo l24
+commit_with_message "$(message_of red 'TDD: red')"
+red_commit="$(git rev-parse HEAD)" || exit 1
+commit_with_message head
+main_commit="$(git rev-parse main)" || exit 1
+pr_commit="$(git rev-parse pr)" || exit 1
+real_awk="$(command -v awk)" || exit 1
+place_program "$work/fakes/l24/awk" <<SH || exit 1
+input="\$(cat)"
+case "\$input" in
+  *$red_commit*) echo $red_commit; exit 1 ;;
+esac
+printf '%s' "\$input" | $(printf '%q' "$real_awk") "\$@"
+SH
+pick_summary="$(PATH="$work/fakes/l24:$PATH" pick_summary_of main pr)"
+reason_on_stderr="$(line_presence_of "$pick_stderr" \
+  "red-commits: $main_commit..$pr_commit の Red の印のコミットを出し切れない")"
+report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+  "L24 Red の印のコミットを選ぶ awk が途中まで出して 1 で落ちたら、拾い終えたとせずに、標準エラーに理由を出して 2 で止まる"
+
+start_repo l25
+commit_with_message "$(message_of red 'TDD: red')"
+main_commit="$(git rev-parse main)" || exit 1
+pr_commit="$(git rev-parse pr)" || exit 1
+pick_status=0
+bash "$red_commits_script" main pr </dev/null 1<&0 2>"$pick_stderr" || pick_status=$?
+reason_on_stderr="$(line_presence_of "$pick_stderr" \
+  "red-commits: $main_commit..$pr_commit の Red の印のコミットを出し切れない")"
+report "exit=2 reason_on_stderr=yes" "exit=$pick_status reason_on_stderr=$reason_on_stderr" \
+  "L25 標準出力へ書けなければ、標準エラーに理由を出して止まる"
 
 # --- 確かめ方(check-red-commits.sh) ---
 
