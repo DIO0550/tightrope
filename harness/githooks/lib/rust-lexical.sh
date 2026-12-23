@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
-# Rust の字句のうち、言語仕様だけで決まるもの(識別子の字・キーワード・生の識別子・属性の始まり・1 行目の shebang・rustc が
-# 空白とみなす字)の定義。
+# Rust の字句のうち、言語仕様だけで決まるもの(識別子の字・キーワード・生の識別子・属性の始まり・1 行目の BOM と shebang・
+# rustc が空白とみなす字)の定義。
 # awk の関数と一覧を持つ `rust_lexical_awk` と、bash の変数 `rustc_whitespace_pattern`。
 #
 # `rust_lexical_awk` が持つもの
@@ -18,17 +18,19 @@
 #   読めてしまうので残す)
 # - `opens_attribute(k)`: 使う側の字句の列 `tok` の k から、属性の始まり(字句 `#` `[` か `#` `!` `[` の並び)か。呼ぶ使う側は、
 #   字句の列を大域の配列 `tok`(添字は 1 からの字句の位置)に置き、`#`・`!`・`[` をそれぞれ 1 つの字句にしておく
+# - `without_bom(line)`: ファイルの 1 行目 line から、先頭の BOM を 1 つ外したもの。1 行目かは使う側が見る(rustc が外すのは
+#   ファイルの先頭の 1 つだけ)
 # - `has_shebang_spelling(line)`: ファイルの 1 行目 line が shebang(BOM を外して `#!` で始まり、その後ろの ASCII の空白を飛ばした
 #   字が `[` でない行)か。`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と読む)も当たる。1 行目かは使う側が
 #   見る。ASCII 以外の空白を空白と読ませる使う側は、空白 1 つに置き換えてから渡す
 #
 # 使う側(どれも source する。awk は、使う側の awk のプログラムの前に連結して渡す)
-# - folder-deps.sh: `rust_lexical_awk` だけ。`rust_keyword` は、その語の後ろの段をパスの途中の段と読まないのに使う(一覧から
-#   キーワードが漏れると、漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる)。生の識別子は自分で `raw_ident_token` を
-#   呼んで読む。自前の関数 `emit(t, ln)` を定義するので、`rust-tokens.sh` の `rust_tokens_awk` を連結しない(awk は同じ名前の
-#   関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` を使わない(空白の字が識別子にくっついた語は、
-#   この検査の「見ない形」)。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す。1 行目を
-#   `has_shebang_spelling` で照らし、shebang を読めない参照の形として落とす
+# - folder-deps.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。`rust_keyword` は、その語の後ろの段をパスの途中の段と
+#   読まないのに使う(一覧からキーワードが漏れると、漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる)。生の識別子は
+#   自分で `raw_ident_token` を呼んで読む。自前の関数 `emit(t, ln)` を定義するので、`rust-tokens.sh` の `rust_tokens_awk` を
+#   連結しない(awk は同じ名前の関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` に当たる字は、自前の字句分けと
+#   `has_shebang_spelling` に渡す前に空白 1 つに置き換える。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す。
+#   1 行目は `without_bom` に通してから読み、`has_shebang_spelling` で照らして、shebang を読めない参照の形として落とす
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
 #   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。漏れた語の後ろに `!` と開き括弧が続けば、型の位置のマクロと出して
 #   括弧の中の名前を照らさず、出す行は残り、落とす側へ倒れる。一覧から `if` が漏れたとすれば、配列の長さの
@@ -96,8 +98,12 @@ function opens_attribute(k) {
   if (tok[k + 1] == "[") return 1
   return tok[k + 1] == "!" && tok[k + 2] == "["
 }
+function without_bom(line) {
+  if (substr(line, 1, 3) == "\357\273\277") return substr(line, 4)
+  return line
+}
 function has_shebang_spelling(line) {
-  if (substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)
+  line = without_bom(line)
   if (substr(line, 1, 2) != "#!") return 0
   return substr(line, 3) !~ /^[[:space:]]*[[]/
 }

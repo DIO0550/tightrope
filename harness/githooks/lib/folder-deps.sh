@@ -43,6 +43,9 @@
 # - 許可表に行が無い場所は 1 行だけ出し、そこのファイルの参照は照らさない(読めない参照の形は出す)
 #
 # 拾う参照
+# - 1 行目の先頭の BOM は外して読む。字句は rustc が空白とみなす字(`rust-lexical.sh` の `rustc_whitespace_pattern`)で区切る
+# - 行頭の `//` を見分けるときの字下げは半角の空白とタブだけ。rustc が空白とみなすほかの字を字下げに含む `//` の行は、
+#   ほかの行と同じに字句として読む(中身も参照に数える)
 # - 行頭(字下げを除く)が `//` の行の中身は、参照として読まない(下の「切れ目になりうる字句」を決めるのに
 #   だけ使う)。文字列・ブロックコメントの中は読み分けずに参照として数える
 # - `use` の宣言(グループ・入れ子・`self`・`as` を展開する)と、式・型の中の `crate` / `self` / `super` /
@@ -74,8 +77,7 @@
 # 読めない参照の形(行が無い場所・相手の列が `*` の場所でも出す)
 #   `#[path]`(`cfg_attr` の中を含む)/ `include!`(`std::include!` のようにパスの付いた形を含む)/ `extern crate` /
 #   根の別名(`use std;` / `use crate as x;` など) / 根の glob(`use crate::*;` など)/ 根より上の super / use の木(展開できない use)/
-#   shebang(1 行目。読み方は `rust-lexical.sh` の `has_shebang_spelling`。その行の参照は拾わない。ASCII 以外の空白を
-#   置き換えずに渡すので、`#!` と `[` の間にそれを挟んだもの(rustc は内側の属性と読む)も当たる)/
+#   shebang(1 行目。読み方は `rust-lexical.sh` の `has_shebang_spelling`。その行の参照は拾わない)/
 #   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` と、照らすのに要る段数より後ろは除く)/
 #   I/O か serde の再エクスポート(`pub` の付いた use の葉が I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照か、段に `serde` を持つ)/
 #   tests/fixtures の main.rs か mod.rs(Cargo が結合テストとして拾うか、`mod fixtures;` で取り込める)/
@@ -91,9 +93,10 @@
 # - `pub` の付いた use が、I/O や serde に付けた別名を再エクスポートする形(`use std::fs as x; pub use self::x;`)
 # - 行頭が `//` の行の中身(doc の例と、複数行の文字列・ブロックコメントの中で行頭が `//` になった行の
 #   後ろのコードを含む)
-# - 字句の区切りが Rust と合わない形: rustc が空白とみなす ASCII 以外の文字(U+200E など)が識別子に
-#   くっついた語(`std::` の直下の段にくっついた語は、`non_io_modules` に無い名前として I/O と数える)
-# - 2 つ以上の字句で見分ける形の、字句の間にコメントを挟んだもの: 根(`super` を重ねた根の途中を含む)と `::` の間に挟んだ、
+# - 走らせる awk が BWK awk のとき、文字列かコメントの中に NUL を持つ行の、NUL から行末まで(BWK awk は行を NUL で切る)
+# - 2 つ以上の字句で見分ける形の、字句の間にコメントを挟んだもの。コメントは、ブロックコメントのほか、行末のコメント
+#   (`std // c` の次の行に `::fs::read`)と、rustc が空白とみなす字のうち半角の空白とタブでないものを字下げに含む `//` の行を
+#   含む。形は次のとおり: 根(`super` を重ねた根の途中を含む)と `::` の間に挟んだ、
 #   use の外のパス(`std/**/::fs::read` / `super::super/**/::policy::X`)/
 #   `extern/**/crate` / `include/**/!(…)` / `#/**/[path = "…"]` と `#[path/**/= "…"]` / `pub/**/use` の再エクスポート
 # - マクロの引数の中で、use の木の形をしていないのに `;` まで読める use の後ろの参照(`m!(use x as std::fs::File;)`)
@@ -276,10 +279,11 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # 参照を拾い、場所を決め、許可表と照らして、違反の行を 1 行 1 件で出す awk。ファイルごとに字句を溜め、
 # 最後の行を読んだ後(`end_file`)にまとめて読む。許可表は環境変数 `FOLDER_DEPS_TABLE`、I/O と数えない
 # モジュールと I/O の例外は改行区切りの `FOLDER_DEPS_NON_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
-# 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY` で受け取る。見ない置き場は
-# `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方・属性の
-# 始まりの読み方(`opens_attribute`)・1 行目の shebang の綴り(`has_shebang_spelling`)は `rust-lexical.sh` の `rust_lexical_awk` が
-# 持つ。`may_break_after[k]` は、字句の列の k の字句が、切れ目になりうる字句(冒頭の「拾う参照」)か。
+# 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY`、rustc が空白とみなす字の式は
+# `FOLDER_DEPS_WHITESPACE` で受け取る。見ない置き場は `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの
+# 一覧(`rust_keyword`)・生の識別子の読み方・属性の始まりの読み方(`opens_attribute`)・1 行目の BOM(`without_bom`)と shebang の
+# 綴り(`has_shebang_spelling`)は `rust-lexical.sh` の `rust_lexical_awk` が持つ。`may_break_after[k]` は、字句の
+# 列の k の字句が、切れ目になりうる字句(冒頭の「拾う参照」)か。
 # `opening_paren[k]` は、字句の列の k の字句が `)` なら対になる `(` の位置で、対が無いか `)` でなければ 0。
 # `record_opening_parens` が、`use` を読む前にファイルごとに書き直す。
 # `path_segment_limit()` は、式・型の中のパスから読む段数の上限。照らすのに要る段(`self` 1 つ・根より上と分かるまでの
@@ -333,11 +337,13 @@ function emit_token_at(line, i,   c) {
   if (is_ident_char(c)) return emit_word_at(line, i)
   if (opens_dollar_crate(line, i)) { emit("crate", FNR); return i + 6 }
   if (substr(line, i, 2) == "::") { emit("::", FNR); return i + 2 }
-  if (c ~ /[ \t\r]/) return i + 1
+  if (c == " ") return i + 1
   emit(c, FNR)
   return i + 1
 }
+function with_plain_spaces(line) { gsub(whitespace_pattern, " ", line); return line }
 function emit_tokens_of(line,   n, i) {
+  line = with_plain_spaces(line)
   n = length(line)
   for (i = 1; i <= n; ) i = emit_token_at(line, i)
   if (index(line, "//")) may_break_after[ntok] = 1
@@ -354,7 +360,8 @@ function begin_file() {
 }
 FNR == 1 { if (current != "") end_file(); current = FILENAME; begin_file() }
 skipping { next }
-{ is_shebang = FNR == 1 && has_shebang_spelling($0) }
+FNR == 1 { $0 = without_bom($0) }
+{ is_shebang = FNR == 1 && has_shebang_spelling(with_plain_spaces($0)) }
 is_shebang { report_unreadable(FNR, "shebang"); next }
 /^[ \t]*\/\// { if (may_close_string_or_comment($0)) may_break_after[ntok] = 1; next }
 { emit_tokens_of($0) }
@@ -569,6 +576,7 @@ function end_file(   k) {
   for (k = 1; k <= ntok; k++) k = report_violations_at(k)
 }
 BEGIN {
+  whitespace_pattern = ENVIRON["FOLDER_DEPS_WHITESPACE"]
   nrows = split(ENVIRON["FOLDER_DEPS_TABLE"], rows, "\n")
   for (r = 1; r <= nrows; r++) {
     if (rows[r] == "") continue
@@ -775,7 +783,7 @@ symlink_status=$?
 
 violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
   FOLDER_DEPS_NON_IO_MODULES="$non_io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
-  FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" LC_ALL=C \
+  FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" FOLDER_DEPS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
   awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$violations_awk")"
 scan_status=$?
 [ "$scan_status" -eq 0 ] || exit_unavailable "$root/crates の走査に失敗しました(終了コード $scan_status)"
