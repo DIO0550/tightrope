@@ -280,6 +280,8 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方・属性の
 # 始まりの読み方(`opens_attribute`)・1 行目の shebang の綴り(`has_shebang_spelling`)は `rust-lexical.sh` の `rust_lexical_awk` が
 # 持つ。`may_break_after[k]` は、字句の列の k の字句が、切れ目になりうる字句(冒頭の「拾う参照」)か。
+# `opening_paren[k]` は、字句の列の k の字句が `)` なら対になる `(` の位置で、対が無いか `)` でなければ 0。
+# `record_opening_parens` が、`use` を読む前にファイルごとに書き直す。
 # `path_segment_limit()` は、式・型の中のパスから読む段数の上限。照らすのに要る段(`self` 1 つ・根より上と分かるまでの
 # `super`(`depth` + 1 個)・根の次の 2 段)の数の和で、後ろの段は照らす結果を変えない。
 # 同じ行は bash が `sort -u` でまとめる。
@@ -475,21 +477,22 @@ function parse_use(k, is_pub,   after_use, sp, stack, leaf, leaf_line, t, closes
   report_unreadable(tline[k], "use の木")
   return k - 1
 }
-function opening_paren_of(k,   d) {
-  d = 0
-  for (; k >= 1; k--) {
-    if (tok[k] == ")") d++
-    if (tok[k] != "(") continue
-    d--
-    if (d == 0) return k
+function record_opening_parens(   k, unclosed, unclosed_count) {
+  unclosed_count = 0
+  for (k = 1; k <= ntok; k++) {
+    opening_paren[k] = 0
+    if (tok[k] == "(") { unclosed_count++; unclosed[unclosed_count] = k; continue }
+    if (tok[k] != ")") continue
+    if (unclosed_count == 0) continue
+    opening_paren[k] = unclosed[unclosed_count]
+    unclosed_count--
   }
-  return 0
 }
 function is_pub_before(k,   open) {
   if (k <= 1) return 0
   if (tok[k - 1] == "pub") return 1
   if (tok[k - 1] != ")") return 0
-  open = opening_paren_of(k - 1)
+  open = opening_paren[k - 1]
   if (open <= 1) return 0
   return tok[open - 1] == "pub"
 }
@@ -562,6 +565,7 @@ function end_file(   k) {
   if (allowed == "-") print location ": 許可表に行が無い場所"
   for (k = 1; k <= ntok; k++) if (is_serde(tok[k])) check("serde", tline[k])
   report_attribute_paths()
+  record_opening_parens()
   for (k = 1; k <= ntok; k++) k = report_violations_at(k)
 }
 BEGIN {

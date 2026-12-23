@@ -1184,6 +1184,17 @@ printf '#!\v\f\r[allow(dead_code)] use std::env::Args;\n' | place_file_under "$t
 run_case deny 'crates/domain/src/entity/r1.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'U20 1 行目の #! と [ の間に垂直タブ・改ページ・復帰を挟んだ内側の属性は shebang と読まず、同じ行の参照を出す' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/infrastructure/src/driver/r1.rs <<'RS' || exit 1
+fn f() -> &'static str { ") use std::process::Command;" }
+pub(in (crate)) use std::fs;
+fn g() -> &'static str { "pub(in (self) use std::env::Args;" }
+RS
+cp "$tree/crates/infrastructure/src/driver/r1.rs" "$tree/crates/infrastructure/src/driver/r2.rs" || exit 1
+run_case deny 'crates/infrastructure/src/driver/r1.rs:2: 読めない参照の形(I/O か serde の再エクスポート)
+crates/infrastructure/src/driver/r2.rs:2: 読めない参照の形(I/O か serde の再エクスポート)' \
+  'U21 入れ子の括弧を持つ pub(in (crate)) の付いた use は再エクスポートで、対の無い ) と、対の無い ( の内側で閉じた括弧(前のファイルのものを含む)の後ろの use は再エクスポートと読まない' run_with_root "$tree"
+
 # 字句を読まないこと
 
 place_tree_b || exit 1
