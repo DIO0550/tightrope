@@ -58,7 +58,7 @@
 #   置くものに表に無い行の綴りがあるケース(M23)の期待は `表に知らない綴りがある`
 # - E2: 照合の grep が 1 本のファイルを読めずに 2 で終わると、NG にする
 # - E3: `find` が一覧を出してから 0 以外で終わると、一覧を出せないとして NG にする
-# - E4: `*.sh` の一覧を渡す here-string を書けず、1 本も照らせないと NG にする
+# - E4: `*.sh` の一覧を渡す here-string を読めず、1 本も照らせないと、一覧を読めない行を出して NG にする
 # - E5: 終わり方の照合の sed が 2 で終わると、NG にする
 # - D1・D2: 2 つの照合の関数に無いファイルを渡すと、どちらも 2 を返す
 # - L1: `LC_ALL` を `C.UTF-8`(`C.utf8`)にして呼んでも、UTF-8 でないバイトを含む行を拾う。`locale -a` にどちらの綴りも
@@ -532,33 +532,13 @@ if place_scripts_from_line_names self_location_line_of "a.sh=guarded" "$listed_r
 fi
 report NG "$listed_decision" "E3 find が一覧を出してから 0 以外で終わると、一覧を出せないとして NG にする"
 
-# 渡したコマンドを走らせた後に、`failed=<cases_failed の値>` の行を出す。
-#
-# $@ 走らせるコマンドと引数
-with_failed_line() {
-  "$@"
-  printf 'failed=%s\n' "$cases_failed"
-}
-
-# here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)`report_bare_cd_self_location` を呼び、その
-# 出力を出す。呼んだ先が `cases_failed` を立てていれば、こちらの `cases_failed` も立てる。
-#
-# $1 探すルート
-# $2 報告に出すケース名
-report_bare_cd_self_location_with_unwritable_here_string() {
-  local output
-  output="$(with_unwritable_here_string with_failed_line report_bare_cd_self_location "$1" "$2")"
-  [ "${output##*failed=}" = 1 ] && cases_failed=1
-  printf '%s' "${output%failed=*}"
-}
-
 past_root="$work/past-capacity"
 past_decision="判定表を置けなかった"
 if place_tables_past_pipe_capacity "$past_root"; then
-  past_decision="$(reporting_verdict_of report_bare_cd_self_location_with_unwritable_here_string \
-    "$past_root" "E4 書けない here-string")"
+  past_output="$(with_unwritable_here_string reporting_output_of report_bare_cd_self_location "$past_root" "E4 書けない here-string")"
+  past_decision="$(verdict_requiring_line_of "$past_output" 'の下の .sh の一覧を読めない')"
 fi
-report NG "$past_decision" "E4 .sh の一覧を渡す here-string を書けず、1 本も照らせないと NG にする"
+report NG "$past_decision" "E4 .sh の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 unmatched_root="$work/unmatched"
 unmatched_decision="表に知らない綴りがある"

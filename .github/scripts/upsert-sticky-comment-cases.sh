@@ -26,7 +26,7 @@ script="$scripts_dir/upsert-sticky-comment.sh"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
 marker='<!-- sticky-comment: cases -->'
@@ -66,18 +66,18 @@ pages=("$STUB_DIR"/pages/*.json)
 for page in "${pages[@]}"; do jq -r "$filter" "$page" || exit 1; done
 STUB
 
-# ケースの置き場を作り、ページの JSON を置く。置き場のパスを標準出力へ返す。
+# ケースの置き場を作り、ページの JSON を置く。置き場のパスは、呼んだ側の変数 `dir` に入れる。置き場を作れなければ、表ごと
+# 終了コード 1 で止める(`$(new_case …)` と呼ぶと、サブシェルしか止まらず、`dir` も入らない)。
 # $@ 1 ページ目から順に、コメントの配列の JSON
 new_case() {
-  local dir page=0
-  dir="$(mktemp -d "$work/case-XXXXXX")"
+  local page=0 json
+  dir="$(mktemp -d "$work/case-XXXXXX")" || exit 1
   mkdir -p "$dir/pages"
   : >"$dir/calls"
   for json in "$@"; do
     page=$((page + 1))
     printf '%s' "$json" >"$dir/pages/$page.json"
   done
-  printf '%s' "$dir"
 }
 
 # 置き場 $1 で共通スクリプトを走らせ、`exit=<終了コード> calls=<呼ばれ方>` を返す。
@@ -118,138 +118,138 @@ sticky_101='[{"id": 11, "body": "ほかの人のコメント"}, {"id": 101, "bod
 
 # --- 貼る / 差し替える / 貼らない ---
 
-dir="$(new_case "$unrelated")"
+new_case "$unrelated"
 report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
   'marker で始まるコメントが無く、無いときは貼る指定なら、新しく貼る'
 
-dir="$(new_case "$unrelated")"
+new_case "$unrelated"
 run_upsert "$dir" "${post[@]}" >/dev/null
 report_written_body "$dir" \
   '貼る本文は marker の行で始まり、続けて渡した本文が入る'
 
-dir="$(new_case "$sticky_101")"
+new_case "$sticky_101"
 report 'exit=0 calls=GET PATCH 101' "$(run_upsert "$dir" "${post[@]}")" \
   'marker で始まるコメントがあれば、そのコメントの ID へ差し替える'
 
-dir="$(new_case "$sticky_101")"
+new_case "$sticky_101"
 run_upsert "$dir" "${post[@]}" >/dev/null
 report_written_body "$dir" \
   '差し替える本文も marker の行で始まり、続けて渡した本文が入る'
 
-dir="$(new_case "$unrelated")"
+new_case "$unrelated"
 report 'exit=0 calls=GET' "$(run_upsert "$dir" "${skip[@]}")" \
   '無いときは貼らない指定で、コメントも無ければ何も貼らない'
 
-dir="$(new_case "$sticky_101")"
+new_case "$sticky_101"
 report 'exit=0 calls=GET PATCH 101' "$(run_upsert "$dir" "${skip[@]}")" \
   '無いときは貼らない指定でも、コメントがあれば差し替える'
 
 # --- 探し方 ---
 
-dir="$(new_case "$unrelated" '[{"id": 202, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]')"
+new_case "$unrelated" '[{"id": 202, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
 report 'exit=0 calls=GET PATCH 202' "$(run_upsert "$dir" "${skip[@]}")" \
   '2 ページ目にしか無いコメントも見つけて差し替える'
 
-dir="$(new_case '[{"id": 12, "body": "引用: <!-- sticky-comment: cases --> を探している"}]')"
+new_case '[{"id": 12, "body": "引用: <!-- sticky-comment: cases --> を探している"}]'
 report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
   'marker を本文の途中に含むだけのコメントは sticky と見なさず、新しく貼る'
 
 # 1 ページ目に 2 件・2 ページ目に 1 件置き、ページの中の先頭とページをまたいだ先頭の両方を踏む
-dir="$(new_case \
+new_case \
   '[{"id": 101, "body": "<!-- sticky-comment: cases -->\n古い"}, {"id": 102, "body": "<!-- sticky-comment: cases -->\n新しい"}]' \
-  '[{"id": 203, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]')"
+  '[{"id": 203, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
 report 'exit=0 calls=GET PATCH 101' "$(run_upsert "$dir" "${post[@]}")" \
   'marker で始まるコメントが 2 件以上あれば、先に並ぶほうを差し替える'
 
 # --- やり直し ---
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=0 calls=GET-FAILED GET POST' "$(FAIL_GET=1 run_upsert "$dir" "${post[@]}")" \
   '一覧の取得が一時的に失敗しても、やり直して貼る'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=1 calls=GET-FAILED GET-FAILED GET-FAILED' "$(FAIL_GET=9 run_upsert "$dir" "${post[@]}")" \
   '一覧を 3 回とも取れなければ、貼らずに失敗で終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=0 calls=GET POST-FAILED GET PATCH 900' "$(FAIL_POST=1 POST_LANDS=1 run_upsert "$dir" "${post[@]}")" \
   '投稿が失敗を返しても実は載っていたなら、取り直した一覧から見つけて差し替え、二重に貼らない'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 FAIL_POST=1 run_upsert "$dir" --marker "$marker" --body-file <(printf '本文の 1 行目\n本文の 2 行目') \
   --if-missing post >/dev/null
 report_written_body "$dir" \
   '本文をパイプで渡しても、やり直した後の書き込みに本文が残る'
 
-dir="$(new_case "$sticky_101")"
+new_case "$sticky_101"
 report 'exit=1 calls=GET PATCH-FAILED GET PATCH-FAILED GET PATCH-FAILED' \
   "$(FAIL_PATCH=9 run_upsert "$dir" "${post[@]}")" \
   '差し替えが 3 回とも失敗したら、失敗で終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=1 calls=GET POST-FAILED GET POST-FAILED GET POST-FAILED' \
   "$(FAIL_POST=9 run_upsert "$dir" "${post[@]}")" \
   '投稿が 3 回とも失敗したら、失敗で終わる'
 
-dir="$(new_case '[{"id": "gh: HTTP 502", "body": "<!-- sticky-comment: cases -->\n壊れた応答"}]')"
+new_case '[{"id": "gh: HTTP 502", "body": "<!-- sticky-comment: cases -->\n壊れた応答"}]'
 report 'exit=1 calls=GET' "$(run_upsert "$dir" "${post[@]}")" \
   '一覧が数値でない ID を返したら、書き込まず・投稿にも落ちず・やり直しもせず失敗で終わる'
 
 # --- 使い方の誤り(`gh` を呼ぶ前に exit 2) ---
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker "$marker" --body-file "$work/body.md" --if-missing always)" \
   '無いときの扱いに post / skip 以外を渡したら、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker 'sticky-comment: cases' --body-file "$work/body.md" --if-missing post)" \
   'marker が HTML コメントの形でなければ、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker '<!-- a" -->' --body-file "$work/body.md" --if-missing post)" \
   'marker に二重引用符が入っていれば、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker '<!-- a\ -->' --body-file "$work/body.md" --if-missing post)" \
   'marker にバックスラッシュが入っていれば、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker '<!-- a --> "' --body-file "$work/body.md" --if-missing post)" \
   'marker の閉じの後ろに続きがあれば、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker 'x<!-- a -->' --body-file "$work/body.md" --if-missing post)" \
   'marker の開きの前に何かあれば、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker "$marker" --body-file "$work/missing.md" --if-missing post)" \
   '本文のファイルが読めなければ、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker "$marker" --body-file "$work" --if-missing post)" \
   '本文のファイルとしてディレクトリを渡したら、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" --marker "$marker" --body-file "$work/body.md" --if-missing)" \
   '値の無い引数で終わっていれば、gh を呼ばずに使い方の誤りで終わる(受け流される 3 回失敗と同じ 1 にしない)'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(run_upsert "$dir" "${post[@]}" --unknown x)" \
   '知らない引数を渡したら、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(UNSET=PR_NUMBER run_upsert "$dir" "${post[@]}")" \
   'PR 番号が無ければ、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(CASE_PR_NUMBER=abc run_upsert "$dir" "${post[@]}")" \
   'PR 番号が数字でなければ、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=2 calls=' "$(UNSET=GITHUB_REPOSITORY run_upsert "$dir" "${post[@]}")" \
   'リポジトリが無ければ、gh を呼ばずに使い方の誤りで終わる'
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 usage_run="$(run_upsert "$dir" "${post[@]}" --unknown x)"
 usage_outcome=missing
 usage_shown=false
@@ -264,18 +264,18 @@ upper_case_label='R1 BASHOPTS で nocasematch を受け継いで呼んでも、�
 upper_case_name_label='R1M BASHOPTS で nocasematch を受け継いで呼んでも、引数の名前の大文字の --MARKER を --marker と読まず、gh を呼ばずに使い方の誤りで終わる'
 lower_case_label='R1c BASHOPTS で nocasematch を受け継いで呼んでも、無いときの扱いの小文字の skip は受け付け、コメントが無ければ何も貼らない'
 if nocasematch_inherited_from_bashopts; then
-  dir="$(new_case "$unrelated")"
+  new_case "$unrelated"
   upper_case_run="$(CASE_BASHOPTS=nocasematch run_upsert "$dir" --marker "$marker" --body-file "$work/body.md" \
     --if-missing SKIP)"
   upper_case_usage=missing
   [[ "$(cat "$dir/stderr")" == *"upsert-sticky-comment.sh --marker '<!-- 名前 -->'"* ]] && upper_case_usage=shown
   report 'exit=2 calls= usage=shown' "$upper_case_run usage=$upper_case_usage" "$upper_case_label"
 
-  dir="$(new_case "$unrelated")"
+  new_case "$unrelated"
   report 'exit=2 calls=' "$(CASE_BASHOPTS=nocasematch run_upsert "$dir" --MARKER "$marker" --body-file "$work/body.md" \
     --if-missing post)" "$upper_case_name_label"
 
-  dir="$(new_case "$unrelated")"
+  new_case "$unrelated"
   report 'exit=0 calls=GET' "$(CASE_BASHOPTS=nocasematch run_upsert "$dir" "${skip[@]}")" "$lower_case_label"
 else
   report_skipped_nocasematch_cases "$upper_case_label" "$lower_case_label"
@@ -286,7 +286,7 @@ fi
 
 mkdir -p "$work/without-lib"
 cp "$script" "$work/without-lib/"
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=127 calls=' "$(script="$work/without-lib/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
   '読み込む lib が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
 
@@ -294,7 +294,7 @@ without_usage="$work/without-usage"
 place_file_under "$without_usage" .github/scripts/upsert-sticky-comment.sh <"$script" || exit 1
 place_file_under "$without_usage" harness/githooks/lib/inherited-shell-state.sh \
   <"$repo_root/harness/githooks/lib/inherited-shell-state.sh" || exit 1
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=127 calls=' \
   "$(script="$without_usage/.github/scripts/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
   'G-a 既定のシェルオプションへ戻す lib は読めても、使い方を出す lib/usage.sh が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
@@ -302,14 +302,14 @@ report 'exit=127 calls=' \
 without_shell_options_lib="$work/without-shell-options-lib"
 place_file_under "$without_shell_options_lib" .github/scripts/upsert-sticky-comment.sh <"$script" || exit 1
 place_file_under "$without_shell_options_lib" .github/scripts/lib/usage.sh <"$scripts_dir/lib/usage.sh" || exit 1
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=127 calls=' \
   "$(script="$without_shell_options_lib/.github/scripts/upsert-sticky-comment.sh" run_upsert "$dir" "${post[@]}")" \
   'G-c 使い方を出す lib/usage.sh は読めても、既定のシェルオプションへ戻す lib が無ければ、引数が正しくても gh を呼ばずに受け流されない失敗で終わる'
 
 # --- 一時ファイルの失敗(`gh` を呼ぶ前に exit 3) ---
 
-dir="$(new_case "$no_comments")"
+new_case "$no_comments"
 report 'exit=3 calls=' "$(TMPDIR="$work/missing-dir" run_upsert "$dir" "${post[@]}")" \
   '一時ファイルを作れなければ、gh を呼ばずに使い方の誤りとは別の失敗で終わる'
 

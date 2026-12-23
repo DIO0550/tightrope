@@ -16,7 +16,7 @@ source "${hooks_dir}/lib/gh-pr-merge-command.sh"
 source "${hooks_dir}/lib/cases-fixtures.sh"
 
 bash_path="$(command -v bash)"
-workspace="$(mktemp -d)"
+workspace="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$workspace"' EXIT
 
 # フックが使うコマンドのうち jq だけを置かない PATH。jq が無い環境を作る。

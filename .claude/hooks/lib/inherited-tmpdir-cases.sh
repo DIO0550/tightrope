@@ -2,25 +2,49 @@
 #
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が受け継いだ `TMPDIR` の判定表。`cases-fixtures.sh` は、読まれた時点で
 # 使えない `TMPDIR` を理由の行を出して止め、使える `TMPDIR` を書き換えずに通す(使えない値は `require_usable_tmpdir` の doc)。
+# 根の下の判定表・テストのスクリプトに、`mktemp` に失敗しても止まらない行が無いかも字句で照らす。
 #
 # 使い方: bash .claude/hooks/lib/inherited-tmpdir-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# `cases-fixtures.sh` を写してコミットした使い捨てのリポジトリ(`repo`)と、その linked worktree(`linked`)と、リポジトリでない
-# 写し(`copy`)を置く。T9 のほかは、渡した根の写しを読んでから受け継いだ `TMPDIR` を出すスクリプト(`probe.sh`)を、`TMPDIR` を
-# ケースの値にした(C5 は `TMPDIR` を未設定にして)環境で走らせる。渡す根は、T7 が `linked`、C6 が `copy`、残りが `repo`。T9 は、
-# `probe.sh` の代わりに、`.claude/hooks` の直下の本物の `*-test.sh` を 1 本ずつ走らせる(1 本も無ければ NG)。カレント
-# ディレクトリは、どれもリポジトリの外の `cwd`。答えは
+# T・C のケースは、`cases-fixtures.sh` を写してコミットした使い捨てのリポジトリ(`repo`)と、その linked worktree(`linked`)と、
+# リポジトリでない写し(`copy`)を置いて走らせる。T9 のほかは、渡した根の写しを読んでから受け継いだ `TMPDIR` を出すスクリプト
+# (`probe.sh`)を、`TMPDIR` をケースの値にした(C5 は `TMPDIR` を未設定にして)環境で走らせる。渡す根は、T7 が `linked`、
+# C6 が `copy`、残りが `repo`。T9 は、`probe.sh` の代わりに、`.claude/hooks` の直下の本物の `*-test.sh` を 1 本ずつ走らせる
+# (1 本も無ければ NG)。カレントディレクトリは、どれもリポジトリの外の `cwd`。答えは
 # `終了コード=<n> 標準出力=<無し / 受け継いだまま / ほか> 標準エラー=<無し / TMPDIR の理由だけ(<理由>) / ほか>`(`tmpdir_answer_of`)で、
 # C7 は後ろに ` 残ったもの=<TMPDIR の直下の名前>` を付ける。
 #
 # T11 は、リポジトリの所有者が実行者と違うと git にみなさせる環境変数 `GIT_TEST_ASSUME_DIFFERENT_OWNER` を付けて走らせる。
 # その変数を付けた git がリポジトリを断り、`-c 'safe.directory=*'` を足すと答える、が成り立たなければ T11 を飛ばす。
 # T12 の `/proc` は、Linux では root でも直下に何も作れないディレクトリで、無い環境では T12 を飛ばす。直下に作れない
-# `TMPDIR` を渡すのは、何も書かない `probe.sh` だけにする(`mktemp` が落ちた後も進む判定表は、root だと `/` の直下へ書く)。
+# `TMPDIR` を渡すのは、何も書かない `probe.sh` だけにする(R1 が見ない形で `mktemp` が落ちた後も進む判定表は、
+# root だと `/` の直下へ書く)。
+#
+# M・D・R1 は `report_unguarded_mktemp` で照らす。照らすのは、`#` で始まらない(字下げしたものも)行のうち、`$(` の後ろに、`)` を
+# 挟まずに `mktemp` があるもの。通すのは、行頭(字下げは可)か `'` の直後から
+# `<シェルの変数名>="$(mktemp …)" || exit <1〜9>`(`$(` は `\$(` でも、`exit` は `return` でもよい)が始まる行だけで、
+# `local` を付けた代入や引数へ渡す形など、ほかの形は報告する。`set -e` があっても通さない。`mktemp` の後ろの `…` に `;`・`&`・`|` が
+# あるもの(`$(mktemp -d; true)` は、`mktemp` が失敗しても 0 で終わる)と、終了コードが 2 桁以上のもの(`exit 256` は 0 で終わる)も報告する。
+#
+# 次の形は、`mktemp` に失敗した後も進むものでも報告しない。
+# - 関数やサブシェルの中で止めても、呼ぶ側が失敗を見ないもの。`|| return 1` で返す関数を `<関数> …` とだけ呼ぶ形や、`|| exit 1` で
+#   止まる関数を `dir="$(<関数> …)"` と呼ぶ形(終わるのはサブシェルだけ)など
+# - 逆引用符の中の `mktemp` と、`$(` を使わない `mktemp`
+# - `$(` と `mktemp` の間に、`)` か改行があるもの
+# - 通す形の後ろに、同じ行で続く 2 つ目の `mktemp`
+#
+# - M の表(`期待|ケース名|根からのパス|行`): 行を 2 行目に書いたスクリプトを、通す形の `z-cases.sh` と並べて置いて照らす。期待は
+#   `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)。報告される行は、このファイルが R1 に掛からないように
+#   `@mktemp@` と書き、置くときに戻す(`cases-fixtures.sh` の `spelled_out`)
+# - M17: 報告してほしい行が 2 行のスクリプト・無いスクリプト・1 行のスクリプトを並べた根で、3 行とも報告する
+# - M22: パスに `&` と `|` があるスクリプトも、パスをそのまま出して報告する(`|` は M の表の区切りなので、表の外に置く)
+# - D1〜D3: ファイルを読めない・一覧にできない・照らすものが 1 本も無いときに、通ったことにしない
+# - R1: 本物の根を照らす(判定表・テストのスクリプトごとに 1 行)
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+repo_root="$(cd -- "$here/../../.." && pwd)" || exit 1
 
 source "$here/cases-report.sh" || exit 1
 source "$here/cases-fixtures.sh" || exit 1
@@ -103,6 +127,61 @@ is_assumed_owner_respected_in() {
   git -c 'safe.directory=*' -C "$1" rev-parse --git-dir >/dev/null 2>&1
 }
 
+# `mktemp` に失敗すれば止まる行。`report_unguarded_mktemp` が通す形の例。
+guarded_line='work="$(mktemp -d)" || exit 1'
+
+# ファイルの、`mktemp` を使うのに通す形(ファイルの冒頭)でない行を `<行番号>: <行>` で出す。無ければ何も出さない。
+#
+# $1 ファイルのパス
+#
+# ファイルを読めなければ 0 以外を返す。
+unguarded_mktemp_lines_of() {
+  LC_ALL=C awk '
+    !/^[[:space:]]*#/ && /[$][(]([^)]*[^A-Za-z0-9_@-])?mktemp/ &&
+      !/(^[[:space:]]*|\047)[A-Za-z_][A-Za-z0-9_]*="\\?[$][(]mktemp( [^);&|]*)?[)]+" [|][|] (exit|return) [1-9]([^0-9]|$)/ { print FNR ": " $0 }
+  ' "$1"
+}
+
+# `<root>` の下の判定表・テストのスクリプトごとに、`mktemp` の行がどれも通す形(ファイルの冒頭)かを 1 行で出す。違えば、NG の行に
+# 続けて `<根からのパス>:<行番号>: <行>` を字下げして並べ、`cases_failed` を立てる。読めないファイルがある・一覧にできない・
+# 1 本も見つからないときも、NG の行を出して `cases_failed` を立てる。
+#
+# $1 探す根
+# $2 行の頭に出すケース名
+report_unguarded_mktemp() {
+  local root="$1" head="$2" scripts script label lines line checked=0
+  if ! scripts="$(shell_scripts_of "$root")"; then
+    printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
+    cases_failed=1
+    return 0
+  fi
+  while IFS= read -r script; do
+    case "$script" in
+      *-cases.sh | *-test.sh) ;;
+      *) continue ;;
+    esac
+    checked=$((checked + 1))
+    label="${script#"$root"/}"
+    if ! lines="$(unguarded_mktemp_lines_of "$script")"; then
+      printf 'NG   %s %s を読めない\n' "$head" "$label"
+      cases_failed=1
+      continue
+    fi
+    if [ -z "$lines" ]; then
+      printf 'ok   %s %s に、失敗しても止まらない mktemp の行は無い\n' "$head" "$label"
+      continue
+    fi
+    printf 'NG   %s %s に、`%s` の形(exit は return でもよい)でない mktemp の行がある\n' "$head" "$label" "$guarded_line"
+    while IFS= read -r line; do
+      printf '       %s:%s\n' "$label" "$line"
+    done <<<"$lines"
+    cases_failed=1
+  done <<<"$scripts"
+  [ "$checked" -eq 0 ] || return 0
+  printf 'NG   %s %s の下に判定表・テストのスクリプトが見つからない\n' "$head" "$root"
+  cases_failed=1
+}
+
 place_case_tree >/dev/null 2>&1 || {
   echo 'NG   使い捨てのリポジトリと写しを置けなかった'
   exit 1
@@ -171,5 +250,76 @@ report "$passed" "$(tmpdir_answer_of "TMPDIR=$work/outside" "$work/probe.sh" "$w
 report "$passed 残ったもの=" \
   "$(tmpdir_answer_of "TMPDIR=$work/outside/tmp" "$work/probe.sh" "$work/repo") 残ったもの=$(ls -A "$work/outside/tmp")" \
   'C7 使える TMPDIR の直下には、何も残らない'
+
+tree_count=0
+cases_before=$cases_reported
+while IFS='|' read -r expected label path line; do
+  [ -n "$label" ] || continue
+  tree_count=$((tree_count + 1))
+  tree="$work/tree-$tree_count"
+  decision='スクリプトを置けなかった'
+  if spelled_out "$line" | place_program "$tree/$path" && place_program "$tree/z-cases.sh" <<<"$guarded_line"; then
+    decision="$(reporting_verdict_of report_unguarded_mktemp "$tree" M)"
+  fi
+  report "$expected" "$decision" "$label"
+done <<'MKTEMP_CASES'
+ok|M1 後ろに「または exit 1」があれば ok|a-cases.sh|work="$(@mktemp@ -d)" || exit 1
+ok|M2 関数の中で「または return 1」があれば ok|a-cases.sh|  Dir2="$(@mktemp@ -d "$work/case.XXXXXX")" || return 1
+NG a-cases.sh:2|M3 代入だけなら NG|a-cases.sh|work="$(@mktemp@ -d)"
+NG a-test.sh:2|M4 テストのスクリプトの代入だけも NG|a-test.sh|dir="$(@mktemp@ -d "$work/case.XXXXXX")"
+NG a-cases.sh:2|M5 local の代入は「または exit 1」があっても NG|a-cases.sh|  local dir="$(@mktemp@ -d)" || exit 1
+NG a-cases.sh:2|M6 「または true」なら NG|a-cases.sh|work="$(@mktemp@ -d)" || true
+NG a-cases.sh:2|M7 代入せずに引数へ渡せば「または exit 1」があっても NG|a-cases.sh|run "$(@mktemp@ -d)" || exit 1
+NG a-cases.sh:2|M8 「または exit 0」なら NG|a-cases.sh|work="$(@mktemp@ -d)" || exit 0
+ok|M9 コメント行は照らさない|a-cases.sh|  # work="$(@mktemp@ -d)"
+ok|M10 判定表・テストのスクリプトでない .sh は照らさない|a.sh|work="$(@mktemp@ -d)"
+NG a-cases.sh:2|M11 TMPDIR を付けて走らせる代入だけも NG|a-cases.sh|work="$(TMPDIR="$base" @mktemp@ -d)"
+NG a-cases.sh:2|M12 引数を付けない代入だけも NG|a-cases.sh|json="$(@mktemp@)"
+NG a-cases.sh:2|M13 引用符で囲まない代入だけも NG|a-cases.sh|work=$(@mktemp@ -d)
+NG a-cases.sh:2|M14 代入だけなら、行末にコメントがあっても NG|a-cases.sh|work="$(@mktemp@ -d)" # 置き場
+NG a-cases.sh:2|M15 絶対パスで呼ぶ代入だけも NG|a-cases.sh|work="$(/usr/bin/@mktemp@ -d)"
+NG a-cases.sh:2|M16 「または return 0」なら NG|a-cases.sh|  work="$(@mktemp@ -d)" || return 0
+NG a-cases.sh:2|M18 コマンド置換の中で ; の後ろに別のコマンドが続けば「または exit 1」があっても NG|a-cases.sh|dir="$(@mktemp@ -d; true)" || exit 1
+NG a-cases.sh:2|M19 コマンド置換の中に「または true」があれば「または exit 1」があっても NG|a-cases.sh|dir="$(@mktemp@ -d || true)" || exit 1
+NG a-cases.sh:2|M20 コマンド置換の中で & の後ろに別のコマンドが続けば「または exit 1」があっても NG|a-cases.sh|dir="$(@mktemp@ -d & true)" || exit 1
+NG a-cases.sh:2|M21 0 で終わる「または exit 256」なら NG|a-cases.sh|work="$(@mktemp@ -d)" || exit 256
+MKTEMP_CASES
+report_cases_ran MKTEMP_CASES "$cases_before"
+
+decision='スクリプトを置けなかった'
+unguarded_line="$(spelled_out 'work="$(@mktemp@ -d)"')"
+if printf '%s\n' "$unguarded_line" "$unguarded_line" | place_program "$work/several/a-cases.sh" &&
+  place_program "$work/several/b-cases.sh" <<<"$guarded_line" &&
+  place_program "$work/several/c-cases.sh" <<<"$unguarded_line"; then
+  decision="$(reporting_verdict_of report_unguarded_mktemp "$work/several" M17)"
+fi
+report 'NG a-cases.sh:2 a-cases.sh:3 c-cases.sh:2' "$decision" \
+  'M17 1 本に 2 行あっても、間に報告する行の無いスクリプトがあっても、すべての行を報告する'
+
+decision='スクリプトを置けなかった'
+if place_program "$work/symbols/a&b|c-cases.sh" <<<"$unguarded_line"; then
+  decision="$(reporting_verdict_of report_unguarded_mktemp "$work/symbols" M22)"
+fi
+report 'NG a&b|c-cases.sh:2' "$decision" 'M22 パスに & と | があるスクリプトも、パスをそのまま出して報告する'
+
+decision='落ちる awk を置けなかった'
+if awk_prefix="$(failing_program_path_prefix "$work" awk "$work/tree-1/a-cases.sh")"; then
+  decision="$(PATH="$awk_prefix$PATH" reporting_verdict_of report_unguarded_mktemp "$work/tree-1" D1 2>/dev/null)"
+fi
+report NG "$decision" 'D1 読めないスクリプトがあれば NG'
+
+decision='一覧を出してから落ちる find を置けなかった'
+if find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  decision="$(PATH="$find_prefix$PATH" reporting_verdict_of report_unguarded_mktemp "$work/tree-1" D2)"
+fi
+report NG "$decision" 'D2 一覧を出してから find が落ちれば NG'
+
+decision='スクリプトを置けなかった'
+if place_program "$work/no-table/a.sh" <<<"$guarded_line"; then
+  decision="$(reporting_verdict_of report_unguarded_mktemp "$work/no-table" D3)"
+fi
+report NG "$decision" 'D3 判定表・テストのスクリプトが 1 本も無ければ NG'
+
+report_unguarded_mktemp "$repo_root" R1
 
 exit "$cases_failed"
