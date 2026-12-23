@@ -33,7 +33,10 @@
 # 同じく全文で照らす表の外の 1 件(R4)で見る。拾った行の中に `:` があっても、元の行の字を変えずに出すかは、同じく全文で照らす
 # 表の外の 1 件(R5)で見る。判定表の一覧を出してから落ちる `find`(`cases-fixtures.sh` の `listed_then_failing_find_path_prefix_of`)の
 # 下で、一覧に出た判定表を ok にも `見つからない` にもせず、一覧にできない行だけを出すかは、同じく全文で照らす表の外の
-# 1 件(R6)で見る。
+# 1 件(R6)で見る。何も出さずに落ちる `find`(`cases-fixtures.sh` の `failing_program_path_prefix`)の下でも、`見つからない` にせず、
+# 一覧にできない行だけを出すかは、同じく全文で照らす表の外の 1 件(R7)で見る。行を拾う関数の、守られている行を除く `grep`
+# (1 つ目の引数が `-vE` のもの)だけが 2 で落ちるとき、守られている判定表も守られていない行のある判定表も、読めない行だけを
+# 出すかは、同じく全文で照らす表の外の 1 件(R8)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -257,6 +260,23 @@ if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=ba
   listed_answer="$(PATH="$find_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$listed_root" 2>/dev/null | paste -sd '/' -)"
 fi
 report "NG   $listed_root の下の判定表を一覧にできない" "$listed_answer" "R6 判定表の一覧を出してから find が落ちれば、一覧に出た判定表を ok にも「見つからない」にもせず、根を付けた、一覧にできない行だけを出す"
+
+silent_root="$work/silent-find"
+silent_answer="判定表か、何も出さずに落ちる find を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=bare" "$silent_root" &&
+  find_prefix="$(failing_program_path_prefix "$work" find)"; then
+  silent_answer="$(PATH="$find_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$silent_root" 2>/dev/null | paste -sd '/' -)"
+fi
+report "NG   $silent_root の下の判定表を一覧にできない" "$silent_answer" "R7 find が何も出さずに落ちれば、判定表が「見つからない」とは言わず、根を付けた、一覧にできない行だけを出す"
+
+failing_exclusion_root="$work/failing-exclusion"
+failing_exclusion_answer="判定表か、落ちる grep を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=bare" "$failing_exclusion_root" &&
+  grep_prefix="$(intercepting_program_path_prefix_in "$work/failing-exclusion-grep-bin" grep <<<'[ "${1:-}" != -vE ] || exit 2')"; then
+  failing_exclusion_answer="$(PATH="$grep_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$failing_exclusion_root" 2>/dev/null | paste -sd '/' -)"
+fi
+failing_exclusion_expected="$(printf 'NG   %s を読めない\n' a-cases.sh b-cases.sh | paste -sd '/' -)"
+report "$failing_exclusion_expected" "$failing_exclusion_answer" "R8 守られている行を除く grep が落ちれば、守られている判定表も守られていない行のある判定表も、読めない行だけを出す"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 

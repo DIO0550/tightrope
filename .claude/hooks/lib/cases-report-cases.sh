@@ -23,8 +23,9 @@
 # 無いときの綴りを確かめる。
 # `report_no_picked_lines_per_file` は、UTF-8 のロケールで呼び、UTF-8 の途中で切れたバイトで終わる行を含む 3 行を拾ったときの
 # 報告を、改行を `/` に、そのバイトを `?` に替えて全文で照らす。ファイルの一覧を渡す here-string を読めないときの報告と、
-# 名前に `\` と末尾の空白が、根に `[1]` があるファイルの報告も、改行を `/` に替えて全文で照らし、`cases_reported` を変えないことは、
-# 呼ぶ前後の件数の差で見る。ほかの枝は、この関数を呼ぶ判定表のケースが見る。
+# 名前に `\` と末尾の空白が、根に `[1]` があるファイル(拾う行の無いもの・置いていなくて読めないもの・拾う行のあるもの)の報告も、
+# 改行を `/` に替えて全文で照らし、同じ一覧と空の一覧で続けて呼んでも `cases_reported` を変えないことは、呼ぶ前後の件数の差で
+# 見る。ほかの枝は、この関数を呼ぶ判定表のケースが見る。
 #
 # `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
 # 成功を `yes`、失敗を `no` にして確かめる。
@@ -237,16 +238,21 @@ unreadable_list_answer="$(with_unwritable_here_string report_no_picked_lines_per
 report "NG   頭 $unreadable_list_root の下のファイルの一覧を読めない" "$unreadable_list_answer" "1 ファイルずつの報告は、一覧を渡す here-string を読めなければ、渡した頭と根を付けた、一覧を読めない行だけを出す"
 
 literal_root="$work/root[1]"
-literal_files="$literal_root/none\\t.txt "$'\n'"$literal_root/some\\t.txt "
+literal_files="$literal_root/none\\t.txt "$'\n'"$literal_root/gone\\t.txt "$'\n'"$literal_root/some\\t.txt "
 literal_answer="ファイルを置けなかった"
 reported_growth="ファイルを置けなかった"
 if place_file_under "$literal_root" 'none\t.txt ' </dev/null && place_file_under "$literal_root" 'some\t.txt ' <<<'2: 行'; then
   literal_answer="$(report_no_picked_lines_per_file cat "$literal_files" ファイル "$literal_root" '' に無い にある 2>/dev/null | paste -sd '/' -)"
-  reported_growth="$(before=$cases_reported; report_no_picked_lines_per_file cat "$literal_files" ファイル "$literal_root" '' に無い にある >/dev/null 2>&1; echo "$((cases_reported - before))")"
+  reported_growth="$(
+    before=$cases_reported
+    report_no_picked_lines_per_file cat "$literal_files" ファイル "$literal_root" '' に無い にある >/dev/null 2>&1
+    report_no_picked_lines_per_file cat '' ファイル "$literal_root" '' に無い にある >/dev/null 2>&1
+    echo "$((cases_reported - before))"
+  )"
 fi
-literal_expected="$(printf '%s\n' 'ok   none\t.txt に無い' 'NG   some\t.txt にある' '       some\t.txt :2: 行' | paste -sd '/' -)"
-report "$literal_expected" "$literal_answer" "1 ファイルずつの報告は、名前に \\ と末尾の空白が、根に [1] があるファイルも、根からのパスを字のまま出す"
-report 0 "$reported_growth" "1 ファイルずつの報告は、ok の行と NG の行を出しても、走らせた件数 cases_reported を変えない"
+literal_expected="$(printf '%s\n' 'ok   none\t.txt に無い' 'NG   gone\t.txt  を読めない' 'NG   some\t.txt にある' '       some\t.txt :2: 行' | paste -sd '/' -)"
+report "$literal_expected" "$literal_answer" "1 ファイルずつの報告は、名前に \\ と末尾の空白が、根に [1] があるファイルも、読めないものを含めて、根からのパスを字のまま出す"
+report 0 "$reported_growth" "1 ファイルずつの報告は、ok の行・拾った行のある NG の行・読めない行・見つからない行を出しても、走らせた件数 cases_reported を変えない"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
