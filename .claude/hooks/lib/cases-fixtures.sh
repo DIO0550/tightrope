@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
-# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・一覧を並べ替えて出す `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 渡した行を先に走らせてから本物へ渡すプログラム・失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・一覧を並べ替えて出す `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # Bash の呼び出しの入力を組むもの、表に行の名前で書いた置くものをスクリプトとして置くもの、ディレクトリの中身を並べて出すもの、
 # 決まった値を返す関数・素通しする関数 `command` を受け継がせる環境の綴りを出すもの、
@@ -14,7 +14,7 @@
 # 行を持つか・表の 1 列目が拾ったものか・外す表の行が理由を持つかのケースを報告するもの、lib の `# 使う側` の一覧の項を根からのパスで
 # 読むもの、`lib-users.sh` の表から lib の照らすディレクトリを読むもの、環境を空にして bash を起こすスクリプトをその bash を起こせないように書き換えて写すもの、
 # `lib-users.sh` の表から lib と使う側の候補のディレクトリを読むもの、ディレクトリの実体が通常のファイルの `*.sh` を
-# 写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
+# 写すものと、渡したディレクトリごとのそれを同じ根からのパスへ写すものと、`lib-users.sh` の表のディレクトリのそれを同じ根からのパスへ写すもの、clippy の設定ファイルの禁止の一覧を読むもの、
 # 行(改行を含めば複数行)を渡した回数だけ並べて出すもの、
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、行の並びをパイプの容量を超えるまで繰り返して出すもの、
 # パイプの容量を超える行を出して決まった終了コードで終わる偽の
@@ -172,28 +172,41 @@ zero_count_failing_program_path_prefix() {
   failing_program_path_prefix_in "$1/zero-count-failing-$2-bin" 0 "${@:2}"
 }
 
+# 標準入力の行を先に走らせ、そこで終わらなければ、置いた時点の PATH で見つかる同じ名前の本物へ受け取った引数のまま渡す偽物を渡したディレクトリ
+# そのものに置き、PATH の先頭に足す値を出す。置いた時点の PATH に同じ名前のプログラムが無ければ、何も置かずに 1 を返す。標準入力を
+# 読めない・置けなければ 1 を返す。
+#
+# $1 置くディレクトリ
+# $2 プログラムの名前
+intercepting_program_path_prefix_in() {
+  local real_program leading_lines
+  real_program="$(command -v "$2")" || return 1
+  leading_lines="$(cat)" || return 1
+  place_program "$1/$2" <<SH || return 1
+$leading_lines
+exec $(printf '%q' "$real_program") "\$@"
+SH
+  printf '%s:' "$1"
+}
+
 # 読めなかったと言って 2 で落ちるプログラムを渡したディレクトリそのものに置き、PATH の先頭に足す値を返す
 # (`failing_program_path_prefix` と `zero_count_failing_program_path_prefix` が置くもの)。落ちる引数の綴りを渡せば、
-# その綴りを空白で区切った引数の並びに含むときだけ落ち、それ以外は置いた時点の PATH で見つかる同じ名前のプログラムへ
-# そのまま渡す。落ちるときは、終わる前に標準出力へ渡した行を出す。置いた時点の PATH に同じ名前のプログラムが
-# 無ければ、何も置かずに 1 を返す。
+# その綴りを空白で区切った引数の並びに含むときだけ落ち、それ以外は本物へ渡す。落ちるときは、終わる前に標準出力へ渡した行を出す。
+# 本物の引き方・渡し方と、本物が無い・置けないときの返し方は `intercepting_program_path_prefix_in` のとおり。
 #
 # $1 置くディレクトリ
 # $2 落ちるときに標準出力へ出す行(空なら何も出さない)
 # $3 プログラムの名前
 # $4 落ちる引数の綴り(省くと、どの引数でも落ちる)
 failing_program_path_prefix_in() {
-  local directory="$1" printed_line="" failing_arguments='*' real_program
+  local printed_line="" failing_arguments='*'
   [ -z "$2" ] || printed_line="echo $(printf '%q' "$2"); "
   [ "$#" -lt 4 ] || failing_arguments="*$(printf '%q' " $4 ")*"
-  real_program="$(command -v "$3")" || return 1
-  place_program "$directory/$3" <<SH || return 1
+  intercepting_program_path_prefix_in "$1" "$3" <<SH
 case " \$* " in
   $failing_arguments) echo $(printf '%q' "$3: cannot open") >&2; ${printed_line}exit 2 ;;
 esac
-exec $(printf '%q' "$real_program") "\$@"
 SH
-  printf '%s:' "$directory"
 }
 
 # 渡した引数のまま本物の `find` を走らせて一覧を出してから 2 で終わる偽の `find` を、`<置き場>/listed-then-failing-find-bin/`
@@ -667,6 +680,24 @@ place_script_copies() {
   for file in "$1"/*.sh; do
     [ -f "$file" ] || continue
     cp "$file" "$2/" || return 1
+  done
+}
+
+# 渡したディレクトリごとに、元の根の下のその `*.sh` を、写し先の根の下の同じ根からのパスへ `place_script_copies` で写す。ディレクトリを
+# 1 つも渡さなければ、そのことを標準エラーへ出し、何も写さずに 2 を返す。写せなければ、そこでやめて 1 を返す。
+#
+# $1   元の根
+# $2   写し先の根
+# $3.. 写すディレクトリ(根からのパス)
+place_script_dir_copies() {
+  local from="$1" to="$2" dir_from_root
+  shift 2
+  if [ "$#" -eq 0 ]; then
+    echo 'place_script_dir_copies: 写すディレクトリを 1 つ以上渡してください' >&2
+    return 2
+  fi
+  for dir_from_root in "$@"; do
+    place_script_copies "$from/$dir_from_root" "$to/$dir_from_root" || return 1
   done
 }
 
@@ -1484,29 +1515,25 @@ run_in_parallel_per_tree() (
 )
 
 # 見張るディレクトリの直下のパスを引数に受けたときだけ、そのパスを記録のファイルへ 1 行足し、`kill -INT "$PPID" "$$"` で
-# 自分を起こしたプロセスと自分へ SIGINT を送ってから、置いた時点の PATH で見つかる本物の `rm` へ受け取った引数のまま渡す偽の
-# `rm` を、`<置き場>/interrupting-rm-bin/` に置き、PATH の先頭に足す値を出す。ほかの引数では何も送らずに本物へ渡す。
+# 自分を起こしたプロセスと自分へ SIGINT を送ってから本物へ渡す偽の `rm` を、`<置き場>/interrupting-rm-bin/` に置き、PATH の先頭に
+# 足す値を出す。ほかの引数では何も送らずに本物へ渡す。
 # 直下かは、引数の最後の `/` より前が見張るディレクトリの綴りと同じかで見る(見張るディレクトリの綴りに `/` だけを足した引数は
 # 直下と読み、直下のパスの末尾に `/` を足した引数は直下と読まない)。
 # SIGINT を無視していなければ偽の `rm` は本物を走らせる前に止まり、無視していれば(無視は子に継がれる)本物が消す。
-# 置いた時点の PATH に `rm` が無い・置けなければ 1 を返す。
+# 本物の引き方・渡し方と、本物が無い・置けないときの返し方は `intercepting_program_path_prefix_in` のとおり。
 #
 # $1 置き場のディレクトリ
 # $2 見張るディレクトリ
 # $3 記録のファイル(直下のパスを受けるたびに、そのパスを 1 行足す)
 interrupting_rm_path_prefix_of() {
-  local directory="$1/interrupting-rm-bin" real_rm
-  real_rm="$(command -v rm)" || return 1
-  place_program "$directory/rm" <<SH || return 1
+  intercepting_program_path_prefix_in "$1/interrupting-rm-bin" rm <<SH
 for argument in "\$@"; do
   [ "\${argument%/*}" = $(printf '%q' "$2") ] || continue
   printf '%s\n' "\$argument" >>$(printf '%q' "$3")
   kill -INT "\$PPID" "\$\$"
   break
 done
-exec $(printf '%q' "$real_rm") "\$@"
 SH
-  printf '%s:' "$directory"
 }
 
 # 置き場の下の空の `tmp/` を TMPDIR にし、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)を PATH の
