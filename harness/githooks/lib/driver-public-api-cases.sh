@@ -2078,6 +2078,84 @@ run_case deny "$r1:3: Sized"$'\n'"$r1:3: 読めない形(型の位置のマク�
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'pub fn f() -> let::\nm!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R377 キーワード(let)の後ろの :: で改行した型の位置のマクロ(-> let::<改行>m!() {})は、キーワードをパスの段に数えず、キーワードの行ではなくパスの最初の段 m の行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> fn::m!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: fn"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R378 fn の後ろの :: で始まる型の位置のマクロ(-> fn::m!() {})は、fn をパスの段に数えず fn ポインタの fn として出し、読めない形(型の位置のマクロ)も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Self::\nret!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R379 Self:: で改行した型の位置のマクロ(-> Self::<改行>ret!() {})は、Self をパスの段に数えず、Self の行ではなくパスの最初の段 ret の行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl let::\nm!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R380 impl の後ろの、キーワード(let)の後ろの :: で改行した型の位置のマクロ(-> impl let::<改行>m!() {})は、impl を照らさず、キーワードの行ではなくパスの最初の段 m の行に 読めない形(型の位置のマクロ)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl fn::m!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: fn"$'\n'"$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R381 impl の後ろの、fn の後ろの :: で始まる型の位置のマクロ(-> impl fn::m!() {})は、impl を照らさず、fn と 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> let::X {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::X"$'\n'"$r1:2: std::fs::File" \
+  'R382 型の位置のキーワード(let)の後ろの :: で始まるパス(-> let::X)は、キーワードをパスの段に数えず、キーワードの後ろの :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(x: &mut ::\nm::ret!()) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R383 引数の型の &mut の後ろの :: で改行した型の位置のマクロ(x: &mut ::<改行>m::ret!())は、mut の行ではなくパスの最初の段 m の行に 読めない形(型の位置のマクロ)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> impl Self::\nm!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(型の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R384 impl の後ろの Self:: で改行した型の位置のマクロ(-> impl Self::<改行>m!() {})は、impl を照らさず、Self の行ではなくパスの最初の段 m の行に 読めない形(型の位置のマクロ)だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> let::crate::X {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::crate::X"$'\n'"$r1:2: std::fs::File" \
+  'R385 型の位置のキーワード(let)の後ろの crate:: から始まるパス(-> let::crate::X)は、キーワードをパスの段に数えず、キーワードの後ろの :: を残した ::crate::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(x: &mut ::\nm::T) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: ::m::T"$'\n'"$r1:3: std::fs::File" \
+  'R386 引数の型の &mut の後ろの :: で改行したマクロでないパス(x: &mut ::<改行>m::T)は、mut の行ではなくパスの最初の段 m の行に、先頭の :: を残した ::m::T で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> let::\nX {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: ::X"$'\n'"$r1:3: std::fs::File" \
+  'R387 型の位置のキーワード(let)の後ろの :: で改行したパス(-> let::<改行>X)は、キーワードをパスの段に数えず、キーワードの行ではなくパスの最初の段 X の行に、キーワードの後ろの :: を残した ::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> let::self::X {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::self::X"$'\n'"$r1:2: std::fs::File" \
+  'R388 型の位置のキーワード(let)の後ろの self:: から始まるパス(-> let::self::X)は、キーワードをパスの段に数えず、キーワードの後ろの :: を残した ::self::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> let::super::X {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: ::super::X"$'\n'"$r1:2: std::fs::File" \
+  'R389 型の位置のキーワード(let)の後ろの super:: から始まるパス(-> let::super::X)は、キーワードをパスの段に数えず、キーワードの後ろの :: を残した ::super::X で照らす' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 printf 'm::thread_local! { static X: u8 = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
   'R39 パスの付いた項目の位置のマクロ(m::thread_local! { … })は m と :: を項目でない字句として出さず 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
