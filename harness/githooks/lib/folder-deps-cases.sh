@@ -204,6 +204,10 @@ printf '%s\n' '["package"]' '"name" = "domain"' 'version = "0.1.0"' 'edition = "
 run_case pass '' 'P4 引用符付きの見出しとキーで name をディレクトリ名と同じに書けば通る' run_with_root "$tree"
 
 place_tree_b || exit 1
+printf '\357\273\277[package]\nname = "domain"\nversion = "0.1.0"\nedition = "2024"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
+run_case pass '' 'P5 1 行目の BOM の後ろの [package] の name をディレクトリ名と同じに書けば通る' run_with_root "$tree"
+
+place_tree_b || exit 1
 prepend_to_file crates/domain/src/lib.rs 'use std::fs;' || exit 1
 place_file_under "$tree" crates/domain/src/value_object/r1.rs <<<'use std::process::Command;' || exit 1
 place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::os::unix::fs::PermissionsExt;' || exit 1
@@ -1901,6 +1905,23 @@ if nocasematch_inherited_from_bashopts; then
 else
   report_skipped_nocasematch_cases "$nocasematch_label"
 fi
+
+place_tree_b || exit 1
+printf '\357\273\277[[bin]]\nname = "x"\npath = "tests/fixtures/x.rs"\n\n[package]\nname = "domain"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[bin\] に path = があります' \
+  'E53 1 行目の BOM の後ろの [[bin]] の path = があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\357\273\277[lib]\nname = "dom"\n\n[package]\nname = "domain"\n' >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[lib\] の name' \
+  'E54 1 行目の BOM の後ろの [lib] の name がディレクトリ名と違えば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\357\273\277lib.path = "tests/fixtures/lib.rs"\n\n[package]\nname = "domain"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
+  'E55 1 行目の BOM の後ろの、見出しの外の lib.path = があれば検査できない' run_with_root "$tree"
 
 # 見ない形
 
