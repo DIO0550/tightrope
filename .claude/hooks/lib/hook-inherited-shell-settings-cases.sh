@@ -92,6 +92,8 @@
 # - QF・QT・QB・QX: 対照。素の置き場のスクリプトを、それぞれ FN・TM・B1 の変数と、FX の関数 `cat` と同じものを付けて走らせると、
 #   付けたものが効く(答えは標準出力の行を空白で並べたもの)。QF は入れ子の関数の呼び出しの後の文が届かず `終わり`、QT は 1 秒
 #   待ってから書くプロセス置換の `read` が時間切れになって `時間切れ`、QB は子の bash が出力せず `親`、QX は `cat` が出力せず `前`
+# - QV: 対照。`returning_function_entry_of` の綴りの関数を受け継いだ素の bash で、その関数を呼んだ終了コードは、値を省けば 0、
+#   3 を渡せば 3(答えは 2 つの終了コードを空白で並べたもの)
 # - QFN・QFX・QB1: 対照。偽の根で、pre-push-check.sh に QU と同じものを、それぞれ `FUNCNEST=1`・FX の関数 `jq`・B1 の `BASH_ENV` を
 #   付けて流すと、付けたものが効いて検査を走らせず、`終了コード 0・標準出力 空・TMPDIR 変えない`
 # - G0・G1: 字句。下の「字句で照らすもの」
@@ -952,6 +954,13 @@ report 親 "$(bare_script_answer_of "$bare_root" child-bash.sh "$case_dir" BASH_
 case_dir="$(new_case_dir qx)" || exit 1
 report 前 "$(bare_script_answer_of "$bare_root" piped-cat.sh "$case_dir" "$(returning_function_entry_of cat)")" \
   'QX 対照: 0 を返す関数 cat を受け継いだ素のスクリプトでは、cat が出力しない'
+
+inherited_statuses=""
+for entry in "$(returning_function_entry_of git)" "$(returning_function_entry_of git 3)"; do
+  inherited_statuses+="${inherited_statuses:+ }$(env "$entry" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')"
+done
+report '0 3' "$inherited_statuses" \
+  'QV 対照: 決まった値を返す関数の綴りを受け継いだ素の bash では、その関数が、値を省けば 0、3 を渡せば 3 を返す'
 
 case_dir="$(new_case_dir qfn)" || exit 1
 report "$unrestorable_expected" "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" FUNCNEST=1)" \

@@ -21,11 +21,16 @@
 # - G3 は、`pre-push-check-test.sh` が jq を使うので、jq が無ければ飛ばす
 # - G4: G1 のスクリプトに、`rev-parse --local-env-vars` のときだけ 1 で終わる偽の git を PATH の先頭へ置く行を足し、G1 と同じように
 #   `GIT_DIR` 無し・有りで走らせて、同じ形の答えを見る
-# - G1〜G3・C1 で受け継がせるのは `GIT_DIR` だけで、`isolate_git_env` が消すほかの変数(`GIT_WORK_TREE` など)は見ない
+# - G5・G6: G1 のスクリプトを、外のリポジトリのパスを並べる `find` が落ちる PATH(G5)・中身を読む `cksum` が落ちる PATH(G6)で
+#   走らせると、前後を比べずに、読めなかったことを答えにする
+# - C2: `GIT_DIR` 有りの回に、その指すディレクトリの下に空のディレクトリを足すスクリプトは、外のリポジトリが変わる(ファイルの中身が
+#   変わらなくても見分けられることの対照)
+# - G1〜G3・C1・C2 で受け継がせるのは `GIT_DIR` だけで、`isolate_git_env` が消すほかの変数(`GIT_WORK_TREE` など)は見ない
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_scripts_not_sourcing_fixtures_first` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `git_env_fixture_line_of` の case)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
-#   空白区切りで並べたもの
+#   空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(L20)の期待は `表に知らない綴りがある`
 # - D1: awk が読めないスクリプトは、読む行があっても NG にする
 # - D2: find が一覧を出してから落ちたら、一覧に出たスクリプトが読む行を持っていても NG にする
 # - R1: 本物の根で `report_scripts_not_sourcing_fixtures_first` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
@@ -180,6 +185,9 @@ g1_label='G1 cases-fixtures.sh を読んだだけのスクリプトが git init 
 g2_label='G2 session-url-notice-test.sh は、GIT_DIR を受け継いでも 0 で終わり、その指すリポジトリを変えない'
 g3_label='G3 pre-push-check-test.sh は、GIT_DIR を受け継いでも 0 で終わり、その指すリポジトリを変えない'
 g4_label='G4 消す変数の一覧を git から読めなければ、cases-fixtures.sh を読んだスクリプトは git init の前に 1 で終わり、受け継いだ GIT_DIR の指すリポジトリは変わらない'
+g5_label='G5 外のリポジトリのパスを並べる find が落ちたら、変わらないと答えない'
+g6_label='G6 外のリポジトリの中身を読む cksum が落ちたら、変わらないと答えない'
+c2_label='C2 受け継いだ GIT_DIR の下に空のディレクトリを足すスクリプトは、その指すリポジトリを変える'
 c1_label='C1 cases-fixtures.sh を読まずに git init するスクリプトは、受け継いだ GIT_DIR の指すリポジトリを変える'
 
 answer='スクリプトを置けなかった'
@@ -219,6 +227,24 @@ if place_program "$work/c1/script.sh" <<<"git init -q $(printf '%q' "$work/c1/re
   answer="$(inherited_git_dir_answer_of "$work/c1/script.sh" "$work/c1/place")"
 fi
 report "終了コード=0/0 外のリポジトリ=変わった" "$answer" "$c1_label"
+
+answer='スクリプトを置けなかった'
+if place_program "$work/c2/script.sh" <<<'[ -z "${GIT_DIR:-}" ] || mkdir "$GIT_DIR/empty-directory"'; then
+  answer="$(inherited_git_dir_answer_of "$work/c2/script.sh" "$work/c2/place")"
+fi
+report "終了コード=0/0 外のリポジトリ=変わった" "$answer" "$c2_label"
+
+answer='落ちる find を置けなかった'
+if find_prefix="$(failing_program_path_prefix "$work" find '. -print')"; then
+  answer="$(PATH="$find_prefix$PATH" inherited_git_dir_answer_of "$work/g1/script.sh" "$work/g5" 2>/dev/null)"
+fi
+report "外のリポジトリを読めなかった" "$answer" "$g5_label"
+
+answer='落ちる cksum を置けなかった'
+if cksum_prefix="$(failing_program_path_prefix "$work" cksum)"; then
+  answer="$(PATH="$cksum_prefix$PATH" inherited_git_dir_answer_of "$work/g1/script.sh" "$work/g6" 2>/dev/null)"
+fi
+report "外のリポジトリを読めなかった" "$answer" "$g6_label"
 
 # 照合の表に書いた行の綴りを、置くファイルの 1 行にする。表に知らない綴りなら 1 を返す。
 #
@@ -283,6 +309,7 @@ NG a-cases.sh:3|L8 cases-fixtures.sh を条件の後ろで読めば NG|a-cases.s
 NG a-cases.sh:3|L9 cases-fixtures.sh を写すだけなら NG|a-cases.sh=fixtures-copied,mktemp
 NG a-cases.sh:3|L10 別の共有の lib しか読まなければ NG|a-cases.sh=report-only,mktemp
 NG a-cases.sh:3|L11 cases-fixtures-cases.sh を読むだけなら NG|a-cases.sh=fixtures-cases,mktemp
+表に知らない綴りがある|L20 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-cases.sh=unlisted-spelling,fixtures b-cases.sh=fixtures
 NG a-cases.sh:2|L12 cases-fixtures.sh を mktemp の後ろで読めば NG|a-cases.sh=mktemp,fixtures
 NG a-cases.sh:2|L13 判定表・テストのスクリプトでない .sh は照らさない|a-cases.sh=mktemp lib/detector.sh=mktemp
 NG .claude/skills/discord-notify/send-test.sh:2|L14 .claude/skills の下の send-test.sh も照らす|a-cases.sh=fixtures .claude/skills/discord-notify/send-test.sh=mktemp

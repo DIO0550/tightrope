@@ -54,7 +54,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて、M・E1 は `report_bare_cd_self_location`、V は
 #   `report_misended_self_location` を呼ぶ。置くものは `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `self_location_line_of` の case)で、
 #   ファイルの 1 行目は `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行
-#   (`<根からのパス>:<行番号>`)を空白区切りで並べたもの
+#   (`<根からのパス>:<行番号>`)を空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(M23)の期待は `表に知らない綴りがある`
 # - E2: 照合の grep が 1 本のファイルを読めずに 2 で終わると、NG にする
 # - E3: `find` が一覧を出してから 0 以外で終わると、一覧を出せないとして NG にする
 # - E4: `*.sh` の一覧を渡す here-string を書けず、1 本も照らせないと NG にする
@@ -489,6 +490,7 @@ NG a.sh:2 a.sh:3|M19 1 つのファイルに 2 行あれば、どちらの行も
 NG a.sh:3|M20 字下げしたコメント行は拾わない|a.sh=indented-comment,subst
 NG a.sh:3|M21 CDPATH= cd -- が 2 つ並ぶ行は拾わない|a.sh=twice-guarded,subst
 NG a.sh:2|M22 MYCDPATH= のように CDPATH の前に名前の字が続く変数を付けた @cd@ の行を拾う|a.sh=prefixed-cdpath
+表に知らない綴りがある|M23 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a.sh=unlisted-spelling,guarded b.sh=guarded
 NG|E1 .sh が 1 本も無い根は NG|-
 SELF_LOCATION_CASES
 report_cases_ran SELF_LOCATION_CASES "$cases_before"

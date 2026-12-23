@@ -31,7 +31,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_lines_bypassing_failed_test_line` を呼ぶ。
 #   置くものは `パス=行,行,…` の空白区切り(行の綴りは `failed_test_fixture_line_of` の表)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
-#   空白区切りで並べたもの
+#   空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(N4)の期待は `表に知らない綴りがある`
 #   - F1〜F5: 呼ぶ行を持つファイルに直に書いた `FAIL` を、書き方ごとに拾う
 #   - F6〜F8・F10・F11・F14: 呼ぶ行と数えない形だけを持つファイルを、最後の行で報告する
 #   - F9: 2 つの規則に外れるファイルと、規則 1 に外れる別のファイルの行を、すべて並べて報告する
@@ -188,6 +189,7 @@ NG control-test.sh:3|C3 *-cases.sh・ほかの .sh・.sh 以外のファイル�
 ok|N1 食い違ったケースの行をすべて failed_test_line_of で出す木は ok|a-test.sh=called,passed lib/b-test.sh=passed,called
 NG|N2 *-test.sh が 1 本も無い木は NG|a-cases.sh=called
 ok|N3 failed_test_line_of と引数の区切りが空白 2 つでもタブでも ok|a-test.sh=called-two-spaces,passed lib/b-test.sh=called-tab,passed
+表に知らない綴りがある|N4 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-test.sh=unlisted-spelling,called b-test.sh=called
 BYPASSING_LINE_CASES
 report_cases_ran BYPASSING_LINE_CASES "$cases_before"
 

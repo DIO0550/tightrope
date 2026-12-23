@@ -37,7 +37,8 @@
 # - 照合の表(`期待|ケース名|置くもの`): 一時ディレクトリにファイルを置いて `report_stray_skip_lines` を呼ぶ。置くものは
 #   `パス=行,行,…` の空白区切り(`-` なら何も置かない。行の綴りは `fixture_line_of` の表)で、ファイルの 1 行目は
 #   `#!/usr/bin/env bash`、2 行目から書いた順に並ぶ。期待は `ok` か、`NG` に続けて報告してほしい行(`<根からのパス>:<行番号>`)を
-#   空白区切りで並べたもの
+#   空白区切りで並べたもの。
+#   置くものに表に無い行の綴りがあるケース(N4)の期待は `表に知らない綴りがある`
 #   - S1〜S18: 拾う形ごとに 1 行置き、その行を報告する(S4a〜S4f は色のエスケープの綴りごとで、S4f は `[…m` を続けない)。
 #     S11 は許す範囲の外で、範囲の境界(最初の `report_skipped_cases() {` だけの行・その後ろで最初の `}` だけの行・開きより
 #     前の行)ごとに 1 行ずつ置く。
@@ -278,6 +279,7 @@ NG control.sh:2|C9 名前の字が続いて変数の名前になる $名前@skip
 NG control.sh:2|C10 名前の字が前に続く myecho の引数の @skip@ は拾わない|a.sh=prefixed-echo control.sh=basic
 ok|N1 skip 系の行が無い木は ok|a.sh=plain
 NG|N2 .sh が 1 本も無い木は NG|a.txt=basic
+表に知らない綴りがある|N4 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a.sh=unlisted-spelling,plain b.sh=plain
 STRAY_LINE_CASES
 report_cases_ran STRAY_LINE_CASES "$cases_before"
 

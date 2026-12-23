@@ -35,6 +35,8 @@
 # - E1・E2: 何も受け継がず、標準入力を空にして走らせる、P2 の 2 本の写し。答えは、標準エラーに bash 自身が出した
 #   `lib/inherited-shell-settings.sh` のエラーの行があるか(`settings_lib_error_answer_of`)
 # - Q1〜Q3: 対照。戻す関数が何もしない lib を置いた写しで、H1・H8・U1 と同じものを受け継ぐと、答えが変わる
+# - Q4・Q5: 対照。素の bash に受け継がせると、決まった値を返す関数の綴りは渡した値を返し(Q4)、素通しする関数 `command` の綴りは
+#   関数として取り込まれて、引数のコマンドを走らせる(Q5)
 #
 # 使い方: bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。前提を置けなければ exit 1。git が要る。
@@ -305,5 +307,10 @@ report "$passed" "$(answer_of 1 "$(canary_input_of 'echo hook-canary')" run_hook
   'Q2 対照: 戻す関数が何もしない lib では、TMOUT=0.000001 を受け継いで入力が 1 秒遅れて届くと echo hook-canary を通す(H8 の対照)'
 report "$passed" "$(hooks_dir="$work/idle" && url_answer_of "$PATH" "$printf_returns_0")" \
   'Q3 対照: 戻す関数が何もしない lib では、0 を返す関数 printf を受け継ぐと session-url-notice は何も出さない(U1 の対照)'
+
+report 3 "$(env "$(returning_function_entry_of git 3)" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')" \
+  'Q4 対照: 3 を返す関数 git を受け継いだ素の bash では、git が 3 を返す'
+report 'function 素通し' "$(env "$passing_command" "$BASH" -c 'echo "$(type -t command) $(command echo 素通し)"')" \
+  'Q5 対照: 素通しする関数 command を受け継いだ素の bash では、command が関数で、引数のコマンドを走らせる'
 
 exit "$cases_failed"

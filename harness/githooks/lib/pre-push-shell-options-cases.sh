@@ -93,7 +93,7 @@
 # 子の bash が立てたものを孫の bash が受け継がないことは、P13(`set -o`)・P23(shopt)が見る。
 #
 # 対照の Q は、戻す処理を持たないフック(P0 と同じ)を P と同じように流し、受け継いだものが偽物の書き出しまで届くことを示す。
-# Q7 だけは pre-push を流し、P7 の落ち方が `SHELLOPTS=posix` によることを示す。
+# Q7 だけは pre-push を流し、P7 の落ち方が `SHELLOPTS=posix` によることを示す。Q15 だけはフックを流さず、受け継がせる関数の返す値を示す。
 #
 # | 対照 | どの P の | 仕様の文 |
 # | --- | --- | --- |
@@ -111,6 +111,7 @@
 # | Q12 | P30〜P33 | P30〜P32 の関数をすべてと `function_from_environment` を付けて時間制限付きで流すと、フック自身はそれらの関数をすべて持つ |
 # | Q13 | P34 | `PS4` を外して `SHELLOPTS=xtrace` で流すと、フックの標準エラーに `. harness/githooks/lib/check-tally.sh` の xtrace の痕跡がある |
 # | Q14 | P38・P39 | `a*` と `BASHOPTS=nullglob` を付けて流すと、フック自身は `a*` を持つ |
+# | Q15 | P30 | P30 の関数 `read` を受け継いだ素の bash では、読む行の無い `read` が 0 を返す |
 #
 # `BASHOPTS=nocasematch` で起こした bash に nocasematch が立たない(`BASHOPTS` を受け継がない版の bash。`cases-fixtures.sh` の
 # `nocasematch_inherited_from_bashopts` に走っている bash を渡して確かめる)なら、P0〜P3・P23・P29・Q9 を飛ばす
@@ -778,6 +779,9 @@ builtin_names_plain_status="$(
 report '残った関数 declare,function_from_environment,read,unset' \
   "$(remaining_functions_answer_of "$builtin_names_plain" "$builtin_names_plain_status" read declare unset function_from_environment)" \
   "Q12 戻す処理を持たないフックを read・declare・unset とほかの export された関数を付けて時間制限付きで流すと、フック自身はそれらをすべて持つ(P30〜P33 の対照)"
+
+report 0 "$(env "$returning_read" "$BASH" -c 'read -r line </dev/null; echo "$?"')" \
+  "Q15 0 を返す read の export された関数を受け継いだ素の bash では、読む行の無い read が 0 を返す(P30 の対照)"
 
 xtrace="$work/xtrace"
 xtrace_status="$(hook_status_of "$xtrace" harness/githooks/pre-push -u PS4 SHELLOPTS=xtrace)"
