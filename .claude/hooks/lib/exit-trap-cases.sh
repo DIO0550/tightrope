@@ -66,13 +66,13 @@
 #   `gh`(0 で終わる)の下の `upsert-sticky-comment.sh`(`--if-missing skip`)、K2 は偽の `cargo`(1 で終わる)の下の
 #   `rust-checks.sh fmt`、K3 は Red の印の無い範囲の `check-red-commits.sh`、K4 は `crates/domain/clippy.toml` だけを置いた根を
 #   渡した `spawn-outside-thread-driver.sh` が読む `disallowed-clippy.sh` を、偽の `cargo-clippy`(1 で終わる。`CARGO_HOME` と
-#   `HOME` を作業場の下にし、`$CARGO_HOME/bin` に置く)の下で走らせる。K5 は Red の印のコミットが先端の範囲の
+#   `HOME` を作業場の下にし、`$CARGO_HOME/bin` に置く)の下で走らせる。K5 は `place_red_check_repo` の範囲の
 #   `check-red-commits.sh` を、1 回目の `git worktree remove` を 1 で終わらせ、2 回目(片付け)は SIGINT を送ってから本物へ渡す偽の
 #   `git` の下で走らせ(偽の `rm` 無しの回は、SIGINT を送らない偽の `git`)、答えに続けて
 #   `作業ツリー=<git worktree list の行の数>` を出す。期待の作業ツリーは 1。偽の `git` が SIGINT を送る前に置く印が無ければ、
 #   答えを `worktree remove に割り込めなかった(<答え>)` にする
 # - K6〜K9: K1・K2・K4 の偽物を印を置いて SIGINT を待つものにした `upsert-sticky-comment.sh`・`rust-checks.sh`・
-#   `spawn-outside-thread-driver.sh` と、Red の印のコミットに印を置いて SIGINT を待つ `harness/githooks/pre-push` を置いた範囲の
+#   `spawn-outside-thread-driver.sh` と、印を置いて SIGINT を待つ検査を置いた `place_red_check_repo` の範囲の
 #   `check-red-commits.sh` を、偽の `rm` の下で別のプロセスグループに走らせ、印を見たらそのグループへ SIGINT を送る
 #   (`first_interrupt_answer_of`)。片付けの rm に 2 回目の SIGINT が届く。答えは
 #   `終了コード=<n> 残り=<n> 片付けの rm=<n> SIGINT の後も走った=<はい/いいえ>`(K8 は続けて作業ツリー)で、期待は 130・0・1・いいえ
@@ -117,6 +117,9 @@
 # - D5: 無いファイルのパスだけを出して 0 で終わる偽の `find` の下で `report_unguarded_exit_traps` を呼ぶと NG になる
 # - D6: 許す形の判定表だけを置いた根で、一覧を出してから 2 で終わる偽の `find`(`cases-fixtures.sh` の
 #   `listed_then_failing_find_path_prefix_of`)の下で `report_unguarded_exit_traps` を呼ぶと NG になる
+# - D7: 並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の一時ファイルを
+#   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_unguarded_exit_traps` を呼ぶと、`*.sh` の
+#   一覧を読めない行を出して NG になる
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -213,11 +216,13 @@ exit_trap_violations_of() {
 # 1 行で出す。許す形でない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <理由>: <行>` を字下げして並べ、`cases_failed` を
 # 立てる。読めないファイルは、その旨の NG の行を出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を
 # 出して `cases_failed` を立てる。
+# 一覧を 1 行も読めないときも同じ。
 #
 # $1 探すルート
 # $2 行の頭に出すケース名
 report_unguarded_exit_traps() {
   local root="$1" head="$2" scripts script label lines line
+  local scanned=0
   if ! scripts="$(shell_scripts_of "$root")"; then
     printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
     cases_failed=1
@@ -229,6 +234,7 @@ report_unguarded_exit_traps() {
     return 0
   fi
   while IFS= read -r script; do
+    scanned=$((scanned + 1))
     label="${script#"$root"/}"
     if ! lines="$(exit_trap_violations_of "$script")"; then
       printf 'NG   %s %s を読めない\n' "$head" "$label"
@@ -245,6 +251,9 @@ report_unguarded_exit_traps() {
     done <<<"$lines"
     cases_failed=1
   done <<<"$scripts"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s %s の下の *.sh の一覧を読めない\n' "$head" "$root"
+  cases_failed=1
 }
 
 # 置き場の下の空の `tmp/` を TMPDIR にして、スクリプトに残りの引数を渡して `bash` で走らせ(標準入力は /dev/null、出力は捨てる)、
@@ -432,6 +441,19 @@ place_commit_range_repo() (
   git -C "$repo" commit -q --allow-empty "${message_options[@]}"
 ) >/dev/null 2>&1
 
+# ディレクトリに置いた `harness/red-check.sh` を走らせる `run_check` の行を 1 つ持つ `harness/githooks/pre-push` を置き、
+# 使い捨てのリポジトリ(`place_commit_range_repo`)にして、Red の印のコミットを先端に積む。pre-push は結果の行を出さない。置けない・
+# 作れなければ 0 以外を返す。
+#
+# $1 リポジトリのディレクトリ(`harness/red-check.sh` は先に置く)
+place_red_check_repo() {
+  place_program "$1/harness/githooks/pre-push" <<'SH' || return 1
+run_check() { shift; "$@"; }
+run_check "Red が変えた検査" bash harness/red-check.sh
+SH
+  place_commit_range_repo "$1" red 'TDD: red'
+}
+
 # サブシェルで、使い捨てのリポジトリへ入って(`enter_repo`。別のリポジトリを指していれば NG の行を出して終わる)、渡したコマンドを
 # 走らせる。
 #
@@ -545,7 +567,7 @@ k4_label='K4 片付けの rm に SIGINT が届いても、disallowed-clippy.sh �
 k5_label='K5 片付けの git worktree remove に SIGINT が届いても、check-red-commits.sh は作業ツリーを外して一時ディレクトリを消し、終了コードは届かなかったときと同じ'
 k6_label='K6 gh の途中の SIGINT で中断した upsert-sticky-comment.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、gh は SIGINT の後へ進まない'
 k7_label='K7 cargo の途中の SIGINT で中断した rust-checks.sh は、片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、cargo は SIGINT の後へ進まない'
-k8_label='K8 作業ツリーの中の pre-push の途中の SIGINT で中断した check-red-commits.sh は、片付けの rm に 2 回目が届いても作業ツリーを外して一時ディレクトリを残さず 130 で終わり、pre-push は SIGINT の後へ進まない'
+k8_label='K8 作業ツリーの中の pre-push が走らせる検査の途中の SIGINT で中断した check-red-commits.sh は、片付けの rm に 2 回目が届いても作業ツリーを外して一時ディレクトリを残さず 130 で終わり、検査は SIGINT の後へ進まない'
 k9_label='K9 cargo-clippy の途中の SIGINT で中断した spawn-outside-thread-driver.sh は、disallowed-clippy.sh の片付けの rm に 2 回目が届いても一時ファイルを残さず 130 で終わり、cargo-clippy は SIGINT の後へ進まない'
 k10_label='K10 cargo の途中の SIGINT で中断した crate-deps.sh は、片付ける一時ファイルを作っていないので何も残さず 130 で終わり、cargo は SIGINT の後へ進まない'
 k11_label='K11 片付けの rm に SIGINT が届いても、mutants の README のブロックは作業用の一時ディレクトリを残さず 0 で終わる'
@@ -620,7 +642,7 @@ else
   report "終了コード=$control_status 残り=0 片付けの rm=1" "$answer" "$k4_label"
 
   control_status='対照の使い捨てのリポジトリを作れなかった'
-  if place_commit_range_repo "$work/k5/control-repo" red 'TDD: red'; then
+  if place_program "$work/k5/control-repo/harness/red-check.sh" <<<'exit 0' && place_red_check_repo "$work/k5/control-repo"; then
     control_status='偽の git を置けなかった'
     if control_git_prefix="$(worktree_remove_failing_git_path_prefix_of "$work/k5/control-git" 割り込まない)"; then
       control_status="$(PATH="$control_git_prefix$PATH" in_commit_range_repo "$work/k5/control-repo" \
@@ -628,7 +650,7 @@ else
     fi
   fi
   answer='使い捨てのリポジトリを作れなかった'
-  if place_commit_range_repo "$work/k5/interrupted-repo" red 'TDD: red'; then
+  if place_program "$work/k5/interrupted-repo/harness/red-check.sh" <<<'exit 0' && place_red_check_repo "$work/k5/interrupted-repo"; then
     answer='偽の git を置けなかった'
     if interrupting_git_prefix="$(worktree_remove_failing_git_path_prefix_of "$work/k5/interrupting-git" 割り込む)"; then
       answer="$(PATH="$interrupting_git_prefix$PATH" in_commit_range_repo "$work/k5/interrupted-repo" \
@@ -650,10 +672,10 @@ else
   report "終了コード=130 残り=0 片付けの rm=1 SIGINT の後も走った=いいえ" \
     "$(first_interrupt_answer_with_waiting_program_of cargo "$rust_checks_script" "$work/k7" fmt)" "$k7_label"
 
-  answer='SIGINT を待つ偽の pre-push を置けなかった'
-  if place_interrupt_waiting_program "$work/k8/repo/harness/githooks/pre-push" "$work/k8/interrupted"; then
+  answer='SIGINT を待つ偽の検査を置けなかった'
+  if place_interrupt_waiting_program "$work/k8/repo/harness/red-check.sh" "$work/k8/interrupted"; then
     answer='使い捨てのリポジトリを作れなかった'
-    if place_commit_range_repo "$work/k8/repo" red 'TDD: red'; then
+    if place_red_check_repo "$work/k8/repo"; then
       answer="$(in_commit_range_repo "$work/k8/repo" answer_with_worktree_count_of \
         first_interrupt_answer_of "$red_commits_check_script" "$work/k8/interrupted" HEAD~1 HEAD)"
     fi
@@ -924,5 +946,13 @@ if place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=fixtures,
   fi
 fi
 report NG "$listed_decision" "D6 find が一覧を出してから 0 以外で終わると、許す形の判定表だけの根でも NG にする"
+
+past_root="$work/past-capacity"
+past_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(with_unwritable_here_string reporting_output_of report_unguarded_exit_traps "$past_root" D7)"
+  past_decision="$(verdict_requiring_line_of "$past_output" 'の下の *.sh の一覧を読めない')"
+fi
+report NG "$past_decision" "D7 *.sh の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 exit "$cases_failed"

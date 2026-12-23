@@ -49,7 +49,7 @@ run_case() {
   local expected="$1" closing="$2" total="$3" files="$4" label="$5"
   local json actual=0
 
-  json="$(mktemp)"
+  json="$(mktemp)" || exit 1
   result_json "$closing" "$total" "$files" >"$json"
   bash "$script" "$json" >/dev/null 2>&1 || actual=$?
   rm -f "$json"
@@ -139,7 +139,7 @@ run_fetch_case() {
   local expected="$1" expected_calls="$2" label="$3"
   local dir output status=0 actual calls
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   place_gh_stub "$dir" || exit 1
 
   output="$(with_stubbed_gh "$dir" bash "$script" 2>/dev/null)" || status=$?

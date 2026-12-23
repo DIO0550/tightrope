@@ -44,8 +44,8 @@
 #
 # 見ない形
 # - 行に `cargo` の綴りが出ないで cargo を起動するステップ(スクリプト・アクション・式の中で起動するもの)。pre-push が
-#   走らせる cargo は、pre-push の最初の検査が先に落とす。`.github/scripts/check-red-commits.sh` は PR の先端の pre-push を
-#   先に走らせるが、Red の側は Red が変えた検査だけなので、Red の木にだけある toolchain ファイルは先に落とさない
+#   走らせる cargo は、pre-push の最初の検査が先に落とす。`.github/scripts/check-red-commits.sh` は PR の先端でも
+#   Red でも、Red が変えた検査だけを pre-push の写しで走らせるので、toolchain ファイルを先に落とさない
 # - 複数行に続けた引用符つきの値の中の行(値の中の `- run:` の行を、ステップと読む)
 # - rustup の行(toolchain の検査は bash・find・sed・sort だけで走り、rustup が選ぶ toolchain を通らない)
 # - `run:` の値の走り方を変える形: ワークフローとジョブの `env:`(`BASH_ENV` など)と `defaults:`(`run.shell`・

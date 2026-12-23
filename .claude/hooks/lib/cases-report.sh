@@ -15,7 +15,9 @@
 # PreToolUse フックの判定表は、`decide` の代わりに、フックを走らせるなら `hook_verdict_by_permission`（`bash` で
 # 走らせる）/ `verdict_by_permission_of`（`bash` 以外のコマンドを通して走らせる）を呼ぶ（jq が要る。既に文字列で
 # 持っている出力なら `decide_by_permission`）。`cases_failed` を立てて ok / NG の行を出す照合を 1 回呼んだ判定を
-# 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ。ケースの並べ方と検出器の
+# 取るなら `reporting_verdict_of <関数> <引数>…` を呼ぶ（照合だけを別の状態の下で走らせるなら、`reporting_output_of` を
+# その状態の下で走らせ、出力を `verdict_of_reporting_output` に渡す。出力に求める行があるかも見るなら、代わりに
+# `verdict_requiring_line_of <出力> <求める行が含む綴り>` に渡す）。ケースの並べ方と検出器の
 # 呼び方は、判定表ごとに違う（走査ルートを絶対パスで渡すもの・`cd` してから相対で渡すもの、置くのが
 # 1 ファイルか木か）ので、
 # そこは各判定表が持つ。判定表の最後の文が `exit "$cases_failed"` かを照合するなら
@@ -248,12 +250,24 @@ report_cases_ran() {
 #
 # $@ 呼び出す関数と引数
 reporting_verdict_of() {
-  local output failed reported failed_with_ng=no passed_with_only_ok=no
-  output="$(
-    cases_failed=0
-    "$@"
-    echo "failed=$cases_failed"
-  )"
+  verdict_of_reporting_output "$(reporting_output_of "$@")"
+}
+
+# `cases_failed` を 0 にしてから照合の関数を呼び、その出力に続けて `failed=<cases_failed>` の行を出す。呼んだシェルの
+# `cases_failed` を書き換えるので、サブシェルで呼ぶ。
+#
+# $@ 呼び出す関数と引数
+reporting_output_of() {
+  cases_failed=0
+  "$@"
+  echo "failed=$cases_failed"
+}
+
+# `reporting_output_of` の出力から、NG / ok / broken を 1 行で出す（決め方は `reporting_verdict_of` の doc）。
+#
+# $1 `reporting_output_of` の出力
+verdict_of_reporting_output() {
+  local output="$1" failed reported failed_with_ng=no passed_with_only_ok=no
   failed="$(printf '%s\n' "$output" | sed -n 's/^failed=//p')"
   output="$(printf '%s\n' "$output" | grep -v '^failed=')"
   [ "$failed" = "1" ] && grep -q '^NG ' <<<"$output" && failed_with_ng=yes
@@ -266,6 +280,18 @@ reporting_verdict_of() {
   else
     echo "broken"
   fi
+}
+
+# `reporting_output_of` の出力から `verdict_of_reporting_output` で読んだ判定を 1 行で出す。渡した綴りを含む行が出力に
+# 無ければ、判定に続けて `・「<綴り>」の行が無い` を付ける。
+#
+# $1 `reporting_output_of` の出力
+# $2 求める行が含む綴り（正規表現ではなく、そのままの綴り）
+verdict_requiring_line_of() {
+  local verdict
+  verdict="$(verdict_of_reporting_output "$1")"
+  grep -qF -- "$2" <<<"$1" || verdict+="・「$2」の行が無い"
+  echo "$verdict"
 }
 
 # コメント行と空行を除いた、ファイルの最後の行を出す。1 行で書いた文を想定していて、複数行に
