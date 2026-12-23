@@ -27,8 +27,10 @@
 # 読めてしまうので、読めない判定表を表で置けない。照合の関数に無いファイルを渡したときに 0 以外を返すかは、表の外の
 # 1 件(D1)で見る。判定表を並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、
 # 一覧を渡す here-string の一時ファイルを書けなくして照合の関数を呼び、判定表の一覧を読めない行を出して NG になるかは、表の外の
-# 1 件(R2)で見る。守られていない行のある判定表・照合の関数の `grep` が落ちて読めない判定表・守られている判定表を並べた根と、
+# 1 件(R2)で見る。守られていない行のある判定表・行を拾う関数の `grep` が落ちて読めない判定表・守られている判定表を並べた根と、
 # 判定表の無い根の報告を、字のまま出すかは、行を `/` でつないで全文で照らす表の外の 1 件(R3)で見る。
+# 行を拾う関数の最後の `sed` だけが落ちるとき、守られている判定表も守られていない行のある判定表も ok にせず、読めない行を出すかは、
+# 同じく全文で照らす表の外の 1 件(R4)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -226,6 +228,15 @@ text_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込
   'NG   b-cases.sh を読めない' 'ok   c-cases.sh は共有の lib を読み込めなければ 0 以外で終える' \
   "NG   $work/empty の下に判定表が見つからない" | paste -sd '/' -)"
 report "$text_expected" "$text_answer" "R3 守られていない行のある・読めない・守られている判定表と、判定表の無い根の報告を、字のまま出す"
+
+failing_sed_root="$work/failing-sed"
+failing_sed_answer="判定表か、落ちる sed を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=bare" "$failing_sed_root" &&
+  sed_prefix="$(failing_program_path_prefix "$work" sed)"; then
+  failing_sed_answer="$(PATH="$sed_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$failing_sed_root" 2>/dev/null | paste -sd '/' -)"
+fi
+failing_sed_expected="$(printf 'NG   %s を読めない\n' a-cases.sh b-cases.sh | paste -sd '/' -)"
+report "$failing_sed_expected" "$failing_sed_answer" "R4 行番号の後ろに空白を足す sed が落ちれば、守られている判定表も守られていない行のある判定表も ok にせず、読めないと報告する"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 

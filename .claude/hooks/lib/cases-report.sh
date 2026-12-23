@@ -296,11 +296,11 @@ verdict_requiring_line_of() {
   echo "$verdict"
 }
 
-# 渡した一覧のファイルごとに、照合の関数が行を拾わなければ ok の行を出し、拾えば NG の行に続けて `<根からのパス>:<拾った行>` を
-# 字下げして並べる。照合の関数が 0 以外を返したファイルは、読めない旨の NG の行を出して次へ進む。一覧が空のときと、一覧を
+# 渡した一覧のファイルごとに、行を拾う関数が何も拾わなければ ok の行を出し、拾えば NG の行に続けて `<根からのパス>:<拾った行>` を
+# 字下げして並べる。行を拾う関数が 0 以外を返したファイルは、読めない旨の NG の行を出して次へ進む。一覧が空のときと、一覧を
 # 1 行も読めないときも NG の行を出す。NG の行を出したら `cases_failed` を立てる。`cases_reported` は変えない。
 #
-# $1 照合の関数（ファイルのパスを渡して呼ぶ。拾った行を `<行番号>: ` で始めて出し、照らせなければ 0 以外を返すもの）
+# $1 行を拾う関数（ファイルのパスを渡して呼ぶ。拾った行を `<行番号>: ` で始めて出し、照らせなければ 0 以外を返すもの）
 # $2 ファイルの一覧（1 行 1 本。パスは $4 の下）
 # $3 一覧に並ぶものの名前（「<根> の下に」と「が見つからない」、「<根> の下の」と「の一覧を読めない」の間に置く。間を
 #    空けるなら前後の空白も渡す）
@@ -309,7 +309,7 @@ verdict_requiring_line_of() {
 # $6 拾った行が無いファイルの文（根からのパスの後ろに続ける。間を空けるなら前の空白も渡す）
 # $7 拾った行があるファイルの文（$6 と同じ）
 report_no_picked_lines_per_file() {
-  local lines_of="$1" files="$2" kind="$3" root="$4" head="$5" none_picked="$6" some_picked="$7"
+  local lines_of="$1" files="$2" kind="$3" root="$4" head="$5" none_picked_text="$6" some_picked_text="$7"
   local file label lines line scanned=0
   if [ -z "$files" ]; then
     printf 'NG   %s%s の下に%sが見つからない\n' "$head" "$root" "$kind"
@@ -325,10 +325,10 @@ report_no_picked_lines_per_file() {
       continue
     fi
     if [ -z "$lines" ]; then
-      printf 'ok   %s%s%s\n' "$head" "$label" "$none_picked"
+      printf 'ok   %s%s%s\n' "$head" "$label" "$none_picked_text"
       continue
     fi
-    printf 'NG   %s%s%s\n' "$head" "$label" "$some_picked"
+    printf 'NG   %s%s%s\n' "$head" "$label" "$some_picked_text"
     while LC_ALL=C IFS= read -r line; do
       printf '       %s:%s\n' "$label" "$line"
     done <<<"$lines"
