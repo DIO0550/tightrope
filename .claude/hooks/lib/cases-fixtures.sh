@@ -19,8 +19,9 @@
 # バイト数をパイプの容量と比べるもの、パイプの容量を超える行を出すもの、行の並びをパイプの容量を超えるまで繰り返して出すもの、
 # パイプの容量を超える行を出して決まった終了コードで終わる偽の
 # `chained-conditions-cases.sh` を置くもの、here-string の一時ファイルを書けなくしてコマンドを走らせるもの、
-# 一時ファイルを書けなくしてコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るものと、
-# そうした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
+# 書けるファイルの大きさを限ってコマンドを走らせ、標準出力と標準エラーを分けて返すものと、そうした bash で here-string を読めるかを見るもの、
+# その 2 つを上限 0 で呼ぶ包み(一時ファイルを書けなくしてコマンドを走らせるものと、そうした bash で here-string を読めるかを見るもの)と、
+# 一時ファイルを書けなくした bash に `BASH_COMPAT=50` を付けて走らせるものと、その bash で 1 行のヒアドキュメントを読めるかを見るもの、
 # 環境に `BASHOPTS=<オプション>` を付けて起こした bash がそのオプションを立てて走るかを見るものと、それが成り立たずに飛ばしたケースの行を出すもの
 # (オプションを nocasematch に決めたそれぞれを含む)、
 # `shopt -p`・`set +o` の出力から `compat<数字>` の行を除くものと、既定と値の違うオプションの名前を並べるものと、その並びを照らす答えの
@@ -1275,35 +1276,53 @@ stderr_capturing_head_lines_of() {
 # 書く側を SIGXFSZ で落とさず、リダイレクトの失敗（終了コード 1）にするため。制限はコマンドがファイルへ書くもの
 # すべてに掛かる（0 バイトで作る・切り詰めるのは通る）。標準出力が通常のファイルだとそこへの書き込みも失敗するので、
 # 標準出力はコマンド置換かパイプで受ける。サブシェルで走らせるので、コマンドが立てた `cases_failed` などの変数は
-# 呼んだ側へ戻らない。
+# 呼んだ側へ戻らない。上限を掛けられなければ、コマンドを走らせずに 1 で終わる。
 #
 # $@ 走らせるコマンドと引数
 with_unwritable_here_string() (
   trap '' XFSZ
-  ulimit -f 0
+  ulimit -f 0 || exit 1
   "$@" 2>/dev/null
 )
 
-# 渡したコマンドを、書けるファイルの大きさの上限を 0 にしたサブシェルで走らせる。上限の掛け方は `with_unwritable_here_string`
-# と同じで、掛け方の理由はその doc が持つ。上限は here-string の一時ファイルに限らず、コマンドが書くすべての通常のファイルに
-# 掛かる(名前の temp_files はそれを指す)。標準出力と標準エラーは、どちらも上限の外の `cat` がパイプで受けるので、呼ぶ側は
-# それぞれを通常のファイルへ書いてよい。呼ぶ側が `pipefail` を立てていれば、`cat` が落ちない限りコマンドの終了コードが返る。
+# 渡したコマンドを、書けるファイルの大きさの上限を渡した値にしたサブシェルで走らせる。上限の掛け方と、掛けられないときの終わり方は、
+# 値のほかは `with_unwritable_here_string` と同じで、掛け方の理由はその doc が持つ。上限は here-string の一時ファイルに限らず、
+# コマンドとその子が書くすべての通常のファイルに 1 つずつ掛かる。標準出力と標準エラーは、どちらも上限の外の `cat` がパイプで受けるので、
+# 呼ぶ側はそれぞれを通常のファイルへ書いてよい。呼ぶ側が `pipefail` を立てていれば、`cat` が落ちない限りコマンドの終了コードが返る。
 #
-# $@ 走らせるコマンドと引数
-run_with_unwritable_temp_files() {
+# $1   上限(`ulimit -f` の値。1024 バイト単位)
+# $2.. 走らせるコマンドと引数
+run_with_file_size_limit() {
   { (
     trap '' XFSZ
-    ulimit -f 0
+    ulimit -f "$1" || exit 1
+    shift
     "$@"
   ) 2>&1 1>&3 3>&- | cat >&2; } 3>&1 | cat
 }
 
-# 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash で、渡した文字列の here-string を読めるか。呼ぶ側が
-# `pipefail` を立てていれば、その bash の終了コードで答える。
+# 渡したコマンドを、書けるファイルの大きさの上限を 0 にして走らせる(`run_with_file_size_limit`)。上限はコマンドが書くすべての通常の
+# ファイルに掛かる(名前の temp_files はそれを指す)。
+#
+# $@ 走らせるコマンドと引数
+run_with_unwritable_temp_files() {
+  run_with_file_size_limit 0 "$@"
+}
+
+# 書けるファイルの大きさを限った(`run_with_file_size_limit`)bash で、渡した文字列の here-string を読めるか。呼ぶ側が `pipefail` を
+# 立てていれば、その bash の終了コードで答える。
+#
+# $1 上限(`run_with_file_size_limit` の $1)
+# $2 here-string に渡す文字列
+here_string_readable_with_file_size_limit() {
+  run_with_file_size_limit "$1" bash -c ': <<<"$1"' _ "$2" >/dev/null 2>&1
+}
+
+# 一時ファイルを書けなくした bash で、渡した文字列の here-string を読めるか。答え方は `here_string_readable_with_file_size_limit` と同じ。
 #
 # $1 here-string に渡す文字列
 here_string_readable_without_temp_files() {
-  run_with_unwritable_temp_files bash -c ': <<<"$1"' _ "$1" >/dev/null 2>&1
+  here_string_readable_with_file_size_limit 0 "$1"
 }
 
 # 一時ファイルを書けなくした(`run_with_unwritable_temp_files`)bash に `BASH_COMPAT=50` を付けて、渡した引数で走らせる。

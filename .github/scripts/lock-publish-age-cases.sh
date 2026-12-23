@@ -26,10 +26,12 @@
 # `.cargo/config.toml` を読ませる。author の時刻は committer の時刻より前の決まった値にする。
 #
 # G17 は、`base@1.0.0`・`fresh@1.0.0` と path の版 `p00000@0.1.0@path`〜`p01199@0.1.0@path`(`path_package_count` 件)を
-# 並べた Cargo.lock を 1 つのコミットで足す。G18 は G17 と同じリポジトリで、検出器を一時ファイルを書けなくして
-# (`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせる。G18 は、一時ファイルを書けなくした bash で、その Cargo.lock の
-# here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を `path_package_count` + 1 行並べた here-string が
-# 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# 並べた Cargo.lock を 1 つのコミットで足す。G18 は G17 と同じリポジトリで、検出器を、書けるファイルの大きさを
+# `to_check_overflow_file_size_limit_kib` に限って(`cases-fixtures.sh` の `run_with_file_size_limit`)走らせる。上限を 0 にしないのは、
+# `git` が自分の一時ファイルを書く環境で、確かめる版の一覧の here-string より手前の `git` が落ちるのを避けるため。G18 は、同じ上限の
+# bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を `path_package_count` + 1 行
+# 並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# ケース名の「一時ファイル」は、確かめる版の一覧の here-string のもの。
 #
 # R26 は、公開から 4 日経って足した `four@1.0.0` を、設定の日数を大文字の `"3 DAYS"` で書いた設定で、`run_detector` と同じ設定と
 # index に環境の `BASHOPTS=nocasematch` を足して検出器を呼んで照らす。そうして起こした bash が nocasematch を立てて走ること
@@ -824,16 +826,19 @@ report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fo
 
 to_check_overflow_label='G18 G17 のリポジトリを一時ファイルを書けなくして走らせると、足した版 0 件として通さず、確かめる版の一覧を 1 行も読めないことを出して決められないとする'
 path_package_record="$(printf 'p%05d\x1f0.1.0\x1f\x1f%s\x1f%s' 0 "$(git show -s --format=%ct pr)" "$(git rev-parse pr)")"
+# 検出器が書けるファイルの大きさの上限(KiB)。16 KiB = 16384 バイトで、`lock-publish-age-cases-cases.sh` の偽の `git` が書く
+# ファイルの大きさ(`git_temp_file_bytes` バイト)以上、かつ確かめる版の一覧の here-string の大きさより小さい。
+to_check_overflow_file_size_limit_kib=16
 to_check_overflow_premise=no
-here_string_readable_without_temp_files "$(git show pr:Cargo.lock)" &&
-  ! here_string_readable_without_temp_files "$(repeated_lines_of "$((path_package_count + 1))" "$path_package_record")" &&
+here_string_readable_with_file_size_limit "$to_check_overflow_file_size_limit_kib" "$(git show pr:Cargo.lock)" &&
+  ! here_string_readable_with_file_size_limit "$to_check_overflow_file_size_limit_kib" "$(repeated_lines_of "$((path_package_count + 1))" "$path_package_record")" &&
   to_check_overflow_premise=yes
 if [ "$to_check_overflow_premise" = no ]; then
-  report_skipped_cases "一時ファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を $((path_package_count + 1)) 行並べた here-string が落ちる、が成り立たない" \
+  report_skipped_cases "$to_check_overflow_file_size_limit_kib KiB を超えるファイルを書けない bash で、その Cargo.lock の here-string が通り、pr のハッシュと committer の時刻で組んだ path の版の記録を $((path_package_count + 1)) 行並べた here-string が落ちる、が成り立たない" \
     "$to_check_overflow_label"
 else
   to_check_overflow_summary="$(undecidable_summary_of_command 'lock-publish-age: 確かめる版の一覧を 1 行も読めない' \
-    run_with_unwritable_temp_files run_detector "$index" "$fourteen_days" main pr)"
+    run_with_file_size_limit "$to_check_overflow_file_size_limit_kib" run_detector "$index" "$fourteen_days" main pr)"
   report "broken reason=yes" "$to_check_overflow_summary" "$to_check_overflow_label"
 fi
 

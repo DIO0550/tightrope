@@ -129,7 +129,7 @@ bash harness/deps/resolve.sh update --workspace --manifest-path <クレート>/C
 ```bash
 bash .github/scripts/lock-publish-age.sh origin/main HEAD   # 手元で PR の先端を(CI は main とのマージ結果を見る)
 bash .github/scripts/lock-publish-age-cases.sh              # 判定表
-bash .github/scripts/lock-publish-age-cases-cases.sh        # 判定表の判定表(決められないときの exit 2・理由・標準出力を崩した写しで、上の判定表が ok にせず、崩した形のとおりの判定で落とすか。検出器の呼び出しの綴りを変えた写しで、上の判定表が落とさないか)
+bash .github/scripts/lock-publish-age-cases-cases.sh        # 判定表の判定表(決められないときの exit 2・理由・標準出力を崩した写しで、上の判定表が ok にせず、崩した形のとおりの判定で落とすか。検出器の呼び出しの綴りを変えた写しと、git が一時ファイルを書く環境で、上の判定表が落とさないか)
 ```
 
 - **見るのは足したコミットの committer の時刻。** 時刻はコミットに固定されるので、時間が経っても答えは
