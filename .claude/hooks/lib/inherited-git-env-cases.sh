@@ -37,6 +37,8 @@
 #   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_scripts_not_sourcing_fixtures_first` を呼ぶと、判定表・テストの
 #   スクリプトの一覧を読めない行を出して NG になる。一覧を作る `scripts_required_to_source_fixtures_of` は、here-string で絞り込む手前の
 #   `shell_scripts_of` に差し替えて呼ぶ(差し替えないと、一覧を作る側が先に落ちて、照らすループまで届かない)
+# - D4: 読む行の無い判定表・照らす `awk` が落ちて読めない判定表・読む行のある判定表を並べた根と、`*.sh` の無い根で
+#   `report_scripts_not_sourcing_fixtures_first` を呼んだ報告を、行を `/` でつないで全文で照らす
 # - R1: 本物の根で `report_scripts_not_sourcing_fixtures_first` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
 #
 # 字句で照らす規則は 1 つで、`cases-fixtures.sh` を行頭の `source` / `.` で読む行(パスは二重引用符で囲み、後ろは何も無いか
@@ -141,45 +143,20 @@ late_or_missing_fixtures_sourcing_of() {
   ' "$1"
 }
 
-# `<root>` の下の判定表・テストのスクリプトごとに、`cases-fixtures.sh` を最初の `mktemp` より前に読むかを 1 行で出す。読まなければ、
-# NG の行に続けて `<根からのパス>:<行番号>: <理由>` を字下げして出し、`cases_failed` を立てる。読めないファイルは、その旨の NG の行を
-# 出して `cases_failed` を立てる。一覧にできない・1 本も見つからないときも NG の行を出して `cases_failed` を立てる。
-# 一覧を 1 行も読めないときも同じ。
+# `<root>` の下の判定表・テストのスクリプトごとに、`cases-fixtures.sh` を最初の `mktemp` より前に読むかを
+# `report_no_picked_lines_per_file` で報告する。一覧にできないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 # $2 行の頭に出すケース名
 report_scripts_not_sourcing_fixtures_first() {
-  local root="$1" head="$2" scripts script label missing
-  local scanned=0
+  local root="$1" head="$2" scripts
   if ! scripts="$(scripts_required_to_source_fixtures_of "$root")"; then
     printf 'NG   %s %s の下の判定表・テストのスクリプトを一覧にできない\n' "$head" "$root"
     cases_failed=1
     return 0
   fi
-  if [ -z "$scripts" ]; then
-    printf 'NG   %s %s の下に判定表・テストのスクリプトが見つからない\n' "$head" "$root"
-    cases_failed=1
-    return 0
-  fi
-  while IFS= read -r script; do
-    scanned=$((scanned + 1))
-    label="${script#"$root"/}"
-    if ! missing="$(late_or_missing_fixtures_sourcing_of "$script")"; then
-      printf 'NG   %s %s を読めない\n' "$head" "$label"
-      cases_failed=1
-      continue
-    fi
-    if [ -z "$missing" ]; then
-      printf 'ok   %s %s は、cases-fixtures.sh を mktemp より前に読む\n' "$head" "$label"
-      continue
-    fi
-    printf 'NG   %s %s は、cases-fixtures.sh を mktemp より前に読まない\n' "$head" "$label"
-    printf '       %s:%s\n' "$label" "$missing"
-    cases_failed=1
-  done <<<"$scripts"
-  [ "$scanned" -gt 0 ] && return 0
-  printf 'NG   %s %s の下の判定表・テストのスクリプトの一覧を読めない\n' "$head" "$root"
-  cases_failed=1
+  report_no_picked_lines_per_file late_or_missing_fixtures_sourcing_of "$scripts" '判定表・テストのスクリプト' "$root" "$head " \
+    ' は、cases-fixtures.sh を mktemp より前に読む' ' は、cases-fixtures.sh を mktemp より前に読まない'
 }
 
 g1_label='G1 cases-fixtures.sh を読んだだけのスクリプトが git init しても、受け継いだ GIT_DIR の指すリポジトリは変わらない'
@@ -325,6 +302,20 @@ if place_tables_past_pipe_capacity "$past_root"; then
   decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表・テストのスクリプトの一覧を読めない')"
 fi
 report NG "$decision" "D3 判定表・テストのスクリプトの一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
+
+text_root="$work/text"
+text_answer='スクリプトか、落ちる awk を置けなかった'
+if mkdir "$work/empty" &&
+  place_scripts_from_line_names git_env_fixture_line_of "a-cases.sh=report-only b-cases.sh=fixtures c-cases.sh=fixtures" "$text_root" &&
+  awk_prefix="$(failing_program_path_prefix "$work" awk "$text_root/b-cases.sh")"; then
+  text_answer="$(PATH="$awk_prefix$PATH" && { report_scripts_not_sourcing_fixtures_first "$text_root" D4 && report_scripts_not_sourcing_fixtures_first "$work/empty" D4; } 2>/dev/null | paste -sd '/' -)"
+fi
+text_expected="$(printf '%s\n' \
+  'NG   D4 a-cases.sh は、cases-fixtures.sh を mktemp より前に読まない' \
+  '       a-cases.sh:2: 最後の行までに cases-fixtures.sh を読む行が無い' \
+  'NG   D4 b-cases.sh を読めない' 'ok   D4 c-cases.sh は、cases-fixtures.sh を mktemp より前に読む' \
+  "NG   D4 $work/empty の下に判定表・テストのスクリプトが見つからない" | paste -sd '/' -)"
+report "$text_expected" "$text_answer" "D4 読む行の無い・読めない・読む行のあるスクリプトと、スクリプトの無い根の報告を、字のまま出す"
 
 report_scripts_not_sourcing_fixtures_first "$repo_root" R1
 

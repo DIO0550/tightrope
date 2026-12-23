@@ -27,7 +27,11 @@
 # 読めてしまうので、読めない判定表を表で置けない。照合の関数に無いファイルを渡したときに 0 以外を返すかは、表の外の
 # 1 件(D1)で見る。判定表を並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、
 # 一覧を渡す here-string の一時ファイルを書けなくして照合の関数を呼び、判定表の一覧を読めない行を出して NG になるかは、表の外の
-# 1 件(R2)で見る。
+# 1 件(R2)で見る。守られていない行のある判定表・行を拾う関数の `grep` が落ちて読めない判定表・守られている判定表を並べた根と、
+# 判定表の無い根の報告を、字のまま出すかは、行を `/` でつないで全文で照らす表の外の 1 件(R3)で見る。
+# 行を拾う関数の最後の `sed` だけが落ちるとき、守られている判定表も守られていない行のある判定表も ok にせず、読めない行を出すかは、
+# 同じく全文で照らす表の外の 1 件(R4)で見る。拾った行の中に `:` があっても、元の行の字を変えずに出すかは、同じく全文で照らす
+# 表の外の 1 件(R5)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -51,12 +55,13 @@ tables_of() {
 }
 
 # 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`source` / `.` から `;`・`&`・`|`・`#` の文字を
-# 挟まずに `|| exit <1〜255>` で行を終えていないものを `<行番号>:<行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの
+# 挟まずに `|| exit <1〜255>` で行を終えていないものを `<行番号>: <行>` で出す。コメント行は読む行に当たらない。ヒアドキュメントの
 # 中も行として読む。`cases-*.sh` でない名前の lib・`if ! source`・`builtin source`・行継続で分けた読み方は照らさない。
 #
 # $1 判定表のパス
 #
-# 判定表を読めなければ何も出さずに 2 を返し、それ以外は 0 を返す。
+# 判定表を読めなければ何も出さずに 2 を返す。行番号の後ろに空白を足す `sed` が 0 以外で終われば、その終了コードを返す。それ以外は
+# 0 を返す。
 unguarded_cases_lib_sourcing_lines_of() {
   local sourcing status
   sourcing="$(grep -nE '^[[:space:]]*(source|\.)[[:space:]].*cases-[A-Za-z0-9_-]*\.sh' "$1")"
@@ -64,47 +69,18 @@ unguarded_cases_lib_sourcing_lines_of() {
   [ "$status" -ge 2 ] && return 2
   [ -n "$sourcing" ] || return 0
   printf '%s\n' "$sourcing" |
-    grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|#]*\|\|[[:space:]]*exit[[:space:]]+([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[[:space:]]*$'
-  return 0
+    grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|#]*\|\|[[:space:]]*exit[[:space:]]+([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[[:space:]]*$' |
+    LC_ALL=C sed 's/:/: /'
+  return "${PIPESTATUS[2]}"
 }
 
-# `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを 1 行で出す。
-# 終えない行があれば、NG の行に続けて `<根からのパス>:<行番号>: <行>` を字下げして並べ、`cases_failed` を立てる。
-# 読めない判定表は、その旨の NG の行を出して `cases_failed` を立てる。判定表が 1 本も見つからなければ、集め方が壊れて
-# いるので NG にする。
-# 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
+# `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを
+# `report_no_picked_lines_per_file` で報告する。
 #
 # $1 探すルート
 report_tables_fail_when_cases_lib_unreadable() {
-  local root="$1" tables table label unguarded line
-  local scanned=0
-  tables="$(tables_of "$root")"
-  if [ -z "$tables" ]; then
-    printf 'NG   %s の下に判定表が見つからない\n' "$root"
-    cases_failed=1
-    return 0
-  fi
-  while IFS= read -r table; do
-    scanned=$((scanned + 1))
-    label="${table#"$root"/}"
-    if ! unguarded="$(unguarded_cases_lib_sourcing_lines_of "$table")"; then
-      printf 'NG   %s を読めない\n' "$label"
-      cases_failed=1
-      continue
-    fi
-    if [ -z "$unguarded" ]; then
-      printf 'ok   %s は共有の lib を読み込めなければ 0 以外で終える\n' "$label"
-      continue
-    fi
-    printf 'NG   %s に、共有の lib を読み込めなくても続ける行がある\n' "$label"
-    while IFS= read -r line; do
-      printf '       %s:%s: %s\n' "$label" "${line%%:*}" "${line#*:}"
-    done <<<"$unguarded"
-    cases_failed=1
-  done <<<"$tables"
-  [ "$scanned" -gt 0 ] && return 0
-  printf 'NG   %s の下の判定表の一覧を読めない\n' "$root"
-  cases_failed=1
+  report_no_picked_lines_per_file unguarded_cases_lib_sourcing_lines_of "$(tables_of "$1")" 判定表 "$1" '' \
+    ' は共有の lib を読み込めなければ 0 以外で終える' ' に、共有の lib を読み込めなくても続ける行がある'
 }
 
 # 作業ツリーの `.claude/hooks/lib` と `harness/githooks/lib` を `<tree>` の下へ同じ相対の並びで写す。
@@ -178,6 +154,7 @@ sourcing_line() {
     two-libs) printf '%s\n' 'source "$here/cases-report.sh"; source "$here/cases-fixtures.sh" || exit 1' ;;
     semicolon) printf '%s\n' 'source "$here/cases-report.sh"; true || exit 1' ;;
     comment) printf '%s\n' '# source "$here/cases-report.sh"' ;;
+    colon) printf '%s\n' 'source "${here:-.}/cases-report.sh"' ;;
     *) return 1 ;;
   esac
 }
@@ -240,6 +217,37 @@ if place_tables_past_pipe_capacity "$past_root"; then
   past_decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表の一覧を読めない')"
 fi
 report NG "$past_decision" "R2 判定表の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
+
+text_root="$work/text"
+text_answer="判定表か、落ちる grep を置けなかった"
+if mkdir "$work/empty" &&
+  place_scripts_from_line_names sourcing_line "a-cases.sh=bare,dot b-cases.sh=bare c-cases.sh=guarded" "$text_root" &&
+  grep_prefix="$(failing_program_path_prefix "$work" grep "$text_root/b-cases.sh")"; then
+  text_answer="$(PATH="$grep_prefix$PATH" && { report_tables_fail_when_cases_lib_unreadable "$text_root" && report_tables_fail_when_cases_lib_unreadable "$work/empty"; } 2>/dev/null | paste -sd '/' -)"
+fi
+text_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込めなくても続ける行がある' \
+  "       a-cases.sh:2: $(sourcing_line bare)" "       a-cases.sh:3: $(sourcing_line dot)" \
+  'NG   b-cases.sh を読めない' 'ok   c-cases.sh は共有の lib を読み込めなければ 0 以外で終える' \
+  "NG   $work/empty の下に判定表が見つからない" | paste -sd '/' -)"
+report "$text_expected" "$text_answer" "R3 守られていない行のある・読めない・守られている判定表と、判定表の無い根の報告を、字のまま出す"
+
+failing_sed_root="$work/failing-sed"
+failing_sed_answer="判定表か、落ちる sed を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=bare" "$failing_sed_root" &&
+  sed_prefix="$(failing_program_path_prefix "$work" sed)"; then
+  failing_sed_answer="$(PATH="$sed_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$failing_sed_root" 2>/dev/null | paste -sd '/' -)"
+fi
+failing_sed_expected="$(printf 'NG   %s を読めない\n' a-cases.sh b-cases.sh | paste -sd '/' -)"
+report "$failing_sed_expected" "$failing_sed_answer" "R4 行番号の後ろに空白を足す sed が落ちれば、守られている判定表も守られていない行のある判定表も ok にせず、読めないと報告する"
+
+colon_root="$work/colon"
+colon_answer="判定表を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=colon" "$colon_root"; then
+  colon_answer="$(report_tables_fail_when_cases_lib_unreadable "$colon_root" 2>/dev/null | paste -sd '/' -)"
+fi
+colon_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込めなくても続ける行がある' \
+  '       a-cases.sh:2: source "${here:-.}/cases-report.sh"' | paste -sd '/' -)"
+report "$colon_expected" "$colon_answer" "R5 守られていない行の中に : があっても、元の行の字を変えずに出す"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 

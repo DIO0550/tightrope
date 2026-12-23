@@ -5,7 +5,8 @@
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `verdict_by_permission_of` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
-# 判定の取り出し（`reporting_verdict_of` / `verdict_requiring_line_of`）の判定表。`report` の表は `report` だけを呼び、NG を出して
+# 判定の取り出し（`reporting_verdict_of` / `verdict_requiring_line_of`）と、
+# 1 ファイルずつの報告（`report_no_picked_lines_per_file`）の判定表。`report` の表は `report` だけを呼び、NG を出して
 # `cases_failed` を立てるか ok だけを出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
@@ -20,6 +21,8 @@
 # （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
 # ok / broken）を確かめる。`verdict_requiring_line_of` は表にせず、同じ偽の照合の出力を渡して、求める行があるときと
 # 無いときの綴りを確かめる。
+# `report_no_picked_lines_per_file` は、UTF-8 のロケールで呼び、UTF-8 の途中で切れたバイトで終わる行を含む 3 行を拾ったときの
+# 報告を、改行を `/` に、そのバイトを `?` に替えて全文で照らす。ほかの枝は、この関数を呼ぶ判定表のケースが見る。
 #
 # `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
 # 成功を `yes`、失敗を `no` にして確かめる。
@@ -35,8 +38,8 @@
 # 実物の検出器を呼ぶ判定表は検出器が退行しない限りそこへ届かない。
 #
 # ケースとして呼ぶ関数のうち `cases_failed` を立てうるものは、`reporting_verdict_of` でサブシェルに閉じて呼び
-# （`走った` の行だけは `ran_counted` が出力だけを見る）、そこでの `cases_failed` と出力の行を組にして判定を
-# 決める。求める行が出力にあるかも見るケースだけは、`reporting_output_of` の出力を `verdict_requiring_line_of` に渡す。
+# （`走った` の行と `report_no_picked_lines_per_file` のケースだけは、サブシェルで呼んだ出力だけを見る）、
+# そこでの `cases_failed` と出力の行を組にして判定を決める。求める行が出力にあるかも見るケースだけは、`reporting_output_of` の出力を `verdict_requiring_line_of` に渡す。
 # そのうち、判定表の一覧がパイプの容量を超える根（`place_tables_past_pipe_capacity`）を
 # `report_tables_exit_with_cases_failed` に渡すケースは、here-string の一時ファイルを `reporting_output_of` の間だけ
 # 書けなくして、判定表の一覧を読めない行を出して NG になることを見る。`decide` / `normalize_miss` は判定を返すだけで
@@ -76,7 +79,7 @@
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
 # PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す・pipefail を外して呼ぶ・NUL を含む出力を `bash` 以外の
-# コマンドで出す）と、
+# コマンドで出す・ロケールを変えて呼ぶ）と、
 # 表を持たない `all_in_category` と `selected_line_count_of` と `verdict_requiring_line_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
@@ -209,6 +212,20 @@ ng_output="$(reporting_output_of fake_reporting NG 1)"
 report NG "$(verdict_requiring_line_of "$ng_output" 偽の照合のケース)" "求める行が出力にあれば、判定をそのまま返す"
 report NG・「出していない綴り」の行が無い "$(verdict_requiring_line_of "$ng_output" 出していない綴り)" "求める行が出力に無ければ、判定に行が無いことを続ける"
 report broken "$(verdict_requiring_line_of "$(reporting_output_of fake_reporting NG 0)" 偽の照合のケース)" "求める行が出力にあっても、cases_failed を立てていない NG の出力は NG と読まず broken"
+
+picked_label="UTF-8 のロケールでも、拾った行を 1 行ずつ、途中で切れたバイトも含めて字のまま並べる"
+picked_rows=('2:   \n と %s と & の行  ' $'3: caf\351' '4: 次の行')
+if [ "$( (export LC_ALL=C.UTF-8; one=あ; echo "${#one}") 2>/dev/null)" = 1 ]; then
+  picked_answer="拾う行を置けなかった"
+  if printf '%s\n' "${picked_rows[@]}" >"$work/picked.txt"; then
+    picked_answer="$(export LC_ALL=C.UTF-8; report_no_picked_lines_per_file cat "$work/picked.txt" ファイル "$work" '' ' に無い' ' にある' |
+      LC_ALL=C tr '\n\351' '/?')"
+  fi
+  picked_expected="$(printf '%s\n' 'NG   picked.txt にある' "${picked_rows[@]/#/       picked.txt:}" | LC_ALL=C tr '\n\351' '/?')"
+  report "$picked_expected" "$picked_answer" "$picked_label"
+else
+  report_skipped_cases 'LC_ALL を C.UTF-8 にした bash が「あ」を 1 文字と数える、が成り立たない' "$picked_label"
+fi
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #

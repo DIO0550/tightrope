@@ -42,7 +42,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`。jq を使わず bash の組み込みだけで読む |
 | `lib/firings-log.sh` | `record-firings.sh` / `block-parent-session-edit.sh` | 発火ログのパスを組み立てる `firings_log_path <session_id>` |
 | `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` / `wire-githooks.sh` / `post-edit-rust.sh` / `hook-canary.sh` / `session-url-notice.sh` | 受け継いだシェルの設定を消して既定へ戻す `reset_inherited_shell_settings`（消すもの・戻すものは lib の冒頭。「受け継いだシェルの設定を戻す」） |
-| `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出し（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
+| `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出しと、ファイルの一覧を 1 ファイルずつ照らした結果の報告（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
 | `lib/cases-report-cases.sh` | `harness/githooks/pre-push` | `cases-report.sh` 自身の判定表。`cases-report.sh` を source する判定表の最後の文が `exit "$cases_failed"` かも見る |
 | `lib/table-sourcing-cases.sh` | `harness/githooks/pre-push` | 判定表（`*-cases.sh`）が共有の lib（`cases-*.sh`）を読む行が 0 以外の exit で終わるかを照らし、lib の末尾を壊した写しで `chained-conditions-cases.sh` が 1 で終わるかを見る |
 | `lib/cases-report-cases-cases.sh` | `harness/githooks/pre-push` | `cases-report-cases.sh` の判定表。判定表を並べた一覧がパイプの容量を何倍も超えても、写しの相手役の照合を取り違えないか、狙った判定(got=)で落ちるかを見る |
