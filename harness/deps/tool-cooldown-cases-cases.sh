@@ -29,10 +29,11 @@
 # `cases-fixtures.sh` の `loop_heredoc_of` で読み直して回す HS・MS・LS・SS で、対象のケースごとに、写しの出力から
 # `cases-fixtures.sh` の `reported_decision_of_case` で読んだ照らした判定(`NG` の行の `got=` の値)が、HS(見出しを出さずに 1 で
 # 終わる写し)・SS(決められないとき理由を標準出力にも出す写し)では `broken`、MS(検出器が無い写し)では `broken(理由が無い)`、
-# LS(publish-age.sh が無い写し)では `unavailable(理由が無い)` になること。HS・MS・LS・SS の期待は組み方ごとの定数で書く。
+# LS(publish-age.sh が無い写し)では `unavailable(理由が無い)` になること。HS・SS は、`NG` の次の行が出す写しの `tool-cooldown.sh` の終了
+# コードが HS では 1、SS では 2 であることもあわせて照らす(`reported_decision_of_case_exiting`)。HS・MS・LS・SS の期待は組み方ごとの定数で書く。
 # 壊さない写しでは、UNDECIDABLE の対象のケースはどれも `unavailable` と照らされる(K1 が数える)。
-# HS と SS はどちらも `broken` を期待するので、HS と SS が読む写しの出力の取り違えは見分けない。包みが返す終了コードを `broken` に
-# 照らされる別の値に変えた写しも HS・SS は見分けず、表の外の V1〜V8 が見分ける。
+# HS と SS はどちらも `broken` を期待するが、終了コードが違うので、読む写しの出力を取り違えると落ちる。H・M・L・S どうし
+# (どれも `ok` にならないことだけを見る)・C と D(どちらも `ok`)は、読む写しの出力の取り違えを見分けない。
 #
 # 壊さない写しが表 `labels_skippable_in_intact_copy` のケース(UNDECIDABLE の 11。前提を確かめて飛ばしうるもの)を飛ばした(その
 # ケースの飛ばしの行を出した。`cases-fixtures.sh` の `is_skipped_case_in_output`)ときは、そのケースを対象にする H・M・L・S・U・
@@ -54,6 +55,16 @@
 #   (どちらも `exit=1 same=yes`)
 # 行を渡さない V5・V7・V8 で偽の検出器を 127 で終わらせないのは、偽の検出器が置かれずに包みが 127 で終わったときと見分けられなく
 # なるため
+#
+# 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーの行を標準出力にも出すか|写しの
+# 組み方`)の VA は、H・S の写しの包みを、`cases-fixtures.sh` の `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす
+# (仕組みと、そこで見分けない壊し方はその doc)。偽の検出器は `argued_fake_lines` を標準エラーへ出し、2 か 4 で終わる。標準エラーの
+# 期待はどの行でも `argued_fake_lines` のままで、標準出力の期待で引数の行の後に `argued_fake_lines` が続くのは、S の偽の検出器が
+# 2 で終わるときだけ。
+#
+# 表の外の RE1〜RE4 は、HS・SS が使う `reported_decision_of_case_exiting` を、写しの判定表を通さずに手で作った出力で照らす。次の行の
+# 終了コードが渡したものと同じなら判定だけを(RE1。判定が `broken` でなくても、その判定を出す RE4)、渡したものを頭と末尾に含む別の
+# 数(RE2)・次の行が無い(RE3。前のケースの行の次には渡した終了コードの行がある)なら、判定の後ろに食い違いを付けて出すこと。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -101,6 +112,10 @@ fake_detector_lines=(
   ''
 )
 
+# 偽の検出器(VA)が標準エラーへ出す行と、それを 1 行ずつ改行で終えて並べたもの。
+argued_fake_lines=("$printf_format_line" "${fake_detector_lines[@]}")
+printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
+
 # 組み方を決めた写しを置き(`place_copy`)、写しの `tool-cooldown-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
 # 写しを置けなければ何も出さない。
 #
@@ -133,6 +148,24 @@ labels_skippable_in_intact_copy="$(cat <<'labels_skippable_in_intact_copy'
 BASHOPTS で nocasematch を受け継いで呼んでも、大文字の 3 DAYS を日数として読まず exit 2（4 日前の版を通さない）
 labels_skippable_in_intact_copy
 )"
+
+# 写しの判定表の出力から、対象のケースの照らした判定を `cases-fixtures.sh` の `reported_decision_of_case` で読んで出す。ケースを
+# 報告した行の次の行が、渡した終了コードを出す行(`cases-allowlist.sh` の `run_unavailable_case` が食い違ったときに出す
+# `終了コード: <n>`)でなければ、判定の後ろに `(次の行が終了コード: <渡した終了コード> でない)` を付ける。
+#
+# $1 次の行にあるはずの終了コード
+# $2 写しの判定表の出力
+# $3 対象のケース名
+reported_decision_of_case_exiting() {
+  local expected_status="$1" output="$2" target="$3" decision line reported=no following=""
+  decision="$(reported_decision_of_case "$output" "$target")"
+  while IFS= read -r line; do
+    [ "$reported" = yes ] && { following="$line"; break; }
+    is_report_line_of_case "$line" "$target" && reported=yes
+  done <<<"$output"
+  [ "$following" = "       終了コード: $expected_status" ] || decision+="(次の行が終了コード: $expected_status でない)"
+  printf '%s\n' "$decision"
+}
 
 undecidable_rows=0
 cases_before=$cases_reported
@@ -198,13 +231,13 @@ while IFS='|' read -r number target; do
       "SS$number 決められないとき理由を標準出力にも出す写しでは、「$target」は broken と照らされる"
     continue
   fi
-  report broken "$(reported_decision_of_case "$no_heading_output" "$target")" \
+  report broken "$(reported_decision_of_case_exiting 1 "$no_heading_output" "$target")" \
     "HS$number 決められないとき見出しを出さずに 1 で終わる写しでは、「$target」は broken と照らされる"
   report 'broken(理由が無い)' "$(reported_decision_of_case "$no_detector_output" "$target")" \
     "MS$number 検出器が無く 127 で終わる写しでは、「$target」は理由の行が無い broken(理由が無い)と照らされる"
   report 'unavailable(理由が無い)' "$(reported_decision_of_case "$no_publish_age_output" "$target")" \
     "LS$number publish-age.sh が無く別の理由を出して exit 2 で終わる写しでは、「$target」は理由の行が無い unavailable(理由が無い)と照らされる"
-  report broken "$(reported_decision_of_case "$stdout_reason_output" "$target")" \
+  report broken "$(reported_decision_of_case_exiting 2 "$stdout_reason_output" "$target")" \
     "SS$number 決められないとき理由を標準出力にも出す写しでは、「$target」は broken と照らされる"
 done <<<"$undecidable_table"
 report_cases_ran undecidable_table "$cases_before"
@@ -247,5 +280,38 @@ report 'exit=1 same=yes' \
 report 'exit=3 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-no-heading-exit-3/harness/deps/tool-cooldown.sh")" \
   "V8 見出しを出さずに 1 で終わる写しの包みは、偽の検出器が 3 で終わるとき、標準出力へ何も出さずに 3 で終わる"
+
+cases_before=$cases_reported
+while IFS='|' read -r number copy fake_status expected_status stdout_change kind; do
+  [ -n "$kind" ] || continue
+  case "$stdout_change" in
+    出さず) following_stdout="" ;;
+    出し) following_stdout="$argued_fake_text" ;;
+    *) following_stdout="「$stdout_change」の期待が無い"$'\n' ;;
+  esac
+  report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
+    "$(wrapper_with_arguments_summary_of renamed_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" harness/deps/tool-cooldown.sh "$fake_status" \
+      "$following_stdout" "$argued_fake_text" "${argued_fake_lines[@]}")" \
+    "VA$number ${kind}写しの包みは、引数があり偽の検出器が $fake_status で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準出力に標準エラーの行を$stdout_change、標準エラーをそのまま流し、$expected_status で終わる"
+done <<'WRAPPERS_WITH_ARGUMENTS'
+1|no-heading|2|1|出さず|見出しを出さずに 1 で終わる
+2|no-heading|4|4|出さず|見出しを出さずに 1 で終わる
+3|stdout-reason|2|2|出し|決められないとき理由を標準出力にも出す
+4|stdout-reason|4|4|出さず|決められないとき理由を標準出力にも出す
+WRAPPERS_WITH_ARGUMENTS
+report_cases_ran WRAPPERS_WITH_ARGUMENTS "$cases_before"
+
+broken_report_line='NG   expected=unavailable got=broken  対象のケース'
+report broken "$(reported_decision_of_case_exiting 1 "$broken_report_line"$'\n       終了コード: 1' 対象のケース)" \
+  "RE1 reported_decision_of_case_exiting は、次の行が渡した終了コードの行なら、判定だけを出す"
+report 'broken(次の行が終了コード: 1 でない)' \
+  "$(reported_decision_of_case_exiting 1 "$broken_report_line"$'\n       終了コード: 11' 対象のケース)" \
+  "RE2 reported_decision_of_case_exiting は、次の行の終了コードが渡したものを頭と末尾に含む別の数なら、判定の後ろに食い違いを付けて出す"
+report 'broken(次の行が終了コード: 1 でない)' \
+  "$(reported_decision_of_case_exiting 1 $'NG   expected=unavailable got=broken  前のケース\n       終了コード: 1\n'"$broken_report_line" 対象のケース)" \
+  "RE3 reported_decision_of_case_exiting は、対象のケースの行の次の行が無ければ、前のケースの行の次に渡した終了コードの行があっても、判定の後ろに食い違いを付けて出す"
+report 'unavailable(理由が無い)' \
+  "$(reported_decision_of_case_exiting 2 $'NG   expected=unavailable got=unavailable(理由が無い)  対象のケース\n       終了コード: 2' 対象のケース)" \
+  "RE4 reported_decision_of_case_exiting は、照らした判定が broken でなければ、その判定をそのまま出す"
 
 exit "$cases_failed"
