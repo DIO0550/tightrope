@@ -96,6 +96,7 @@ locked_stderr_lines=(
 
 # P1 の包みが案内の行の `--manifest-path` を差し替える先。写しの判定表のクレートは `$work` の下にあるので、どのケースの案内の行が
 # 名指しする Cargo.toml とも一致しない。包みの中の sed の置換に逃がさずに埋めるので、`\`・`&`・`#` とシェルで特別な字を含めない。
+# クレートを決められないときの案内の行は、P1 の包みは書き換えない(名指しする Cargo.toml のパスが無い)。
 unrelated_manifest=/elsewhere/app/Cargo.toml
 
 # 偽の検査(V5・V6)が標準出力へ出す、rustfmt の差分の抜粋と末尾の空行。

@@ -5,12 +5,13 @@
 # ケースごとに path 依存を持つ使い捨てのクレートを組み(ネットワークは使わない)、そのディレクトリを
 # カレントにして検査を呼ぶ。1 ケースの結果は次の 4 つを `:` でつないだ要約にして照らす。
 #   pass / exit=<n>   検査の終了コードが 0 なら `pass`、0 以外ならその終了コード
-#   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)
+#   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)。
+#                     R14 だけは、カレント(メンバー)ではなくワークスペースの根の Cargo.lock
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
 #   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行 1 行だけなら `hint`、どちらの出力にも
 #                     無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml のパスをシェルの 1 語に
-#                     直して `--manifest-path` で名指しするもの(`locked_hint_line_of`)。R10・R11 だけは `--manifest-path` の無い
-#                     もの(同じ関数)、R13 だけはクレートを決められないことを言うもの(`undetermined_crate_hint_line`)
+#                     直して `--manifest-path` で名指しするもの(`locked_hint_line_of`)。R10・R11・R14・R15 だけは
+#                     `--manifest-path` の無いもの(同じ関数)、R13 だけはクレートを決められないことを言うもの(`undetermined_crate_hint_line`)
 # 例外は次のとおり。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
 # 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
 # 診断の見出し、G5 は標準出力の rustfmt の差分の見出し、G6 は標準出力の落ちたテストの結果の行。G6 はさらに後ろに
@@ -26,7 +27,9 @@
 # リポジトリの根になる)、その写しで走らせる。R11 は R10 と同じ組み方で、`cargo locate-project` だけが落ちる偽の cargo で走らせる。
 # R11b は、R11 の検査が起動した偽の cargo が `locate-project` で落ちたかを、偽の cargo の終了コードで照らす。
 # R12 はパスに空白・引用符・`$` のあるクレートで組む。R13 は R1 と同じクレート(リポジトリの根でない)で、`cargo locate-project`
-# だけが落ちる偽の cargo で走らせる。
+# だけが落ちる偽の cargo で走らせる。R14 は、R10 と同じ組み方で検査の写しを置いた根のクレートをワークスペースにし、lock に無い依存を
+# 持つメンバーのディレクトリで走らせる。R15 は、R11 と同じ組み方のクレートへのシンボリックリンクをカレントにし、検査の写しもその
+# リンクを通るパスで呼ぶ。
 # F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
 # 走らせ、検査が見出しの行を出して落ちたかと、その終了コード(`pass / deny exit=<終了コード> / broken exit=<終了コード>`、
@@ -304,6 +307,27 @@ r13_failing_path_prefix="$(failing_program_path_prefix "$work/r13" cargo locate-
 report exit=101:kept:locked:hint \
   "$(PATH="$r13_failing_path_prefix$PATH" outcome_of "$r13" clippy "$undetermined_crate_hint_line")" \
   "R13 根でないクレートで cargo locate-project が落ちると、クレートを決められないことと、--manifest-path で名指しすることを案内して落ちる"
+r14="$work/r14/app"
+place_locked_crate "$r14" app || exit 1
+printf 'members = ["member"]\n' >>"$r14/Cargo.toml" || exit 1
+place_member "$r14/member" member || exit 1
+place_lockfile "$r14" || exit 1
+place_locked_crate "$work/r14/dep" dep || exit 1
+place_member "$r14/member" member "dep = { path = \"$work/r14/dep\" }" || exit 1
+place_script_copies "$here" "$r14/harness/githooks/lib" || exit 1
+# `outcome_of` はカレントの Cargo.lock を比べるので、メンバーから根の lock を比べさせる(cargo はメンバーの Cargo.lock を読まない)。
+ln -s ../Cargo.lock "$r14/member/Cargo.lock" || exit 1
+report exit=101:kept:locked:hint \
+  "$(script="$r14/harness/githooks/lib/rust-checks.sh" outcome_of "$r14/member" clippy "$(locked_hint_line_of '')")" \
+  "R14 リポジトリの根がワークスペースで、そのメンバーのディレクトリで --locked に止められると、--manifest-path を付けずに resolve.sh を案内して落ちる"
+r15="$(crate_with_unlocked_dep_of r15)" || exit 1
+place_script_copies "$here" "$r15/harness/githooks/lib" || exit 1
+r15_failing_path_prefix="$(failing_program_path_prefix "$work/r15" cargo locate-project)" || exit 1
+r15_link="$work/r15/link-to-app"
+ln -s "$r15" "$r15_link" || exit 1
+report exit=101:kept:locked:hint \
+  "$(PATH="$r15_failing_path_prefix$PATH" script="$r15_link/harness/githooks/lib/rust-checks.sh" outcome_of "$r15_link" clippy "$(locked_hint_line_of '')")" \
+  "R15 リポジトリの根のクレートへのシンボリックリンクをカレントにして cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる"
 
 report "exit=2 reason=yes" \
   "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: 無し）')" \
