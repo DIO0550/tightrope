@@ -48,6 +48,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-report-cases-cases.sh` | `harness/githooks/pre-push` | `cases-report-cases.sh` の判定表。判定表を並べた一覧がパイプの容量を何倍も超えても、写しの相手役の照合を取り違えないか、狙った判定(got=)で落ちるかを見る |
 | `lib/table-sourcing-cases-cases.sh` | `harness/githooks/pre-push` | `table-sourcing-cases.sh` の判定表。判定表を並べた一覧と `chained-conditions-cases.sh` の出力がパイプの容量を超えても、写しの照合と走らせ方の判定を取り違えないか、狙った判定(got=)で落ちるかを見る |
 | `lib/exit-trap-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）と、4 本（`upsert-sticky-comment.sh`・`rust-checks.sh`・`check-red-commits.sh`・`disallowed-clippy.sh`）の EXIT の trap の判定表。代表の判定表と 4 本を走らせて、片付けの途中に届いた SIGINT（4 本は片付けより前の SIGINT の後も）で一時ファイル・一時ディレクトリ（作業ツリーは `check-red-commits.sh` だけ）が残らないかを見る。`crate-deps.sh` を cargo の途中の SIGINT で止めて一時ファイルが残らないかと、判定表 2 本（`check-pr-closing-issue-cases.sh`・`check-duplicate-issue-pr-cases.sh`）を jq の途中の SIGINT で止め、片付けの途中にも SIGINT を届けて一時ファイルが残らないかと、`check-duplicate-issue-pr-cases.sh`・`verification-agent-cases.sh` を関数の呼び出しだけに TMPDIR を差し替えている途中の SIGINT で止めて何も残らないか（`verification-agent-cases.sh` は片付けの途中にも SIGINT を届ける）と、`harness/mutants/README.md` の「走らせる」のブロックを取り出して 4 本と同じ SIGINT で作業用の一時ディレクトリが残らないかも見る。すべての `*.sh` の EXIT の trap は字句で照らし、許す形は判定表・テストのスクリプトとそれ以外の `*.sh` で違う（許す形とケースは冒頭） |
+| `lib/exit-trap-cases-cases.sh` | `harness/githooks/pre-push` | `exit-trap-cases.sh` の判定表。K7・K12 の片付けでは TMPDIR を読めなくし、K11 の片付けでは何も消さない偽の `rm` を PATH に足して 1 回走らせ、K7・K12 が残ったものを数えられないと答えて `NG` になるかと、K11 が残ったものを数えて答えるかを見る（ケースは冒頭） |
 | `lib/inherited-git-env-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプト（`*-cases.sh` / `*-test.sh`）が受け継いだ git の環境の判定表。代表のスクリプトを `GIT_DIR` 付きで走らせて、その指すリポジトリが変わらないかを見て、それらのスクリプトが `cases-fixtures.sh` を最初の `mktemp` より前に読むかを字句で照らす（ケースは冒頭） |
 | `lib/inherited-tmpdir-cases.sh` | `harness/githooks/pre-push` | 判定表・テストのスクリプトが受け継いだ `TMPDIR` の判定表。`cases-fixtures.sh` を読んだスクリプトが、使えない `TMPDIR`（使えない値は `require_usable_tmpdir` の doc）では `TMPDIR` の理由の行を出して止まり、使える `TMPDIR` は渡した綴りのまま子へ渡すかと、判定表・テストのスクリプトに `mktemp` に失敗しても止まらない行が無いか（字句で照らす）を見る（ケースは冒頭） |
 | `lib/inherited-tmpdir-cases-cases.sh` | `harness/githooks/pre-push` | `inherited-tmpdir-cases.sh` の判定表。必ず落ちる `ls` を PATH に足して走らせ、`TMPDIR` の直下に残ったものを調べるケースだけが、読めなかったと答えて `NG` になるかを見る（ケースは冒頭） |
@@ -331,6 +332,7 @@ bash .claude/hooks/lib/table-sourcing-cases.sh
 bash .claude/hooks/lib/cases-report-cases-cases.sh
 bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 bash .claude/hooks/lib/exit-trap-cases.sh
+bash .claude/hooks/lib/exit-trap-cases-cases.sh
 bash .claude/hooks/lib/inherited-git-env-cases.sh
 bash .claude/hooks/lib/inherited-tmpdir-cases.sh
 bash .claude/hooks/lib/inherited-tmpdir-cases-cases.sh
