@@ -169,8 +169,10 @@
 #   10 秒で待ち合わせる)。標準エラーは、後から終わった組の分も組を渡した順に出し、標準出力へは何も出さない(J3)。最後に渡した組が
 #   先に 3 で終わっても、ほかの組を待って 0 を返す(J4)。親のディレクトリが無く `<ツリー>.out` を作れない組は、親を作らずに
 #   走らせず、その `<ツリー>.out` についてのリダイレクトの失敗が標準エラーに 1 行出て、対照の組は走らせて 0 を返す(J5)
-# - J6〜J9: 組の組み方が欠ける(J6)・組が無い(J7)・引数が無い(J8)・コマンドが見つからない(J9)なら、そのことを 1 行出して
-#   何も走らせずに 2 を返す(`refusal_of`)
+# - J6〜J9・J18: 組の組み方が欠ける(J6)・組が無い(J7)・引数が無い(J8)・コマンドが見つからない(J9)・先頭でも末尾でもない 2 組に、
+#   別の組を挟んで、名前に空白を含む同じツリーを渡す(J18)なら、そのことを 1 行出して何も走らせずに 2 を返す(`refusal_of`)
+# - J19: J18 の対照。一方の名前が他方の先頭と同じツリーと、名前に `?` を含み、パターンとして読めばほかの名前に当たるツリーは、
+#   違うツリーとして断らずに、すべての組を走らせて 0 を返す
 # - J10〜J12: 呼ぶ側が先に起こした子を待たない(J10)。すべての組が終わってから返る(J11)。呼ぶ側の標準入力を組に渡さない(J12)
 # - J13〜J16: 別の bash の中で呼ぶ。組は SIGINT を受ければ止まる(J13)。J14〜J16 は、この判定表が SIGINT を無視したまま
 #   起こされた(`is_started_ignoring_interrupts`)なら、補助の INT の trap が立たないので飛ばす。SIGINT を
@@ -1261,14 +1263,15 @@ report 'status=0 対照=j5:対照 親の無い組=無い 親=無い 失敗の行
   "J5 run_in_parallel_per_tree は、<ツリー>.out を作れない組を親のディレクトリを作らずに走らせず、そのリダイレクトの失敗を標準エラーに 1 行出し、対照の組は走らせて 0 を返す"
 
 # `run_in_parallel_per_tree` を渡した引数で呼び、`status=<終了コード> 走った=<確かめるツリーの .out があるか>
-# 標準エラー=<標準エラーの行を | でつないだもの>` を出す。
+# 標準エラー=<標準エラーの行を | でつないだもの>` を出す。組を起こしてから断っても、起こされた組がすべて終わってから .out を見る
+# (組は書き込み先の 3 を継ぐので、`cat` はどの組も終わるまで返らない)。
 #
 # $1   確かめるツリー
 # $2.. `run_in_parallel_per_tree` に渡す引数
 refusal_of() {
   local tree="$1" status=0 ran=no
   shift
-  run_in_parallel_per_tree "$@" 2>"$parallel/refusal.stderr" || status=$?
+  run_in_parallel_per_tree "$@" 2>"$parallel/refusal.stderr" 3>&1 | cat || status=$?
   [ -e "$tree.out" ] && ran=yes
   printf 'status=%s 走った=%s 標準エラー=%s\n' "$status" "$ran" "$(lines_joined_of "$parallel/refusal.stderr")"
 }
@@ -1284,6 +1287,17 @@ report "status=2 走った=no 標準エラー=$pairs_refusal" "$(refusal_of "$pa
 report 'status=2 走った=no 標準エラー=run_in_parallel_per_tree: no-such-command-j9 を走らせられません' \
   "$(refusal_of "$parallel/j9" no-such-command-j9 "$parallel/j9" 組み方)" \
   "J9 run_in_parallel_per_tree は、コマンドが見つからなければ、そのことを 1 行出して何も走らせずに 2 を返す"
+report "status=2 走った=no 標準エラー=run_in_parallel_per_tree: ツリー $parallel/j18 x を 2 回渡しています" \
+  "$(refusal_of "$parallel/j18-before" print_tree_and_kind "$parallel/j18-before" 前 "$parallel/j18 x" 一つ目 \
+    "$parallel/j18-between" 間 "$parallel/j18 x" 二つ目 "$parallel/j18-after" 後)" \
+  "J18 run_in_parallel_per_tree は、同じツリーを 2 回渡せば、そのことを 1 行出して何も走らせずに 2 を返す"
+
+j19_status=0
+run_in_parallel_per_tree print_tree_and_kind "$parallel/j19 ab" 一つ目 "$parallel/j19" 二つ目 "$parallel/j19 a?" 三つ目 2>/dev/null ||
+  j19_status=$?
+j19_answer="$(lines_joined_of "$parallel/j19 ab.out")/$(lines_joined_of "$parallel/j19.out")/$(lines_joined_of "$parallel/j19 a?.out")"
+report 'status=0 j19 ab:一つ目/j19:二つ目/j19 a?:三つ目' "status=$j19_status $j19_answer" \
+  "J19 run_in_parallel_per_tree は、名前の先頭が同じツリー・パターンとして読めば当たるツリーを、違うツリーとして断らずに走らせる(/ 区切り)"
 
 # 呼ぶ側のシェルで 5 秒の sleep を起こしてから `run_in_parallel_per_tree` に 1 組を渡し、返った時点でその sleep が走っていれば
 # `待たない`、終わっていれば `待った` を出す。sleep は出し終えてから止める。
