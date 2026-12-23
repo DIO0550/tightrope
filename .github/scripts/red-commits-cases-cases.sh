@@ -240,16 +240,17 @@ output_of_copy() {
 # $2 先のケース名
 # $3 後のケース名
 reported_before_of() {
-  local output="$1"$'\n' earlier="$2" later="$3" earlier_line later_line lines_after_earlier
-  if ! earlier_line="$(case_line_of "$1" "$earlier" is_report_line_of_case)"; then
+  local output="$1" earlier="$2" later="$3" earlier_line later_line terminated_output lines_after_earlier
+  if ! earlier_line="$(case_line_of "$output" "$earlier" is_report_line_of_case)"; then
     printf '%s: %s\n' "$earlier" "$earlier_line"
     return 0
   fi
-  if ! later_line="$(case_line_of "$1" "$later" is_report_line_of_case)"; then
+  if ! later_line="$(case_line_of "$output" "$later" is_report_line_of_case)"; then
     printf '%s: %s\n' "$later" "$later_line"
     return 0
   fi
-  lines_after_earlier="${output#*"$earlier_line"$'\n'}"
+  terminated_output="$output"$'\n'
+  lines_after_earlier="${terminated_output#*"$earlier_line"$'\n'}"
   [[ "$lines_after_earlier" == *"$later_line"$'\n'* ]] || { echo no; return 0; }
   echo yes
 }
