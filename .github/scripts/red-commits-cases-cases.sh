@@ -3,14 +3,15 @@
 # Red のコミットの検査の判定表(`red-commits-cases.sh`)の判定表。拾い方(`red-commits.sh`)と確かめ方(`check-red-commits.sh`)が
 # 決められないときの約束(exit 2 で、ケースごとの理由の行を標準エラーに出す)を崩した写しで、判定表の決められない側のケースが
 # ok にならず、崩した形のとおりの判定で落ちるかを確かめる。あわせて、判定表が標準エラーを書くファイルを通して、後に走るケースが
-# 前に走ったケースの行を読まないかを確かめる。
+# 前に走ったケースの行を読まないかと、判定表が `*.sh` を写す元に名前が `.sh` で終わるディレクトリがあっても、写すところで
+# 止まらずに後のケースまで走るかを確かめる。
 #
 # 使い方: bash .github/scripts/red-commits-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
 # (`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる(拾い方と
-# 確かめ方のケースをどちらも走らせる)。写しの組み方は 8 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
+# 確かめ方のケースをどちらも走らせる)。写しの組み方は 9 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `.github/wrapped/` へ移し
 #   (`.github/wrapped/lib` にも `.github/scripts/lib` の `*.sh` を写す。`cases-fixtures.sh` の `place_moved_wrappers`)、
@@ -30,6 +31,8 @@
 #   スクリプトを走らせずに、標準出力にも標準エラーにも何も出さずに 2 で終わり、ほかの数なら移した先のスクリプトを走らせる
 # - 確かめ方が黙って 127 で終わる: 写しの `check-red-commits.sh` を、標準出力にも標準エラーにも何も出さずに 127 で終わる
 #   スクリプトに差し替える。拾い方は写したまま
+# - 名前が .sh で終わるディレクトリを足す: 写しの `.github/scripts` と `.github/scripts/lib` のそれぞれに、名前が `.sh` で終わる
+#   ディレクトリ `fixture.sh/` を置く。検出器は写したまま
 #
 # 改名せずに同じ名前で移すのは、包みが自分のファイル名で包む先を選ぶ(同じ包みを 2 つの位置に置ける)から。拾い方の理由の行の
 # 頭も、走っているスクリプトのファイル名から `.sh` を除いたもの(`lib/commit-range.sh` が `$0` から作る)なので、改名すると
@@ -129,6 +132,8 @@
 #   すべて `usage_missing=no` にしたものになること。MC1 は、同じ写しで L19 が `ok` になること。
 #   MV1・MV2 は、同じ写しの `check-red-commits.sh` を直に走らせると、標準エラー(MV1)にも標準出力(MV2)にも何も出さずに 127 で
 #   終わること。O3 は、壊さない写しの出力で L19 の行が C19 の行より前にあること
+# - D1 は、名前が .sh で終わるディレクトリを足した写しで、写しの判定表が `.github/scripts` と `.github/scripts/lib` の `*.sh` を写した
+#   後に走る C19 が `ok` になること(写すところで止まれば `該当 0 行`)
 # - OV の行は、O と O3 が使う `reported_before_of` を、写しの判定表を通さずに手で作った出力で照らす。先のケースの行が後のケースの
 #   行より前にあれば `yes`(OV1)、後ろにあれば `no`(OV2)、先のケースの行が無ければ `<先のケース名>: 該当 0 行`(OV3)、後のケースの
 #   行が 2 行あれば `<後のケース名>: 該当 2 行`(OV4)になること。
@@ -180,7 +185,7 @@ printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `理由の行の前後に文字を付ける` / `標準エラーをそのまま流す` /
 #    `決められないとき 1 で終わる` / `決められないとき 127 で終わる` / `引数が 3 つのとき黙って 2 で終わる` /
-#    `確かめ方が黙って 127 で終わる`。それ以外なら 1 を返す)
+#    `確かめ方が黙って 127 で終わる` / `名前が .sh で終わるディレクトリを足す`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in .github/scripts .github/scripts/lib .claude/hooks/lib harness/githooks/lib; do
@@ -214,6 +219,9 @@ place_copy() {
       printf '%s\n' '[ "$#" -ne 3 ] || exit 2' \
         'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/$(basename -- "${BASH_SOURCE[0]}")" "$@"' |
         place_moved_wrappers "$tree" .github/scripts/red-commits.sh .github/scripts/check-red-commits.sh
+      ;;
+    '名前が .sh で終わるディレクトリを足す')
+      mkdir -p "$tree/.github/scripts/fixture.sh" "$tree/.github/scripts/lib/fixture.sh"
       ;;
     '確かめ方が黙って 127 で終わる')
       place_program "$tree/.github/scripts/check-red-commits.sh" <<<'exit 127'
@@ -263,10 +271,12 @@ exit_one_tree="$work/exit-one"
 exit_127_tree="$work/exit-127"
 silent_on_three_args_tree="$work/silent-on-three-args"
 silent_check_tree="$work/silent-check"
+sh_named_dirs_tree="$work/sh-named-dirs"
 run_in_parallel_per_tree output_of_copy \
   "$intact_tree" 壊さない \
   "$silent_on_three_args_tree" '引数が 3 つのとき黙って 2 で終わる' \
   "$silent_check_tree" '確かめ方が黙って 127 で終わる' \
+  "$sh_named_dirs_tree" '名前が .sh で終わるディレクトリを足す' \
   "$replaced_reason_tree" 理由を差し替える \
   "$framed_reason_tree" 理由の行の前後に文字を付ける \
   "$passed_through_tree" 標準エラーをそのまま流す \
@@ -280,6 +290,7 @@ exit_one_output="$(<"$exit_one_tree.out")"
 exit_127_output="$(<"$exit_127_tree.out")"
 silent_on_three_args_output="$(<"$silent_on_three_args_tree.out")"
 silent_check_output="$(<"$silent_check_tree.out")"
+sh_named_dirs_output="$(<"$sh_named_dirs_tree.out")"
 
 pick_case_name='L[0-9]+ '
 check_case_name='C[0-9]+ '
@@ -514,6 +525,8 @@ report "${intact_without_usage_decision//usage_missing=yes/usage_missing=no}" \
   "M1 確かめ方が黙って 127 で終わる写しでは、「$check_without_usage_case」は、壊さない写しでの判定の usage_missing=yes を usage_missing=no にしたものと照らされる"
 report ok "$(verdict_of_case "$silent_check_output" "$pick_without_usage_case")" \
   "MC1 確かめ方が黙って 127 で終わる写しでも、「$pick_without_usage_case」は ok"
+report ok "$(verdict_of_case "$sh_named_dirs_output" "$check_without_usage_case")" \
+  "D1 .github/scripts と .github/scripts/lib に名前が .sh で終わるディレクトリを足した写しでも、「$check_without_usage_case」は ok"
 silent_check_status=0
 silent_check_stderr="$(bash "$silent_check_tree/.github/scripts/check-red-commits.sh" main pr </dev/null 2>&1 >/dev/null)" ||
   silent_check_status=$?
