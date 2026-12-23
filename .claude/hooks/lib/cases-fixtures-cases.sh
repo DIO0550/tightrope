@@ -262,6 +262,9 @@
 # - Y41: PATH の先頭に失敗する `mkdir`(`failing_program_path_prefix`)を足して、検出器を改名した後に包みを置けなくすると、
 #   `place_renamed_wrapper` は標準出力へ何も出さずに 1 を返し、元の位置には何も置かない。包みを置いた後に記録しない
 #   `place_renamed_wrapper` でも通る対照で、包みを置けなかったことを、続く記録の成功が隠さないことを見る
+# - Y42・Y43: `report_argued_wrapper_cases` に、Y26 と同じ 3 つの写しに名前が `.` で始まる写しを足した置き場と、Y26 と同じ表を渡す
+#   (`argued_wrapper_answer_of`)。`place_renamed_wrapper` で包みを置いた `.argued` と `.unargued` のうち、引数付きで照らしていない
+#   `.unargued` の包みだけが NG になり(Y42)、包みを置いた記録の無い、表に無い写し `.unlisted` だけが NG になる(Y43)
 # - U1〜U5: `failing_program_path_prefix_in` に、引数の数と引数を 1 行ずつ標準出力へ出し、標準入力を写して 5 で終わる `tool` を PATH の
 #   先頭に置いて渡す。置くディレクトリの後ろに `:` を付けた値を出して 0 で終わる(U1。一時ディレクトリの頭を除いて照らす)。綴り `b* c` を
 #   渡して置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる(U2)。
@@ -2021,6 +2024,23 @@ unplaced_output="$(PATH="$failing_mkdir_prefix$PATH" && place_renamed_wrapper "$
 report '終了コード 1・出したもの ・包む先 検出器・元の位置 無い' \
   "終了コード $unplaced_status・出したもの $unplaced_output・包む先 $(lines_joined_of "$wrapping/renamed-unplaced/.github/scripts/wrapped-first.sh")・元の位置 $(lines_joined_of "$wrapping/renamed-unplaced/.github/scripts/first.sh")" \
   "Y41 place_renamed_wrapper は、検出器を改名した後に mkdir が失敗して包みを置けなければ、標準出力へ何も出さずに 1 を返す(Y3 が対照)"
+
+place_moved_renamed_bare_copies "$wrapping/dotted-unargued" || exit 1
+run_wrappers_with_arguments "$wrapping/dotted-unargued" "${all_argued[@]}"
+for copy in .argued .unargued; do
+  place_file_under "$wrapping/dotted-unargued/$copy" .github/scripts/first.sh <<<: || exit 1
+  place_renamed_wrapper "$wrapping/dotted-unargued/$copy" .github/scripts/first.sh <<<: || exit 1
+  : >"$wrapping/dotted-unargued/$copy.out" || exit 1
+done
+wrapper_with_arguments_summary_of renamed_wrap_target_of "$wrapping/dotted-unargued/.argued" "$wrapping/dotted-unargued/argued-dotted" \
+  .github/scripts/first.sh 0 '' '' >/dev/null || exit 1
+report '終了コード 0・ok 11・NG T:.unargued/.github/scripts/first.sh' "$(argued_wrapper_answer_of "$wrapping/dotted-unargued" "$bare_row")" \
+  "Y42 report_argued_wrapper_cases は、名前が . で始まる 2 つの写しの包みのうち、引数付きで照らしていないほうだけを NG にする(Y26 が対照)"
+place_moved_renamed_bare_copies "$wrapping/dotted-unlisted" || exit 1
+run_wrappers_with_arguments "$wrapping/dotted-unlisted" "${all_argued[@]}"
+: >"$wrapping/dotted-unlisted/.unlisted.out" || exit 1
+report '終了コード 0・ok 10・NG C:.unlisted' "$(argued_wrapper_answer_of "$wrapping/dotted-unlisted" "$bare_row")" \
+  "Y43 report_argued_wrapper_cases は、名前が . で始まる写しに包みを置いた記録が無く、包みを置かない写しの表にも無ければ、その写しを NG にする(Y26 が対照)"
 
 
 # 読めなかったと言って落ちる偽物を置く

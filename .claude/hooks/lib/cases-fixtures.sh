@@ -1282,7 +1282,8 @@ wrapper_with_arguments_summary_of() {
 }
 
 # 判定表の判定表が `run_in_parallel_per_tree` で走らせた写し(置き場の直下の `<写し>.out` があるもの)の包みを、引数付きで照らしたかの
-# ケースを `report` する。`cases-report.sh` を読んだ判定表から、引数付きのケースをすべて走らせた後に呼ぶ。0 を返す。
+# ケースを `report` する。名前が `.` で始まる写しも見る。呼ぶ側の `dotglob` は変えない。`cases-report.sh` を読んだ判定表から、
+# 引数付きのケースをすべて走らせた後に呼ぶ。0 を返す。
 # - T:<写し>/<包みの根からのパス>: 写しに置いた包み(`place_renamed_wrapper`・`place_moved_wrappers` の記録)は、
 #   `wrapper_with_whole_stdout_summary_of`(`wrapper_with_arguments_summary_of` を含む)で照らした包みの 1 つ
 # - C:<写し>: 包みを置いた記録の無い写しは、包みを置かない写しの表に 1 行だけある
@@ -1295,14 +1296,17 @@ wrapper_with_arguments_summary_of() {
 # $1 写しの置き場のディレクトリ
 # $2 包みを置かない写しの表(1 行 `<写しのディレクトリの名前>|<包みを置かない理由>`)
 report_argued_wrapper_cases() {
-  local placed argued output copy unwrapped=""
-  placed="$(cat -- "$1"/*.placed-wrappers)" || placed="${placed:+$placed$'\n'}包みを置いた記録を読めない"
-  argued="$(cat -- "$1"/*.argued-wrappers)"
-  for output in "$1"/*.out; do
-    [ -e "$output" ] || continue
-    copy="${output%.out}"
-    [ -s "$copy.placed-wrappers" ] || unwrapped+="${copy##*/}"$'\n'
-  done
+  local placed argued output copy unwrapped
+  placed="$(shopt -s dotglob; cat -- "$1"/*.placed-wrappers)" || placed="${placed:+$placed$'\n'}包みを置いた記録を読めない"
+  argued="$(shopt -s dotglob; cat -- "$1"/*.argued-wrappers)"
+  unwrapped="$(
+    shopt -s dotglob
+    for output in "$1"/*.out; do
+      [ -e "$output" ] || continue
+      copy="${output%.out}"
+      [ -s "$copy.placed-wrappers" ] || printf '%s\n' "${copy##*/}"
+    done
+  )"
   report_picked_rows_cases "$argued" "$placed" '写しに置いた包みは、引数付きで照らした包み' 写しに置いた包み
   report_listed_once_cases "$unwrapped" "$2" '' '包みを置いた記録の無い写しは、包みを置かない写しの表に 1 行だけある' 包みを置いた記録の無い写し
   report_picked_rows_cases "$unwrapped" "$2" '包みを置かない写しの表の写しは、包みを置いた記録の無い写し' 包みを置かない写しの表
