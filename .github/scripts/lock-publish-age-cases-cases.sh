@@ -41,7 +41,7 @@
 # どれも `ok` にならない(`NG`)こと。U は壊さない写しで、I は標準エラーをそのまま流す写しで `ok` になること。P の前提の
 # 対照は I と表の外の V1・V4 の組で、I は包むだけでは理由の行の綴りが変わらないことを、V1・V4 は P の包みが理由の行の前後に
 # 文字を付けていることを確かめる(I と V1・V4 で、P が落ちるのは前後の文字のためであることになる)。
-# 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかの行(curl・bash・jq の行や、判定表が置く偽物の行)も出る
+# 表 NOISY(`番号|対象のケース名`)は、標準エラーに自分の理由の行のほかの行(curl・bash・jq・git の行や、判定表が置く偽物の行)も出る
 # ケースが、自分の理由の行だけを落とす写しで `ok` にならないこと(N)。N の包みが自分の理由の行だけを落としてほかの行を残し 2 で
 # 終わることは、表の外の V3 が curl・bash の行で見る。
 # X・P・M・N が見るのは `ok` にならないことだけで、どの判定で `ok` にならなかったかは見ない。それを見るのが、UNDECIDABLE・NOISY の
@@ -449,6 +449,16 @@ done <<'UNDECIDABLE'
 35|G34 確かめる版を絞れなければ exit 2
 36|G35 index の版の一覧を JSON として読めなければ exit 2
 37|G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない
+38|G56 package の a を Unicode の escape で書いた見出しに書いた crates.io の版は、数えないまま通さずに exit 2
+39|G57 [root] の見出しに書いた crates.io の版は、数えないまま通さずに exit 2
+40|G58 [[package]] をインラインの配列 package = [{ ... }] で書いた crates.io の版は、数えないまま通さずに exit 2
+41|G59 BOM のすぐ後の [[package]] に書いた crates.io の版は、数えないまま通さずに exit 2
+42|G60 [[package]] の複数行の文字列の中に git の source の行があっても、crates.io の版を git の版と読んで通さずに exit 2
+43|G61 Cargo.lock を # で始まる名前の lock へのシンボリックリンクにすれば、リンク先の版を数えないまま通さずに exit 2
+44|G63 範囲の途中のコミットが Cargo.lock を同じ blob のままシンボリックリンクに変えれば、変わっていないと読んで通さずに exit 2
+45|G64 base から Cargo.lock がシンボリックリンクなら、リンク先だけに足した版を数えないまま通さずに exit 2
+46|G65 Cargo.lock の blob が git のオブジェクトの置き場に無ければ、Cargo.lock が無いと読んで通さずに exit 2
+47|G66 コミットの木の Cargo.lock の行を git から読めなければ、Cargo.lock が無いと読んで通さずに exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 
@@ -474,6 +484,8 @@ done <<'NOISY'
 10|G34 確かめる版を絞れなければ exit 2
 11|G35 index の版の一覧を JSON として読めなければ exit 2
 12|G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない
+13|G65 Cargo.lock の blob が git のオブジェクトの置き場に無ければ、Cargo.lock が無いと読んで通さずに exit 2
+14|G66 コミットの木の Cargo.lock の行を git から読めなければ、Cargo.lock が無いと読んで通さずに exit 2
 NOISY
 report_cases_ran NOISY "$cases_before"
 
