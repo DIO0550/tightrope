@@ -40,6 +40,8 @@
 # - M17: 報告してほしい行が 2 行のスクリプト・無いスクリプト・1 行のスクリプトを並べた根で、3 行とも報告する
 # - M22: パスに `&` と `|` があるスクリプトも、パスをそのまま出して報告する(`|` は M の表の区切りなので、表の外に置く)
 # - D1〜D3: ファイルを読めない・一覧にできない・照らすものが 1 本も無いときに、通ったことにしない
+# - D4: 報告する行のある判定表・照らす `awk` が落ちて読めない判定表・報告する行の無い判定表を並べた根と、`*.sh` の無い根で
+#   `report_unguarded_mktemp` を呼んだ報告を、行を `/` でつないで全文で照らす
 # - R1: 本物の根を照らす(判定表・テストのスクリプトごとに 1 行)
 set -uo pipefail
 
@@ -320,6 +322,20 @@ if place_program "$work/no-table/a.sh" <<<"$guarded_line"; then
   decision="$(reporting_verdict_of report_unguarded_mktemp "$work/no-table" D3)"
 fi
 report NG "$decision" 'D3 判定表・テストのスクリプトが 1 本も無ければ NG'
+
+text_root="$work/text"
+text_answer='スクリプトか、落ちる awk を置けなかった'
+if mkdir "$work/empty" && printf '%s\n' "$unguarded_line" "$unguarded_line" | place_program "$text_root/a-cases.sh" &&
+  place_program "$text_root/b-cases.sh" <<<"$guarded_line" && place_program "$text_root/c-cases.sh" <<<"$guarded_line" &&
+  awk_prefix="$(failing_program_path_prefix "$work" awk "$text_root/b-cases.sh")"; then
+  text_answer="$(PATH="$awk_prefix$PATH" && { report_unguarded_mktemp "$text_root" D4 && report_unguarded_mktemp "$work/empty" D4; } 2>/dev/null | paste -sd '/' -)"
+fi
+text_expected="$(printf '%s\n' \
+  "NG   D4 a-cases.sh に、\`$guarded_line\` の形(exit は return でもよい)でない mktemp の行がある" \
+  "       a-cases.sh:2: $unguarded_line" "       a-cases.sh:3: $unguarded_line" \
+  'NG   D4 b-cases.sh を読めない' 'ok   D4 c-cases.sh に、失敗しても止まらない mktemp の行は無い' \
+  "NG   D4 $work/empty の下に判定表・テストのスクリプトが見つからない" | paste -sd '/' -)"
+report "$text_expected" "$text_answer" 'D4 報告する行のある・読めない・報告する行の無いスクリプトと、スクリプトの無い根の報告を、字のまま出す'
 
 report_unguarded_mktemp "$repo_root" R1
 

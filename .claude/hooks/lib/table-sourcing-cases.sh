@@ -27,7 +27,8 @@
 # 読めてしまうので、読めない判定表を表で置けない。照合の関数に無いファイルを渡したときに 0 以外を返すかは、表の外の
 # 1 件(D1)で見る。判定表を並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、
 # 一覧を渡す here-string の一時ファイルを書けなくして照合の関数を呼び、判定表の一覧を読めない行を出して NG になるかは、表の外の
-# 1 件(R2)で見る。
+# 1 件(R2)で見る。守られていない行のある判定表・照合の関数の `grep` が落ちて読めない判定表・守られている判定表を並べた根と、
+# 判定表の無い根の報告を、字のまま出すかは、行を `/` でつないで全文で照らす表の外の 1 件(R3)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -240,6 +241,19 @@ if place_tables_past_pipe_capacity "$past_root"; then
   past_decision="$(verdict_requiring_line_of "$past_output" 'の下の判定表の一覧を読めない')"
 fi
 report NG "$past_decision" "R2 判定表の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
+
+text_root="$work/text"
+text_answer="判定表か、落ちる grep を置けなかった"
+if mkdir "$work/empty" &&
+  place_scripts_from_line_names sourcing_line "a-cases.sh=bare,dot b-cases.sh=bare c-cases.sh=guarded" "$text_root" &&
+  grep_prefix="$(failing_program_path_prefix "$work" grep "$text_root/b-cases.sh")"; then
+  text_answer="$(PATH="$grep_prefix$PATH" && { report_tables_fail_when_cases_lib_unreadable "$text_root" && report_tables_fail_when_cases_lib_unreadable "$work/empty"; } 2>/dev/null | paste -sd '/' -)"
+fi
+text_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込めなくても続ける行がある' \
+  "       a-cases.sh:2: $(sourcing_line bare)" "       a-cases.sh:3: $(sourcing_line dot)" \
+  'NG   b-cases.sh を読めない' 'ok   c-cases.sh は共有の lib を読み込めなければ 0 以外で終える' \
+  "NG   $work/empty の下に判定表が見つからない" | paste -sd '/' -)"
+report "$text_expected" "$text_answer" "R3 守られていない行のある・読めない・守られている判定表と、判定表の無い根の報告を、字のまま出す"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 

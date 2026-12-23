@@ -138,6 +138,8 @@
 # - D7: 並べた一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の一時ファイルを
 #   書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_unguarded_exit_traps` を呼ぶと、`*.sh` の
 #   一覧を読めない行を出して NG になる
+# - D8: 許す形でない行のある判定表・照らす `awk` が落ちて読めない判定表・許す形でない行の無い `*.sh` を並べた根と、`*.sh` の無い根で
+#   `report_unguarded_exit_traps` を呼んだ報告を、行を `/` でつないで全文で照らす
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -1040,5 +1042,19 @@ if place_tables_past_pipe_capacity "$past_root"; then
   past_decision="$(verdict_requiring_line_of "$past_output" 'の下の *.sh の一覧を読めない')"
 fi
 report NG "$past_decision" "D7 *.sh の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
+
+text_root="$work/text"
+text_answer="置くものか、落ちる awk を置けなかった"
+if mkdir "$work/empty" &&
+  place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=direct,cd-root b-cases.sh=fixtures c.sh=comment" "$text_root" &&
+  awk_prefix="$(failing_program_path_prefix "$work" awk "$text_root/b-cases.sh")"; then
+  text_answer="$(PATH="$awk_prefix$PATH" && { report_unguarded_exit_traps "$text_root" D8 && report_unguarded_exit_traps "$work/empty" D8; } 2>/dev/null | paste -sd '/' -)"
+fi
+text_reason='補助の形でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない'
+text_expected="$(printf '%s\n' 'NG   D8 a-cases.sh に、EXIT の片付けを許す形で書いていない行がある' \
+  "       a-cases.sh:2: $text_reason: $(exit_trap_fixture_line_of direct)" "       a-cases.sh:3: $text_reason: $(exit_trap_fixture_line_of cd-root)" \
+  'NG   D8 b-cases.sh を読めない' 'ok   D8 c.sh に、EXIT の片付けを許す形で書いていない行は無い' \
+  "NG   D8 $work/empty の下に *.sh が見つからない" | paste -sd '/' -)"
+report "$text_expected" "$text_answer" "D8 許す形でない行のある・読めない・許す形でない行の無い *.sh と、*.sh の無い根の報告を、字のまま出す"
 
 exit "$cases_failed"
