@@ -208,6 +208,7 @@ report broken "$(with_unwritable_here_string reporting_verdict_of fake_reporting
 ng_output="$(reporting_output_of fake_reporting NG 1)"
 report NG "$(verdict_requiring_line_of "$ng_output" 偽の照合のケース)" "求める行が出力にあれば、判定をそのまま返す"
 report NG・「出していない綴り」の行が無い "$(verdict_requiring_line_of "$ng_output" 出していない綴り)" "求める行が出力に無ければ、判定に行が無いことを続ける"
+report broken "$(verdict_requiring_line_of "$(reporting_output_of fake_reporting NG 0)" 偽の照合のケース)" "求める行が出力にあっても、cases_failed を立てていない NG の出力は NG と読まず broken"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #

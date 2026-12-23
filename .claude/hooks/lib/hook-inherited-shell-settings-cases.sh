@@ -103,6 +103,7 @@
 #   4・5 行目の間(KL14)・5・6 行目の間(KL18)に別の行を挟んだものもある
 # - W1: パイプの容量を超えるフックの並び(どれも無いフック)を、here-string の一時ファイルを書けなくして(`cases-fixtures.sh` の
 #   `with_unwritable_here_string`)渡すと、G1 の答えは `照らせない` になる
+# - W2: 空の並びを渡すと、G1 の答えは `照らせない` になる
 #
 # 字句で照らすもの
 # - 拾うフック: 根の `.claude/hooks` の直下の `*.sh`(`*-test.sh` を除く)
@@ -1175,5 +1176,7 @@ repeated_hooks="$(rows_repeated_past_pipe_capacity_of absent.sh)" || exit 1
 report 照らせない \
   "$(gap_decision_of "$(with_unwritable_here_string restoration_gaps_of "$control_root" "$repeated_hooks")")" \
   'W1 フックの並びを渡す here-string を読めなければ、欠け無しと答えず、照らせないと答える'
+report 照らせない "$(gap_decision_of "$(restoration_gaps_of "$control_root" '')")" \
+  'W2 フックの並びが空なら、欠け無しと答えず、照らせないと答える'
 
 exit "$cases_failed"

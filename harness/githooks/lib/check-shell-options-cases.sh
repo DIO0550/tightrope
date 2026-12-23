@@ -70,6 +70,7 @@
 # - W1・W2: パイプの容量を超える並びを、here-string の一時ファイルを書けなくして(`cases-fixtures.sh` の
 #   `with_unwritable_here_string`)渡すと、G1 の答え(W1)も G0 の答え(W2)も `照らせない` になる。並びの行はどれも、読めれば欠け・0 本と
 #   答えるもの
+# - W3・W4: 空の並びを渡すと、G1 の答え(W3)も G0 の答え(W4)も `照らせない` になる
 #
 # 使い方: bash harness/githooks/lib/check-shell-options-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -527,5 +528,9 @@ repeated_picked_counts="$(rows_repeated_past_pipe_capacity_of 'pre-push|0')" || 
 report 照らせない \
   "$(with_unwritable_here_string picked_count_decision_of "$repeated_picked_counts")" \
   'W2 拾えた本数の並びを渡す here-string を読めなければ、どれも1本以上と答えず、照らせないと答える'
+report 照らせない "$(gap_decision_of "$(restoration_gaps_of "$control" '')")" \
+  'W3 戻す検出器の並びが空なら、欠け無しと答えず、照らせないと答える'
+report 照らせない "$(picked_count_decision_of '')" \
+  'W4 拾えた本数の並びが空なら、どれも1本以上と答えず、照らせないと答える'
 
 exit "$cases_failed"
