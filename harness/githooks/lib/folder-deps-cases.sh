@@ -1164,6 +1164,16 @@ crates/domain/src/entity/r2.rs:1: 読めない参照の形(shebang)
 crates/domain/src/entity/r2.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'U16 1 行目の shebang(先頭に BOM のあるものを含む)は読めない形で、その行の use を開かず、次の行の参照も出す' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+#![cfg_attr(unix, allow(dead_code))] use std::fs::File;
+RS
+printf '#! \t[allow(dead_code)] use std::env::Args;\n' | place_file_under "$tree" crates/domain/src/entity/r2.rs || exit 1
+place_file_under "$tree" crates/domain/tests/fixtures/a.rs <<<'#!/x' || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r2.rs:1: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'U17 1 行目の内側の属性(#! と [ の間に空白とタブを挟んだものを含む)は shebang と読まず同じ行の参照を出し、tests/fixtures の下の shebang は見ない' run_with_root "$tree"
+
 # 字句を読まないこと
 
 place_tree_b || exit 1
@@ -1254,6 +1264,21 @@ run_case deny 'crates/domain/src/entity/r1.rs:1: domain::policy(許可表の行 
 crates/domain/src/entity/r1.rs:2: domain::aggregate(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:3: domain::workflow(許可表の行 domain/src/entity|domain::value_object)' \
   'S10 接尾辞の r と後ろの #crate を、生の識別子 r#crate と読まない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!('a'x::std::fs::read);
+m!('\''x::std::env::var);
+fn f<'r#a>(x: &'r#a ::std::net::TcpStream) {}
+m!("a"1x::std::process::exit);
+m!("a" x::std::os::fd::AsFd);
+m!("a"x, y::std::fs::read);
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::net(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::process(許可表の行 domain/src/entity|domain::value_object)' \
+  'S11 文字の接尾辞・生のライフタイム・数字で始まる語の後ろの ::std は参照に数え、リテラルから空白で離れた語(x・y)の後ろはパスの続きの段と読む' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1

@@ -45,18 +45,27 @@
 # 拾う参照
 # - 行頭(字下げを除く)が `//` の行は読まない。文字列・ブロックコメントの中は読み分けずに参照として数える
 # - `use` の宣言(グループ・入れ子・`self`・`as` を展開する)と、式・型の中の `crate` / `self` / `super` /
-#   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでもライフタイム
-#   (`'a` の `a`)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。`std::` の下は
+#   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでも、引用符に
+#   空白なしで続く語(次の項)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。`std::` の下は
 #   I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照だけを照らす。`std` の直下のマクロの呼び出し
 #   (`std::env!(…)`。`!` の次の字句が `(` / `[` / `{`)は、モジュールへの参照と読まない
+# - 引用符に空白なしで続く語は、引用符(`"` か `'`)か、`"` に続く `#`(raw 文字列の閉じ `"#` の綴り)のすぐ後ろの語と、
+#   そこに続いた `r#` のすぐ後ろの語(`'r#a` の `a`)。リテラルの接尾辞(`"a"x`)・文字列か文字の中身の頭・ライフタイム
+#   (`'a` の `a`)・`#` の後ろの別の語(`"a"#x`)のどれかで、文字列を読み分けないのでどれとも決めない。
+#   その語から始まる use とパスは他と同じに照らしたうえで、その語を後ろのパスの前の段とも、後ろを読み飛ばす use の宣言とも
+#   読まず、次の字句から読み直す。その語が `r` なら、後ろに `#` が続いても生の識別子の頭と読まない(`"a"r#crate` は `r` と
+#   `#` と `crate`)。出す行が増える側へ倒れ、その語から始まるパスの次の段(文字列の `"self::domain::policy"` の `domain`)と、
+#   その語から始まる use の木のグループの中の項(文字列の `"use foo::{std::fs, x};"` の `std::fs`)も、パスの根から始まると読む
 # - 識別子 `serde` は、use の中か外か・パスのどの段かを問わず `serde` と数える
 # - `super` はファイルの深さ(`src/` からの段の数。`mod.rs` は 1 段浅い)と比べ、根まで上がれば次の段を
 #   フォルダとして照らす。自分のフォルダへの参照は照らさない。inline の `mod` は段に数えないので、その中の
 #   `super` は根の側へずれ、誤検知の側に倒れる
 #
 # 読めない参照の形(行が無い場所・相手の列が `*` の場所でも出す)
-#   `#[path]`(`cfg_attr` の中を含む)/ `include!` / `extern crate` / 根の別名(`use std;` / `use crate as x;` など) /
-#   根の glob(`use crate::*;` など)/ 根より上の super / use の木(展開できない use)/
+#   `#[path]`(`cfg_attr` の中を含む)/ `include!`(`std::include!` のようにパスの付いた形を含む)/ `extern crate` /
+#   根の別名(`use std;` / `use crate as x;` など) / 根の glob(`use crate::*;` など)/ 根より上の super / use の木(展開できない use)/
+#   shebang(1 行目。読み方は `rust-lexical.sh` の `has_shebang_spelling`。その行の参照は拾わない。ASCII 以外の空白を
+#   置き換えずに渡すので、`#!` と `[` の間にそれを挟んだもの(rustc は内側の属性と読む)も当たる)/
 #   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` は除く)/
 #   I/O か serde の再エクスポート(`pub` の付いた use の葉が I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照か、段に `serde` を持つ)/
 #   tests/fixtures の main.rs か mod.rs(Cargo が結合テストとして拾うか、`mod fixtures;` で取り込める)/
@@ -256,7 +265,8 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # モジュールと I/O の例外は改行区切りの `FOLDER_DEPS_NON_IO_MODULES` と `FOLDER_DEPS_IO_MODULE_EXCEPTIONS`、crate 名は
 # 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY` で受け取る。見ない置き場は
 # `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方・属性の
-# 始まりの読み方(`opens_attribute`)は `rust-lexical.sh` の `rust_lexical_awk` が持つ。
+# 始まりの読み方(`opens_attribute`)・1 行目の shebang の綴り(`has_shebang_spelling`)は `rust-lexical.sh` の `rust_lexical_awk` が
+# 持つ。`follows_quote[k]` は、字句の列の k の字句が、引用符に空白なしで続く語(冒頭の「拾う参照」)か。
 # 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 function is_ident(t,   head) {
@@ -274,15 +284,24 @@ function is_path_root(t) {
   return is_relative_path_root(t)
 }
 function is_crate_root_name(name) { return name == "lib.rs" || name == "main.rs" }
-function emit(t, ln) { ntok++; tok[ntok] = t; tline[ntok] = ln }
+function emit(t, ln) { ntok++; tok[ntok] = t; tline[ntok] = ln; follows_quote[ntok] = 0 }
+function emit_word(t, ln, word_follows_quote) { emit(t, ln); follows_quote[ntok] = word_follows_quote }
+function follows_quote_at(line, i) {
+  if (substr(line, i - 2, 2) == "r#") i -= 2
+  if (substr(line, i - 1, 1) == "\047") return 1
+  while (substr(line, i - 1, 1) == "#") i--
+  return substr(line, i - 1, 1) == "\""
+}
 function opens_dollar_crate(line, i) {
   if (substr(line, i, 6) != "$crate") return 0
   return !is_ident_char(substr(line, i + 6, 1))
 }
-function emit_word_at(line, i,   j, k, w) {
+function emit_word_at(line, i,   j, k, w, word_follows_quote, is_raw_ident) {
   j = ident_end(line, i)
   w = substr(line, i, j - i)
-  if (!opens_raw_ident(line, w, j)) { emit(w, FNR); return j }
+  word_follows_quote = follows_quote_at(line, i)
+  is_raw_ident = opens_raw_ident(line, w, j) && !word_follows_quote
+  if (!is_raw_ident) { emit_word(w, FNR, word_follows_quote); return j }
   k = ident_end(line, j + 1)
   emit(raw_ident_token(substr(line, j + 1, k - j - 1)), FNR)
   return k
@@ -308,6 +327,8 @@ function begin_file() {
 }
 FNR == 1 { if (current != "") end_file(); current = FILENAME; begin_file() }
 skipping { next }
+{ is_shebang = FNR == 1 && has_shebang_spelling($0) }
+is_shebang { report_unreadable(FNR, "shebang"); next }
 /^[ \t]*\/\// { next }
 { emit_tokens_of($0) }
 END { if (current != "") end_file() }
@@ -458,14 +479,13 @@ function report_attribute_paths(   k, inside, bracket_depth) {
 function is_extern_crate(k) { if (tok[k] != "extern") return 0; return tok[k + 1] == "crate" }
 function is_include_macro(k) { if (tok[k] != "include") return 0; return tok[k + 1] == "!" }
 function opens_use_declaration(k) { if (tok[k] != "use") return 0; return tok[k + 1] != "<" }
-function names_lifetime(k) { if (k <= 1) return 0; return tok[k - 1] == "\047" }
 function is_path_continuation(k,   before) {
   if (k <= 2) return 0
   if (tok[k - 1] != "::") return 0
   before = tok[k - 2]
   if (!is_ident(before)) return 0
   if (before in rust_keyword) return 0
-  return !names_lifetime(k - 2)
+  return !follows_quote[k - 2]
 }
 function starts_path(k) { if (!is_path_root(tok[k])) return 0; return tok[k + 1] == "::" }
 function continues_path(k,   segment) {
@@ -483,18 +503,21 @@ function invokes_std_root_macro(p, k) {
 function report_expression_path(k,   p, ln, cut) {
   p = tok[k]; ln = tline[k]
   for (; continues_path(k); k += 2) p = p "::" tok[k + 2]
-  if (invokes_std_root_macro(p, k)) return k
+  if (invokes_std_root_macro(p, k)) return
   cut = (tok[k + 1] == "::" && tok[k + 2] != "<")
   if (cut) report_unreadable(ln, ":: の後ろが識別子でないパス")
   report_path_violations(p, 0, 0, ln)
-  return k
 }
-function report_violations_at(k) {
+function report_violations_at(k,   use_end) {
   if (is_extern_crate(k)) { report_unreadable(tline[k], "extern crate"); return k }
   if (is_include_macro(k)) { report_unreadable(tline[k], "include!"); return k }
-  if (opens_use_declaration(k)) return parse_use(k + 1, is_pub_before(k))
+  if (opens_use_declaration(k)) {
+    use_end = parse_use(k + 1, is_pub_before(k))
+    if (follows_quote[k]) return k
+    return use_end
+  }
   if (is_path_continuation(k)) return k
-  if (starts_path(k)) return report_expression_path(k)
+  if (starts_path(k)) report_expression_path(k)
   return k
 }
 function end_file(   k) {

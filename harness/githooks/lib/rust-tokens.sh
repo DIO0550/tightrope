@@ -63,13 +63,13 @@
 # ブロックコメントの中の `/**` は数えない。内側の doc コメントは外側の doc コメントとしては数えず、これも字句にせず、位置と
 # 行だけを `inner_doc_line` に入れる。内側の doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` の
 # もの(`/*!*/` を含む)。ブロックコメントの中の `/*!` は数えない。文字にもライフタイムにも読めない `'` は読めない形として、
-# その行の残りを読まない。1 行目(`FNR` が 1)が shebang(BOM を外して `#!` で始まり、その後ろの空白を飛ばした字が `[` で
-# ない行)なら、読めない形として、その行を字句に分けない。`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と
-# 読む)も、shebang と読む。
+# その行の残りを読まない。1 行目(`FNR` が 1)が shebang(空白を置き換えた後の行が `rust-lexical.sh` の
+# `has_shebang_spelling` に当たる。rustc が内側の属性と読むのに当たるものは、その説明)なら、読めない形として、その行を
+# 字句に分けない。
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
-#   `opens_raw_ident`・`raw_ident_token` を呼び、`rust_keyword` を読む
+#   `opens_raw_ident`・`raw_ident_token`・`has_shebang_spelling` を呼び、`rust_keyword` を読む
 # - 関数 `report_unreadable(ln, form)` を定義する。
 #   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`、1 行目の shebang なら
 #   `shebang`)を渡して呼ぶ
@@ -89,7 +89,7 @@
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
 #   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
 #   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
-#   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end` `has_shebang_spelling`
+#   `mark_inner_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end`
 #   `suffix_end` `closed_char_end`
 #
 # 照らす骨組み `rust_token_check_awk`
@@ -199,11 +199,6 @@ function remember_comment(is_doc, text) {
   comment_count++
   comment_is_doc[comment_count] = is_doc
   comment_text[comment_count] = text
-}
-function has_shebang_spelling(line) {
-  if (substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)
-  if (substr(line, 1, 2) != "#!") return 0
-  return substr(line, 3) !~ /^ *[[]/
 }
 function suffix_end(line, i) {
   if (substr(line, i, 1) ~ /[0-9]/) return i
