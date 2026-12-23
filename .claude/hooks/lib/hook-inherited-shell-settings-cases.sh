@@ -92,6 +92,8 @@
 # - QF・QT・QB・QX: 対照。素の置き場のスクリプトを、それぞれ FN・TM・B1 の変数と、FX の関数 `cat` と同じものを付けて走らせると、
 #   付けたものが効く(答えは標準出力の行を空白で並べたもの)。QF は入れ子の関数の呼び出しの後の文が届かず `終わり`、QT は 1 秒
 #   待ってから書くプロセス置換の `read` が時間切れになって `時間切れ`、QB は子の bash が出力せず `親`、QX は `cat` が出力せず `前`
+# - QV: 対照。`returning_function_entry_of` の綴りの関数を受け継いだ素の bash で、その関数を呼んだ終了コードは、値を省けば 0、
+#   3 を渡せば 3(答えは 2 つの終了コードを空白で並べたもの)
 # - QFN・QFX・QB1: 対照。偽の根で、pre-push-check.sh に QU と同じものを、それぞれ `FUNCNEST=1`・FX の関数 `jq`・B1 の `BASH_ENV` を
 #   付けて流すと、付けたものが効いて検査を走らせず、`終了コード 0・標準出力 空・TMPDIR 変えない`
 # - G0・G1: 字句。下の「字句で照らすもの」
@@ -409,17 +411,6 @@ merge_prompt_answer_of() {
   echo "終了コード $status・促し $prompt"
 }
 
-# ケースの TMPDIR の中身(パスと、ファイルの cksum)を、並べ替えて出す。
-#
-# $1 ケースのディレクトリ
-tmp_snapshot_of() {
-  (
-    cd -- "$1/tmp" || exit 1
-    find . -mindepth 1 | LC_ALL=C sort
-    find . -type f -exec cksum {} + | LC_ALL=C sort
-  )
-}
-
 # 標準出力の種類を出す。空白だけか空なら `空`、`hookSpecificOutput.permissionDecision` が `deny` の JSON なら `deny`、ほかは `ほか`。
 #
 # $1 標準出力
@@ -450,10 +441,10 @@ acting_answer_of() {
   : >"$case_dir/tmp/tightrope-verification-agents-u/active.implementer.aaaaaa" || return 1
   write_flow_log "$case_dir" u
   place_check_project "$case_dir" 1 || return 1
-  before="$(tmp_snapshot_of "$case_dir")"
+  before="$(tree_snapshot_of "$case_dir/tmp")"
   output="$(call_hook "$root" "$hook" "$case_dir" "$(ordinary_input_of "$hook" "$root" u)" "$@")"
   status=$?
-  [ "$(tmp_snapshot_of "$case_dir")" = "$before" ] || tmp_answer=変えた
+  [ "$(tree_snapshot_of "$case_dir/tmp")" = "$before" ] || tmp_answer=変えた
   echo "終了コード $status・標準出力 $(stdout_kind_of "$output")・TMPDIR $tmp_answer"
 }
 
@@ -467,14 +458,6 @@ acting_expected_of() {
     printf '%s\n' "$answer"
     return 0
   done <<<"$acting_answers"
-}
-
-# 渡した値を返すだけの、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
-#
-# $1 関数の名前
-# $2 関数が返す値(省くと 0)
-returning_function_entry_of() {
-  printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "${2:-0}"
 }
 
 # QP・QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。
@@ -898,7 +881,7 @@ for hook in "$push_hook" "$merge_hook"; do
   index=$((index + 1))
   case_dir="$(new_case_dir "passing$index")" || exit 1
   report "$(acting_expected_of "$hook")" \
-    "$(acting_answer_of "$real_root" "$hook" "$case_dir" 'BASH_FUNC_command%%=() { builtin command "$@"; }' FUNCNEST=1)" \
+    "$(acting_answer_of "$real_root" "$hook" "$case_dir" "$(passing_command_entry)" FUNCNEST=1)" \
     "FH:$hook:素通しする command・FUNCNEST=1 素通しする関数 command と FUNCNEST=1 を受け継いでも、$hook は表 ACTING の答えを返す"
 done
 
@@ -952,6 +935,13 @@ report 親 "$(bare_script_answer_of "$bare_root" child-bash.sh "$case_dir" BASH_
 case_dir="$(new_case_dir qx)" || exit 1
 report 前 "$(bare_script_answer_of "$bare_root" piped-cat.sh "$case_dir" "$(returning_function_entry_of cat)")" \
   'QX 対照: 0 を返す関数 cat を受け継いだ素のスクリプトでは、cat が出力しない'
+
+inherited_statuses=""
+for entry in "$(returning_function_entry_of git)" "$(returning_function_entry_of git 3)"; do
+  inherited_statuses+="${inherited_statuses:+ }$(env "$entry" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')"
+done
+report '0 3' "$inherited_statuses" \
+  'QV 対照: 決まった値を返す関数の綴りを受け継いだ素の bash では、その関数が、値を省けば 0、3 を渡せば 3 を返す'
 
 case_dir="$(new_case_dir qfn)" || exit 1
 report "$unrestorable_expected" "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" FUNCNEST=1)" \

@@ -35,6 +35,8 @@
 # - E1・E2: 何も受け継がず、標準入力を空にして走らせる、P2 の 2 本の写し。答えは、標準エラーに bash 自身が出した
 #   `lib/inherited-shell-settings.sh` のエラーの行があるか(`settings_lib_error_answer_of`)
 # - Q1〜Q3: 対照。戻す関数が何もしない lib を置いた写しで、H1・H8・U1 と同じものを受け継ぐと、答えが変わる
+# - Q4・Q5: 対照。素の bash に受け継がせると、決まった値を返す関数の綴りは渡した値を返し(Q4)、素通しする関数 `command` の綴りは
+#   関数として取り込まれて、引数のコマンドを走らせる(Q5)
 #
 # 使い方: bash .claude/hooks/lib/hook-unchanged-answers-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。前提を置けなければ exit 1。git が要る。
@@ -101,14 +103,7 @@ run_without_stdout() {
 canary_answer_of() {
   local path="$1" command="$2"
   shift 2
-  answer_of 0 "$(canary_input_of "$command")" run_hook "$hooks_dir/hook-canary.sh" "$path" "$@"
-}
-
-# hook-canary.sh に渡す PreToolUse の入力を出す。
-#
-# $1 Bash のコマンド
-canary_input_of() {
-  printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"
+  answer_of 0 "$(bash_command_input_of "$command")" run_hook "$hooks_dir/hook-canary.sh" "$path" "$@"
 }
 
 # session-url-notice.sh の `answer_of`。
@@ -117,14 +112,6 @@ canary_input_of() {
 # $2.. 環境に足す `<名前>=<値>`(無くてもよい)
 url_answer_of() {
   answer_of 0 '' run_url_hook "$@"
-}
-
-# 決まった値を返すだけの、その名前の export された関数を受け継がせる環境の `<名前>=<値>` を出す。
-#
-# $1 関数の名前
-# $2 返す値
-returning_function_entry_of() {
-  printf 'BASH_FUNC_%s%%%%=() { return %s; }\n' "$1" "$2"
 }
 
 # session-url-notice.sh を `run_url_hook` で走らせ、標準出力の行だけを ` / ` でつないで出す。
@@ -208,10 +195,10 @@ report "$stopped_without_tools" \
   "$(canary_answer_of "$empty_path" 'echo hook-canary' "${cd_dirname_pwd_return_1[@]}" "$read_returns_0")" \
   'H7 PATH に何も無く、1 を返す関数 cd・dirname・pwd と 0 を返す関数 read を受け継いでも、echo hook-canary を 2 で止める'
 report "$stopped" \
-  "$(answer_of 1 "$(canary_input_of 'echo hook-canary')" run_hook "$hooks_dir/hook-canary.sh" "$canary_path" TMOUT=0.000001)" \
+  "$(answer_of 1 "$(bash_command_input_of 'echo hook-canary')" run_hook "$hooks_dir/hook-canary.sh" "$canary_path" TMOUT=0.000001)" \
   'H8 TMOUT=0.000001 を受け継いで、入力が 1 秒遅れて届いても、echo hook-canary を 2 で止める'
 report "$stopped" \
-  "$(cd -- "$hooks_dir" && answer_of 0 "$(canary_input_of 'echo hook-canary')" run_hook hook-canary.sh "$canary_path" "$read_returns_0")" \
+  "$(cd -- "$hooks_dir" && answer_of 0 "$(bash_command_input_of 'echo hook-canary')" run_hook hook-canary.sh "$canary_path" "$read_returns_0")" \
   'H9 / を含まない名前で呼ばれて 0 を返す関数 read を受け継いでも、echo hook-canary を 2 で止める'
 
 report "$url_with_issue" "$(url_answer_of "$PATH" "$printf_returns_0")" \
@@ -237,7 +224,7 @@ report '終了コード 2' "${raised_canary_answer%%・*}" \
 report "${url_with_issue#*・}" "$(url_stdout_of "$PATH" SHELLOPTS="$raised_set_options")" \
   'K2 既定で立っていない set -o を並べて受け継いでも、session-url-notice は URL と Issue の行を標準出力へ出す(特性)'
 
-passing_command='BASH_FUNC_command%%=() { builtin command "$@"; }'
+passing_command="$(passing_command_entry)"
 report "$stopped" "$(canary_answer_of "$canary_path" 'echo hook-canary' "$passing_command" FUNCNEST=1)" \
   'F1 素通しする関数 command と FUNCNEST=1 を受け継いでも、echo hook-canary を 2 で止める'
 report "$url_with_issue" "$(url_answer_of "$PATH" "$passing_command" FUNCNEST=1)" \
@@ -275,7 +262,7 @@ canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$empty_path" 'e
 report "$stopped_without_tools / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
   'M PATH に何も無く lib/inherited-shell-settings.sh も無い hook-canary は、無いコマンドと lib の両方を知らせる'
 
-canary_answer="$(answer_of 0 "$(canary_input_of 'echo hook-canary')" run_without_stdout run_hook "$work/lib-less/hook-canary.sh" "$canary_path")"
+canary_answer="$(answer_of 0 "$(bash_command_input_of 'echo hook-canary')" run_without_stdout run_hook "$work/lib-less/hook-canary.sh" "$canary_path")"
 report "$stopped / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
   'L1 lib/inherited-shell-settings.sh の無い hook-canary は、止めた理由も、何もせずに終えるフックの素通りも、標準エラーへ出す'
 canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$canary_path" 'echo hello')"
@@ -301,9 +288,14 @@ report 'エラーの行 あり' "$(hooks_dir="$work/broken" && settings_lib_erro
 
 report "$passed" "$(hooks_dir="$work/idle" && canary_answer_of "$canary_path" 'echo hook-canary' "$read_returns_0")" \
   'Q1 対照: 戻す関数が何もしない lib では、0 を返す関数 read を受け継ぐと echo hook-canary を通す(H1 の対照)'
-report "$passed" "$(answer_of 1 "$(canary_input_of 'echo hook-canary')" run_hook "$work/idle/hook-canary.sh" "$canary_path" TMOUT=0.000001)" \
+report "$passed" "$(answer_of 1 "$(bash_command_input_of 'echo hook-canary')" run_hook "$work/idle/hook-canary.sh" "$canary_path" TMOUT=0.000001)" \
   'Q2 対照: 戻す関数が何もしない lib では、TMOUT=0.000001 を受け継いで入力が 1 秒遅れて届くと echo hook-canary を通す(H8 の対照)'
 report "$passed" "$(hooks_dir="$work/idle" && url_answer_of "$PATH" "$printf_returns_0")" \
   'Q3 対照: 戻す関数が何もしない lib では、0 を返す関数 printf を受け継ぐと session-url-notice は何も出さない(U1 の対照)'
+
+report 3 "$(env "$(returning_function_entry_of git 3)" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')" \
+  'Q4 対照: 3 を返す関数 git を受け継いだ素の bash では、git が 3 を返す'
+report 'function 素通し' "$(env "$passing_command" "$BASH" -c 'echo "$(type -t command) $(command echo 素通し)"')" \
+  'Q5 対照: 素通しする関数 command を受け継いだ素の bash では、command が関数で、引数のコマンドを走らせる'
 
 exit "$cases_failed"

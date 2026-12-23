@@ -29,12 +29,6 @@ path_with() {
   printf '%s' "$dir"
 }
 
-# PreToolUse が stdin に渡す JSON のうち、フックが読む部分だけを手で組み立てる。
-# Why not（jq -n で組み立てる）: テスト自身が jq を要すると、jq の無い環境を作れない。
-payload_of() {
-  printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"
-}
-
 # 期待する終了コードと、stderr に出るべき文言・出てはいけない文言を突き合わせる。
 # stderr だけを受ける。PreToolUse が exit 2 で Claude に返すのは stderr だけなので。
 # 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
@@ -80,37 +74,37 @@ fired="フックが発火しています"
 
 # --- 当てる ---
 expect_result "echo hook-canary を止める" \
-  2 "$fired" "" "$all_tools" "$(payload_of 'echo hook-canary')"
+  2 "$fired" "" "$all_tools" "$(bash_command_input_of 'echo hook-canary')"
 
 expect_result "キーと値の間に空白がある JSON でも止める" \
   2 "$fired" "" "$all_tools" \
   '{"tool_name": "Bash", "tool_input": {"command": "echo hook-canary", "description": "x"}}'
 
 expect_result "PATH に何も無くても止める（判定を外部コマンドに頼らない）" \
-  2 "$fired" "" "$no_tools" "$(payload_of 'echo hook-canary')"
+  2 "$fired" "" "$no_tools" "$(bash_command_input_of 'echo hook-canary')"
 
 # --- 当てない（対照: 同じ PATH で止めるのは上の echo hook-canary だけ） ---
 expect_result "ほかのコマンドは通す" \
-  0 "" "$fired" "$all_tools" "$(payload_of 'echo hello')"
+  0 "" "$fired" "$all_tools" "$(bash_command_input_of 'echo hello')"
 
 expect_result "hook-canary を文字列として含むだけのコマンドは通す" \
-  0 "" "$fired" "$all_tools" "$(payload_of 'git commit -m \"echo hook-canary\"')"
+  0 "" "$fired" "$all_tools" "$(bash_command_input_of 'git commit -m \"echo hook-canary\"')"
 
 expect_result "echo hook-canary の後ろに続きがあるコマンドは通す" \
-  0 "" "$fired" "$all_tools" "$(payload_of 'echo hook-canary && git push')"
+  0 "" "$fired" "$all_tools" "$(bash_command_input_of 'echo hook-canary && git push')"
 
 expect_result "空の入力は通す" \
   0 "" "" "$all_tools" ''
 
 # --- 欠けているコマンドの報告 ---
 expect_result "jq と cargo が揃っていれば欠けているとは出さない" \
-  2 "" "ただし次のコマンドが無く" "$all_tools" "$(payload_of 'echo hook-canary')"
+  2 "" "ただし次のコマンドが無く" "$all_tools" "$(bash_command_input_of 'echo hook-canary')"
 
 expect_result "jq が無ければ名前を出す（cargo は出さない）" \
-  2 "素通りします: jq" "cargo" "$only_cargo" "$(payload_of 'echo hook-canary')"
+  2 "素通りします: jq" "cargo" "$only_cargo" "$(bash_command_input_of 'echo hook-canary')"
 
 expect_result "どちらも無ければ両方の名前を出す" \
-  2 "素通りします: jq cargo" "" "$no_tools" "$(payload_of 'echo hook-canary')"
+  2 "素通りします: jq cargo" "" "$no_tools" "$(bash_command_input_of 'echo hook-canary')"
 
 if [ "$failures" -ne 0 ]; then
   echo "${failures} 件のテストが落ちました"

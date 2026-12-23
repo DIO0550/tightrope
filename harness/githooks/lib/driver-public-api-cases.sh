@@ -28,7 +28,7 @@
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
-# R376・R418〜R421 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
+# R376・R418〜R421 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`cases-fixtures.sh` の `sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -266,18 +266,6 @@ run_with_root_within_cpu_seconds() (
   fi
   bash "$script" "$2"
 )
-
-# 渡した引数のまま本物の `find` を走らせ、NUL 区切りの一覧を `sort -z` で並べ替えて出す偽の `find` を、`<置き場>/sorted-find-bin/`
-# に置き、PATH の先頭に足す値を出す。本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。置けなければ 1 を返す。
-#
-# $1 置き場のディレクトリ
-sorted_find_path_prefix_of() {
-  local directory="$1/sorted-find-bin" real_find real_sort
-  real_find="$(type -P find)" || return 1
-  real_sort="$(type -P sort)" || return 1
-  printf '%q "$@" | %q -z\n' "$real_find" "$real_sort" | place_program "$directory/find" || return 1
-  printf '%s:' "$directory"
-}
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
@@ -4223,14 +4211,14 @@ printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 printf 'a::b::c\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
 run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(項目でない字句 a)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 b)"$'\n'"$r2:1: 読めない形(項目でない字句 ::)"$'\n'"$r2:1: 読めない形(項目でない字句 c)" \
-  'R351 r2 を r1 より先に読んだときも(r1 を先に読んだときは R348 が受け持つ)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r2 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r1 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  'R351 r2 を r1 より先に読んだときも(r1 を先に読んだときは、中身を入れ替えた R348 と、r1 を先に読ませる R376 が受け持つ)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r2 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r1 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 printf 'a::b::c\n' | place_case || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
-sorted_find_prefix="$(sorted_find_path_prefix_of "$work")" || exit 1
+sorted_find_prefix="$(sorted_find_path_prefix_of "$work/sorted-find-bin" -z)" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 b)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 c)"$'\n'"$r2:1: 読めない形(項目の位置のマクロ)"$'\n'"$r2:2: std::fs::File" \
   'R376 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r1 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r2 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
   env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"

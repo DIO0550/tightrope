@@ -64,15 +64,15 @@ report "$wired" "$(hooks_path_answer_of)" \
 report "$wired" "$(hooks_path_answer_of BASH_ENV="$child_exit_bash_env")" \
   "子の bash を 0 で終える BASH_ENV を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
-report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_git%%=() { return 0; }')" \
+report "$wired" "$(hooks_path_answer_of "$(returning_function_entry_of git)")" \
   "0 を返す関数 git を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
-report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_bash%%=() { return 0; }')" \
+report "$wired" "$(hooks_path_answer_of "$(returning_function_entry_of bash)")" \
   "0 を返す関数 bash を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
 for function_name in cd dirname pwd command; do
   for value in 0 1; do
-    report "$wired" "$(hooks_path_answer_of "BASH_FUNC_${function_name}%%=() { return ${value}; }")" \
+    report "$wired" "$(hooks_path_answer_of "$(returning_function_entry_of "$function_name" "$value")")" \
       "${value} を返す関数 ${function_name} を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
   done
 done
@@ -86,11 +86,11 @@ report "" "$plain_output" "対照: すべての bash を 0 で終える BASH_ENV
 plain_output="$(env -i PATH="$PATH" HOME="$workspace" BASH_ENV="$child_exit_bash_env" bash -c 'echo 子' </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: 子の bash を 0 で終える BASH_ENV は、素の bash を何も出さずに終える"
 
-plain_output="$(env -i PATH="$PATH" HOME="$workspace" 'BASH_FUNC_git%%=() { return 0; }' \
+plain_output="$(env -i PATH="$PATH" HOME="$workspace" "$(returning_function_entry_of git)" \
   bash -c 'git --version' </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: 0 を返す関数 git を受け継いだ素の bash では、git --version が何も出さない"
 
-plain_output="$(env -i PATH="$PATH" HOME="$workspace" 'BASH_FUNC_bash%%=() { return 0; }' \
+plain_output="$(env -i PATH="$PATH" HOME="$workspace" "$(returning_function_entry_of bash)" \
   bash -c "bash -c 'echo x'" </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない"
 

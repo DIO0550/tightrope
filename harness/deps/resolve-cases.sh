@@ -12,6 +12,8 @@
 # - P1: 期間の無い根で、0 を返すだけの関数 `grep` を export して受け継いでも、cargo を起こさずに 1 で終わる
 # - P2: 対照。期間の無い根で、受け継がなければ cargo を起こさずに 1 で終わる
 # - P3: 対照。期間のある根で、受け継がなければ偽の cargo を `+nightly --version` と `+nightly -Zmin-publish-age update` で起こす
+# - P4: 対照。受け継いだ関数を消す lib が何もしない `resolve.sh` の写しは、期間の無い根で P1 と同じ関数 `grep` を受け継ぐと、
+#   偽の cargo を P3 と同じ引数で起こす
 #
 # 使い方: bash harness/deps/resolve-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -62,11 +64,18 @@ with_age_root="$work/with-age"
 place_root "$without_age_root" without-age
 place_root "$with_age_root" with-age
 
-report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" 'BASH_FUNC_grep%%=() { return 0; }')" \
+report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" "$(returning_function_entry_of grep)")" \
   "P1 期間の無い根で、0 を返す関数 grep を export して受け継いでも、cargo を起こさずに 1 で終わる"
 report "exit=1 cargo=" "$(resolve_summary_of "$without_age_root" '')" \
   "P2 期間の無い根で、受け継がなければ cargo を起こさずに 1 で終わる"
 report "exit=0 cargo=+nightly --version,+nightly -Zmin-publish-age update" "$(resolve_summary_of "$with_age_root" '')" \
   "P3 期間のある根で、受け継がなければ偽の cargo を +nightly -Zmin-publish-age update で起こす"
+
+idle_deps="$work/idle/harness/deps"
+place_file_under "$work/idle" harness/githooks/lib/inherited-shell-state.sh <<<'reset_inherited_shell_state() { return 0; }' || exit 1
+mkdir -p "$idle_deps" && cp "$resolve_script" "$idle_deps/resolve.sh" || exit 1
+report "exit=0 cargo=+nightly --version,+nightly -Zmin-publish-age update" \
+  "$(resolve_script="$idle_deps/resolve.sh" && resolve_summary_of "$without_age_root" "$(returning_function_entry_of grep)")" \
+  "P4 対照: 受け継いだ関数を消す lib が何もしなければ、期間の無い根でも、0 を返す関数 grep を受け継ぐと偽の cargo を起こす(P1 の対照)"
 
 exit "$cases_failed"
