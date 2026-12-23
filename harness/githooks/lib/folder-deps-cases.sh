@@ -1605,6 +1605,19 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'S33 式のパスは途中の段がキーワードならその段までで終え、その後ろの :: は見ない' run_with_root "$tree"
 
+place_tree_b || exit 1
+{
+  printf 'fn f() { "a\n\f// "; std::fs::write(1, 2); "b"; }\n'
+  printf 'fn g() { "a\n\342\200\216// "; std::env::args(); "b"; }\n'
+  printf 'fn h() { "a\n\357\273\277// "; std::process::id(); "b"; }\n'
+  printf 'fn i() { /* a\n\r// */ let _ = std::net::TcpStream::connect("x"); }\n'
+} | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:6: std::process(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:8: std::net(許可表の行 domain/src/entity|domain::value_object)' \
+  'S34 改ページ・U+200E・2 行目以降の BOM・復帰の後ろの // は行頭の // と読まず、複数行の文字列かブロックコメントをその行で閉じた後ろの参照も数える' run_with_root "$tree"
+
 # 検査できない
 
 place_tree_b || exit 1
