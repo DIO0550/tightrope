@@ -743,18 +743,6 @@ empty_snapshot="$(tree_snapshot_of "$work/snapshot-empty")" || empty_snapshot_en
 report '終了コード 0・.' "終了コード $empty_snapshot_ended・$empty_snapshot" \
   "V7 tree_snapshot_of は、ファイルが 1 つも無い木でも、パスだけを出して 0 で終わる"
 
-# 本物の `find` の出力を `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
-#
-# $1   偽の `find` を置くディレクトリ
-# $2.. `sort` の引数
-sorting_find_path_prefix_of() {
-  local directory="$1" real_find
-  shift
-  real_find="$(command -v find)" || return 1
-  printf '%q "$@" | LC_ALL=C sort %s\n' "$real_find" "$*" | place_program "$directory/find" || return 1
-  printf '%s:' "$directory"
-}
-
 # `a.txt`・`b.txt` を置いた木で、`find` が一覧を昇順に出すときと逆の順に出すときの、`find` の一覧と `tree_snapshot_of` の出力を比べ、
 # `find の一覧 <同じ / 違う>・tree_snapshot_of <同じ / 違う>` を出す。置けないか、読めなければ `比べられなかった` を出す。
 #
@@ -765,8 +753,8 @@ listing_order_answer_of() {
   {
     place_file_under "$root" a.txt <<<abc &&
       place_file_under "$root" b.txt <<<abd &&
-      ascending="$(sorting_find_path_prefix_of "$root.ascending")" &&
-      descending="$(sorting_find_path_prefix_of "$root.descending" -r)" &&
+      ascending="$(sorted_find_path_prefix_of "$root.ascending")" &&
+      descending="$(sorted_find_path_prefix_of "$root.descending" -r)" &&
       ascending_listing="$(PATH="$ascending$PATH" && find "$root")" &&
       descending_listing="$(PATH="$descending$PATH" && find "$root")" &&
       ascending_snapshot="$(PATH="$ascending$PATH" && tree_snapshot_of "$root")" &&

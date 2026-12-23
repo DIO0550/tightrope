@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表・テストのスクリプト(`*-cases.sh` / `*-test.sh`)が共有する、ケースの前提の置き方と、照らす相手の読み方。実行できるプログラム・ファイル・空にしたケースの木の根・
-# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
+# 失敗するプログラム・件数の行 `0` を出してから失敗するプログラム・一覧を出してから失敗する `find`・一覧を並べ替えて出す `find`・clippy の設定を空のディレクトリへ差し替える rustc のラッパ・本体が同じテストヘルパーを渡されたパスへ置くもの、
 # 渡されたディレクトリの下に cargo の設定ファイルを置くものと、サブエージェントの中の呼び出しの入力を組むもの、
 # Bash の呼び出しの入力を組むもの、表に行の名前で書いた置くものをスクリプトとして置くもの、ディレクトリの中身を並べて出すもの、
 # 決まった値を返す関数・素通しする関数 `command` を受け継がせる環境の綴りを出すもの、
@@ -86,8 +86,10 @@ place_file_under() {
 }
 
 # 表に書いた置くもの(`<パス>=<行の名前>,<行の名前>,…` の空白区切り。`-` なら根だけを作り、何も置かない)を、根の下へ `place_program` で置く。
+# 行の名前は、呼ぶ側の判定表が「行の綴り」と呼ぶもの。
 # 1 行目は `#!/usr/bin/env bash`、2 行目からは、行の名前を 1 つずつ渡した関数が出すものを書いた順に並べる。関数が 0 以外を返す名前が
-# あるか、置けなければ、そこで止めて 1 を返す(それまでに置いたものは残る)。
+# あるか、置けなければ、そこで止めて 1 を返す。それまでに置いたものは残り、0 以外を返す名前のあった 1 本も、シェバンの行と、
+# 関数がそこまでに出した行だけの、実行できるスクリプトとして残る。
 #
 # $1 行の名前を 1 つ受け取って行を出す関数(知らない名前なら 0 以外を返す)
 # $2 表に書いた置くもの
@@ -202,6 +204,20 @@ listed_then_failing_find_path_prefix_of() {
   local directory="$1/listed-then-failing-find-bin" real_find
   real_find="$(command -v find)" || return 1
   printf '%q "$@"\nexit 2\n' "$real_find" | place_program "$directory/find" || return 1
+  printf '%s:' "$directory"
+}
+
+# 渡した引数のまま本物の `find` を走らせ、一覧を本物の `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。
+# 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。並べ替えはロケールによらずバイトで比べ、偽の `find` の終了コードは `sort` のもの。
+# 置けなければ 1 を返す。
+#
+# $1   偽の `find` を置くディレクトリ
+# $2.. `sort` に渡す引数(省けば行を昇順に並べる。`-z` なら、`find` に NUL 区切りで出させたとき(`-print0` など)だけ並べ替わる)
+sorted_find_path_prefix_of() {
+  local directory="$1" real_find real_sort
+  real_find="$(type -P find)" || return 1
+  real_sort="$(type -P sort)" || return 1
+  printf '%q "$@" | LC_ALL=C%s\n' "$real_find" "$(printf ' %q' "$real_sort" "${@:2}")" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
 
