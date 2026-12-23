@@ -659,15 +659,16 @@ report "exit=2 heading=確かめられない(Red の印のコミットを拾え�
 
 usage_missing_stderr="$work/usage-missing.err"
 
-# 根の下に、`.github/scripts` と `.github/scripts/lib` の `*.sh` から `lib/usage.sh` だけを除いた写しと、
-# `harness/githooks/lib/inherited-shell-state.sh` の写しを、元と同じ根からのパスで置く。置けなければ表ごと止める。
+# 根の下に、`.github/scripts` と `.github/scripts/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)から
+# `lib/usage.sh` だけを除いた写しと、`harness/githooks/lib/inherited-shell-state.sh` の写しを、元と同じ根からのパスで置く。
+# 置けなければ表ごと止める。
 #
 # $1 写しの根
 place_scripts_without_usage() {
-  mkdir -p "$1/.github/scripts/lib" "$1/harness/githooks/lib" || exit 1
-  cp "$scripts_dir"/*.sh "$1/.github/scripts/" || exit 1
-  cp "$scripts_dir"/lib/*.sh "$1/.github/scripts/lib/" || exit 1
+  place_script_copies "$scripts_dir" "$1/.github/scripts" || exit 1
+  place_script_copies "$scripts_dir/lib" "$1/.github/scripts/lib" || exit 1
   rm "$1/.github/scripts/lib/usage.sh" || exit 1
+  mkdir -p "$1/harness/githooks/lib" || exit 1
   cp "$repo_root/harness/githooks/lib/inherited-shell-state.sh" "$1/harness/githooks/lib/" || exit 1
 }
 
