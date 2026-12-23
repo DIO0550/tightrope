@@ -79,8 +79,12 @@ called=$(($(wc -l <"$FAKE_CURL_RECORDS/calls")))
 [ "$written_format" != '%{http_code}' ] || printf '%s' "${statuses[called - 1]}"
 SH
 
+# 本文の中身を見ないケースのための、どう呼ばれても `{}` を出して成功する偽の jq。jq が無い環境でも、それらのケースを飛ばさずに走らせる。
+place_program "$work/bin/jq" <<<"echo '{}'" || exit 1
+
 # ダミーの URL と偽の curl で send.sh を走らせ、`終了コード=<n> curl=<呼んだ回数> 回` を出す。偽の curl の記録(calls・headers・
-# payloads)と send.sh の標準エラー(stderr)は、呼ぶたびに空にしてから $work に残す。
+# payloads)と send.sh の標準エラー(stderr)は、呼ぶたびに空にしてから $work に残す。`$work/bin/jq` に偽の jq を置いている間は、
+# payloads に入るのは本文ではなく偽の jq が出すもの。
 sending_answer_of() { # <DISCORD_DRY_RUN の値> <偽の curl が呼ばれた順に返す状態(空白区切り。足りなければ最後のものを繰り返す)> <本文>
   local ended
   : >"$work/calls"
@@ -110,6 +114,25 @@ expect "3 通のうち 2 通目で 2xx 以外が返れば、3 通目を送らず
 expect "本文が JSON であることを、Content-Type のヘッダーで伝えて送る" \
   $'終了コード=0 curl=1 回\nContent-Type: application/json' \
   "$(sending_answer_of "" 204 "$short"; cat "$work/headers")"
+
+# 2 通目の本文でだけ、JSON を出してから 1 で終わる偽の jq に置き換える。標準エラーには何も出さないので、下の照らす `jq` は send.sh が出したもの。
+place_program "$work/bin/jq" <<'SH' || exit 1
+echo '{}'
+[[ "$*" != *'(2/3)'* ]]
+SH
+expect "3 通のうち 2 通目で jq が落ちれば、2 通目から先を送らず、2/3 と jq を標準エラーに出して失敗する" \
+  $'終了コード=1 curl=1 回\n2/3\njq' \
+  "$(sending_answer_of "" 204 "$long$long"; grep -oE '[0-9]+/[0-9]+|jq' "$work/stderr")"
+
+# ここから下は偽の jq を使わない。jq が無いケースは、send.sh と偽の curl が使うものだけを並べた PATH で走らせる。
+rm -- "$work/bin/jq" || exit 1
+mkdir "$work/no-jq" || exit 1
+for tool in bash cat wc; do
+  ln -s "$(command -v "$tool")" "$work/no-jq/$tool" || exit 1
+done
+expect "jq が無ければ、curl を 1 回も呼ばず、何通目かを標準エラーに出して失敗する" \
+  $'終了コード=1 curl=0 回\n1/2' \
+  "$(PATH="$work/no-jq" sending_answer_of "" 204 "$long"; grep -oE '[0-9]+/[0-9]+' "$work/stderr")"
 
 content_label="割った 1 通ごとに、(i/n) の行と本文の行を content に入れた JSON を、空行と行頭の字下げを保って送る"
 single_content_label="1 通で収まる本文は、(i/n) の行を付けずにそのまま content に入れた JSON で送る"
