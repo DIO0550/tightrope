@@ -9,7 +9,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
-# (`cases-fixtures.sh` の `place_script_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる(拾い方と
+# (`cases-fixtures.sh` の `place_script_dir_copies`)を元と同じ相対パスで写し、写しの `red-commits-cases.sh` を走らせる(拾い方と
 # 確かめ方のケースをどちらも走らせる)。写しの組み方は 8 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 理由を差し替える: 写しの `red-commits.sh` と `check-red-commits.sh` を同じ名前のまま `.github/wrapped/` へ移し
@@ -182,10 +182,8 @@ printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 #    `決められないとき 1 で終わる` / `決められないとき 127 で終わる` / `引数が 3 つのとき黙って 2 で終わる` /
 #    `確かめ方が黙って 127 で終わる`。それ以外なら 1 を返す)
 place_copy() {
-  local tree="$1" kind="$2" dir
-  for dir in .github/scripts .github/scripts/lib .claude/hooks/lib harness/githooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" kind="$2"
+  place_script_dir_copies "$repo_root" "$tree" .github/scripts .github/scripts/lib .claude/hooks/lib harness/githooks/lib || return 1
   case "$kind" in
     壊さない) return 0 ;;
     理由を差し替える)

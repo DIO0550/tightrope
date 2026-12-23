@@ -8,7 +8,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `harness/deps`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の `*.sh`
-# (`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml` を元と同じ相対パスで写し、写しの
+# (`cases-fixtures.sh` の `place_script_dir_copies`)と `.cargo/config.toml` を元と同じ相対パスで写し、写しの
 # `tool-cooldown-cases.sh` を走らせる。写しの組み方は 5 つで、`cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
 # - 検出器が無い: 写しの `tool-cooldown.sh` を消す(判定表が走らせる bash が 127 で終わる)
@@ -84,10 +84,8 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 # $2 写しの組み方(`壊さない` / `検出器が無い` / `publish-age.sh が無い` / `見出しを出さずに 1 で終わる` /
 #    `決められないとき理由を標準出力にも出す`。それ以外なら 1 を返す)
 place_copy() {
-  local tree="$1" kind="$2" dir
-  for dir in harness/deps harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" kind="$2"
+  place_script_dir_copies "$repo_root" "$tree" harness/deps harness/deps/lib .claude/hooks/lib harness/githooks/lib || return 1
   place_cargo_config "$tree" <"$repo_root/.cargo/config.toml" || return 1
   case "$kind" in
     壊さない) return 0 ;;

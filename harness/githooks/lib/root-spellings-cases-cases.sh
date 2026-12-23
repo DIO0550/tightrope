@@ -7,7 +7,7 @@
 # 使い方: bash harness/githooks/lib/root-spellings-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリに、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と、
+# 一時ディレクトリに、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_dir_copies`)と、
 # `lib-users.sh` の表のディレクトリの `*.sh`(`cases-fixtures.sh` の `place_checked_lib_dir_copies`。写しの判定表が workspace の
 # 木へ写す)と、`harness/githooks/pre-push` を元と同じ相対パスで写す。写しの `harness/githooks/lib` に、表 `fake_checks` の
 # 3 列目の名前で偽の検査を置く。偽の検査は、根に `wf=x` を受けたときだけ表の 4 列目の文を走らせて 0 で終わり、それ以外の根を
@@ -54,10 +54,8 @@ fake_checks
 #
 # $1 写す先のツリー
 place_copy() {
-  local tree="$1" lib="$1/harness/githooks/lib" dir rows="" check statement stdout_column stderr_column
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" lib="$1/harness/githooks/lib" rows="" check statement stdout_column stderr_column
+  place_script_dir_copies "$repo_root" "$tree" harness/githooks/lib .claude/hooks/lib || return 1
   place_checked_lib_dir_copies "$here/lib-users.sh" "$repo_root" "$tree" || return 1
   cp "$repo_root/harness/githooks/pre-push" "$tree/harness/githooks/pre-push" || return 1
   while IFS='|' read -r _ _ check statement stdout_column stderr_column _; do
