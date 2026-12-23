@@ -2,14 +2,14 @@
 #
 # cargo の設定のキーの検査(`cargo-config-keys.sh`)の判定表。
 #
-# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。M1 はその下の `inner/`、E1 はファイル。C68 は組み直さず
-# C67 の木のまま。cargo は走らせない)、検査を走らせる。
+# ケースごとに使い捨ての木を組み直し(根は `$work/tree`。M1 はその下の `inner/`、E1 はファイル。C68・C71・C72 は組み直さず
+# C67 の木のまま。cargo は走らせない)、検査(C72 は偽の検査)を走らせる。
 # どのケースも `place_tree` が置く根(空の `.cargo/` だけを持つ)に、決まったパス(多くは `.cargo/config.toml`)へ
 # 中身を直に書くか、このリポジトリの `.cargo/config.toml` を写して組む。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、
-# このファイルに直に書く。例外は C68 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
+# このファイルに直に書く。例外は C68・C71・C72 で、判定の綴りの代わりに `<終了コード> <行の数>` を `report` で照らす。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す
-# `run_with_root`)。例外は 9 つ(D1・E2・E3・E4・E5・C54・C66・C68・C70)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
+# `run_with_root`)。例外は 11 個(D1・E2・E3・E4・E5・C54・C66・C68・C70・C71・C72)で、D1 は根をカレントにして引数なしで呼び(`run_in_root`)、
 # E2 は失敗する awk を PATH の先頭に置いて呼び、E3・E4 は `run_without_neighbor_case` で呼ぶ(除くのは E3 が `test-file-path.sh`、
 # E4 が `root-directory.sh`)。
 # E5 は一時ファイルを書けなくして `BASH_COMPAT=50` を付けた bash(`cases-fixtures.sh` の
@@ -20,10 +20,14 @@
 # C66 は `allowed_keys` の `unstable.min-publish-age` の行の 2 列目を消した検査のスクリプトを、C54 と同じく写して呼ぶ。
 # C70 は検査のスクリプトを隣の `*.sh` ごと別のディレクトリへ写し(`cases-allowlist.sh` の `script_copy_of`)、写しの
 # `test-file-path.sh` の末尾に、`test_file_path_awk` の頭へ `{}` を含む awk のコメント行を足す代入を書き足して呼ぶ。
-# C68 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
-# (`status_with_mention_count_of`)。
+# C68・C71・C72 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
+# (`status_with_mention_count_of`)。C71 は、その関数が書き出す 3 つのファイルに、同じ木で検査が出す行と、その後ろに数える字の
+# 行を先に置いて呼ぶ(後から書くものより長いので、切り詰めずに頭から上書きしても数える字の行が残る)。C72 は、検査の
+# スクリプト(`script`)の代わりに、数える字を標準出力に 1 行、標準エラーに 2 行出して 1 で終わる偽の検査を渡して呼ぶ。
 # E6 は、E2 が置く失敗する awk を PATH の先頭に足した環境で、`run_with_root` で呼ぶ。
-# 見出し「落とす形: 出す理由と、行の中身」の下の C67〜C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
+# 見出し「落とす形: 出す理由と、行の中身」の下の C67・C68・C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
+# 同じ見出しの下の C71・C72 が見るのは出力の形ではなく、`status_with_mention_count_of` の数え方。C71 は前のケースの残した中身を
+# 数に入れないこと、C72 は標準出力と標準エラーのどちらの行も数に入れること(期待の行の数が 0 の C68・C71 の対照)を見る。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。
 # C56 と P5 は、期間の下限を検査のスクリプトの `allowed_keys` から読んで(`heredoc_of`)値を組む。
@@ -400,8 +404,8 @@ run_case deny '.cargo/config.toml:2: unstable.min-publish-age の値が許す値
 
 # 落とす形: 出す理由と、行の中身
 
-# C67 と C68 は同じ木で走らせる。拾った行(1 行目と 8 行目の許した見出しのほか)のどれにも、資格情報に見立てた
-# dummy-credential を置く。
+# C67・C68・C71・C72 は同じ木で走らせる(C72 の偽の検査は木を読まない)。拾った行(1 行目と 8 行目の許した見出しのほか)の
+# どれにも、資格情報に見立てた dummy-credential を置く。
 place_tree || exit 1
 dummy_credential='dummy-credential'
 printf '[unstable]\n%s = true\n[registries.%s]\ntoken = "%s"\n%s = """\n[%s]\n%s"""\n[registry]\nglobal-min-publish-age = "%s"\n' \
@@ -422,6 +426,16 @@ crates/a/.cargo/config.toml: シンボリックリンク' \
   run_with_root "$tree"
 report '1 0' "$(status_with_mention_count_of "$tree" "$dummy_credential")" \
   'C68 C67 の木で、資格情報に見える字を標準出力にも標準エラーにも出さない(終了コード 1 と、字を含む行の数 0)'
+
+{ run_with_root "$tree" 2>&1; printf '%s\n' "$dummy_credential"; } | tee "$work/stdout" "$work/stderr" >"$work/output" || exit 1
+report '1 0' "$(status_with_mention_count_of "$tree" "$dummy_credential")" \
+  'C71 前のケースが資格情報に見える字を標準出力・標準エラー・その 2 つをつないだファイルに残していても、C67 の木で走らせた数に入れない'
+
+credential_printing_script="$work/credential-printing-script.sh"
+printf 'echo %s\necho %s >&2\necho %s >&2\nexit 1\n' "$dummy_credential" "$dummy_credential" "$dummy_credential" \
+  >"$credential_printing_script" || exit 1
+report '1 3' "$(script="$credential_printing_script" status_with_mention_count_of "$tree" "$dummy_credential")" \
+  'C72 資格情報に見える字を標準出力に 1 行、標準エラーに 2 行出して 1 で終わる偽の検査なら、その 3 行を数える(終了コード 1 と、字を含む行の数 3)'
 
 place_tree || exit 1
 printf '[unstable]\n  min-publish-age = true\nmin-publish-age  = true\nmin-publish-age\n' >"$config_toml" || exit 1

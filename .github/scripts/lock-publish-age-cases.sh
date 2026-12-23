@@ -52,6 +52,13 @@
 # G43〜G47 は、検出器の代わりに、決めた行を出して 0・1 で終わる手作りのコマンド(`finish_with_lines`)を `summary_of_command` に
 # 渡し、決められる側の要約に印が付くことを照らす。G43〜G45 は件数の行の前に余計な行を出す。G46・G47 は余計な行を出さず、要約を
 # 作る間だけ sed・grep を偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)で落とす。
+#
+# G48・G49 は、`$run_stderr` に手で 1 行残してから、要約の関数(G48 は `summary_of_command`、G49 は `stdout_summary_of_command`)で、
+# 標準エラーに別の 1 行を出す手作りのコマンド(`finish_with_lines_after_stderr_line`)を走らせ、`$run_stderr` の行の全体(`|` で
+# つないだもの)が、そのコマンドの出した 1 行だけであることを照らす。手で残す行はそのコマンドの出す行より長くし、切り詰めずに
+# 頭から上書きしても後ろが残るようにする。G48 で手で残した行が残れば、決められない側のケースは、前の
+# ケースが残した理由の行を自分のものとして照らしうる。G49 の関数で走らせた標準エラーを読むケースは G49 のほかに無く、G49 が守るのは、
+# その関数の doc の約束(標準エラーは `$run_stderr` に残す)だけ。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -250,7 +257,8 @@ run_detector() {
 
 # 渡したコマンドを走らせ、その終了コードごとの要約(このファイルの冒頭)を出す。標準エラーは `$run_stderr` に残す。
 #
-# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの・その代わりの `finish_with_lines`)
+# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの・その代わりの `finish_with_lines`・
+#    `finish_with_lines_after_stderr_line`)
 summary_of_command() {
   local output status=0
   output="$("$@" 2>"$run_stderr")" || status=$?
@@ -265,7 +273,7 @@ summary_of_command() {
 # 渡したコマンドを走らせ、`exit=<終了コード> stdout=<標準出力の行を | でつないだもの>` を出す(末尾の空行は出さない)。標準エラーは
 # `$run_stderr` に残す。
 #
-# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの)
+# $@ 走らせるコマンドと引数(`run_detector` か、それを包んだもの・その代わりの `finish_with_lines_after_stderr_line`)
 stdout_summary_of_command() {
   local output status=0
   output="$("$@" 2>"$run_stderr")" || status=$?
@@ -281,6 +289,17 @@ finish_with_lines() {
   shift
   printf '%s\n' "$@"
   return "$status"
+}
+
+# 渡した 1 行を標準エラーに出してから、残りの引数で `finish_with_lines` を呼び、その終了コードを返す。
+#
+# $1   標準エラーに出す行
+# $2.. `finish_with_lines` へ渡す引数
+finish_with_lines_after_stderr_line() {
+  local stderr_line="$1"
+  shift
+  printf '%s\n' "$stderr_line" >&2
+  finish_with_lines "$@"
 }
 
 # 検出器を走らせ(`run_detector`)、終了コードごとの要約を出す(`summary_of_command`)。標準エラーは `$run_stderr` に残す。
@@ -1033,5 +1052,19 @@ grep_failing_path="$(failing_program_path_prefix "$work/fakes/g47" grep)" || exi
 report "pass commits=1 checked=2 denied=(標準出力を確かめられない)" \
   "$(PATH="$grep_failing_path$PATH" summary_of_command finish_with_lines 0 "$handmade_count_line" 2>/dev/null)" \
   "G47 件数の行だけを出して 0 で終わるコマンドの要約は、余計な行を探す grep が落ちれば、標準出力を確かめられないことを示す"
+
+# --- 標準エラーを残すファイル ---
+
+earlier_stderr_line='lock-publish-age: 前のケースが残した、走らせたコマンドが出す行より長い行'
+own_stderr_line='lock-publish-age: 走らせたコマンドが出した行'
+printf '%s\n' "$earlier_stderr_line" >"$run_stderr" || exit 1
+summary_of_command finish_with_lines_after_stderr_line "$own_stderr_line" 0 "$handmade_count_line" >/dev/null
+report "$own_stderr_line" "$(paste -sd '|' - <"$run_stderr")" \
+  'G48 前のケースが標準エラーのファイルに行を残していても、`summary_of_command` で走らせた後に残るのは、走らせたコマンドが標準エラーに出した行だけ'
+
+printf '%s\n' "$earlier_stderr_line" >"$run_stderr" || exit 1
+stdout_summary_of_command finish_with_lines_after_stderr_line "$own_stderr_line" 0 "$handmade_count_line" >/dev/null
+report "$own_stderr_line" "$(paste -sd '|' - <"$run_stderr")" \
+  'G49 前のケースが標準エラーのファイルに行を残していても、`stdout_summary_of_command` で走らせた後に残るのは、走らせたコマンドが標準エラーに出した行だけ'
 
 exit "$cases_failed"
