@@ -26,10 +26,10 @@
 # 次の 3 件(C1〜C3)は、T1・T2 と同じく子の bash で偽の `*-test.sh` を走らせ、T1・T2 の答えが仕掛けの抜けで出ていない
 # ことの対照にする。C1 は読まずに終わる偽のフックへ `printf '{}' |` で渡す行と、3 で終わる偽のフックを走らせる行を持ち、
 # 書き手が落ちたケースが 1 件だけ出る(埋め草が子の bash に届くことと、141・1 以外で FAIL になったケースを数えないこと)。
-# C2 は `echo '{}' |` で渡し、書き手が落ちたケースが出る(上書きした `echo` が子の bash に届くこと)。C3 は、中で
-# `printf '{}' |` で読まずに終わる偽のフックへ渡す、`lib/inherited-shell-settings.sh` を読まず `*-test.sh` でない名前の
-# 偽のフックを走らせ、0 で終わる(上書きの関数が残っていても、呼んだ関数のファイルが `*-test.sh` でない書き手に埋め草を
-# 足さないこと)。
+# C2 は `echo '{}' |` で渡し、書き手が落ちたケースが出る(上書きした `echo` が子の bash に届くこと)。C3 は、
+# `lib/inherited-shell-settings.sh` を読まず `*-test.sh` でない名前の偽のフックを走らせる。この偽のフックは、中の `printf '{}'` の
+# 出力をコマンド置換で受け、`{}` のままなら 0 で、違えば 3 で終わる(上書きの関数が残っていても、呼んだ関数のファイルが
+# `*-test.sh` でない書き手に埋め草を足さないこと)。
 #
 # 表(`期待|ケース名|書き手`)は、上書きした `printf`・`echo` を子の bash を通さずに使う。書き手から読まずに終わる偽の
 # フックへパイプで渡す 1 行を `*-test.sh` の名前のファイルに置いて source し、その終了コードを `書き手が落ちた`(141 か 1)・
@@ -138,9 +138,8 @@ place_fake_test() {
 non_reading_hook="$work/non-reading-hook.sh"
 place_program "$non_reading_hook" <<<'exit 0' || exit 1
 place_program "$work/exit-3-hook.sh" <<<'exit 3' || exit 1
-place_program "$work/piping-hook.sh" <<'HOOK' || exit 1
-set -o pipefail
-printf '{}' | "$BASH" "${0%/*}/non-reading-hook.sh"
+place_program "$work/json-writing-hook.sh" <<'HOOK' || exit 1
+[ "$(printf '{}')" = '{}' ] || exit 3
 HOOK
 
 report '終了コード 0・書き手が落ちたケース 0 件' "$(test_run_answer_of "$hooks_dir/session-url-notice-test.sh")" \
@@ -162,11 +161,11 @@ RUNS
 report '終了コード 1・書き手が落ちたケース 1 件' "$(test_run_answer_of "$work/echo-piping-test.sh")" \
   "C2 子の bash の *-test.sh が echo '{}' で読まずに終わるフックへパイプで渡せば、書き手が落ちたケースが 1 件出る"
 
-place_fake_test "$work/piping-hook-caller-test.sh" <<'RUNS' || exit 1
-"$BASH" "${0%/*}/piping-hook.sh" </dev/null
+place_fake_test "$work/json-writing-hook-caller-test.sh" <<'RUNS' || exit 1
+"$BASH" "${0%/*}/json-writing-hook.sh" </dev/null
 RUNS
-report '終了コード 0・書き手が落ちたケース 0 件' "$(test_run_answer_of "$work/piping-hook-caller-test.sh")" \
-  "C3 *-test.sh でない名前のフックの中の printf '{}' には埋め草を足さず、読まずに終わるフックへパイプで渡しても 0 で終わる"
+report '終了コード 0・書き手が落ちたケース 0 件' "$(test_run_answer_of "$work/json-writing-hook-caller-test.sh")" \
+  "C3 *-test.sh でない名前のフックの中の printf '{}' には埋め草を足さず、出力は {} のままで 0 で終わる"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label writer; do
