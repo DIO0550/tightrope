@@ -1032,8 +1032,9 @@ place_tree || exit 1
 printf 'mod std { pub use ::std::thread as io; }\nuse std::io;\npub fn f() -> io::ErrorKind { loop {} }\n' | place_case || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs"
 printf 'use crate::fake as std;\nuse std::io;\npub fn g() -> io::ErrorKind { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
-run_case deny "$r1:1: 許可表の名前を定義した項目 std"$'\n'"$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"crates/infrastructure/src/driver/r2.rs:1: 許可表と違うパスへ結んだ名前 std" \
-  'D49 結ぶものに書いたパスの最初の段(std)を結び直す mod std { … } と use crate::fake as std; を出す' run_with_root "$tree"
+run_case deny "$r1:1: 許可表の名前を定義した項目 std"$'\n'"$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:1: thread"$'\n'"crates/infrastructure/src/driver/r2.rs:1: 許可表と違うパスへ結んだ名前 std" \
+  'D49 結ぶものに書いたパスの最初の段(std)を結び直す mod std { … } と use crate::fake as std; を出し、mod std の中の pub use ::std::thread as io; は 許可表と違うパスへ結んだ名前 io に加えて葉の thread も出す' \
+  run_with_root "$tree"
 
 place_tree || exit 1
 printf 'struct Hide<F: Fn()> { f: F }\nuse std::thread::Result;\npub fn opened() -> Result<()> { loop {} }\n' | place_case || exit 1
@@ -2818,6 +2819,58 @@ use std::io::Result;
 RS
 run_case deny "$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 Result" \
   'D204 pub でない trait の本体に置いた、D203 の use の 13 行(trait Tr {<改行><use の 13 行><改行>})は照らす項目と読まず、D203 の違反の行を 1 行下げたものだけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub use std::fmt as io;
+pub use std::io as fmt;
+pub use std::fmt as std;
+pub use std::{fmt as io};
+pub use std::fs::File as Result;
+use std::thread as io;
+RS
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:1: fmt"$'\n'"$r1:2: 許可表と違うパスへ結んだ名前 fmt"$'\n'"$r1:2: io"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 std"$'\n'"$r1:3: fmt"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:4: fmt"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 io" \
+  'D205 ファイルの直下に置いた、許可表の綴りの名前を as で別のパスへ結び直した pub use の 5 行と、pub でない use の 1 行(pub use std::fmt as io;<改行>pub use std::io as fmt;<改行>pub use std::fmt as std;<改行>pub use std::{fmt as io};<改行>pub use std::fs::File as Result;<改行>use std::thread as io;)は、どの行も 許可表と違うパスへ結んだ名前 を出し、結んだ名前が出してよい型でない 1〜4 行目は葉の fmt・io・fmt・fmt も出し、出してよい型の名前 Result に結んだ 5 行目と照らさない位置の 6 行目は葉を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+use std::fmt as io;
+use std::io as fmt;
+use std::fmt as std;
+use std::{fmt as io};
+use std::fs::File as Result;
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:2: fmt"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 fmt"$'\n'"$r1:3: io"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 std"$'\n'"$r1:4: fmt"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:5: fmt"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result" \
+  'D206 impl の本体に pub を付けずに置いた、D205 の 1〜5 行目の use(impl CodebaseError {<改行><use の 5 行><改行>})は、pub でなくても照らし、D205 の 1〜5 行目の違反の行を 1 行下げたもの(結び直しに加えて、1〜4 行目の葉 fmt・io・fmt・fmt)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tr {
+use std::fmt as io;
+use std::io as fmt;
+use std::fmt as std;
+use std::{fmt as io};
+use std::fs::File as Result;
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:2: fmt"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 fmt"$'\n'"$r1:3: io"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 std"$'\n'"$r1:4: fmt"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:5: fmt"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result" \
+  'D207 pub な trait の本体に pub を付けずに置いた、D205 の 1〜5 行目の use(pub trait Tr {<改行><use の 5 行><改行>})は、pub でなくても照らし、D206 と同じ違反の行(結び直しに加えて、1〜4 行目の葉 fmt・io・fmt・fmt)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub use crate::fake::io;
+pub use std::{fmt as io, io as fmt};
+pub use std::fs::File as io;
+pub use std::{fs::{File as fmt}};
+RS
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:1: io"$'\n'"$r1:2: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:2: fmt"$'\n'"$r1:2: 許可表と違うパスへ結んだ名前 fmt"$'\n'"$r1:2: io"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:3: File"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 fmt"$'\n'"$r1:4: File" \
+  'D208 ファイルの直下に置いた、許可表の綴りの名前を別のパスへ結び直した pub use の 4 行(pub use crate::fake::io;<改行>pub use std::{fmt as io, io as fmt};<改行>pub use std::fs::File as io;<改行>pub use std::{fs::{File as fmt}};)は、as の無い結び直しの 1 行目でも葉の io を、{} の中の 2 つ目の結び直し(io as fmt)でも 1 つ目の葉 fmt に続けて葉の io を、3 段以上のパスを結び直した 3・4 行目でも葉の File を、どれも 許可表と違うパスへ結んだ名前 に加えて出す' \
   run_with_root "$tree"
 
 # 読めない形
