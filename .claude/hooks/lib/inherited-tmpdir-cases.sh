@@ -42,6 +42,9 @@
 # - D1〜D3: ファイルを読めない・一覧にできない・照らすものが 1 本も無いときに、通ったことにしない
 # - D4: 報告する行のある判定表・照らす `awk` が落ちて読めない判定表・報告する行の無い判定表を並べた根と、`*.sh` の無い根で
 #   `report_unguarded_mktemp` を呼んだ報告を、行を `/` でつないで全文で照らす
+# - D5: `*.sh` の一覧がパイプの容量を超える根(`cases-fixtures.sh` の `place_tables_past_pipe_capacity`)で、here-string の
+#   一時ファイルを書けなくして(`cases-fixtures.sh` の `with_unwritable_here_string`)`report_unguarded_mktemp` を呼び、一覧に
+#   できない行を出して NG になるかを見る
 # - R1: 本物の根を照らす(判定表・テストのスクリプトごとに 1 行)
 set -uo pipefail
 
@@ -312,6 +315,14 @@ text_expected="$(printf '%s\n' \
   'NG   D4 b-cases.sh を読めない' 'ok   D4 c-cases.sh に、失敗しても止まらない mktemp の行は無い' \
   "NG   D4 $work/empty の下に判定表・テストのスクリプトが見つからない" | paste -sd '/' -)"
 report "$text_expected" "$text_answer" 'D4 報告する行のある・読めない・報告する行の無いスクリプトと、スクリプトの無い根の報告を、字のまま出す'
+
+past_root="$work/past-capacity"
+decision='スクリプトを置けなかった'
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(with_unwritable_here_string reporting_output_of report_unguarded_mktemp "$past_root" D5)"
+  decision="$(verdict_requiring_line_of "$past_output" "NG   D5 $past_root の下の *.sh を一覧にできない")"
+fi
+report NG "$decision" 'D5 *.sh の一覧から判定表・テストのスクリプトを絞り込む here-string を読めなければ、見つからないとは言わず、一覧にできないと NG にする'
 
 report_unguarded_mktemp "$repo_root" R1
 

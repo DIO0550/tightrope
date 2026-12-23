@@ -22,7 +22,9 @@
 # ok / broken）を確かめる。`verdict_requiring_line_of` は表にせず、同じ偽の照合の出力を渡して、求める行があるときと
 # 無いときの綴りを確かめる。
 # `report_no_picked_lines_per_file` は、UTF-8 のロケールで呼び、UTF-8 の途中で切れたバイトで終わる行を含む 3 行を拾ったときの
-# 報告を、改行を `/` に、そのバイトを `?` に替えて全文で照らす。ほかの枝は、この関数を呼ぶ判定表のケースが見る。
+# 報告を、改行を `/` に、そのバイトを `?` に替えて全文で照らす。ファイルの一覧を渡す here-string を読めないときの報告と、
+# 名前に `\` と末尾の空白が、根に `[1]` があるファイルの報告も、改行を `/` に替えて全文で照らし、`cases_reported` を変えないことは、
+# 呼ぶ前後の件数の差で見る。ほかの枝は、この関数を呼ぶ判定表のケースが見る。
 #
 # `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
 # 成功を `yes`、失敗を `no` にして確かめる。
@@ -38,7 +40,8 @@
 # 実物の検出器を呼ぶ判定表は検出器が退行しない限りそこへ届かない。
 #
 # ケースとして呼ぶ関数のうち `cases_failed` を立てうるものは、`reporting_verdict_of` でサブシェルに閉じて呼び
-# （`走った` の行と `report_no_picked_lines_per_file` のケースだけは、サブシェルで呼んだ出力だけを見る）、
+# （`走った` の行と `report_no_picked_lines_per_file` のケースだけは、サブシェルで呼んだ出力だけを見る。そのうち
+# `cases_reported` を見る 1 件は、出力の代わりに、同じサブシェルの中で取った前後の件数の差を見る）、
 # そこでの `cases_failed` と出力の行を組にして判定を決める。求める行が出力にあるかも見るケースだけは、`reporting_output_of` の出力を `verdict_requiring_line_of` に渡す。
 # そのうち、判定表の一覧がパイプの容量を超える根（`place_tables_past_pipe_capacity`）を
 # `report_tables_exit_with_cases_failed` に渡すケースは、here-string の一時ファイルを `reporting_output_of` の間だけ
@@ -80,7 +83,8 @@
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
 # PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す・pipefail を外して呼ぶ・NUL を含む出力を `bash` 以外の
 # コマンドで出す・ロケールを変えて呼ぶ）と、
-# 表を持たない `all_in_category` と `selected_line_count_of` と `verdict_requiring_line_of` のケースと、最後に本物のルートで呼ぶ照合。
+# 表を持たない `all_in_category` と `selected_line_count_of` と `verdict_requiring_line_of` と `report_no_picked_lines_per_file` の
+# ケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -226,6 +230,23 @@ if [ "$( (export LC_ALL=C.UTF-8; one=あ; echo "${#one}") 2>/dev/null)" = 1 ]; t
 else
   report_skipped_cases 'LC_ALL を C.UTF-8 にした bash が「あ」を 1 文字と数える、が成り立たない' "$picked_label"
 fi
+
+unreadable_list_root="$work/unreadable-list"
+unreadable_list_files="$(rows_repeated_past_pipe_capacity_of "$unreadable_list_root/a.txt")"
+unreadable_list_answer="$(with_unwritable_here_string report_no_picked_lines_per_file cat "$unreadable_list_files" ファイル "$unreadable_list_root" '頭 ' ' に無い' ' にある' | paste -sd '/' -)"
+report "NG   頭 $unreadable_list_root の下のファイルの一覧を読めない" "$unreadable_list_answer" "1 ファイルずつの報告は、一覧を渡す here-string を読めなければ、渡した頭と根を付けた、一覧を読めない行だけを出す"
+
+literal_root="$work/root[1]"
+literal_files="$literal_root/none\\t.txt "$'\n'"$literal_root/some\\t.txt "
+literal_answer="ファイルを置けなかった"
+reported_growth="ファイルを置けなかった"
+if place_file_under "$literal_root" 'none\t.txt ' </dev/null && place_file_under "$literal_root" 'some\t.txt ' <<<'2: 行'; then
+  literal_answer="$(report_no_picked_lines_per_file cat "$literal_files" ファイル "$literal_root" '' に無い にある 2>/dev/null | paste -sd '/' -)"
+  reported_growth="$(before=$cases_reported; report_no_picked_lines_per_file cat "$literal_files" ファイル "$literal_root" '' に無い にある >/dev/null 2>&1; echo "$((cases_reported - before))")"
+fi
+literal_expected="$(printf '%s\n' 'ok   none\t.txt に無い' 'NG   some\t.txt にある' '       some\t.txt :2: 行' | paste -sd '/' -)"
+report "$literal_expected" "$literal_answer" "1 ファイルずつの報告は、名前に \\ と末尾の空白が、根に [1] があるファイルも、根からのパスを字のまま出す"
+report 0 "$reported_growth" "1 ファイルずつの報告は、ok の行と NG の行を出しても、走らせた件数 cases_reported を変えない"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #

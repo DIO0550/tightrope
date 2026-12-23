@@ -31,7 +31,9 @@
 # 判定表の無い根の報告を、字のまま出すかは、行を `/` でつないで全文で照らす表の外の 1 件(R3)で見る。
 # 行を拾う関数の最後の `sed` だけが落ちるとき、守られている判定表も守られていない行のある判定表も ok にせず、読めない行を出すかは、
 # 同じく全文で照らす表の外の 1 件(R4)で見る。拾った行の中に `:` があっても、元の行の字を変えずに出すかは、同じく全文で照らす
-# 表の外の 1 件(R5)で見る。
+# 表の外の 1 件(R5)で見る。判定表の一覧を出してから落ちる `find`(`cases-fixtures.sh` の `listed_then_failing_find_path_prefix_of`)の
+# 下で、一覧に出た判定表を ok にも `見つからない` にもせず、一覧にできない行だけを出すかは、同じく全文で照らす表の外の
+# 1 件(R6)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -60,10 +62,10 @@ tables_of() {
 #
 # $1 判定表のパス
 #
-# 判定表を読めなければ何も出さずに 2 を返す。行番号の後ろに空白を足す `sed` が 0 以外で終われば、その終了コードを返す。それ以外は
-# 0 を返す。
+# 判定表を読めなければ何も出さずに 2 を返す。守られている行を除く `grep` が 2 以上で終われば 2 を返す(残る行が無いときの 1 では
+# 返さない)。行番号の後ろに空白を足す `sed` が 0 以外で終われば、その終了コードを返す。それ以外は 0 を返す。
 unguarded_cases_lib_sourcing_lines_of() {
-  local sourcing status
+  local sourcing status statuses
   sourcing="$(grep -nE '^[[:space:]]*(source|\.)[[:space:]].*cases-[A-Za-z0-9_-]*\.sh' "$1")"
   status=$?
   [ "$status" -ge 2 ] && return 2
@@ -71,15 +73,23 @@ unguarded_cases_lib_sourcing_lines_of() {
   printf '%s\n' "$sourcing" |
     grep -vE '^[0-9]+:[[:space:]]*(source|\.)[[:space:]][^;&|#]*\|\|[[:space:]]*exit[[:space:]]+([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[[:space:]]*$' |
     LC_ALL=C sed 's/:/: /'
-  return "${PIPESTATUS[2]}"
+  statuses=("${PIPESTATUS[@]}")
+  [ "${statuses[1]}" -ge 2 ] && return 2
+  return "${statuses[2]}"
 }
 
 # `<root>` の下の判定表ごとに、共有の lib を読む行がどれも読み込めなかったときに 0 以外で終えるかを
-# `report_no_picked_lines_per_file` で報告する。
+# `report_no_picked_lines_per_file` で報告する。判定表を一覧にできないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 report_tables_fail_when_cases_lib_unreadable() {
-  report_no_picked_lines_per_file unguarded_cases_lib_sourcing_lines_of "$(tables_of "$1")" 判定表 "$1" '' \
+  local root="$1" tables
+  if ! tables="$(tables_of "$root")"; then
+    printf 'NG   %s の下の判定表を一覧にできない\n' "$root"
+    cases_failed=1
+    return 0
+  fi
+  report_no_picked_lines_per_file unguarded_cases_lib_sourcing_lines_of "$tables" 判定表 "$root" '' \
     ' は共有の lib を読み込めなければ 0 以外で終える' ' に、共有の lib を読み込めなくても続ける行がある'
 }
 
@@ -239,6 +249,14 @@ fi
 colon_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込めなくても続ける行がある' \
   '       a-cases.sh:2: source "${here:-.}/cases-report.sh"' | paste -sd '/' -)"
 report "$colon_expected" "$colon_answer" "R5 守られていない行の中に : があっても、元の行の字を変えずに出す"
+
+listed_root="$work/half-listed"
+listed_answer="判定表か、一覧を出してから落ちる find を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=bare" "$listed_root" &&
+  find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  listed_answer="$(PATH="$find_prefix$PATH" && report_tables_fail_when_cases_lib_unreadable "$listed_root" 2>/dev/null | paste -sd '/' -)"
+fi
+report "NG   $listed_root の下の判定表を一覧にできない" "$listed_answer" "R6 判定表の一覧を出してから find が落ちれば、一覧に出た判定表を ok にも「見つからない」にもせず、根を付けた、一覧にできない行だけを出す"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 
