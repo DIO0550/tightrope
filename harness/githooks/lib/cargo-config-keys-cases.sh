@@ -23,7 +23,7 @@
 # C68・C71・C72 は `run_case` を通さずに `run_with_root` で走らせ、標準出力と標準エラーを両方とも数える
 # (`status_with_mention_count_of`)。C71 は、その関数が書き出す 3 つのファイルに、同じ木で検査が出す行と、その後ろに数える字の
 # 行を先に置いて呼ぶ(後から書くものより長いので、切り詰めずに頭から上書きしても数える字の行が残る)。C72 は、検査の
-# スクリプト(`script`)の代わりに、数える字を標準出力と標準エラーに 1 行ずつ出して 1 で終わる偽の検査を渡して呼ぶ。
+# スクリプト(`script`)の代わりに、数える字を標準出力に 1 行、標準エラーに 2 行出して 1 で終わる偽の検査を渡して呼ぶ。
 # E6 は、E2 が置く失敗する awk を PATH の先頭に足した環境で、`run_with_root` で呼ぶ。
 # 見出し「落とす形: 出す理由と、行の中身」の下の C67・C68・C69 は、拾った行を報告するときの出力の形(`cargo-config-keys.sh` の冒頭)を見る。
 # 同じ見出しの下の C71・C72 が見るのは出力の形ではなく、`status_with_mention_count_of` の数え方。C71 は前のケースの残した中身を
@@ -432,9 +432,10 @@ report '1 0' "$(status_with_mention_count_of "$tree" "$dummy_credential")" \
   'C71 前のケースが資格情報に見える字を標準出力・標準エラー・その 2 つをつないだファイルに残していても、C67 の木で走らせた数に入れない'
 
 credential_printing_script="$work/credential-printing-script.sh"
-printf 'echo %s\necho %s >&2\nexit 1\n' "$dummy_credential" "$dummy_credential" >"$credential_printing_script" || exit 1
-report '1 2' "$(script="$credential_printing_script" status_with_mention_count_of "$tree" "$dummy_credential")" \
-  'C72 資格情報に見える字を標準出力と標準エラーに 1 行ずつ出して 1 で終わる偽の検査なら、その 2 行を数える(終了コード 1 と、字を含む行の数 2)'
+printf 'echo %s\necho %s >&2\necho %s >&2\nexit 1\n' "$dummy_credential" "$dummy_credential" "$dummy_credential" \
+  >"$credential_printing_script" || exit 1
+report '1 3' "$(script="$credential_printing_script" status_with_mention_count_of "$tree" "$dummy_credential")" \
+  'C72 資格情報に見える字を標準出力に 1 行、標準エラーに 2 行出して 1 で終わる偽の検査なら、その 3 行を数える(終了コード 1 と、字を含む行の数 3)'
 
 place_tree || exit 1
 printf '[unstable]\n  min-publish-age = true\nmin-publish-age  = true\nmin-publish-age\n' >"$config_toml" || exit 1
