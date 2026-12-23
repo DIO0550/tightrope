@@ -103,7 +103,7 @@
 #   昇順に出すときと同じものを出す(V8。`listing_order_answer_of`)
 # - M1: `sorted_find_path_prefix_of` は、置き場の親が通常のファイルなら、標準出力へ何も出さずに 1 を返す
 # - M2: `sorted_find_path_prefix_of` が置いた偽の `find` は、本物の `find` が 0 以外で終わる無いパスを渡されても、`sort` の終了コードの
-#   0 で終わる
+#   0 で終わる。環境から `SHELLOPTS` を外したときと、`SHELLOPTS=pipefail` を受け継がせたときを並べる
 # - M3・M4: `sorted_find_path_prefix_of` は、`find`(M3)・`sort`(M4)だけが PATH に無ければ 1 を返す。どちらも揃った PATH で
 #   0 を返すことを対照に並べる(`sorted_find_answer_without`)
 # - X1・X2: `returning_function_entry_of` の綴りを環境に足して起こした bash で、その関数は、値を省けば 0(X1)、3 を渡せば 3(X2)を返す
@@ -813,8 +813,11 @@ real_find_ended=0
 find "$work/sorted-find-missing" >/dev/null 2>&1 || real_find_ended="0 以外"
 sorted_find_status=0
 env -u SHELLOPTS "$work/sorted-find/find" "$work/sorted-find-missing" >/dev/null 2>&1 || sorted_find_status=$?
-report '本物の find 0 以外・偽の find 0' "本物の find $real_find_ended・偽の find $sorted_find_status" \
-  "M2 sorted_find_path_prefix_of が置いた find は、無いパスを渡されて本物の find が落ちても、sort の終了コードの 0 で終わる"
+pipefail_sorted_find_status=0
+env SHELLOPTS=pipefail "$work/sorted-find/find" "$work/sorted-find-missing" >/dev/null 2>&1 || pipefail_sorted_find_status=$?
+report '本物の find 0 以外・偽の find 0・pipefail を受け継いだ偽の find 0' \
+  "本物の find $real_find_ended・偽の find $sorted_find_status・pipefail を受け継いだ偽の find $pipefail_sorted_find_status" \
+  "M2 sorted_find_path_prefix_of が置いた find は、無いパスを渡されて本物の find が落ちても、pipefail を受け継いでも、sort の終了コードの 0 で終わる"
 
 # `sorted_find_path_prefix_of` が走らせるか探すプログラムへのリンクだけを並べたディレクトリを PATH にして、
 # `sorted_find_path_prefix_of` を呼ぶ。すべて揃えたときと、渡した名前のリンクだけを外したときの終了コードを

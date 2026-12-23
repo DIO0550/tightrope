@@ -208,8 +208,8 @@ listed_then_failing_find_path_prefix_of() {
 }
 
 # 渡した引数のまま本物の `find` を走らせ、一覧を本物の `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。
-# 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。並べ替えはロケールによらずバイトで比べ、偽の `find` の終了コードは `sort` のもの。
-# 置けなければ 1 を返す。
+# 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。並べ替えはロケールによらずバイトで比べ、偽の `find` の終了コードは、
+# 環境の `SHELLOPTS` から `pipefail` を受け継いでも `sort` のもの。置けなければ 1 を返す。
 #
 # $1   偽の `find` を置くディレクトリ
 # $2.. `sort` に渡す引数(省けば行を昇順に並べる。`-z` なら、`find` に NUL 区切りで出させたとき(`-print0` など)だけ並べ替わる)
@@ -217,7 +217,7 @@ sorted_find_path_prefix_of() {
   local directory="$1" real_find real_sort
   real_find="$(type -P find)" || return 1
   real_sort="$(type -P sort)" || return 1
-  printf '%q "$@" | LC_ALL=C%s\n' "$real_find" "$(printf ' %q' "$real_sort" "${@:2}")" | place_program "$directory/find" || return 1
+  printf 'set +o pipefail\n%q "$@" | LC_ALL=C%s\n' "$real_find" "$(printf ' %q' "$real_sort" "${@:2}")" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
 
