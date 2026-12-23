@@ -110,7 +110,8 @@ lock を書き換えずに落ちる。
 
 落ちたら `resolve.sh` で lock に足りない依存だけを入れ、入れた lock をコミットする。`update --workspace` は、
 lock に既にある依存の版を上げない（lock に無いものだけを解決する）。`resolve.sh` はリポジトリの根へ移ってから
-走るので、根でないクレートは `--manifest-path` でその `Cargo.toml` を名指しする（`rust-checks.sh` の案内はそれを付けて出す）。
+走るので、根でないクレートは `--manifest-path` でその `Cargo.toml` を名指しする（`rust-checks.sh` の案内は
+それを付けて出す。リポジトリの根でないディレクトリでクレートを決められないときは、決められないことと、名指しする形を出す）。
 
 ```bash
 bash harness/deps/resolve.sh update --workspace

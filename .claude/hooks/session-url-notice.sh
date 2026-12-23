@@ -14,7 +14,7 @@
 #
 # 終了コード: 常に 0（セッションの開始を止める理由は無い）。
 
-# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「答えを返す形」。
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「答えを返す終わり方」。
 hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
