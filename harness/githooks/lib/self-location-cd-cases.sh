@@ -42,6 +42,7 @@
 #   そのままなら 1 行(R3)、`CDPATH= cd` を素の `cd` に書き戻すと 2 行(R4)になる。`comment-style-cases.sh` のケースは
 #   走らせないので、その成否には左右されない。置き場の行が無ければ 0 行になり、どちらも NG になる
 # - R5: 本物の根で `report_misended_self_location` を呼ぶ
+# - R6・R7: `range_samples` に無いパスを 1 つ足すと `範囲に無い`、一覧を出せない根なら `一覧を出せなかった` と答える(R2 の対照)
 # - 読み込まれる lib の表(`sourced_libs`): 並べたパスごとに、置き場の行を持ち、それを読み込む行が
 #   `harness`・`.claude`・`.github` の下のどれかの `*.sh` にある
 # - T1・T2: 読み込まれる lib の表の照合に、直接走らせる検査を渡すと読み込む行が無いと答え、置き場の行の無い lib を渡すと
@@ -287,6 +288,10 @@ real_root_range_of() {
 
 report "範囲にある" "$(real_root_range_of)" \
   "R2 本物の根で集めた .sh に、harness・.claude の hooks と skills・.github/scripts の下のスクリプトとこの判定表が入っている"
+report "範囲に無い" "$(range_samples+=(harness/missing.sh) && real_root_range_of)" \
+  "R6 R2 のパスに無い harness/missing.sh を足すと、範囲にあるとは答えない"
+report "一覧を出せなかった" "$(repo_root="$work/missing-root" && real_root_range_of 2>/dev/null)" \
+  "R7 無い根で集めれば、一覧を出せなかったと答える"
 
 # 写しのスクリプトを、無いパスを出す偽の `dirname` を PATH の先頭に置いて走らせ、`<終了コード>・<出力>` を出す。出力は標準出力と
 # 標準エラーの行を `|` でつないだもので、`cd` がその無いパスに失敗した行を除き、残らなければ `無し`。

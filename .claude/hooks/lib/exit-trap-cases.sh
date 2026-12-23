@@ -127,6 +127,8 @@
 # - S1: 本物の根で集めた `*.sh` の一覧に、判定表の `.github/scripts/red-commits-cases.sh` とテストのスクリプトの
 #   `.claude/hooks/session-url-notice-test.sh` が入っている
 # - S2: 同じ一覧に、ほかのスクリプトの `.github/scripts/check-red-commits.sh` と `harness/deps/resolve.sh` が入っている
+# - S3・S4: 同じ一覧に無いパスを混ぜると `範囲に無い`、一覧を出せない根なら `一覧を出せなかった` と答える(S1・S2 の対照)
+# - A1: `first_interrupt_answer_of` は、置き場の親が通常のファイルなら、走らせずに `置き場を作れなかった` と答える。SIGINT は送らない
 # - R1: 本物の根で `report_unguarded_exit_traps` を呼ぶ(`*.sh` ごとに 1 行)
 # - D1: 判定表・テストのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
 # - D2: ほかのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
@@ -970,6 +972,18 @@ report "範囲にある" "$(real_root_range_of .github/scripts/red-commits-cases
 
 report "範囲にある" "$(real_root_range_of .github/scripts/check-red-commits.sh harness/deps/resolve.sh)" \
   "S2 本物の根で集めた一覧に、ほかのスクリプトの check-red-commits.sh と resolve.sh が入っている"
+
+report "範囲に無い" "$(real_root_range_of .github/scripts/missing.sh harness/deps/resolve.sh)" \
+  "S3 本物の根で集めた一覧に、無い missing.sh と、在る resolve.sh の両方が入っているとは答えない"
+
+report "一覧を出せなかった" \
+  "$(repo_root="$work/missing-root" && real_root_range_of .github/scripts/check-red-commits.sh harness/deps/resolve.sh 2>/dev/null)" \
+  "S4 無い根で集めれば、一覧を出せなかったと答える"
+
+: >"$work/not-a-directory" || exit 1
+report "置き場を作れなかった" \
+  "$(first_interrupt_answer_of "$work/not-run.sh" "$work/not-a-directory/place" 2>/dev/null)" \
+  "A1 first_interrupt_answer_of は、置き場の親が通常のファイルなら、走らせずにそのことを答える"
 
 report_unguarded_exit_traps "$repo_root" R1
 

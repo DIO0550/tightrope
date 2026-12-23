@@ -206,6 +206,9 @@
 #   スクリプト(H9)を `interrupted_cleanup_answer_of` で走らせる(`cleanup_answer_of_lines`)と、残ったものを `数えられない` と答える。
 #   どちらのスクリプトも `rm` を呼ばず 0 で終わる。SIGINT は送られないので、この判定表が SIGINT を無視したまま起こされても飛ばさない
 # - H15: H8・H9 の対照。TMPDIR にファイルを 1 つ残して終わるだけのスクリプトを同じく走らせると、残ったものを 1 つと答える
+# - H16〜H18: `interrupted_cleanup_answer_of` は、置き場の親が通常のファイルなら(H16)・偽の `rm` の置き場が通常のファイルなら(H17)、
+#   スクリプトを走らせずにそのことを答え、スクリプトが偽の `rm` の記録を動かして読めなくすれば、片付けの rm を `数えられない` と答える
+#   (H18)。どれも SIGINT は送られない
 # - H10〜H14: `entry_count_at_depth_of` は、深さ 1 なら `.` で始まる名前・改行を含む名前・ディレクトリを指すシンボリックリンク自身も
 #   1 つずつ数え(H10)、深さ 2 で `-name diff` を渡せば、その深さの `diff` だけを、`.` で始まるディレクトリの下も含め、シンボリックリンクの
 #   先へは入らずに数える(H11)。空のディレクトリなら `0` を出して 0 で終わる(H12)。本物の一覧を出してから 2 で終わる偽の `find` の下
@@ -1622,6 +1625,17 @@ report '終了コード=0 残り=数えられない 片付けの rm=0' \
   "H9 interrupted_cleanup_answer_of は、スクリプトの後に TMPDIR が無ければ、残ったものを数えられないと答える"
 report '終了コード=0 残り=1 片付けの rm=0' "$(cleanup_answer_of_lines "$work/tmpdir-left" ': >"$TMPDIR/left"')" \
   "H15 interrupted_cleanup_answer_of は、スクリプトが TMPDIR にファイルを 1 つ残して終われば、残りを 1 と答える(H8・H9 の対照)"
+mkdir -p "$work/unplaceable" && : >"$work/unplaceable/file" && : >"$work/unplaceable/interrupting-rm-bin" || exit 1
+place_program "$work/unplaceable/marking.sh" <<<": >$(printf '%q' "$work/unplaceable/ran")" || exit 1
+report '置き場を作れなかった・走らない' \
+  "$(interrupted_cleanup_answer_of "$work/unplaceable/marking.sh" "$work/unplaceable/file/place" 2>/dev/null)・$([ -e "$work/unplaceable/ran" ] && echo 走った || echo 走らない)" \
+  "H16 interrupted_cleanup_answer_of は、置き場の親が通常のファイルなら、スクリプトを走らせずに置き場を作れなかったと答える"
+report '偽の rm を置けなかった・走らない' \
+  "$(interrupted_cleanup_answer_of "$work/unplaceable/marking.sh" "$work/unplaceable" 2>/dev/null)・$([ -e "$work/unplaceable/ran" ] && echo 走った || echo 走らない)" \
+  "H17 interrupted_cleanup_answer_of は、偽の rm を置く場所が通常のファイルなら、スクリプトを走らせずに偽の rm を置けなかったと答える"
+report '終了コード=0 残り=0 片付けの rm=数えられない' \
+  "$(cleanup_answer_of_lines "$work/log-moved" 'mv -- "$TMPDIR/../interrupted-rm.log" "$TMPDIR/../moved.log"')" \
+  "H18 interrupted_cleanup_answer_of は、スクリプトの後に偽の rm の記録を読めなければ、片付けの rm を数えられないと答える"
 
 counted="$work/counted"
 mkdir -p "$counted/tree/a" "$counted/tree/.b" "$counted/tree/c/deep" "$counted/empty" || exit 1
