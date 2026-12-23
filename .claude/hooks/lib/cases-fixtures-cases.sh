@@ -30,6 +30,7 @@
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
 # `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
 # `stderr_capturing_head_lines_of` と、
+# 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
 # 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
@@ -218,6 +219,13 @@
 #   置くと 1 を返し(Y22。同じ写す先への 1 回目は包みのあるツリーから置いて 0)、PATH の先頭に失敗する `tail`
 #   (`failing_program_path_prefix`)を足して、置いた偽の検出器に行を足せなくすると 1 を返す(Y23。Y22 の 1 回目と同じツリーの同じ包みを、
 #   別の写す先へ置く)
+# - U1〜U5: `failing_program_path_prefix_in` に、引数の数と引数を 1 行ずつ標準出力へ出し、標準入力を写して 5 で終わる `tool` を PATH の
+#   先頭に置いて渡す。置くディレクトリの後ろに `:` を付けた値を出して 0 で終わる(U1。一時ディレクトリの頭を除いて照らす)。綴り `b* c` を
+#   渡して置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる(U2)。
+#   綴りの `*` の位置に別の字が入る引数・綴りの前に空白でない字が付く引数・綴りの後ろに空白でない字が続く引数では落ちず、空文字列を
+#   含む引数と標準入力を `tool` に渡して 5 で終わる(U3)。綴りを渡さず、出す行を空にして置いた偽物は、引数が無くても標準出力へ何も
+#   出さずに 2 で終わる(U4)。PATH に同じ名前のプログラムが無ければ、何も置かず何も出さずに 1 を返す(U5)。U2〜U4 は
+#   `program_answer_of` で照らす
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -1703,5 +1711,46 @@ unadded_lines_status=0
 ) 2>/dev/null || unadded_lines_status=$?
 report 1 "$unadded_lines_status" \
   "Y23 place_wrapper_copy_over_argument_printing_fake_detector は、偽の検出器を置いた後に tail が失敗して行を足せなければ 1 を返す(Y22 の 1 回目が対照)"
+
+
+# 読めなかったと言って落ちる偽物を置く
+
+# 渡したプログラムを渡した引数で走らせ、`終了コード <終了コード>・標準出力 <標準出力>・標準エラー <標準エラー>` を、改行を `|` に直して出す。
+# 標準入力は呼んだ側のものをそのまま渡す。
+#
+# $1   走らせるプログラムのパス
+# $2.. プログラムに渡す引数
+program_answer_of() {
+  local stdout status stderr
+  stdout="$("$@" 2>"$work/program-answer.stderr"; status=$?; printf x; exit "$status")"
+  status=$?
+  stdout="${stdout%x}"
+  stderr="$(cat "$work/program-answer.stderr"; printf x)"
+  stderr="${stderr%x}"
+  printf '終了コード %s・標準出力 %s・標準エラー %s\n' "$status" "${stdout//$'\n'/|}" "${stderr//$'\n'/|}"
+}
+
+faked="$work/faked"
+place_program "$faked/real/tool" <<'SH' || exit 1
+printf '%s\n' "$#" "$@"
+cat
+exit 5
+SH
+
+spelled_prefix="$(PATH="$faked/real:$PATH" failing_program_path_prefix_in "$faked/spelled" 'x  $y' tool 'b* c')"
+report '終了コード 0・/spelled:' "終了コード $?・${spelled_prefix#"$faked"}" \
+  "U1 failing_program_path_prefix_in は、置くディレクトリの後ろに : を付けた値を出して 0 で終わる"
+report '終了コード 2・標準出力 x  $y|・標準エラー tool: cannot open|' \
+  "$(program_answer_of "$faked/spelled/tool" a 'b* c' </dev/null)" \
+  "U2 failing_program_path_prefix_in で置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる"
+report '終了コード 5・標準出力 6|bX|c|b*|cd|ab* c||入力|・標準エラー ' \
+  "$(program_answer_of "$faked/spelled/tool" bX c 'b*' cd 'ab* c' '' <<<入力)" \
+  "U3 failing_program_path_prefix_in で置いた偽物は、綴りの * を字として、前後を空白で区切って当て、含まなければ引数と標準入力をそのまま本物に渡してその終了コードで終わる"
+PATH="$faked/real:$PATH" failing_program_path_prefix_in "$faked/always" '' tool >/dev/null || exit 1
+report '終了コード 2・標準出力 ・標準エラー tool: cannot open|' "$(program_answer_of "$faked/always/tool" </dev/null)" \
+  "U4 failing_program_path_prefix_in に綴りを渡さず、出す行を空にすると、偽物は引数が無くても標準出力へ何も出さずに 2 で終わる"
+missing_tool_output="$(failing_program_path_prefix_in "$faked/missing" '' no-such-tool 2>&1)"
+report '終了コード 1・・無い' "終了コード $?・$missing_tool_output・$(entry_of "$faked/missing")" \
+  "U5 failing_program_path_prefix_in は、PATH に同じ名前のプログラムが無ければ、何も置かず何も出さずに 1 を返す"
 
 exit "$cases_failed"
