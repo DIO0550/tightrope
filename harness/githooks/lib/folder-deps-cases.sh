@@ -946,6 +946,20 @@ printf '\357\273\277// use std::fs;\nuse std::env::Args;\n' | place_file_under "
 run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'F50 1 行目の BOM の後ろの // の行の中身は、参照に数えない' run_with_root "$tree"
 
+place_tree_b || exit 1
+printf 'fn f() { std\t::fs::read(1); std\r::process::id(); }\nuse std::{\r\n\tenv::Args,\r\n\tnet::TcpStream,\r\n};\r\n' |
+  place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:1: std::process(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::net(許可表の行 domain/src/entity|domain::value_object)' \
+  'F51 パスの根と :: の間のタブと復帰、use の木の中のタブの字下げと CRLF の改行は、半角の空白と同じに読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'mod m {\n\t// use std::fs::File;\n\tuse std::env::Args;\n}\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'F52 タブで字下げした // の行の中身は、参照に数えない' run_with_root "$tree"
+
 # 場所
 
 place_tree_b || exit 1
