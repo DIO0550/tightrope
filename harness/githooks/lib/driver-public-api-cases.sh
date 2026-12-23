@@ -1934,6 +1934,33 @@ run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r2:1
   run_with_root "$tree"
 
 place_tree || exit 1
+printf 'pub fn a() {}\npub fn b() { x\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub fn a() { x\npub fn b() {}\npub fn g() -> std::fs::File { loop {} }\n' |
+  place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:2: 読めない形(閉じない括弧)"$'\n'"$r2:1: 読めない形(閉じない括弧)" \
+  'R414 前のファイルの波括弧の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の閉じない fn の本体(pub fn b() { x と pub fn a() { x。相手のファイルの同じ字句の位置には対のある { が来る)にそれぞれ 読めない形(閉じない括弧)を出し、本体が閉じないまま続くどちらのファイルの最後の行の -> std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct A(u8);\npub struct B(u8 x;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub struct A(u8 x;\npub struct B(u8);\npub fn g() -> std::fs::File { loop {} }\n' |
+  place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:2: 読めない形(閉じない括弧)"$'\n'"$r2:1: 読めない形(閉じない括弧)" \
+  'R416 前のファイルの丸括弧の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の閉じない tuple struct のフィールドの並び(pub struct B(u8 x; と pub struct A(u8 x;。相手のファイルの同じ字句の位置には対のある ( が来る)にそれぞれ 読めない形(閉じない括弧)を出し、並びが閉じないまま続くどちらのファイルの最後の行の -> std::fs::File も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[x] pub fn a() {}\n#[x y pub fn b() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf '#[x y pub fn a() {}\n#[x] pub fn b() {}\npub fn g() -> std::fs::File { loop {} }\n' |
+  place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:2: 読めない形(閉じない括弧)"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r2:1: 読めない形(閉じない括弧)"$'\n'"$r2:3: 読めない形(項目でない字句 )" \
+  'R417 前のファイルの角括弧の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の閉じない外側の属性(#[x y pub fn b() {} と #[x y pub fn a() {}。相手のファイルの同じ字句の位置には対のある [ が来る)にそれぞれ 読めない形(閉じない括弧)を出し、属性が閉じないまま続くどちらのファイルも最後の行には 読めない形(項目でない字句 )だけを出して、その行の -> std::fs::File は出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 printf 'pub fn f() -> ret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
   'R16 戻り値の型の位置のマクロ(-> ret! {})は {} を本体と読まず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
@@ -2497,6 +2524,15 @@ place_file_under "$infrastructure/src/driver" r2.rs <<<'pub const A: Option<u8 =
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 run_case deny "$r1:1: 読めない形(閉じない <)"$'\n'"$r2:1: 読めない形(閉じない <)" \
   'R73 前のファイルで 読めない形(閉じない <)を出したことを次のファイルへ持ち越さず、どちらのファイルの対の > が無い <(Option<u8 = None;)にも 読めない形(閉じない <)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const A: Option<u8> = None;\npub const B: Option<u8 = -1;\n' | place_case || exit 1
+printf 'pub const A: Option<u8 = -1;\npub const B: Option<u8> = None;\n' |
+  place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(閉じない <)"$'\n'"$r2:1: 読めない形(閉じない <)"$'\n'"$r2:2: u8" \
+  'R415 前のファイルの < の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の対の > が無い <(Option<u8 = -1;。相手のファイルの同じ字句の位置には対のある < が来る)にそれぞれ 読めない形(閉じない <)を出し、対のある <(Option<u8> = None;)の u8 はどちらのファイルでも出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
