@@ -5,7 +5,7 @@
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `verdict_by_permission_of` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
-# 判定の取り出し（`reporting_verdict_of`）の判定表。`report` の表は `report` だけを呼び、NG を出して
+# 判定の取り出し（`reporting_verdict_of` / `verdict_requiring_line_of`）の判定表。`report` の表は `report` だけを呼び、NG を出して
 # `cases_failed` を立てるか ok だけを出すかを確かめる。
 # 判定の読み取りの表は検出器を走らせず、表に書いた出力と終了コードを `decide` / `decide_by_permission` へ
 # 渡して返る判定を確かめる（`hook_verdict_by_permission` だけは、表に書いた出力と終了コードを返すフックの
@@ -18,7 +18,8 @@
 # 一覧を出せなければ `一覧を出せなかった`)。
 # 判定の取り出しの表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
 # （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
-# ok / broken）を確かめる。
+# ok / broken）を確かめる。`verdict_requiring_line_of` は表にせず、同じ偽の照合の出力を渡して、求める行があるときと
+# 無いときの綴りを確かめる。
 #
 # `all_in_category` は表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、
 # 成功を `yes`、失敗を `no` にして確かめる。
@@ -35,8 +36,11 @@
 #
 # ケースとして呼ぶ関数のうち `cases_failed` を立てうるものは、`reporting_verdict_of` でサブシェルに閉じて呼び
 # （`走った` の行だけは `ran_counted` が出力だけを見る）、そこでの `cases_failed` と出力の行を組にして判定を
-# 決める。`decide` / `normalize_miss` は判定を返すだけで `cases_failed` に触れないので、サブシェルを挟まず
-# 返った判定をそのまま `report` へ渡す。
+# 決める。求める行が出力にあるかも見るケースだけは、`reporting_output_of` の出力を `verdict_requiring_line_of` に渡す。
+# そのうち、判定表の一覧がパイプの容量を超える根（`place_tables_past_pipe_capacity`）を
+# `report_tables_exit_with_cases_failed` に渡すケースは、here-string の一時ファイルを `reporting_output_of` の間だけ
+# 書けなくして、判定表の一覧を読めない行を出して NG になることを見る。`decide` / `normalize_miss` は判定を返すだけで
+# `cases_failed` に触れないので、サブシェルを挟まず返った判定をそのまま `report` へ渡す。
 #
 # `report` 自身の表は `期待|ケース名|report に渡す期待|report に渡す判定` の 1 行 1 ケース。
 # 最後の文の照合の表は `期待|ケース名|置くもの` の 1 行 1 ケースで、置くものは
@@ -73,7 +77,7 @@
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
 # PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す・pipefail を外して呼ぶ・NUL を含む出力を `bash` 以外の
 # コマンドで出す）と、
-# 表を持たない `all_in_category` と `selected_line_count_of` のケースと、最後に本物のルートで呼ぶ照合。
+# 表を持たない `all_in_category` と `selected_line_count_of` と `verdict_requiring_line_of` のケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -200,6 +204,11 @@ report broken "$(reporting_verdict_of missing_reporting 2>/dev/null)" "呼ぶ関
 report ok "$(cases_failed=1; reporting_verdict_of reporting_line ok)" "呼ぶ前に cases_failed が立っていても、cases_failed に触れない照合が ok の行だけを出せば ok"
 
 report broken "$(with_unwritable_here_string reporting_verdict_of fake_reporting note manyok 0)" "here-string の一時ファイルを書けなくても、照合の行ではない行を含む出力を ok と読まず broken"
+
+ng_output="$(reporting_output_of fake_reporting NG 1)"
+report NG "$(verdict_requiring_line_of "$ng_output" 偽の照合のケース)" "求める行が出力にあれば、判定をそのまま返す"
+report NG・「出していない綴り」の行が無い "$(verdict_requiring_line_of "$ng_output" 出していない綴り)" "求める行が出力に無ければ、判定に行が無いことを続ける"
+report broken "$(verdict_requiring_line_of "$(reporting_output_of fake_reporting NG 0)" 偽の照合のケース)" "求める行が出力にあっても、cases_failed を立てていない NG の出力は NG と読まず broken"
 
 # 判定の読み取りの表に書いた出力を、検出器の標準出力にする。
 #
@@ -462,10 +471,12 @@ tables_sourcing_cases_report() {
 
 # `<root>` の下で `cases-report.sh` を source している判定表ごとに、最後の文が `exit "$cases_failed"` かを
 # 1 行で出す。1 本も見つからなければ、集め方が壊れているので NG にする。
+# 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 report_tables_exit_with_cases_failed() {
   local root="$1" tables table
+  local scanned=0
   tables="$(tables_sourcing_cases_report "$root")"
   if [ -z "$tables" ]; then
     printf 'NG   %s の下に cases-report.sh を source する判定表が見つからない\n' "$root"
@@ -473,8 +484,12 @@ report_tables_exit_with_cases_failed() {
     return 0
   fi
   while IFS= read -r table; do
+    scanned=$((scanned + 1))
     report_exits_with_cases_failed "$table" "${table#"$root"/}"
   done <<<"$tables"
+  [ "$scanned" -gt 0 ] && return 0
+  printf 'NG   %s の下の cases-report.sh を source する判定表の一覧を読めない\n' "$root"
+  cases_failed=1
 }
 
 # 最後の文の照合の表に書いた終わり方を、判定表の末尾の行にする。表に知らない終わり方なら 1 を返す。
@@ -571,6 +586,14 @@ NG|正しい判定表と exit 0 の判定表が並んでいれば NG|a-cases.sh=
 NG|exit 0 の判定表が正しい判定表より先に並んでいても NG|a-cases.sh=source:exit-0 lib/b-cases.sh=source:exit
 EXIT_CASES
 report_cases_ran EXIT_CASES "$cases_before"
+
+past_root="$work/past-capacity"
+past_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$past_root"; then
+  past_output="$(with_unwritable_here_string reporting_output_of report_tables_exit_with_cases_failed "$past_root")"
+  past_decision="$(verdict_requiring_line_of "$past_output" 'の下の cases-report.sh を source する判定表の一覧を読めない')"
+fi
+report NG "$past_decision" "判定表の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
 
 repo_root="$(cd "$lib_dir/../../.." && pwd)"
 report_tables_exit_with_cases_failed "$repo_root"
