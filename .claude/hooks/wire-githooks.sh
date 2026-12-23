@@ -11,9 +11,13 @@
 #
 # 受け継いだシェルの設定は lib/inherited-shell-settings.sh で戻してから向ける。その lib を読めない・戻せないときは、
 # 何もせずに 0 で終わる。
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「何もせずに終える終わり方」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 
 project_dir="${CLAUDE_PROJECT_DIR:-.}"
