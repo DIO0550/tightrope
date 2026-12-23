@@ -72,8 +72,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 走らせる判定表（`verification-agent-cases.sh` / `parent-session-edit-cases.sh`）で、拒否するはずの入力が通って `NG` になる
 （この 2 本は判定でフックの出力を jq で読むので jq が要り、層 2 でこの 2 本を飛ばす条件は `harness/githooks/pre-push`）。
 `inherited-shell-settings.sh` は、`verification-agent-cases.sh` / `parent-session-edit-cases.sh` と
-`hook-inherited-shell-settings-cases-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` と、それを走らせる `hook-test-stdin-cases-cases.sh` も `NG` になる。
-`hook-inherited-shell-settings-cases.sh` は、ファイルが無いと `NG` の行を出さずに 1 で終わる
+`hook-inherited-shell-settings-cases.sh`（この部品のファイルが無い・開けないときは、`NG` の行を出さずに 1 で終わる）/ `hook-inherited-shell-settings-cases-cases.sh` が `NG`、`pre-push-check-test.sh` / `post-merge-review-test.sh` が `FAIL` になり、`post-merge-review-test.sh` を走らせる `hook-test-stdin-cases.sh` と、それを走らせる `hook-test-stdin-cases-cases.sh` も `NG` になる
 （どれも jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`）。`post-edit-rust-test.sh` / `wire-githooks-test.sh` も `FAIL` に
 なる（`post-edit-rust-test.sh` は cargo と jq が要り、層 2 で飛ばす条件は `harness/githooks/pre-push`。`wire-githooks-test.sh` は git
 だけで走り、層 2 で飛ばさない）。`hook-unchanged-answers-cases.sh`（git だけで走る）と `hook-canary-test-cases.sh` も `NG` になる
