@@ -1412,6 +1412,67 @@ crates/domain/src/entity/r1.rs:6: 読めない参照の形(use の木)
 crates/domain/src/entity/r1.rs:9: std::process(許可表の行 domain/src/entity|domain::value_object)' \
   'S22 行頭が // の行が文字列かブロックコメントを閉じるとき、その中の use の木・最後の字句を次の行へ続けて読まない' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!(1 + _1::std::fs::read);
+m!(0x1e+_1::std::fs::read);
+m!(xe+_1::std::fs::read);
+fn f() -> &'static str { "1e, _1::std::fs::read" }
+m!(1e5::std::env::var);
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:5: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S23 _ で始まる語が指数部でなければ(1 + _1・0x1e+_1・xe+_1・1e, _1)、後ろの ::std をパスの続きの段と読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() { g("https://a"); use foo::{std, x}; foo::std::fs::read(); }
+use std::env::Args;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S24 文字列の中に // を持つ行でも、行の途中の use の木とパス(foo::std)は続けて読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '\n\n\n\n\n\n\n\nfn f() {} // use' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+printf '\n\n\n\n\n\n\nfn f() {} // use x as' | place_file_under "$tree" crates/domain/src/entity/r2.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:9: 読めない参照の形(use の木)
+crates/domain/src/entity/r2.rs:8: 読めない参照の形(use の木)' \
+  'S25 行末のコメントの use か as で終わるファイルは、その行を use の木として出す' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+use foo::{a,
+// 注
+std::fs::File,
+/// 注
+b};
+fn f() { foo::
+// 注
+std::fs::read(); }
+use std::env::Args;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:9: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S26 引用符も */ も持たない行頭の // の行を挟む use のグループとパスは、続けて読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() { std::mem::a::b::c::d::/**/e(); }
+fn g() { std::mem::a::b::c::d::e::/**/f(); }
+fn h() { std::fs::a::b::c::d::e::/**/f(); }
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(:: の後ろが識別子でないパス)
+crates/domain/src/entity/r1.rs:3: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'S27 照らすのに要る段数(深さ 2 のファイルで 6 段)より後ろの :: の後ろは見ず、上限までの同じ形と、上限で止めたパスの根の次の段は出す' \
+  run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/a/b/c/r1.rs <<'RS' || exit 1
+fn f() { self::super::super::super::super::super::policy::lean::a::b::c(); }
+fn g() { self::super::super::super::super::super::super::policy::lean(); }
+RS
+run_case deny 'crates/domain/src/entity/a/b/c/r1.rs:1: domain::policy(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/a/b/c/r1.rs:2: 読めない参照の形(根より上の super)' \
+  'S28 深いフォルダのファイルで super を重ねた式のパスも、根の次の段と根より上へ上がることまで読む' run_with_root "$tree"
+
 # 検査できない
 
 place_tree_b || exit 1
@@ -1752,6 +1813,22 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'M12 I/O を伴わない項目の下の名前は、I/O を伴う名前でも見ない(同じファイルの std::env::var だけを出す)' \
   run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!(use x as std::fs::File;);
+RS
+run_case miss '' 'M13 マクロの引数の中で、use の木の形をしていないのに ; まで読める use の後ろの参照は見ない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+#[cfg_attr(unix, /* ] */ path = "y.rs")] mod x;
+RS
+run_case miss '' 'M14 属性の中のコメントが ] を含むとき、その後ろの path = は見ない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'fn f() { let _ = std/**/::fs::read("x"); }' || exit 1
+run_case miss '' 'M15 パスの根と :: の間にコメントを挟んだパスは見ない' run_with_root "$tree"
 
 # 一覧の照合
 
