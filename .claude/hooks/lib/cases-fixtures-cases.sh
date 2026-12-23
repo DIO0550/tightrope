@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
+# `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、渡したディレクトリごとの `*.sh` を同じ根からのパスへ写す
+# `place_script_dir_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
 # `place_checked_lib_dir_copies` と、表の 1 列目が値と一致する行を数える `row_count_of` と、それで 2 つの表を照らす
 # `report_listed_once_cases` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、その行に続く詳細の行を
@@ -31,13 +32,15 @@
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
 # `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
 # `stderr_capturing_head_lines_of` と、
+# 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
+# `intercepting_program_path_prefix_in` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
-# 判定表。写す 2 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
+# 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
 # `reported_decision_of_case`・`detail_lines_of_case`・`details_of_case` は組んだ出力を直に渡し、出したものを照らす。
 # K7・K10・G21 は、パイプの容量を超える出力を here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡す。
-# Q2・Q3 は、パイプの容量を超える表を同じく渡す。
+# I3・I4 は、パイプの容量を超える表を同じく渡す。
 # `loop_heredoc_of` は一時ディレクトリに置いたスクリプトを渡し、出したものを照らす。
 #
 # ケース
@@ -83,13 +86,13 @@
 #   並べた出力を読めなければ、詳細を読まずに `出力を読めない` を出す(G21)
 # - G22: `detail_lines_of_case` は、対象のケースの報告の行に続く詳細の行だけを、先頭の中身が空の詳細を空行として、`; ` を含む詳細を
 #   そのまま、1 行ずつ出す。出したものの改行を `|` に直して照らす
-# - Q1・Q2: `row_count_of` は、1 列目が値と一致する行の数を、最後の行が一致しない表でも出して 0 を返し(Q1)、パイプの容量を超える表を
-#   here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡せば、何も出さずに 1 を返す(Q2。
+# - I2・I3: `row_count_of` は、1 列目が値と一致する行の数を、最後の行が一致しない表でも出して 0 を返し(I2)、パイプの容量を超える表を
+#   here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡せば、何も出さずに 1 を返す(I3。
 #   `row_count_result_of`)
-# - Q3: `report_listed_once_cases` に、拾ったものを載せた 1 行の表と、拾ったものを載せたパイプの容量を超える表を、Q2 と同じく一時
+# - I4: `report_listed_once_cases` に、拾ったものを載せた 1 行の表と、拾ったものを載せたパイプの容量を超える表を、I3 と同じく一時
 #   ファイルを書けなくして渡すと、1 行だけあると数えず、`表を読めない` と照らす。一時ファイルを書けない bash で 1 行の here-string も
 #   落ちる(bash 5.1 より前)なら、拾ったものを読めずにケースが走らないので飛ばす
-# - Q4: `report_listed_once_cases` に、拾ったものを 1 行ずつ載せた 2 つの表を渡すと、`2` と照らす
+# - I5: `report_listed_once_cases` に、拾ったものを 1 行ずつ載せた 2 つの表を渡すと、`2` と照らす
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -178,8 +181,10 @@
 #   10 秒で待ち合わせる)。標準エラーは、後から終わった組の分も組を渡した順に出し、標準出力へは何も出さない(J3)。最後に渡した組が
 #   先に 3 で終わっても、ほかの組を待って 0 を返す(J4)。親のディレクトリが無く `<ツリー>.out` を作れない組は、親を作らずに
 #   走らせず、その `<ツリー>.out` についてのリダイレクトの失敗が標準エラーに 1 行出て、対照の組は走らせて 0 を返す(J5)
-# - J6〜J9: 組の組み方が欠ける(J6)・組が無い(J7)・引数が無い(J8)・コマンドが見つからない(J9)なら、そのことを 1 行出して
-#   何も走らせずに 2 を返す(`refusal_of`)
+# - J6〜J9・J18: 組の組み方が欠ける(J6)・組が無い(J7)・引数が無い(J8)・コマンドが見つからない(J9)・先頭でも末尾でもない 2 組に、
+#   別の組を挟んで、名前に空白を含む同じツリーを渡す(J18)なら、そのことを 1 行出して何も走らせずに 2 を返す(`refusal_of`)
+# - J19: J18 の対照。一方の名前が他方の先頭と同じツリーと、名前に `?` を含み、パターンとして読めばほかの名前に当たるツリーは、
+#   違うツリーとして断らずに、すべての組を走らせて 0 を返す
 # - J10〜J12: 呼ぶ側が先に起こした子を待たない(J10)。すべての組が終わってから返る(J11)。呼ぶ側の標準入力を組に渡さない(J12)
 # - J13〜J16: 別の bash の中で呼ぶ。組は SIGINT を受ければ止まる(J13)。J14〜J16 は、この判定表が SIGINT を無視したまま
 #   起こされた(`is_started_ignoring_interrupts`)なら、補助の INT の trap が立たないので飛ばす。SIGINT を
@@ -230,6 +235,20 @@
 #   置くと 1 を返し(Y22。同じ写す先への 1 回目は包みのあるツリーから置いて 0)、PATH の先頭に失敗する `tail`
 #   (`failing_program_path_prefix`)を足して、置いた偽の検出器に行を足せなくすると 1 を返す(Y23。Y22 の 1 回目と同じツリーの同じ包みを、
 #   別の写す先へ置く)
+# - U1〜U5: `failing_program_path_prefix_in` に、引数の数と引数を 1 行ずつ標準出力へ出し、標準入力を写して 5 で終わる `tool` を PATH の
+#   先頭に置いて渡す。置くディレクトリの後ろに `:` を付けた値を出して 0 で終わる(U1。一時ディレクトリの頭を除いて照らす)。綴り `b* c` を
+#   渡して置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる(U2)。
+#   綴りの `*` の位置に別の字が入る引数・綴りの前に空白でない字が付く引数・綴りの後ろに空白でない字が続く引数では落ちず、空文字列を
+#   含む引数と標準入力を `tool` に渡して 5 で終わる(U3)。綴りを渡さず、出す行を空にして置いた偽物は、引数が無くても標準出力へ何も
+#   出さずに 2 で終わる(U4)。PATH に同じ名前のプログラムが無ければ、何も置かず何も出さずに 1 を返す(U5)。U2〜U4 は
+#   `program_answer_of` で照らす
+# - U6〜U8: `intercepting_program_path_prefix_in` に、U1〜U5 と同じ `tool` を PATH の先頭に置いて渡す。2 つ目の引数を出す行を渡して置いた偽物は、
+#   その行を受け取った引数で先に走らせてから、空文字列を含む引数と標準入力を `tool` に渡して 5 で終わる(U6。`program_answer_of` で照らす)。
+#   置くディレクトリのパスが通常のファイルなら(U7)、標準入力を読めなければ `pipefail` に依らず(U8。`pipefail` を下ろしたシェルから、
+#   ディレクトリを標準入力にして呼ぶ)、標準出力へ何も出さずに 1 を返す
+# - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
+#   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
+#   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -583,14 +602,14 @@ row_count_result_of() {
 
 counted_table="$(printf '%s\n' 'Q対象|a' 'Qほか|b' 'Q対象|c' 'Qほか|d')"
 report '2・終了コード 0' "$(row_count_result_of "$counted_table" Q対象)" \
-  "Q1 row_count_of は、最後の行が一致しない表でも、1 列目が一致する行の数を出して 0 を返す"
+  "I2 row_count_of は、最後の行が一致しない表でも、1 列目が一致する行の数を出して 0 を返す"
 past_capacity_table="$(printf '%s\n' 'Q対象|a' "$filler_past_pipe_capacity")"
 report '・終了コード 1' "$(with_unwritable_here_string row_count_result_of "$past_capacity_table" Q対象)" \
-  "Q2 row_count_of は、here-string の一時ファイルを書けず表を読めなければ、何も出さずに 1 を返す"
+  "I3 row_count_of は、here-string の一時ファイルを書けず表を読めなければ、何も出さずに 1 を返す"
 
 listed_once_premise=no
 here_string_readable_without_temp_files Q対象 && ! here_string_readable_without_temp_files "$past_capacity_table" && listed_once_premise=yes
-listed_once_label="Q3 report_listed_once_cases は、両方の表に載るものを、片方の表を読めないときに 1 行だけと数えず、表を読めないと照らす"
+listed_once_label="I4 report_listed_once_cases は、両方の表に載るものを、片方の表を読めないときに 1 行だけと数えず、表を読めないと照らす"
 if [ "$listed_once_premise" = yes ]; then
   listed_once_output="$(with_unwritable_here_string report_listed_once_cases Q対象 'Q対象|a' "$past_capacity_table" は一度だけ載る 表)"
   report 表を読めない "$(reported_decision_of_case "$listed_once_output" 'C:Q対象 は一度だけ載る')" "$listed_once_label"
@@ -601,7 +620,7 @@ fi
 
 listed_twice_output="$(report_listed_once_cases Q対象 "$(printf '%s\n' 'Qほか|a' 'Q対象|b')" 'Q対象|c' は一度だけ載る 表)"
 report 2 "$(reported_decision_of_case "$listed_twice_output" 'C:Q対象 は一度だけ載る')" \
-  "Q4 report_listed_once_cases は、両方の表に 1 行ずつ載るものを、1 行だけと数えず、2 と照らす"
+  "I5 report_listed_once_cases は、両方の表に 1 行ずつ載るものを、1 行だけと数えず、2 と照らす"
 
 
 # ループに読ませるヒアドキュメントの中身を読む
@@ -1314,14 +1333,15 @@ report 'status=0 対照=j5:対照 親の無い組=無い 親=無い 失敗の行
   "J5 run_in_parallel_per_tree は、<ツリー>.out を作れない組を親のディレクトリを作らずに走らせず、そのリダイレクトの失敗を標準エラーに 1 行出し、対照の組は走らせて 0 を返す"
 
 # `run_in_parallel_per_tree` を渡した引数で呼び、`status=<終了コード> 走った=<確かめるツリーの .out があるか>
-# 標準エラー=<標準エラーの行を | でつないだもの>` を出す。
+# 標準エラー=<標準エラーの行を | でつないだもの>` を出す。組を起こしてから断っても、起こされた組がすべて終わってから .out を見る
+# (組は書き込み先の 3 を継ぐので、`cat` はどの組も終わるまで返らない)。
 #
 # $1   確かめるツリー
 # $2.. `run_in_parallel_per_tree` に渡す引数
 refusal_of() {
   local tree="$1" status=0 ran=no
   shift
-  run_in_parallel_per_tree "$@" 2>"$parallel/refusal.stderr" || status=$?
+  run_in_parallel_per_tree "$@" 2>"$parallel/refusal.stderr" 3>&1 | cat || status=$?
   [ -e "$tree.out" ] && ran=yes
   printf 'status=%s 走った=%s 標準エラー=%s\n' "$status" "$ran" "$(lines_joined_of "$parallel/refusal.stderr")"
 }
@@ -1337,6 +1357,17 @@ report "status=2 走った=no 標準エラー=$pairs_refusal" "$(refusal_of "$pa
 report 'status=2 走った=no 標準エラー=run_in_parallel_per_tree: no-such-command-j9 を走らせられません' \
   "$(refusal_of "$parallel/j9" no-such-command-j9 "$parallel/j9" 組み方)" \
   "J9 run_in_parallel_per_tree は、コマンドが見つからなければ、そのことを 1 行出して何も走らせずに 2 を返す"
+report "status=2 走った=no 標準エラー=run_in_parallel_per_tree: ツリー $parallel/j18 x を 2 回渡しています" \
+  "$(refusal_of "$parallel/j18-before" print_tree_and_kind "$parallel/j18-before" 前 "$parallel/j18 x" 一つ目 \
+    "$parallel/j18-between" 間 "$parallel/j18 x" 二つ目 "$parallel/j18-after" 後)" \
+  "J18 run_in_parallel_per_tree は、同じツリーを 2 回渡せば、そのことを 1 行出して何も走らせずに 2 を返す"
+
+j19_status=0
+run_in_parallel_per_tree print_tree_and_kind "$parallel/j19 ab" 一つ目 "$parallel/j19" 二つ目 "$parallel/j19 a?" 三つ目 2>/dev/null ||
+  j19_status=$?
+j19_answer="$(lines_joined_of "$parallel/j19 ab.out")/$(lines_joined_of "$parallel/j19.out")/$(lines_joined_of "$parallel/j19 a?.out")"
+report 'status=0 j19 ab:一つ目/j19:二つ目/j19 a?:三つ目' "status=$j19_status $j19_answer" \
+  "J19 run_in_parallel_per_tree は、名前の先頭が同じツリー・パターンとして読めば当たるツリーを、違うツリーとして断らずに走らせる(/ 区切り)"
 
 # 呼ぶ側のシェルで 5 秒の sleep を起こしてから `run_in_parallel_per_tree` に 1 組を渡し、返った時点でその sleep が走っていれば
 # `待たない`、終わっていれば `待った` を出す。sleep は出し終えてから止める。
@@ -1773,5 +1804,80 @@ unadded_lines_status=0
 ) 2>/dev/null || unadded_lines_status=$?
 report 1 "$unadded_lines_status" \
   "Y23 place_wrapper_copy_over_argument_printing_fake_detector は、偽の検出器を置いた後に tail が失敗して行を足せなければ 1 を返す(Y22 の 1 回目が対照)"
+
+
+# 読めなかったと言って落ちる偽物を置く
+
+# 渡したプログラムを渡した引数で走らせ、`終了コード <終了コード>・標準出力 <標準出力>・標準エラー <標準エラー>` を、改行を `|` に直して出す。
+# 標準入力は呼んだ側のものをそのまま渡す。
+#
+# $1   走らせるプログラムのパス
+# $2.. プログラムに渡す引数
+program_answer_of() {
+  local stdout status stderr
+  stdout="$("$@" 2>"$work/program-answer.stderr"; status=$?; printf x; exit "$status")"
+  status=$?
+  stdout="${stdout%x}"
+  stderr="$(cat "$work/program-answer.stderr"; printf x)"
+  stderr="${stderr%x}"
+  printf '終了コード %s・標準出力 %s・標準エラー %s\n' "$status" "${stdout//$'\n'/|}" "${stderr//$'\n'/|}"
+}
+
+faked="$work/faked"
+place_program "$faked/real/tool" <<'SH' || exit 1
+printf '%s\n' "$#" "$@"
+cat
+exit 5
+SH
+
+spelled_prefix="$(PATH="$faked/real:$PATH" failing_program_path_prefix_in "$faked/spelled" 'x  $y' tool 'b* c')"
+report '終了コード 0・/spelled:' "終了コード $?・${spelled_prefix#"$faked"}" \
+  "U1 failing_program_path_prefix_in は、置くディレクトリの後ろに : を付けた値を出して 0 で終わる"
+report '終了コード 2・標準出力 x  $y|・標準エラー tool: cannot open|' \
+  "$(program_answer_of "$faked/spelled/tool" a 'b* c' </dev/null)" \
+  "U2 failing_program_path_prefix_in で置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる"
+report '終了コード 5・標準出力 6|bX|c|b*|cd|ab* c||入力|・標準エラー ' \
+  "$(program_answer_of "$faked/spelled/tool" bX c 'b*' cd 'ab* c' '' <<<入力)" \
+  "U3 failing_program_path_prefix_in で置いた偽物は、綴りの * を字として、前後を空白で区切って当て、含まなければ引数と標準入力をそのまま本物に渡してその終了コードで終わる"
+PATH="$faked/real:$PATH" failing_program_path_prefix_in "$faked/always" '' tool >/dev/null || exit 1
+report '終了コード 2・標準出力 ・標準エラー tool: cannot open|' "$(program_answer_of "$faked/always/tool" </dev/null)" \
+  "U4 failing_program_path_prefix_in に綴りを渡さず、出す行を空にすると、偽物は引数が無くても標準出力へ何も出さずに 2 で終わる"
+missing_tool_output="$(failing_program_path_prefix_in "$faked/missing" '' no-such-tool 2>&1)"
+report '終了コード 1・・無い' "終了コード $?・$missing_tool_output・$(entry_of "$faked/missing")" \
+  "U5 failing_program_path_prefix_in は、PATH に同じ名前のプログラムが無ければ、何も置かず何も出さずに 1 を返す"
+
+
+# 渡した行を先に走らせ、残りを本物へ渡す偽物を置く
+
+PATH="$faked/real:$PATH" intercepting_program_path_prefix_in "$faked/intercepting" tool <<<'printf "前 %s\n" "$2"' >/dev/null || exit 1
+report '終了コード 5・標準出力 前 a b|2||a b|入力|・標準エラー ' \
+  "$(program_answer_of "$faked/intercepting/tool" '' 'a b' <<<入力)" \
+  "U6 intercepting_program_path_prefix_in で置いた偽物は、渡した行を受け取った引数で先に走らせ、そこで終わらなければ、引数と標準入力をそのまま本物に渡してその終了コードで終わる"
+blocked_prefix="$(PATH="$faked/real:$PATH" intercepting_program_path_prefix_in "$faked/real/tool" tool <<<: 2>/dev/null)"
+report '終了コード 1・' "終了コード $?・$blocked_prefix" \
+  "U7 intercepting_program_path_prefix_in は、置くディレクトリのパスが通常のファイルで置けなければ、標準出力へ何も出さずに 1 を返す"
+unreadable_lines_prefix="$(set +o pipefail; PATH="$faked/real:$PATH" intercepting_program_path_prefix_in "$faked/unreadable-lines" tool <"$work" 2>/dev/null)"
+report '終了コード 1・' "終了コード $?・$unreadable_lines_prefix" \
+  "U8 intercepting_program_path_prefix_in は、標準入力を読めなければ、pipefail に依らず、標準出力へ何も出さずに 1 を返す"
+
+
+# 渡したディレクトリごとの *.sh を同じ根からのパスへ写す
+
+mkdir -p "$work/dirs/src/a" "$work/dirs/src/b/c" || exit 1
+printf 1 >"$work/dirs/src/a/one.sh" || exit 1
+printf 2 >"$work/dirs/src/a/two.sh" || exit 1
+printf 3 >"$work/dirs/src/b/c/three.sh" || exit 1
+place_script_dir_copies "$work/dirs/src" "$work/dirs/both" a b/c
+report '終了コード 0・通常のファイル:1・通常のファイル:2・通常のファイル:3' \
+  "終了コード $?・$(entry_of "$work/dirs/both/a/one.sh")・$(entry_of "$work/dirs/both/a/two.sh")・$(entry_of "$work/dirs/both/b/c/three.sh")" \
+  "Q1 place_script_dir_copies は、渡したディレクトリのすべての .sh を、元の根からと同じパスへ写して 0 で終わる"
+missing_dir_error="$(place_script_dir_copies "$work/dirs/src" "$work/dirs/missing" gone b/c 2>&1)"
+report '終了コード 1・/dirs/src/gone はディレクトリではありません・無い' \
+  "終了コード $?・${missing_dir_error#"$work"}・$(entry_of "$work/dirs/missing/b/c")" \
+  "Q2 place_script_dir_copies は、元の根の下に無いディレクトリがあれば、後ろに写せるディレクトリがあっても写さずにやめて、そのパスを標準エラーに出して 1 を返す"
+no_dirs_error="$(place_script_dir_copies "$work/dirs/src" "$work/dirs/none" 2>&1 >/dev/null)"
+report '終了コード 2・place_script_dir_copies: 写すディレクトリを 1 つ以上渡してください・無い' \
+  "終了コード $?・$no_dirs_error・$(entry_of "$work/dirs/none")" \
+  "Q3 place_script_dir_copies は、ディレクトリを 1 つも渡さなければ、そのことを標準エラーに出し、何も写さずに 2 を返す"
 
 exit "$cases_failed"

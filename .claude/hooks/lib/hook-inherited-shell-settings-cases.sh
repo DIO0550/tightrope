@@ -428,23 +428,31 @@ stdout_kind_of() {
 
 # U・UL・QU・FN・TM・B1・BF・FX・FH・QFN・QFX・QB1 の答え。ケースのディレクトリに、拒む・印や発火ログを置く・検査を走らせる状態(セッション u の
 # 実行中の印・implementation-flow の発火ログ・1 で終わる偽の検査)を受け継がずに置いてから、根のフックにふだんの入力を流し、
-# `終了コード <n>・標準出力 <空 / deny / ほか>・TMPDIR <変えない / 変えた>` を出す。
+# `終了コード <n>・標準出力 <空 / deny / ほか>・TMPDIR <変えない / 変えた>` を出す。フックを走らせる前か後の TMPDIR の中身を
+# 読めなければ、比べずに `TMPDIR の中身を読めなかった` を出す。
 #
 # $1   根
 # $2   フックのファイル名
 # $3   ケースのディレクトリ
 # $4.. 入力を流すときに環境に足す `<名前>=<値>`(無くてもよい)
 acting_answer_of() {
-  local root="$1" hook="$2" case_dir="$3" output status before tmp_answer=変えない
+  local root="$1" hook="$2" case_dir="$3" output status before after tmp_answer=変えない
   shift 3
   mkdir -p "$case_dir/tmp/tightrope-verification-agents-u" || return 1
   : >"$case_dir/tmp/tightrope-verification-agents-u/active.implementer.aaaaaa" || return 1
   write_flow_log "$case_dir" u
   place_check_project "$case_dir" 1 || return 1
-  before="$(tree_snapshot_of "$case_dir/tmp")"
+  before="$(tree_snapshot_of "$case_dir/tmp")" || {
+    echo "TMPDIR の中身を読めなかった"
+    return 0
+  }
   output="$(call_hook "$root" "$hook" "$case_dir" "$(ordinary_input_of "$hook" "$root" u)" "$@")"
   status=$?
-  [ "$(tree_snapshot_of "$case_dir/tmp")" = "$before" ] || tmp_answer=変えた
+  after="$(tree_snapshot_of "$case_dir/tmp")" || {
+    echo "TMPDIR の中身を読めなかった"
+    return 0
+  }
+  [ "$before" = "$after" ] || tmp_answer=変えた
   echo "終了コード $status・標準出力 $(stdout_kind_of "$output")・TMPDIR $tmp_answer"
 }
 

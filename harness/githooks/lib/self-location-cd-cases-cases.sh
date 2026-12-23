@@ -7,7 +7,7 @@
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
 # ケースごとに一時ディレクトリの下に根を 1 つ置き、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の
-# `place_script_copies`)を元と同じ相対パスで写す。写しの `comment-style-cases.sh` を表 `edited_tables`
+# `place_script_dir_copies`)を元と同じ相対パスで写す。写しの `comment-style-cases.sh` を表 `edited_tables`
 # (`ケース名|期待|sed の編集|ケースの文`)の 3 列目で書き換え、写しの `self-location-cd-cases.sh` を 1 回走らせる(標準エラーは捨てる)。
 # 期待は、写しの出力から番号で選んだ R3 と R4 の行の先頭の語(`ok` / `NG`)を、この順に空白でつないだもの。写しのほかのケースと
 # 終了コードは見ない。
@@ -29,10 +29,8 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 # $1 写しの根
 # $2 sed の編集
 place_copy() {
-  local root="$1" edit="$2" dir table=harness/githooks/lib/comment-style-cases.sh
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$root/$dir" || return 1
-  done
+  local root="$1" edit="$2" table=harness/githooks/lib/comment-style-cases.sh
+  place_script_dir_copies "$repo_root" "$root" harness/githooks/lib .claude/hooks/lib || return 1
   LC_ALL=C sed "$edit" "$repo_root/$table" >"$root/$table" || return 1
   ! cmp -s "$repo_root/$table" "$root/$table"
 }
@@ -72,15 +70,11 @@ verdicts_of_edited_copy() {
 }
 
 # 空の写しの根を作り、`run_in_parallel_per_tree` へ渡す `copies` に、その根と `verdicts_of_edited_copy` の 2 つ目の引数を足す。
-# 根が既にあるか、作れなければ、理由を `NG` の行で出して 1 を返す。
+# 根を作れなければ(既にあるときを含む)、理由を `NG` の行で出して 1 を返す。
 #
 # $1 ケースの番号(`$work` の下の根の名前)
 # $2 `verdicts_of_edited_copy` の 2 つ目の引数
 add_copy() {
-  if [ -e "$work/$1" ]; then
-    echo "NG   $1 の写しの根が既にある(ケースの番号が重なっている)"
-    return 1
-  fi
   mkdir "$work/$1" || { echo "NG   $1 の写しを置けなかった"; return 1; }
   copies+=("$work/$1" "$2")
 }

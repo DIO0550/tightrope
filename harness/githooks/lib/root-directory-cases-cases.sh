@@ -10,7 +10,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # ケースごとに一時ディレクトリの下に根を 1 つ置き、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の
-# `place_script_copies`)を元と同じ相対パスで写す。写しの `root-directory.sh` の末尾に、`with_root_as_cwd` を定義し直す 1 行
+# `place_script_dir_copies`)を元と同じ相対パスで写す。写しの `root-directory.sh` の末尾に、`with_root_as_cwd` を定義し直す 1 行
 # (1 つ目の引数が `missing` なら表 `redefined_functions` の 3 列目の文を走らせ、どの引数でも 1 を返す)を足し、写しの
 # `root-directory-cases.sh` を走らせる(標準エラーは捨てる)。
 # 3 列目の文 `return 0` は末尾の `return 1` より先に抜けるので、B3 の関数だけは 0 を返す。
@@ -50,10 +50,8 @@ missing_root_label='R1 存在しない根を渡すと、0 以外を返してコ�
 # $1 写しの根
 # $2 定義し直す `with_root_as_cwd` が、1 つ目の引数に `missing` を受けたときに走らせる文
 place_copy() {
-  local root="$1" statement="$2" dir
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$root/$dir" || return 1
-  done
+  local root="$1" statement="$2"
+  place_script_dir_copies "$repo_root" "$root" harness/githooks/lib .claude/hooks/lib || return 1
   printf 'with_root_as_cwd() { [ "$1" = missing ] && %s; return 1; }\n' "$statement" \
     >>"$root/harness/githooks/lib/root-directory.sh"
 }

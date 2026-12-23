@@ -26,7 +26,7 @@
 #   `allowed_dependencies` は空の 1 行として読むのでこれに当たらず、どの場所も許可表に行が無い場所として出す) /
 #   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find・xargs・awk)に失敗した /
 #   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)。
-#   Cargo.toml の見出しの名前とキーは、引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
+#   Cargo.toml は先頭の BOM を外し、見出しの名前とキーは引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
 # あるとみなして照らすので、そうみなせない workspace は検査しない。
 #
@@ -596,6 +596,8 @@ BEGIN {
 
 # Cargo.toml の行が依存の別名(`package =`)を書いているか。`[package]` の見出しには当たらない。
 rename_pattern='(^|[^A-Za-z0-9_-])["'"'"']?package["'"'"']?[[:space:]]*='
+# UTF-8 の BOM(U+FEFF)。cargo は Cargo.toml の先頭にあれば 1 つ外して読む。
+byte_order_mark=$'\357\273\277'
 # TOML の表の見出し(`[package]` / `[[bin]]` / `["lib"]`)。1 つ目の組が、空白と引用符を除く前の表の名前。
 section_pattern='^[[:space:]]*\[+([^]]*)\]+'
 # 見出しの名前から除く文字(空白と引用符)。
@@ -669,7 +671,10 @@ exit_if_name_unreadable() {
 # $2 crate のディレクトリ名
 exit_unless_named_after_directory() {
   local manifest="$1" crate_dir="$2" line section='' package_name='' lib_name='' lib_name_differs=no
+  local leading_mark="$byte_order_mark"
   while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"$leading_mark"}"
+    leading_mark=''
     if [[ "$line" =~ $section_pattern ]]; then
       section="${BASH_REMATCH[1]//$section_noise/}"
       continue
