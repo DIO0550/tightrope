@@ -109,15 +109,19 @@
 #   出さずに 2 で終わること(`exit=2 same=yes`)
 #
 # 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
-# VA は、X・P・I・E・Q の写しと引数が 3 つのとき黙って 2 で終わる写しの `red-commits.sh` の包みを、`cases-fixtures.sh` の
-# `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、そこで見分けない壊し方はその doc)。偽の検出器は
+# VA は、X・P・I・E・Q の写しと引数が 3 つのとき黙って 2 で終わる写しの包みを、`cases-fixtures.sh` の
+# `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、そこで見分けない壊し方はその doc)。1 行ごとに、
+# `red-commits.sh` の位置の包み(`VA<番号>`)と `check-red-commits.sh` の位置の包み(`VA<番号>-check`)を 1 件ずつ照らす。偽の検出器は
 # `argued_fake_lines` を標準エラーへ出し、2 か 4 で終わる。標準エラーの期待は、2 で終わるときは写しの組み方のとおりに書き換えた
 # もの、4 で終わるときは `argued_fake_lines` のまま。標準出力の期待には、引数の行の後に続く行は無い。
 #
+# 引数付きのケースをすべて走らせた後に、表 `copies_without_wrapper` を渡した `cases-fixtures.sh` の `report_argued_wrapper_cases` で
+# 照らす(何を照らすかと表の書式はその doc)。
+#
 # V と VA は、ほかに次の壊し方も見分けない。
 # - 偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包み(P の標準エラーと終了コードは V5・V6 が見る)
-# - `check-red-commits.sh` の位置でだけ壊した包み(この位置で見ているのは、引数無しで 2 で終わる経路の、X の標準エラー(V8)と標準出力
-#   (V14)・P の標準エラー(V2・V4)だけ)
+# - `check-red-commits.sh` の位置で、引数が無い経路でだけ壊した包み(この位置の引数が無い経路で見ているのは、2 で終わる経路の、X の
+#   標準エラー(V8)と標準出力(V14)・P の標準エラー(V2・V4)だけ)
 #
 # 写しの判定表の拾い方・確かめ方・使い方の欠けの要約(`pick_summary_of`・`check_summary_of`・`usage_missing_summary_of`)は、
 # 標準エラーをそれぞれ決まった 1 つのファイルに書き、ケースはそのファイルの行で標準エラーを照らす。後に走るケースの経路だけを
@@ -464,21 +468,34 @@ report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-pick-exit-2/.github/scripts/red-commits.sh")" \
   "V19 理由の行の前後に文字を付ける写しの red-commits.sh の包みは、偽の検出器が 2 で終わるとき、標準出力へ何も出さずに 2 で終わる"
 
+# VA が照らす標準エラーの期待を出す。どの行も改行で終える。期待を知らない書き方なら、そのことを 1 行出す。
+#
+# $1 標準エラーをどうするか(表 WRAPPERS_WITH_ARGUMENTS の列の `<包みの名前>` を、包みの名前に置き換えたもの)
+# $2 包みの名前(包みのファイル名から .sh を除いたもの)
+expected_argued_stderr_of() {
+  case "$1" in
+    そのまま流し) printf '%s' "$argued_fake_text" ;;
+    "$2: 決められない の 1 行に差し替え") printf '%s: 決められない\n' "$2" ;;
+    各行の前後に文字を付けて出し) rewritten_lines_of "$argued_fake_text" framed_pair_of ;;
+    *) printf '「%s」の期待が無い\n' "$1" ;;
+  esac
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r number copy fake_status expected_status stderr_change kind; do
   [ -n "$kind" ] || continue
-  case "$stderr_change" in
-    そのまま流し) expected_stderr="$argued_fake_text" ;;
-    'red-commits: 決められない の 1 行に差し替え') expected_stderr=$'red-commits: 決められない\n' ;;
-    各行の前後に文字を付けて出し) expected_stderr="$(rewritten_lines_of "$argued_fake_text" framed_pair_of)"$'\n' ;;
-    *) expected_stderr="「$stderr_change」の期待が無い"$'\n' ;;
-  esac
-  report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
-    "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$work/$copy" "$work/argued-$copy-exit-$fake_status" .github/scripts/red-commits.sh "$fake_status" \
-      '' "$expected_stderr" "${argued_fake_lines[@]}")" \
-    "VA$number ${kind}写しの red-commits.sh の包みは、引数があり偽の検出器が $fake_status で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準エラーを$stderr_change、$expected_status で終わる"
+  for wrapper_name in red-commits check-red-commits; do
+    case_number="$number"
+    [ "$wrapper_name" = red-commits ] || case_number="$number-check"
+    wrapper_stderr_change="${stderr_change//<包みの名前>/$wrapper_name}"
+    expected_stderr="$(expected_argued_stderr_of "$wrapper_stderr_change" "$wrapper_name")"$'\n'
+    report "標準出力 exit=$expected_status same=yes・標準エラー exit=$expected_status same=yes" \
+      "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$work/$copy" "$work/argued-$copy-$wrapper_name-exit-$fake_status" ".github/scripts/$wrapper_name.sh" "$fake_status" \
+        '' "$expected_stderr" "${argued_fake_lines[@]}")" \
+      "VA$case_number ${kind}写しの $wrapper_name.sh の包みは、引数があり偽の検出器が $fake_status で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準エラーを$wrapper_stderr_change、$expected_status で終わる"
+  done
 done <<'WRAPPERS_WITH_ARGUMENTS'
-1|replaced-reason|2|2|red-commits: 決められない の 1 行に差し替え|理由を差し替える
+1|replaced-reason|2|2|<包みの名前>: 決められない の 1 行に差し替え|理由を差し替える
 2|replaced-reason|4|4|そのまま流し|理由を差し替える
 3|framed-reason|2|2|各行の前後に文字を付けて出し|理由の行の前後に文字を付ける
 4|framed-reason|4|4|そのまま流し|理由の行の前後に文字を付ける
@@ -567,5 +584,14 @@ report no \
 report no \
   "$(reported_before_of 'ok   yes  後の*ケース'$'\n'"$earlier_report_line"$'\n''ok   yes  後の別のケース' 先のケース '後の*ケース')" \
   "OV10 reported_before_of は、後のケース名の * を字として読み、* に別の字が入る行が先のケースの行より後ろにあっても、後のケースの行が前にあれば no を出す"
+
+# 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
+copies_without_wrapper="$(cat <<'copies_without_wrapper'
+intact|写したまま走らせる
+silent-check|確かめ方を、包む先を走らせないスクリプトに差し替える
+sh-named-dirs|ディレクトリを足すだけで、検出器を包まない
+copies_without_wrapper
+)"
+report_argued_wrapper_cases "$work" "$copies_without_wrapper" || exit 1
 
 exit "$cases_failed"

@@ -62,6 +62,9 @@
 # 期待はどの行でも `argued_fake_lines` のままで、標準出力の期待で引数の行の後に `argued_fake_lines` が続くのは、S の偽の検出器が
 # 2 で終わるときだけ。
 #
+# 引数付きのケースをすべて走らせた後に、表 `copies_without_wrapper` を渡した `cases-fixtures.sh` の `report_argued_wrapper_cases` で
+# 照らす(何を照らすかと表の書式はその doc)。
+#
 # 表の外の RE1〜RE6 は、HS・SS が使う `reported_decision_of_case_exiting` を、写しの判定表を通さずに手で作った出力で照らす。次の行の
 # 終了コードが渡したものと同じなら判定だけを(RE1。判定が `broken` でなくても、その判定を出す RE4)、渡したものを頭と末尾に含む別の
 # 数(RE2)・次の行が無い(RE3。前のケースの行の次には渡した終了コードの行がある)・渡したものの後ろに `; ` と別の字が続く行(RE5)・
@@ -316,5 +319,14 @@ report 'broken(次の行が終了コード: 1 でない)' \
 report 'broken(次の行が終了コード: 1 でない)' \
   "$(reported_decision_of_case_exiting 1 "$broken_report_line"$'\n       \n       終了コード: 1' 対象のケース)" \
   "RE6 reported_decision_of_case_exiting は、次の行が字下げだけの行なら、その後ろに渡した終了コードの行があっても、判定の後ろに食い違いを付けて出す"
+
+# 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
+copies_without_wrapper="$(cat <<'copies_without_wrapper'
+intact|写したまま走らせる
+no-detector|検出器を消すだけで、包む相手が無い
+no-publish-age|検出器が読む publish-age.sh を消すだけで、検出器を包まない
+copies_without_wrapper
+)"
+report_argued_wrapper_cases "$work" "$copies_without_wrapper" || exit 1
 
 exit "$cases_failed"
