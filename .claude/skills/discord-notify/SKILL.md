@@ -15,5 +15,6 @@ printf '%s' "$CONTENT" | bash .claude/skills/discord-notify/send.sh
 
 - 行の境界で 1900 文字以下に割り、複数通になるときは頭に `(i/n)` を付ける
 - 1 通でも 2xx 以外が返れば、その番号を出して失敗する（`curl` が 204 を返したかの確認も不要）
+- 本文の JSON を `jq` で作れなければ（`jq` が無い・落ちる）、その 1 通から先を送らず、その番号を出して失敗する
 - `DISCORD_DRY_RUN=1` を付けると送らず、割った 1 通ごとの文字数だけ出す
 - 検査: `bash .claude/skills/discord-notify/send-test.sh`
