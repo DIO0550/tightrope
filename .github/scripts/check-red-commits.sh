@@ -15,8 +15,9 @@
 # 終了コード:
 #   0 = 通過(Red で落ちて先端で通った・Red の印のコミットが無い)
 #   1 = 失敗(Red が 2 つ以上ある・先端で落ちた・Red で落ちなかった)
-#   2 = 確かめられない(引数が 2 つでない・Red を拾えない・Red を数えられない・pre-push の結果を読めない・
-#       結果の分け方に無い値が出た・一時ディレクトリを作れない・既定のシェルオプションへ戻せない)
+#   2 = 確かめられない(引数が 2 つでない・消す git の環境変数の一覧を git から読めない・Red を拾えない・
+#       Red を数えられない・pre-push の結果を読めない・結果の分け方に無い値が出た・一時ディレクトリを作れない・
+#       既定のシェルオプションへ戻せない)
 #   127 = 読み込む `harness/githooks/lib/inherited-shell-state.sh` / `lib/usage.sh` を読み込めない
 #
 # Why(リポジトリの外に作業ツリーを作る): その場で Red を checkout すると、Red の木にはこのスクリプトが
@@ -26,10 +27,6 @@ scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exi
 command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
 reset_inherited_shell_state check-red-commits || exit 2
 set -uo pipefail
-
-# Why: 外から受け継いだ GIT_DIR などが残ると、カレントではなくそちらのリポジトリを読む。
-# linked worktree から push すると、pre-push とその子に GIT_DIR が渡る。
-unset $(git rev-parse --local-env-vars)
 
 . "$scripts_dir/lib/usage.sh" || exit 127
 
@@ -59,6 +56,12 @@ exit_with_result() {
   echo "Red のコミットの検査: 結果 $2"
   exit "$1"
 }
+
+# Why: 外から受け継いだ GIT_DIR などが残ると、カレントではなくそちらのリポジトリを読む。
+# linked worktree から push すると、pre-push とその子に GIT_DIR が渡る。
+repository_variables="$(git rev-parse --local-env-vars)" ||
+  exit_with_result 2 "確かめられない(消す git の環境変数の一覧を git から読めない)"
+unset $repository_variables
 
 # pre-push の終了コードと最後の行を、落ちた / 通った / 読めない に分ける。
 #
