@@ -46,7 +46,8 @@
 # - 行頭(字下げを除く)が `//` の行は読まない。文字列・ブロックコメントの中は読み分けずに参照として数える
 # - `use` の宣言(グループ・入れ子・`self`・`as` を展開する)と、式・型の中の `crate` / `self` / `super` /
 #   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでも、引用符に
-#   空白なしで続く語(次の項)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。`std::` の下は
+#   空白なしで続く語(次の項)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。
+#   式・型の中の根から読むパスは、途中の段が Rust のキーワードならその段までで終え、後ろの語は別に読む。`std::` の下は
 #   I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照だけを照らす。`std` の直下のマクロの呼び出し
 #   (`std::env!(…)`。`!` の次の字句が `(` / `[` / `{`)は、モジュールへの参照と読まない
 # - 引用符に空白なしで続く語は、引用符(`"` か `'`)か、`"` に続く `#`(raw 文字列の閉じ `"#` の綴り)のすぐ後ろの語と、
@@ -502,9 +503,12 @@ function invokes_std_root_macro(p, k) {
 }
 function report_expression_path(k,   p, ln, cut) {
   p = tok[k]; ln = tline[k]
-  for (; continues_path(k); k += 2) p = p "::" tok[k + 2]
+  for (; continues_path(k); k += 2) {
+    if (tok[k] in rust_keyword) break
+    p = p "::" tok[k + 2]
+  }
   if (invokes_std_root_macro(p, k)) return
-  cut = (tok[k + 1] == "::" && tok[k + 2] != "<")
+  cut = (tok[k + 1] == "::" && tok[k + 2] != "<" && !continues_path(k))
   if (cut) report_unreadable(ln, ":: の後ろが識別子でないパス")
   report_path_violations(p, 0, 0, ln)
 }
