@@ -108,7 +108,7 @@
 #   `exit=127 passed_through=yes` になること。終了コードが 2 でなければ標準エラーを素通しし、その終了コードで終わることを
 #   見る(`printf '%s\n'` で素通しを照らせることは `rewritten_stderr_summary_of` の doc が持つ)
 #
-# 表の外の V7〜V15 は、X・I・OS・P・N・B1 の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
+# 表の外の V7〜V15・V20 は、X・I・OS・P・N・B1 の写しの包みを、V3〜V6 と同じく偽の検出器(ここでは 2 で終わる)の上で直に走らせ、`cases-fixtures.sh` の
 # `stream_lines_summary_of` で照らす(照らす理由と見分けない壊し方はその doc)。
 # - V7 は、理由を差し替える写しの包みが、標準エラーを `lock-publish-age: 決められない` の 1 行だけにして 2 で終わること
 #   (`exit=2 same=yes`)
@@ -118,8 +118,8 @@
 #   出して(V12)、2 で終わること(`exit=2 same=yes`)
 # - V13・V14 は、理由の行の前後に文字を付ける写し(V13)・自分の理由の行だけを落とす写し(V14)の包みが、V4・V3 と同じ偽の検出器(2 で
 #   終わる)の上で、標準出力へ何も出さずに 2 で終わること(`exit=2 same=yes`)
-# - V15 は、崩れた版の行を足す写しの包みが、標準出力へ `malformed_denied_line` の 1 行だけを出して 2 で終わること
-#   (`exit=2 same=yes`)
+# - V15・V20 は、崩れた版の行を足す写しの包みが、標準出力へ `malformed_denied_line` の 1 行だけを出し(V15)、標準エラーを
+#   そのまま流して(V20)、2 で終わること(`exit=2 same=yes`)
 #
 # 表 WRAPPERS_WITH_ARGUMENTS(`番号|写しのディレクトリ|偽の検出器の終了コード|包みの終了コード|標準エラーをどうするか|写しの組み方`)の
 # VA は、X・N・P・I の写しの包みを、`cases-fixtures.sh` の `wrapper_with_arguments_summary_of` で引数付きで走らせて照らす(仕組みと、
@@ -127,9 +127,12 @@
 # 2 で終わるときは写しの組み方のとおりに書き換えたもの、4 で終わるときは `argued_fake_lines` のまま。標準出力の期待には、引数の行の
 # 後に続く行は無い。
 #
-# V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包みと、件数の行・崩れた版の行を足す写しの包みを
-# 引数のある経路や 2 以外の経路でだけ壊した形も見分けない(前者のうち N の標準エラーと終了コードは V5・V6 が見る)。崩れた版の行を
-# 足す写しの包みが標準エラーを変えることは、B1 も見分けない(標準出力に余計な行があれば、判定表は理由の行を照らさない)。
+# 表の外の V16〜V19 は、件数の行を足す写しの包み(V16・V17)と崩れた版の行を足す写しの包み(V18・V19)を、VA と同じ補助と偽の検出器で
+# 引数付きで走らせて照らす。標準出力の期待で引数の行の後に続くのは、偽の検出器が 2 で終わる V16 の `added_count_line` と V18 の
+# `malformed_denied_line` の 1 行だけで、4 で終わる V17・V19 では何も続かない。標準エラーの期待はどれも `argued_fake_lines` のまま。
+#
+# V と VA は、ほかに、偽の検出器が 2 以外で終わり引数が無い経路でだけ壊した包み(そのうち N の標準エラーと終了コードは、1 と 127 で
+# 終わる経路を V5・V6 が見る)と、偽の検出器が 2 と 4 以外で終わり引数がある経路でだけ壊した包みも見分けない。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -155,7 +158,7 @@ wrapper_capture_lines=(
 # `件数の行を足す` / `崩れた版の行を足す` の包みが使う。
 errors_passing_line='printf '"'"'%s'"'"' "$errors" >&2'
 
-# 偽の検出器(V3〜V15)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
+# 偽の検出器(V3〜V15・V20)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
 # 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
 # 頭が続く)を並べる。
 fake_detector_lines=(
@@ -168,7 +171,7 @@ fake_detector_lines=(
   '  lock-publish-age: 字下げ'
 )
 
-# 偽の検出器(VA)が標準エラーへ出す行と、それを 1 行ずつ改行で終えて並べたもの。
+# 偽の検出器(VA・V16〜V19)が標準エラーへ出す行と、それを 1 行ずつ改行で終えて並べたもの。
 argued_fake_lines=("$printf_format_line" "${fake_detector_lines[@]}")
 printf -v argued_fake_text '%s\n' "${argued_fake_lines[@]}"
 
@@ -671,6 +674,14 @@ report 'exit=2 same=yes' \
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-count-line-exit-2/.github/scripts/lock-publish-age.sh" "$added_count_line")" \
   "V12 件数の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ件数の行の 1 行だけを出して 2 で終わる"
+report '標準出力 exit=2 same=yes・標準エラー exit=2 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$count_line_tree" "$work/argued-count-line-exit-2" .github/scripts/lock-publish-age.sh 2 \
+    "$added_count_line"$'\n' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "V16 件数の行を足す写しの包みは、引数があり偽の検出器が 2 で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準出力の後ろに件数の行の 1 行だけを足し、標準エラーをそのまま流し、2 で終わる"
+report '標準出力 exit=4 same=yes・標準エラー exit=4 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$count_line_tree" "$work/argued-count-line-exit-4" .github/scripts/lock-publish-age.sh 4 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "V17 件数の行を足す写しの包みは、引数があり偽の検出器が 4 で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準出力に件数の行を足さず、標準エラーをそのまま流し、4 で終わる"
 
 malformed_line_target='G36 期間を経ていない版と index にファイルの無い crate の版を足せば、落とさずに exit 2 で、最後の件数の行を出さない'
 report 'broken(標準出力に余計な行)' "$(reported_decision_of_case "$malformed_line_output" "$malformed_line_target")" \
@@ -682,6 +693,17 @@ place_wrapper_copy_over_fake_detector moved_wrap_target_of "$malformed_line_tree
 report 'exit=2 same=yes' \
   "$(stream_lines_summary_of stdout "$work/fake-under-malformed-line-exit-2/.github/scripts/lock-publish-age.sh" "$malformed_denied_line")" \
   "V15 崩れた版の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準出力へ崩れた版の行の 1 行だけを出して 2 で終わる"
+report '標準出力 exit=2 same=yes・標準エラー exit=2 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$malformed_line_tree" "$work/argued-malformed-line-exit-2" .github/scripts/lock-publish-age.sh 2 \
+    "$malformed_denied_line"$'\n' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "V18 崩れた版の行を足す写しの包みは、引数があり偽の検出器が 2 で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準出力の後ろに崩れた版の行の 1 行だけを足し、標準エラーをそのまま流し、2 で終わる"
+report '標準出力 exit=4 same=yes・標準エラー exit=4 same=yes' \
+  "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$malformed_line_tree" "$work/argued-malformed-line-exit-4" .github/scripts/lock-publish-age.sh 4 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "V19 崩れた版の行を足す写しの包みは、引数があり偽の検出器が 4 で終わるとき、引数と偽の検出器の標準出力をそのまま渡し、標準出力に崩れた版の行を足さず、標準エラーをそのまま流し、4 で終わる"
+report 'exit=2 same=yes' \
+  "$(stream_lines_summary_of stderr "$work/fake-under-malformed-line-exit-2/.github/scripts/lock-publish-age.sh" "${fake_detector_lines[@]}")" \
+  "V20 崩れた版の行を足す写しの包みは、偽の検出器が 2 で終わるとき、標準エラーをそのまま流して 2 で終わる"
 
 # 組の綴りがコメントの行にだけ在り、呼び出しは組に無い綴りのファイル。
 spelling_only_in_comments="$work/spelling-only-in-comments.sh"

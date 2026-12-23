@@ -30,8 +30,8 @@
 # 置く `place_wrapper_copy_over_fake_detector` と、その偽の検出器のシェバンの次に行を足す
 # `place_wrapper_copy_over_fake_detector_with_added_lines` と、その偽の検出器を受け取った引数も標準出力へ出すものにする
 # `place_wrapper_copy_over_argument_printing_fake_detector` と、包みをその偽の検出器の上で引数付きで走らせて照らす
-# `wrapper_with_arguments_summary_of` と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す
-# `stderr_capturing_head_lines_of` と、
+# `wrapper_with_arguments_summary_of`(`wrapper_with_whole_stdout_summary_of` に、期待の標準出力の先頭の行を足して
+# 委ねる)と、包む先の標準エラーと終了コードを受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
 # `intercepting_program_path_prefix_in` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
@@ -235,6 +235,9 @@
 #   置くと 1 を返し(Y22。同じ写す先への 1 回目は包みのあるツリーから置いて 0)、PATH の先頭に失敗する `tail`
 #   (`failing_program_path_prefix`)を足して、置いた偽の検出器に行を足せなくすると 1 を返す(Y23。Y22 の 1 回目と同じツリーの同じ包みを、
 #   別の写す先へ置く)
+# - Y24・Y25: `wrapper_with_whole_stdout_summary_of` に、期待の標準出力の全体として空文字列を、期待の標準エラーに Y17 と同じ行を
+#   渡す。標準出力へ何も出さない包みは、どちらも `same=yes`(Y24)。偽の検出器の標準出力をそのまま漏らす包み(Y17 と同じ包み)は、
+#   標準出力だけが `same=no`(Y25)
 # - U1〜U5: `failing_program_path_prefix_in` に、引数の数と引数を 1 行ずつ標準出力へ出し、標準入力を写して 5 で終わる `tool` を PATH の
 #   先頭に置いて渡す。置くディレクトリの後ろに `:` を付けた値を出して 0 で終わる(U1。一時ディレクトリの頭を除いて照らす)。綴り `b* c` を
 #   渡して置いた偽物は、引数の並びに綴りを含めば、渡した行を字のまま標準出力へ、読めなかったことを標準エラーへ出して 2 で終わる(U2)。
@@ -1630,7 +1633,7 @@ place_moved_wrappers "$wrapping/moved-without-lib" .github/scripts/first.sh <<<'
 report 1 "$moved_without_lib_status" \
   "Y6 place_moved_wrappers は、検出器のディレクトリに lib/ が無ければ 1 を返す(Y5 が対照)"
 
-# 偽の検出器(Y7・Y8・Y10〜Y12・Y15・Y17〜Y21)が標準エラーへ出す行。末尾を空行にする。
+# 偽の検出器(Y7・Y8・Y10〜Y12・Y15・Y17〜Y21・Y24・Y25)が標準エラーへ出す行。末尾を空行にする。
 fake_detector_lines=(
   '偽の検出器: 決められない'
   '  字下げした行'
@@ -1770,6 +1773,17 @@ report '標準出力 exit=3 same=yes・標準エラー exit=3 same=yes' \
   "$(wrapper_with_arguments_summary_of moved_wrap_target_of "$wrapping/argument-echoing" "$wrapping/argued-argument-echoing" .github/scripts/wrapper.sh 3 \
     $'2\na b\n\n' "$argued_fake_text" "${argued_fake_lines[@]}")" \
   "Y21 wrapper_with_arguments_summary_of は、包みに a b と空文字列の 2 つの引数を渡す(包みが受け取った引数の数と引数を、引数の行の後に続けて出させて見る)"
+place_program "$wrapping/stdout-discarding/.github/scripts/wrapper.sh" <<'SH' || exit 1
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../wrapped/wrapper.sh" "$@" >/dev/null
+SH
+report '標準出力 exit=3 same=yes・標準エラー exit=3 same=yes' \
+  "$(wrapper_with_whole_stdout_summary_of moved_wrap_target_of "$wrapping/stdout-discarding" "$wrapping/argued-stdout-discarding" .github/scripts/wrapper.sh 3 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "Y24 wrapper_with_whole_stdout_summary_of は、期待の標準出力の全体に空文字列を渡すと、標準出力へ何も出さない包みを、その期待と同じとする"
+report '標準出力 exit=3 same=no・標準エラー exit=3 same=yes' \
+  "$(wrapper_with_whole_stdout_summary_of moved_wrap_target_of "$wrapping/passing" "$wrapping/argued-passing-leaked" .github/scripts/wrapper.sh 3 \
+    '' "$argued_fake_text" "${argued_fake_lines[@]}")" \
+  "Y25 wrapper_with_whole_stdout_summary_of は、期待の標準出力の全体に空文字列を渡すと、偽の検出器の標準出力を漏らす包みの標準出力を違うとする(Y24 が対照)"
 
 missing_program_status=0
 add_lines_after_shebang "$wrapping/added/absent.sh" <<<'足した行' 2>/dev/null || missing_program_status=$?

@@ -37,7 +37,7 @@
 # 写したツリーの検出器を改名するか兄弟のディレクトリへ移して包みを置くものと、改名した・移した検出器の位置(包みが走らせる位置)を
 # 出すもの、包みを別のツリーへ写して包みが走らせる位置に偽の検出器を置くものと、その偽の検出器のシェバンの次に行を足すものと、
 # その偽の検出器を受け取った引数も標準出力へ出すものにするものと、包みをその偽の検出器の上で引数付きで走らせて標準出力と
-# 標準エラーを照らすもの、
+# 標準エラーを照らすものと、そのとき渡す引数を偽の検出器が出す行を期待の標準出力の先頭に足して照らすもの、
 # 包む先の標準エラーと終了コードを受ける包みの前半の行を出すもの、
 # 字句で照らす判定表がフィクスチャに書いた `@<英字>@` を戻すもの、根の下の `*.sh` を並べるもの、前提が成り立たずに飛ばした
 # ケースの行を出すものと、判定表の出力が飛ばしうるケースの飛ばしの行を持つかを見るもの、テストのスクリプト(`*-test.sh`)の食い違ったケースの行を出すもの、
@@ -1096,7 +1096,8 @@ place_program_running() {
 # で直に走らせて照らす(包みが走らせる検出器を偽物にするときは、`place_wrapper_copy_over_fake_detector` で包みを別のツリーへ写し、
 # 包みが走らせる位置に偽物を置く)。
 # どちらの補助も渡したプログラムを引数無しで 1 つの終了コードの経路だけ走らせるので、引数のある経路でだけ壊した包みも、照らしていない
-# 終了コードでだけ壊した包みも見分けない。引数のある経路は `wrapper_with_arguments_summary_of` で照らす。
+# 終了コードでだけ壊した包みも見分けない。引数のある経路は、包む先の標準出力をそのまま渡す包みなら
+# `wrapper_with_arguments_summary_of` で、書き換える包みなら `wrapper_with_whole_stdout_summary_of` で照らす。
 #
 # $1   照らす出力の名前(`stdout` / `stderr`)
 # $2   走らせるプログラム
@@ -1213,13 +1214,18 @@ place_wrapper_copy_over_argument_printing_fake_detector() {
 # 受けた標準エラーを `printf '%s'` でなく書式文字列として出す包みを見分けられる。
 printf_format_line='書式の字 %d と \n を含む行'
 
-# 包みを `place_wrapper_copy_over_argument_printing_fake_detector` で偽の検出器の上へ写し、空白を含む引数と空文字列の 2 つを渡して
+# 引数付きで走らせて照らす補助が包みに渡す引数(空白を含むものと空文字列)と、`place_wrapper_copy_over_argument_printing_fake_detector`
+# の偽の検出器がそれを受けて標準出力へ出す、引数の数と引数を 1 行ずつ改行で終えて並べたもの。
+wrapper_arguments=('a b' '')
+printf -v wrapper_argument_text '%s\n' "${#wrapper_arguments[@]}" "${wrapper_arguments[@]}"
+
+# 包みを `place_wrapper_copy_over_argument_printing_fake_detector` で偽の検出器の上へ写し、`wrapper_arguments` を渡して
 # 走らせ、`標準出力 <答え>・標準エラー <答え>`(どちらも `stream_lines_summary_of` の答え)を出す。包みは、標準出力を照らすときと
 # 標準エラーを照らすときに 1 回ずつ、写す先のツリーの直下に `place_program_running` で置いた `run.sh` を通して走らせる。写せない
 # (包みを置いたツリーに包みが無いときを含む)・置けなければ、標準出力へ何も出さずに 1 を返す。
 #
-# 偽の検出器は、受け取った引数の数と引数を 1 行ずつ標準出力へ、渡した行を標準エラーへ出し、渡した終了コードで終わる。期待の標準出力の
-# 先頭の引数の数と引数の行はこの補助が組むので、呼ぶ側が渡すのはその後に続く分だけ。
+# 偽の検出器は、`wrapper_argument_text` を標準出力へ、渡した行を標準エラーへ出し、渡した終了コードで終わる。偽の検出器の標準出力を
+# そのまま渡す包みは、期待の標準出力の先頭の引数の数と引数の行を組む `wrapper_with_arguments_summary_of` で照らす。
 #
 # 見分けるのは、渡した終了コードと引数 2 つの組での壊れ方だけで、照らしていない終了コード・引数の数でだけ壊した包みは見分けない。
 # 呼ぶ側の表の行が指す写しを取り違えて別の包みを照らしても、その包みの約束が同じ組で同じなら見分けない。
@@ -1229,20 +1235,27 @@ printf_format_line='書式の字 %d と \n を含む行'
 # $3   写す先のツリー
 # $4   包みの根からのパス
 # $5   偽の検出器の終了コード
-# $6   期待の標準出力のうち、引数の行の後に続く分(どの行も、最後の行と空行も改行で終える。続く行が無ければ空文字列)
-# $7   期待の標準エラー(書き方は $6 と同じ)
+# $6   期待の標準出力の全体(どの行も、最後の行と空行も改行で終える。行が無ければ空文字列)
+# $7   期待の標準エラーの全体(書き方は $6 と同じ)
 # $8.. 偽の検出器が標準エラーへ出す行
-wrapper_with_arguments_summary_of() {
-  local target_of="$1" from="$2" to="$3" wrapper="$4" status="$5" following_stdout="$6" expected_stderr="$7"
-  local wrapper_arguments=('a b' '') expected_stdout
+wrapper_with_whole_stdout_summary_of() {
+  local target_of="$1" from="$2" to="$3" wrapper="$4" status="$5" expected_stdout="$6" expected_stderr="$7"
   shift 7
   place_wrapper_copy_over_argument_printing_fake_detector "$target_of" "$from" "$to" "$wrapper" "$status" "$@" || return 1
   place_program_running "$to/run.sh" "$to/$wrapper" "${wrapper_arguments[@]}" || return 1
-  printf -v expected_stdout '%s\n' "${#wrapper_arguments[@]}" "${wrapper_arguments[@]}"
-  expected_stdout+="$following_stdout"
   printf '標準出力 %s・標準エラー %s\n' \
-    "$(stream_lines_summary_of stdout "$to/run.sh" "${expected_stdout%$'\n'}")" \
+    "$(stream_lines_summary_of stdout "$to/run.sh" ${expected_stdout:+"${expected_stdout%$'\n'}"})" \
     "$(stream_lines_summary_of stderr "$to/run.sh" ${expected_stderr:+"${expected_stderr%$'\n'}"})"
+}
+
+# 期待の標準出力の先頭に `wrapper_argument_text` を足して `wrapper_with_whole_stdout_summary_of` を呼ぶ。出すもの・終了コードと、
+# 仕組みと、見分けない壊し方はその doc。
+#
+# $1〜$5 `wrapper_with_whole_stdout_summary_of` の $1〜$5
+# $6     期待の標準出力のうち、引数の行の後に続く分(書き方は `wrapper_with_whole_stdout_summary_of` の $6 と同じ)
+# $7..   `wrapper_with_whole_stdout_summary_of` の $7 から後ろ
+wrapper_with_arguments_summary_of() {
+  wrapper_with_whole_stdout_summary_of "${@:1:5}" "$wrapper_argument_text$6" "${@:7}"
 }
 
 # 包みの中身の前半の 4 行を出す。4 行は、包む先を受け取った引数のまま走らせ、その標準出力はそのまま流し、標準エラーを `errors` に、
