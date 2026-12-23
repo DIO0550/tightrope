@@ -15,8 +15,12 @@
 #   写しに同じ名前がある限り前に `x` を足した名前)を置き、写しの表の最後の行の照らすディレクトリに、`*.sh` を 1 つも持たない空の
 #   ディレクトリ `harness/no-scripts` を足して置く
 # - missing: 写しの表の最後の行の照らすディレクトリに、置かないディレクトリ `harness/missing-dir` を足す
-# 答えは `終了コード <終了コード>・NG の行 <標準出力の NG で始まる行の数>`。missing の形には、無いディレクトリの名前
+# P・D・M の答えは `終了コード <終了コード>・NG の行 <標準出力の NG で始まる行の数>`。missing の形には、無いディレクトリの名前
 # (`harness/missing-dir`)が標準エラーに出たかを `・理由あり` / `・理由なし` で足す。
+#
+# S のケースは写しを使わない。標準出力に 1 行、標準エラーに違う行を 2 行出して 3 で終わる手作りの判定表を根に置き、標準エラーを残す
+# ファイル(`<根>.stderr`)と終了コードを残すファイル(`<根>.status`)に、後から書かれる中身の全体より長い行を先に残してから、P・D・M と
+# 同じ `output_of_copied_table` で 1 回走らせ、走らせた後の 2 つのファイルの中身と、標準出力に出たものの、それぞれの全体を照らす。
 #
 # ケース
 # - P1・P2・P3: plain の根で、check-roots-cases.sh・root-spellings-cases.sh・test-placement-cases.sh が 0 で終わり NG の行を
@@ -27,6 +31,9 @@
 #   標準エラーに出す
 # - F1: 作業ツリーの表の照らすディレクトリに、sh-dir の `.sh` で終わるディレクトリを置く `.github/scripts` がある
 # - F2: sh-dir の写しの表の照らすディレクトリに `harness/no-scripts` がある
+# - S1: 標準エラーを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表が標準エラーに出した 2 行だけ
+# - S2: 終了コードを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表の終了コードだけ
+# - S3: 判定表を走らせて標準出力に出るのは、その判定表が標準出力に出した行だけ
 #
 # 使い方: bash harness/githooks/lib/checked-lib-dir-copies-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。cargo と jq を使う(`root-spellings-cases.sh` が使う)。
@@ -178,5 +185,23 @@ while IFS='|' read -r case_id form table missing_dir expected statement; do
   report "$expected" "$(answer_of "$work/$case_id" ${missing_dir:+"$missing_dir"})" "$case_id $statement"
 done <<<"$copy_cases"
 report_cases_ran copy_cases "$cases_before"
+
+
+# 標準出力に出すものと、標準エラー・終了コードを残すファイル
+
+leftover_root="$work/leftover"
+own_stdout_line='走らせた判定表が標準出力に出した行'
+own_stderr_lines=('走らせた判定表が標準エラーに出した 1 行目' '走らせた判定表が標準エラーに出した 2 行目')
+place_program "$leftover_root/harness/githooks/lib/three-lines-cases.sh" <<SH || exit 1
+printf '%s\n' $(printf '%q' "$own_stdout_line")
+printf '%s\n' $(printf '%q ' "${own_stderr_lines[@]}") >&2
+exit 3
+SH
+printf '%s\n' "前に走らせた判定表が残した、走らせた判定表が出す行の全体より長い行: ${own_stderr_lines[*]}" |
+  tee "$leftover_root.stderr" >"$leftover_root.status" || exit 1
+own_stdout="$(output_of_copied_table "$leftover_root" three-lines-cases | paste -sd '|' -)"
+report "$(printf '%s\n' "${own_stderr_lines[@]}" | paste -sd '|' -)" "$(paste -sd '|' - <"$leftover_root.stderr")" "S1 標準エラーを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表が標準エラーに出した 2 行だけ"
+report 3 "$(paste -sd '|' - <"$leftover_root.status")" "S2 終了コードを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表の終了コードだけ"
+report "$own_stdout_line" "$own_stdout" "S3 判定表を走らせて標準出力に出るのは、その判定表が標準出力に出した行だけ"
 
 exit "$cases_failed"
