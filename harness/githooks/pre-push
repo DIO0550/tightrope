@@ -151,6 +151,10 @@ run_check "検査に渡す根の判定表" bash harness/githooks/lib/check-roots
 # git と bash だけで走るので飛ばさない。
 run_check "pre-push のシェルオプションの判定表" bash harness/githooks/lib/pre-push-shell-options-cases.sh
 
+# 道具が無ければ後ろの検査を飛ばす区間に、その道具の要る検査だけが入っているかの判定表
+# (harness/githooks/lib/pre-push-required-tools-cases.sh)。道具は偽物を置くので、道具が無くても飛ばさない。
+run_check "pre-push が道具の無いときに飛ばす検査の判定表" bash harness/githooks/lib/pre-push-required-tools-cases.sh
+
 # 検査が根をカレントディレクトリにしてコマンドを走らせる関数(harness/githooks/lib/root-directory.sh)の判定表。bash だけで
 # 走るので飛ばさない(根の綴りの判定表は cargo と jq が要るので、それらが無ければ飛ばす区間にある)。
 run_check "根をカレントにしてコマンドを走らせる関数の判定表" bash harness/githooks/lib/root-directory-cases.sh
