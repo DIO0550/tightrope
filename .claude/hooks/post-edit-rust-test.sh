@@ -174,7 +174,7 @@ lock_reason=""
 [ ! -e "${lockless}/Cargo.lock" ] || lock_reason="Cargo.lock が作られた"
 report "Cargo.lock の無いクレートで、Cargo.lock を作らない" "$lock_reason"
 
-# --- 受け継いだ BASH_ENV・関数・errexit ---
+# --- 受け継いだ BASH_ENV・関数・FUNCNEST・errexit ---
 # 子の bash を終える BASH_ENV は、`$0` がフック自身のときだけ何もしない。
 child_exit_bash_env="${workspace}/bash-env/child-exit"
 child_fail_bash_env="${workspace}/bash-env/child-fail"
@@ -196,8 +196,15 @@ expect_result "0 を返す関数 jq を受け継いでも、clippy の警告が�
 expect_result "0 を返す関数 bash を受け継いでも、clippy の警告があれば 2 で終わる" \
   2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_bash%%=() { return 0; }'
 
-expect_result "1 を返す関数 cd を受け継いだフックは、clippy の警告があっても診断を返さずに 0 で終わる" \
-  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_cd%%=() { return 1; }'
+for function_name in cd dirname pwd command; do
+  for value in 0 1; do
+    expect_result "${value} を返す関数 ${function_name} を受け継いでも、clippy の警告があれば 2 で終わる" \
+      2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "BASH_FUNC_${function_name}%%=() { return ${value}; }"
+  done
+done
+
+expect_result "素通しする関数 command と FUNCNEST=1 を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" 'BASH_FUNC_command%%=() { builtin command "$@"; }' FUNCNEST=1
 
 expect_result "errexit を受け継いでも、JSON でない入力では何も走らせず 0 で終わる" \
   0 "" "" 'not json' SHELLOPTS=errexit
@@ -228,6 +235,17 @@ plain_output="$(env 'BASH_FUNC_bash%%=() { return 0; }' bash -c 'bash -c "echo x
 plain_reason=""
 [ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
 report "対照: 0 を返す関数 bash を受け継いだ素の bash では、bash -c 'echo x' が何も出さない" "$plain_reason"
+
+# --- 相対パスで呼ばれたフック ---
+# 根をカレントにして `.claude/hooks/post-edit-rust.sh` で呼ぶ。`CDPATH` のディレクトリには、フックの置き場と、そこから辿る
+# `harness/githooks/lib` を、根からと同じ相対パスで置く。
+cdpath_root="${workspace}/cdpath"
+mkdir -p "${cdpath_root}/.claude/hooks" "${cdpath_root}/harness/githooks/lib"
+cd -- "$here/../.."
+
+hook=.claude/hooks/post-edit-rust.sh expect_result \
+  "相対パスで呼ばれ、同じ相対パスのディレクトリを持つ CDPATH を受け継いでも、clippy の警告があれば 2 で終わる" \
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" CDPATH="$cdpath_root"
 
 # --- lib/inherited-shell-settings.sh を読めない・戻せないフックの写し ---
 # lib を置かないフックの写しと、既定の set -o を尋ねる bash を起こせない lib(`place_unstartable_empty_env_bash_copy`)を置いた

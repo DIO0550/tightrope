@@ -15,7 +15,7 @@
 #
 # 終了コード: `echo hook-canary` なら 2（stderr を Claude に返す）。それ以外は 0。
 
-# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「答えを返す形」。
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「答えを返す終わり方」。
 hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
 POSIXLY_CORRECT=1
 unset -f command || :
