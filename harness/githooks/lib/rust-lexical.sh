@@ -30,13 +30,15 @@
 #   この検査の「見ない形」)。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す。1 行目を
 #   `has_shebang_spelling` で照らし、shebang を読めない参照の形として落とす
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
-#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。型引数の名前と読まない語にも使い、一覧から漏れた語は
-#   `型引数 <語>` を出して落とす側へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`(項目の前の
-#   属性を飛ばす・型引数の名前の位置の `#` を属性の始まりと見分けて、読めない形を出さない)。`rust-tokens.sh` の
-#   `opens_macro_call` を通って `rust_keyword` を読む(型の位置のマクロか。
-#   一覧から漏れた語の `!(…)`(配列の長さの `[u8; if !(A) { 1 } else { 0 }]`)を型の位置のマクロと出して括弧の中の名前を
-#   照らさず、照らす範囲の終わりの前の漏れた語の `! {`(`-> &'static mut ! { … }`。stable の rustc は受け付けない)では範囲を
-#   後ろの項目まで延ばす。どちらも出す行は残り、落とす側へ倒れる)
+#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。漏れた語の後ろに `!` と開き括弧が続けば、型の位置のマクロと出して
+#   括弧の中の名前を照らさず、出す行は残り、落とす側へ倒れる。一覧から `if` が漏れたとすれば、配列の長さの
+#   `-> [u8; if !(A) { 1 } else { 0 }]` は `A` を出さずに型の位置のマクロを出す。型引数の名前と読まない語にも使い、一覧から
+#   漏れた語は `型引数 <語>` を出して落とす側へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`(項目の
+#   前の属性を飛ばす・型引数の名前の位置の `#` を属性の始まりと見分けて、読めない形を出さない)。`rust-tokens.sh` の
+#   `opens_macro_call` を通って `rust_keyword` を読む(使い道は `rust-tokens.sh` の冒頭の使う側の一覧の driver-public-api.sh の
+#   項。一覧から漏れた語の `!` の後ろの括弧をマクロの呼び出しの括弧と読み、出す行は残り、落とす側へ倒れる。一覧から `mut` が
+#   漏れたとすれば、`-> &'static mut ! { … }`(stable の rustc は受け付けない)は `{ … }` を飛ばして照らす範囲を後ろの項目まで
+#   延ばし、`-> impl m::mut!(…)` は `impl m::mut` で照らさずに型の位置のマクロと出して括弧の中の名前を照らさない)
 # - pair-brackets-check.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばず、
 #   `show_pair_brackets_check_violations` を呼ぶ検査が渡した awk が読む。検査ごとの倒れ方は次のとおり
 #   - chained-conditions.sh: 自分では一覧を読まず、`rust-tokens.sh` の `is_callable_name` と `opens_macro_call` を通って

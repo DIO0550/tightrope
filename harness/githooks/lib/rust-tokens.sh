@@ -14,10 +14,12 @@
 # - `is_callable_name(k)`: 字句の列の k の字句が、呼べる名前(識別子のうち `rust-lexical.sh` の `rust_keyword` に無い語。`Self`
 #   と生の識別子を含む。直前の字句が `$` の識別子(マクロのメタ変数 `$type`・`$fn`)は、キーワードの綴りでも呼べる名前と読む)
 #   か。一覧から漏れたキーワードも呼べる名前と読む(どちらへ倒れるかは `rust-lexical.sh` の冒頭の使う側の一覧の項)
-# - `opens_macro_call(k)`: 字句の列の k の字句が、マクロの呼び出しの開き括弧か。開き括弧の直前が `!` で、その前が
-#   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧は当たらない)。
-#   k が `ntok` より後ろなら当たらない(列の外の要素を関数の引数に渡さない。gawk 5.2 は参照だけで作った要素を引数に渡すと
-#   内部エラーで止まる)
+# - `is_opener_after_bang(k)`: 字句の列の k の字句が、直前が `!` の開き括弧か(`m!(…)`・`m::let! { … }` と、never 型の
+#   `-> ! { … }`・`if !(…)` の括弧も当たる)。k が `ntok` より後ろなら当たらない(列の外の要素を関数の引数に渡さない。gawk 5.2 は
+#   参照だけで作った要素を引数に渡すと内部エラーで止まる)
+# - `opens_macro_call(k)`: 字句の列の k の字句が、マクロの呼び出しの開き括弧か。`is_opener_after_bang` に当たり、`!` の前が
+#   `is_callable_name` の字句のときに当たる(`m!(…)`・`m::ret! { … }`。never 型の `-> ! { … }` と `if !(…)` の括弧と、
+#   `m::let! { … }` は当たらない)
 #
 # 結果(字句の列。添字 k は 1 から `ntok` まで、読んだ順)
 # - `ntok`: 字句の数
@@ -134,8 +136,10 @@
 #   持つ。字句の列は読まず、1 行ごとに `comment_is_doc` と `comment_text` を読む
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
-#   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` に当たる括弧は、照らす範囲の終わりの字句でも飛ばし、
-#   その前のパスを名前として照らさない。`unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
+#   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` は、照らす範囲の終わりを探す走査(当たる括弧は終わりの
+#   字句でも飛ばす)と、`impl` / `dyn` の後ろのパスの直後(当たれば `impl` / `dyn` を照らさない)でだけ使う。照らす範囲で、
+#   後ろに `!` を挟んで `is_opener_after_bang` に当たる括弧が続くパスは、名前として照らさず型の位置のマクロと出す。
+#   `unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
 #   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置・属性の前・
 #   属性を飛ばした後ろの最初の字句の次から項目のキーワードの位置まで(`pub(…)` の括弧の中を含む)に外側の doc コメントが
 #   あるかを見る。`inner_doc_line` と `inner_doc_after_outer` で、項目の前・属性の前・属性を飛ばした後ろの最初の字句の次から
@@ -372,10 +376,13 @@ function is_callable_name(k) {
   if (tok[k - 1] == "$") return 1
   return !(tok[k] in rust_keyword)
 }
-function opens_macro_call(k) {
+function is_opener_after_bang(k) {
   if (k > ntok) return 0
   if (!is_opener(tok[k])) return 0
-  if (tok[k - 1] != "!") return 0
+  return tok[k - 1] == "!"
+}
+function opens_macro_call(k) {
+  if (!is_opener_after_bang(k)) return 0
   return is_callable_name(k - 2)
 }
 function reset_lexing() {
