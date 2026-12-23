@@ -25,9 +25,13 @@
 # planner など、道具か定義で作業ツリーを書き換えないエージェントは対象外。対象にすると背景で
 # 起動できなくなり、定義に反した書き換えは返った後の `git status` で見つかる
 # (implementation-flow「サブエージェントの使い方」)。
-hook_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 0
-command . "$hook_dir/lib/inherited-shell-settings.sh" || exit 0
-reset_inherited_shell_settings || exit 0
+
+# 受け継いだシェルの設定を消して戻す。行の形は lib/inherited-shell-settings.sh の冒頭の「呼ぶ側との約束」、終わり方は「何もせずに終える終わり方」。
+hook_dir="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}."
+POSIXLY_CORRECT=1
+unset -f command || :
+unset POSIXLY_CORRECT
+command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
 . "$hook_dir/lib/hook-input.sh" || exit 0
 

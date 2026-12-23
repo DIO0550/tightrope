@@ -43,9 +43,11 @@
 #   domain の禁止の一覧に余分がある写し  domain の設定ファイルの禁止の一覧の項目の行 `  "std::fs::read",` の後ろに、probe の
 #                                      表に無い項目の行 `  "std::fs::read_extra_probe",` を足す
 #   domain の設定ファイルが無い写し      domain の設定ファイルを消す
-# 写しの `clippy-config-cases.sh` を、表の 3 列目の組ごとに、その組の写しで、その組の偽のプログラムの置き場を PATH の先頭に
-# 足して 1 回だけ走らせる(標準エラーは捨てる)。置き場は一時ディレクトリの下に組ごとに分ける(置く補助は置き場の下の
-# 決まった名前のディレクトリに置くので、同じ置き場に同じプログラムを置くと、後に置いたものが先のものを上書きする)。
+# 表の 3 列目の組ごとに、その組の写しをもう一度写した組のツリーを `runs/` の下に置き、その `clippy-config-cases.sh` を、その組の
+# 偽のプログラムの置き場を PATH の先頭に足して 1 回だけ走らせる(標準エラーは捨てる)。組はすべて `cases-fixtures.sh` の
+# `run_in_parallel_per_tree` で同時に走らせる。下の表の「写しの domain の設定ファイル」は、組のツリーのもの。置き場は
+# 一時ディレクトリの下に組ごとに分ける(置く補助は置き場の下の決まった名前のディレクトリに置くので、同じ置き場に同じ
+# プログラムを置くと、後に置いたものが先のものを上書きする)。
 #   awk が落ちる                     基本の写し。空白で区切った引数の並びに `-F` を含むなら読めなかったと言って 2 で終わる awk
 #                                    (`failing_program_path_prefix`。置き場は一時ディレクトリ。見出しの一覧を作る `-F` の
 #                                    無い awk は本物に渡る)
@@ -265,13 +267,29 @@ SH
   printf '%s:' "$directory"
 }
 
-# 写しの `clippy-config-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を返す(標準エラーは捨てる)。
-# 終了コードは写しのもの。
+# 写しの `clippy-config-cases.sh` を、渡した値を PATH の先頭に足して走らせ、標準出力を出す(標準エラーは捨てる)。写しの
+# 終了コードを `<ツリー>.status` に書く。
 #
 # $1 写したツリー
 # $2 PATH の先頭に足す値
 run_copy() {
   PATH="$2$PATH" bash "$1/harness/githooks/lib/clippy-config-cases.sh" 2>/dev/null
+  echo "$?" >"$1.status"
+}
+
+# 写しを組のツリーへ写し、`run_in_parallel_per_tree` へ渡す `runs` に、そのツリーと PATH の先頭に足す値を足す。組のツリーが
+# 既にあるか、写せなければ、理由を `NG` の行で出して 1 を返す。
+#
+# $1 組のツリーの名前(`$runs_root` の下)
+# $2 写しの名前(`$work` の下)
+# $3 PATH の先頭に足す値
+add_run() {
+  if [ -e "$runs_root/$1" ]; then
+    echo "NG   $1 の写しの置き場が既にある(組の名前が重なっている)"
+    return 1
+  fi
+  cp -R "$work/$2" "$runs_root/$1" || { echo "NG   $1 の写しを置けなかった"; return 1; }
+  runs+=("$runs_root/$1" "$3")
 }
 
 # 報告の 1 行から答えを出す。`ok` の行は 2 つ目の語、`NG` の行は `got=` の値(前後の空白を除く)。
@@ -361,14 +379,14 @@ sed 's/^allow-expect-in-tests = true$/allow-expect-in-tests = tru/' "$domain_sou
 place_copy "$work/missing-listing-item" || exit 1
 grep -vxF -- '  "std::fs::read",' "$domain_source_config" \
   >"$work/missing-listing-item/crates/domain/$domain_config_name" || exit 1
-missing_listing_item_config="$(CDPATH= cd -- "$work/missing-listing-item/crates/domain" && pwd -P)/$domain_config_name" || exit 1
 place_copy "$work/extra-listing-item" || exit 1
 sed 's/^  "std::fs::read",$/&\
   "std::fs::read_extra_probe",/' "$domain_source_config" \
   >"$work/extra-listing-item/crates/domain/$domain_config_name" || exit 1
 place_copy "$work/no-crate-config" || exit 1
 rm "$work/no-crate-config/crates/domain/$domain_config_name" || exit 1
-domain_config="$(CDPATH= cd -- "$work/copy/crates/domain" && pwd -P)/$domain_config_name" || exit 1
+mkdir "$work/runs" || exit 1
+runs_root="$(CDPATH= cd -- "$work/runs" && pwd -P)" || exit 1
 printf 'probe\n' >"$work/grep-input" || exit 1
 repeated_lines_of 12 probe >"$work/wc-input" || exit 1
 printf 'probe\n --> src/lib.rs:1:1' >"$work/awk-failing-input" || exit 1
@@ -381,39 +399,63 @@ padding_wc_prefix="$(padding_wc_path_prefix "$work")" || exit 1
 failing_grep_prefix="$(failing_program_path_prefix "$work" grep -c)" || exit 1
 failing_root_settings_grep_prefix="$(failing_program_path_prefix "$work/root-settings" grep -vE)" || exit 1
 failing_headings_awk_prefix="$(clippy_output_failing_awk_path_prefix "$work")" || exit 1
-failing_crate_settings_grep_prefix="$(failing_program_path_prefix "$work/crate-settings" grep "$domain_config")" || exit 1
+failing_crate_settings_grep_prefix="$(failing_program_path_prefix "$work/crate-settings" grep "$runs_root/failing-crate-settings-grep/crates/domain/$domain_config_name")" || exit 1
 failing_comm_prefix="$(failing_program_path_prefix "$work" comm)" || exit 1
 failing_extra_comm_prefix="$(failing_program_path_prefix "$work/extra-items" comm -23)" || exit 1
 failing_missing_comm_prefix="$(failing_program_path_prefix "$work/missing-items" comm -13)" || exit 1
 failing_sed_prefix="$(failing_program_path_prefix "$work" sed)" || exit 1
 failing_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/both-listings" std::fs::write)" || exit 1
 failing_probe_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/probe-listing" std::fs::read)" || exit 1
-failing_crate_listing_awk_prefix="$(failing_program_path_prefix "$work/crate-listing" awk "$missing_listing_item_config")" || exit 1
+failing_crate_listing_awk_prefix="$(failing_program_path_prefix "$work/crate-listing" awk "$runs_root/failing-crate-listing-awk/crates/domain/$domain_config_name")" || exit 1
 failing_extra_listing_missing_comm_prefix="$(failing_program_path_prefix "$work/extra-listing-missing-items" comm -13)" || exit 1
 failing_crate_only_listing_sort_prefix="$(line_failing_sort_path_prefix "$work/crate-only-listing" std::fs::read_extra_probe)" || exit 1
-failing_awk_output="$(run_copy "$work/copy" "$failing_awk_prefix")"
-zero_count_grep_output="$(run_copy "$work/copy" "$zero_count_grep_prefix")"
-padding_wc_output="$(run_copy "$work/copy" "$padding_wc_prefix")"
-failing_root_settings_grep_output="$(run_copy "$work/copy" "$failing_root_settings_grep_prefix")"
-no_root_config_output="$(run_copy "$work/no-root-config" "")"
-no_root_settings_output="$(run_copy "$work/no-root-settings" "")"
-failing_crate_settings_grep_output="$(run_copy "$work/copy" "$failing_crate_settings_grep_prefix")"
-no_crate_settings_output="$(run_copy "$work/no-crate-settings" "")"
-truncated_crate_setting_output="$(run_copy "$work/truncated-crate-setting" "")"
-failing_headings_awk_output="$(run_copy "$work/copy" "$failing_headings_awk_prefix")"
-failing_headings_awk_status=$?
-missing_listing_item_output="$(run_copy "$work/missing-listing-item" "")"
-failing_comm_output="$(run_copy "$work/missing-listing-item" "$failing_comm_prefix")"
-failing_extra_comm_output="$(run_copy "$work/missing-listing-item" "$failing_extra_comm_prefix")"
-failing_missing_comm_output="$(run_copy "$work/missing-listing-item" "$failing_missing_comm_prefix")"
-failing_sed_output="$(run_copy "$work/missing-listing-item" "$failing_sed_prefix")"
-failing_listing_sort_output="$(run_copy "$work/missing-listing-item" "$failing_listing_sort_prefix")"
-failing_probe_listing_sort_output="$(run_copy "$work/missing-listing-item" "$failing_probe_listing_sort_prefix")"
-failing_crate_listing_awk_output="$(run_copy "$work/missing-listing-item" "$failing_crate_listing_awk_prefix")"
-extra_listing_item_output="$(run_copy "$work/extra-listing-item" "")"
-failing_extra_listing_missing_comm_output="$(run_copy "$work/extra-listing-item" "$failing_extra_listing_missing_comm_prefix")"
-failing_crate_only_listing_sort_output="$(run_copy "$work/extra-listing-item" "$failing_crate_only_listing_sort_prefix")"
-no_crate_config_output="$(run_copy "$work/no-crate-config" "" </dev/null)"
+runs=()
+add_run failing-awk copy "$failing_awk_prefix" || exit 1
+add_run zero-count-grep copy "$zero_count_grep_prefix" || exit 1
+add_run padding-wc copy "$padding_wc_prefix" || exit 1
+add_run failing-root-settings-grep copy "$failing_root_settings_grep_prefix" || exit 1
+add_run no-root-config no-root-config "" || exit 1
+add_run no-root-settings no-root-settings "" || exit 1
+add_run failing-crate-settings-grep copy "$failing_crate_settings_grep_prefix" || exit 1
+add_run no-crate-settings no-crate-settings "" || exit 1
+add_run truncated-crate-setting truncated-crate-setting "" || exit 1
+add_run failing-headings-awk copy "$failing_headings_awk_prefix" || exit 1
+add_run missing-listing-item missing-listing-item "" || exit 1
+add_run failing-comm missing-listing-item "$failing_comm_prefix" || exit 1
+add_run failing-extra-comm missing-listing-item "$failing_extra_comm_prefix" || exit 1
+add_run failing-missing-comm missing-listing-item "$failing_missing_comm_prefix" || exit 1
+add_run failing-sed missing-listing-item "$failing_sed_prefix" || exit 1
+add_run failing-listing-sort missing-listing-item "$failing_listing_sort_prefix" || exit 1
+add_run failing-probe-listing-sort missing-listing-item "$failing_probe_listing_sort_prefix" || exit 1
+add_run failing-crate-listing-awk missing-listing-item "$failing_crate_listing_awk_prefix" || exit 1
+add_run extra-listing-item extra-listing-item "" || exit 1
+add_run failing-extra-listing-missing-comm extra-listing-item "$failing_extra_listing_missing_comm_prefix" || exit 1
+add_run failing-crate-only-listing-sort extra-listing-item "$failing_crate_only_listing_sort_prefix" || exit 1
+add_run no-crate-config no-crate-config "" || exit 1
+run_in_parallel_per_tree run_copy "${runs[@]}" || exit 1
+failing_awk_output="$(<"$runs_root/failing-awk.out")"
+zero_count_grep_output="$(<"$runs_root/zero-count-grep.out")"
+padding_wc_output="$(<"$runs_root/padding-wc.out")"
+failing_root_settings_grep_output="$(<"$runs_root/failing-root-settings-grep.out")"
+no_root_config_output="$(<"$runs_root/no-root-config.out")"
+no_root_settings_output="$(<"$runs_root/no-root-settings.out")"
+failing_crate_settings_grep_output="$(<"$runs_root/failing-crate-settings-grep.out")"
+no_crate_settings_output="$(<"$runs_root/no-crate-settings.out")"
+truncated_crate_setting_output="$(<"$runs_root/truncated-crate-setting.out")"
+failing_headings_awk_output="$(<"$runs_root/failing-headings-awk.out")"
+failing_headings_awk_status="$(<"$runs_root/failing-headings-awk.status")"
+missing_listing_item_output="$(<"$runs_root/missing-listing-item.out")"
+failing_comm_output="$(<"$runs_root/failing-comm.out")"
+failing_extra_comm_output="$(<"$runs_root/failing-extra-comm.out")"
+failing_missing_comm_output="$(<"$runs_root/failing-missing-comm.out")"
+failing_sed_output="$(<"$runs_root/failing-sed.out")"
+failing_listing_sort_output="$(<"$runs_root/failing-listing-sort.out")"
+failing_probe_listing_sort_output="$(<"$runs_root/failing-probe-listing-sort.out")"
+failing_crate_listing_awk_output="$(<"$runs_root/failing-crate-listing-awk.out")"
+extra_listing_item_output="$(<"$runs_root/extra-listing-item.out")"
+failing_extra_listing_missing_comm_output="$(<"$runs_root/failing-extra-listing-missing-comm.out")"
+failing_crate_only_listing_sort_output="$(<"$runs_root/failing-crate-only-listing-sort.out")"
+no_crate_config_output="$(<"$runs_root/no-crate-config.out")"
 
 cases_before=$cases_reported
 while IFS='|' read -r expected label kind target; do

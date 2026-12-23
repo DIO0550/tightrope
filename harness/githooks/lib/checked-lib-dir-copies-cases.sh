@@ -8,8 +8,8 @@
 #   `script_copy_of` で写す。`lib-users.sh` の表を読まないので、表の照らすディレクトリを変える missing の形では走らせない
 #
 # 作業ツリーの `.claude/hooks/lib`・`harness/githooks/lib`・表のディレクトリの直下の、実体が通常のファイルの `*.sh` と、
-# `harness/githooks/pre-push`・`crates/*/Cargo.toml` を同じ根からのパスへ写した根を、形ごとに 1 つ置き、その根の判定表を
-# 走らせる。形は次の 3 つ。
+# `harness/githooks/pre-push`・`crates/*/Cargo.toml` を同じ根からのパスへ写した根を、形ごとに 1 つ置く。P・D・M のケースごとに
+# その形の根をもう一度写し、写した根の判定表を `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。形は次の 3 つ。
 # - plain: 写したまま
 # - sh-dir: `.github/scripts/` と `harness/githooks/lib/` のそれぞれの下に、名前が `.sh` で終わるディレクトリ(`fixture.sh` に、
 #   写しに同じ名前がある限り前に `x` を足した名前)を置き、写しの表の最後の行の照らすディレクトリに、`*.sh` を 1 つも持たない空の
@@ -122,23 +122,30 @@ report yes "$has_no_scripts_dir" "F2 sh-dir の写しの表の照らすディレ
 
 # 照らす
 
-# 写しの根の判定表を走らせ、答えを出す。`終了コード <終了コード>・NG の行 <件数>` で、無いディレクトリを渡せば、その名前が
-# 標準エラーに出たかを `・理由あり` / `・理由なし` で足す。NG の行を数えられなければ、件数を `数えられない` にする。
+# 写しの根の判定表を走らせ、標準出力を出す。標準エラーを `<根>.stderr` に、終了コードを `<根>.status` に書く。
 #
 # $1 写しの根
 # $2 判定表の名前(`harness/githooks/lib/<名前>.sh`)
-# $3 標準エラーに出るはずの、無いディレクトリの名前(省くと照らさない)
+output_of_copied_table() {
+  bash "$1/harness/githooks/lib/$2.sh" </dev/null 2>"$1.stderr"
+  echo "$?" >"$1.status"
+}
+
+# `output_of_copied_table` を `run_in_parallel_per_tree` で走らせた根の答えを出す。`終了コード <終了コード>・NG の行 <件数>` で、
+# 無いディレクトリを渡せば、その名前が標準エラーに出たかを `・理由あり` / `・理由なし` で足す。NG の行を数えられなければ、件数を
+# `数えられない` にする。走っていなければ終了コードが空になる。
+#
+# $1 写しの根
+# $2 標準エラーに出るはずの、無いディレクトリの名前(省くと照らさない)
 answer_of() {
-  local status=0 stdout stderr ng_lines answer
-  stdout="$(bash "$1/harness/githooks/lib/$2.sh" </dev/null 2>"$work/stderr")" || status=$?
-  stderr="$(cat "$work/stderr")"
-  ng_lines="$(selected_line_count_of '^NG' <<<"$stdout")" || ng_lines=数えられない
-  answer="終了コード $status・NG の行 $ng_lines"
-  if [ "$#" -lt 3 ]; then
+  local ng_lines answer
+  ng_lines="$(selected_line_count_of '^NG' <"$1.out")" || ng_lines=数えられない
+  answer="終了コード $(<"$1.status")・NG の行 $ng_lines"
+  if [ "$#" -lt 2 ]; then
     echo "$answer"
     return 0
   fi
-  if grep -qF -- "$3" <<<"$stderr"; then
+  if grep -qF -- "$2" "$1.stderr"; then
     echo "$answer・理由あり"
     return 0
   fi
@@ -158,22 +165,17 @@ M2|missing|root-spellings-cases|harness/missing-dir|終了コード 1・NG の�
 copy_cases
 )"
 
+copied_tables=()
+while IFS='|' read -r case_id form table missing_dir expected statement; do
+  [ ! -e "$work/$case_id" ] || { echo "NG   $case_id の根が既にある(ケースの番号が重なっている)"; exit 1; }
+  cp -R "$work/$form" "$work/$case_id" || { echo "NG   $case_id の根を $form の根から写せなかった"; exit 1; }
+  copied_tables+=("$work/$case_id" "$table")
+done <<<"$copy_cases"
+run_in_parallel_per_tree output_of_copied_table "${copied_tables[@]}" || exit 1
+
 cases_before=$cases_reported
 while IFS='|' read -r case_id form table missing_dir expected statement; do
-  case "$form" in
-    plain) root="$plain_root" ;;
-    sh-dir) root="$sh_dir_root" ;;
-    missing) root="$missing_root" ;;
-    *)
-      report "plain / sh-dir / missing" "$form" "$case_id 根の形の綴り"
-      continue
-      ;;
-  esac
-  if [ -n "$missing_dir" ]; then
-    report "$expected" "$(answer_of "$root" "$table" "$missing_dir")" "$case_id $statement"
-    continue
-  fi
-  report "$expected" "$(answer_of "$root" "$table")" "$case_id $statement"
+  report "$expected" "$(answer_of "$work/$case_id" ${missing_dir:+"$missing_dir"})" "$case_id $statement"
 done <<<"$copy_cases"
 report_cases_ran copy_cases "$cases_before"
 

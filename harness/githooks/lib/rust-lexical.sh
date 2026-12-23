@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
-# Rust の字句のうち、言語仕様だけで決まるもの(識別子の字・キーワード・生の識別子・属性の始まり・rustc が空白とみなす字)の
-# 定義。
+# Rust の字句のうち、言語仕様だけで決まるもの(識別子の字・キーワード・生の識別子・属性の始まり・1 行目の shebang・rustc が
+# 空白とみなす字)の定義。
 # awk の関数と一覧を持つ `rust_lexical_awk` と、bash の変数 `rustc_whitespace_pattern`。
 #
 # `rust_lexical_awk` が持つもの
@@ -18,21 +18,27 @@
 #   読めてしまうので残す)
 # - `opens_attribute(k)`: 使う側の字句の列 `tok` の k から、属性の始まり(字句 `#` `[` か `#` `!` `[` の並び)か。呼ぶ使う側は、
 #   字句の列を大域の配列 `tok`(添字は 1 からの字句の位置)に置き、`#`・`!`・`[` をそれぞれ 1 つの字句にしておく
+# - `has_shebang_spelling(line)`: ファイルの 1 行目 line が shebang(BOM を外して `#!` で始まり、その後ろの ASCII の空白を飛ばした
+#   字が `[` でない行)か。`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と読む)も当たる。1 行目かは使う側が
+#   見る。ASCII 以外の空白を空白と読ませる使う側は、空白 1 つに置き換えてから渡す
 #
 # 使う側(どれも source する。awk は、使う側の awk のプログラムの前に連結して渡す)
 # - folder-deps.sh: `rust_lexical_awk` だけ。`rust_keyword` は、その語の後ろの段をパスの途中の段と読まないのに使う(一覧から
 #   キーワードが漏れると、漏れた語の後ろの段をパスの途中の段と読み、見逃しへ倒れる)。生の識別子は自分で `raw_ident_token` を
 #   呼んで読む。自前の関数 `emit(t, ln)` を定義するので、`rust-tokens.sh` の `rust_tokens_awk` を連結しない(awk は同じ名前の
 #   関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` を使わない(空白の字が識別子にくっついた語は、
-#   この検査の「見ない形」)。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す
+#   この検査の「見ない形」)。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す。1 行目を
+#   `has_shebang_spelling` で照らし、shebang を読めない参照の形として落とす
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
-#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。型引数の名前と読まない語にも使い、一覧から漏れた語は
-#   `型引数 <語>` を出して落とす側へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`(項目の前の
-#   属性を飛ばす・型引数の名前の位置の `#` を属性の始まりと見分けて、読めない形を出さない)。`rust-tokens.sh` の
-#   `opens_macro_call` を通って `rust_keyword` を読む(型の位置のマクロか。
-#   一覧から漏れた語の `!(…)`(配列の長さの `[u8; if !(A) { 1 } else { 0 }]`)を型の位置のマクロと出して括弧の中の名前を
-#   照らさず、照らす範囲の終わりの前の漏れた語の `! {`(`-> &'static mut ! { … }`。stable の rustc は受け付けない)では範囲を
-#   後ろの項目まで延ばす。どちらも出す行は残り、落とす側へ倒れる)
+#   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。漏れた語の後ろに `!` と開き括弧が続けば、型の位置のマクロと出して
+#   括弧の中の名前を照らさず、出す行は残り、落とす側へ倒れる。一覧から `if` が漏れたとすれば、配列の長さの
+#   `-> [u8; if !(A) { 1 } else { 0 }]` は `A` を出さずに型の位置のマクロを出す。型引数の名前と読まない語にも使い、一覧から
+#   漏れた語は `型引数 <語>` を出して落とす側へ倒れる)と `is_relative_path_root`(パスの最初の段)と `opens_attribute`(項目の
+#   前の属性を飛ばす・型引数の名前の位置の `#` を属性の始まりと見分けて、読めない形を出さない)。`rust-tokens.sh` の
+#   `opens_macro_call` を通って `rust_keyword` を読む(使い道は `rust-tokens.sh` の冒頭の使う側の一覧の driver-public-api.sh の
+#   項。一覧から漏れた語の `!` の後ろの括弧をマクロの呼び出しの括弧と読み、出す行は残り、落とす側へ倒れる。一覧から `mut` が
+#   漏れたとすれば、`-> &'static mut ! { … }`(stable の rustc は受け付けない)は `{ … }` を飛ばして照らす範囲を後ろの項目まで
+#   延ばし、`-> impl m::mut!(…)` は `impl m::mut` で照らさずに型の位置のマクロと出して括弧の中の名前を照らさない)
 # - pair-brackets-check.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分では関数も一覧も呼ばず、
 #   `show_pair_brackets_check_violations` を呼ぶ検査が渡した awk が読む。検査ごとの倒れ方は次のとおり
 #   - chained-conditions.sh: 自分では一覧を読まず、`rust-tokens.sh` の `is_callable_name` と `opens_macro_call` を通って
@@ -89,6 +95,11 @@ function opens_attribute(k) {
   if (tok[k] != "#") return 0
   if (tok[k + 1] == "[") return 1
   return tok[k + 1] == "!" && tok[k + 2] == "["
+}
+function has_shebang_spelling(line) {
+  if (substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)
+  if (substr(line, 1, 2) != "#!") return 0
+  return substr(line, 3) !~ /^[[:space:]]*[[]/
 }
 BEGIN {
   rust_keyword_count = split("as break const continue else enum extern false fn for if impl in let loop match mod move mut pub ref return static struct trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen", rust_keyword_words, " ")

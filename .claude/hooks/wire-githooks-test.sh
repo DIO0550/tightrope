@@ -70,8 +70,12 @@ report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_git%%=() { return 0; }')" \
 report "$wired" "$(hooks_path_answer_of 'BASH_FUNC_bash%%=() { return 0; }')" \
   "0 を返す関数 bash を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
-report "$unwired" "$(hooks_path_answer_of 'BASH_FUNC_cd%%=() { return 1; }')" \
-  "1 を返す関数 cd を受け継いだフックは、core.hooksPath を向けずに 0 で終わる"
+for function_name in cd dirname pwd command; do
+  for value in 0 1; do
+    report "$wired" "$(hooks_path_answer_of "BASH_FUNC_${function_name}%%=() { return ${value}; }")" \
+      "${value} を返す関数 ${function_name} を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
+  done
+done
 
 report "$unwired" "$(hooks_path_answer_of BASH_ENV="$all_exit_bash_env")" \
   "対照: すべての bash を 0 で終える BASH_ENV を受け継いだフックは、core.hooksPath を向けずに 0 で終わる"
