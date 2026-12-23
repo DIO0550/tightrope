@@ -7,11 +7,13 @@
 # 見える形にするためだけのもので、**止めているのは害の無いコマンド 1 つだけ**。検出が
 # 失敗してもガードは破れない（ゲートは層 2 と層 1 にある）。
 #
-# **答えを外部コマンドにも lib にも頼らない。** 判定と出力は bash の組み込みで行い、
-# `lib/inherited-shell-settings.sh` を読めない・受け継いだ設定を戻せないときも答える。
+# **止めるかどうかを外部コマンドにも lib にも頼らない。** 判定と出力は bash の組み込みで行い、
+# `lib/inherited-shell-settings.sh` を読めない・受け継いだ設定を戻せないときも止め、そのことを文にして足す。
 # PreToolUse は exit 2 以外の異常終了を素通りさせるので、`jq` が無くて exit 127 で落ちると、
 # 配線が読まれていないのと同じ見え方になる。それではフックが動いていたのに不発と報告する
 # ことになる。
+# 例外がある。lib を読めないときに受け継いだ関数・`TMOUT` の下で走ると、止めない・文が出ないことがある
+# （`.claude/hooks/README.md`「`hook-canary.sh` — 発火しているかを確かめる」）。
 #
 # 終了コード: `echo hook-canary` なら 2（stderr を Claude に返す）。それ以外は 0。
 
@@ -51,6 +53,15 @@ done
 printf '%s\n' "hook-canary: このセッションでは PreToolUse のフックが発火しています" >&2
 if [ -n "$missing" ]; then
   printf '%s\n' "hook-canary: ただし次のコマンドが無く、それを使うフックは黙って素通りします:${missing}" >&2
+fi
+
+# lib を読めない・戻せないときに他のフックがすることは、lib の冒頭の「終わり方」。頭の行と同じことをもう 1 度試す。
+# サブシェルで試すのは、このシェルの `set` を変えないため。bash 自身のエラーの行は頭の行が出しているので捨てる。
+#
+# Why not（頭の行の `||` の後ろで変数に覚える）: 頭の 6 行の終わり方は 2 つだけという約束（lib の冒頭と、
+# lib/hook-inherited-shell-settings-cases.sh の G1）を、この 1 本のために 3 つに広げることになる。
+if ! (command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings) 2>/dev/null; then
+  printf '%s\n' "hook-canary: ただし lib/inherited-shell-settings.sh を読めないか、受け継いだ設定を戻せず、そのとき何もせずに終えるフックは黙って素通りします" >&2
 fi
 
 exit 2
