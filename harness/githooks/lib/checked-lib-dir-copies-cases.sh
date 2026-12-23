@@ -21,6 +21,7 @@
 # S のケースは写しを使わない。標準出力に 1 行、標準エラーに違う行を 2 行出して 3 で終わる手作りの判定表を根に置き、標準エラーを残す
 # ファイル(`<根>.stderr`)と終了コードを残すファイル(`<根>.status`)に、後から書かれる中身の全体より長い行を先に残してから、P・D・M と
 # 同じ `output_of_copied_table` で 1 回走らせ、走らせた後の 2 つのファイルの中身と、標準出力に出たものの、それぞれの全体を照らす。
+# S4 だけは、行の途中に `ok ` を含む 1 行だけを出して 0 で終わる手作りの判定表を同じ関数で走らせ、P・D と同じ関数(`answer_of`)で読んだ答えを照らす。
 #
 # ケース
 # - P1・P2・P3: plain の根で、check-roots-cases.sh・root-spellings-cases.sh・test-placement-cases.sh が 0 で終わり NG の行を
@@ -34,6 +35,7 @@
 # - S1: 標準エラーを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表が標準エラーに出した 2 行だけ
 # - S2: 終了コードを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表の終了コードだけ
 # - S3: 判定表を走らせて標準出力に出るのは、その判定表が標準出力に出した行だけ
+# - S4: ケースを 1 件も走らせずに 0 で終わった判定表の答えは、P・D の期待と違う
 #
 # 使い方: bash harness/githooks/lib/checked-lib-dir-copies-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。cargo と jq を使う(`root-spellings-cases.sh` が使う)。
@@ -54,6 +56,10 @@ checked_dirs="$(checked_lib_dirs_of "$here/lib-users.sh")" || exit 1
 # 根の下に、作業ツリーの `.claude/hooks/lib`・`harness/githooks/lib`・表のディレクトリの直下の、実体が通常のファイルの `*.sh` と、
 # `harness/githooks/pre-push`・`crates/*/Cargo.toml` を同じ根からのパスへ写す。写すディレクトリが作業ツリーに無いか、写せなければ
 # 1 を返す。
+#
+# Why(`cases-fixtures.sh` の `place_script_dir_copies`・`place_checked_lib_dir_copies` で写さない): P・D は、その 2 つが使う
+# `place_script_copies` の写し方が壊れたことを見る。走らせる判定表とその期待も同じ補助で写すと、写しの中身を書き換える壊れ方では、
+# 両方が同じように壊れて一致し、見落とすことがある。
 #
 # $1 写しの根
 place_copy() {
@@ -138,11 +144,12 @@ output_of_copied_table() {
   echo "$?" >"$1.status"
 }
 
-# `output_of_copied_table` を `run_in_parallel_per_tree` で走らせた根の答えを出す。`終了コード <終了コード>・NG の行 <件数>` で、
-# 無いディレクトリを渡せば、その名前が標準エラーに出たかを `・理由あり` / `・理由なし` で足す。NG の行を数えられなければ、件数を
-# `数えられない` にする。走っていなければ終了コードが空になる。
+# 判定表の標準出力を書いた `<根>.out` と終了コードを書いた `<根>.status` を読み、その判定表の答えを出す。無いディレクトリの名前を
+# 渡せば、標準エラーを書いた `<根>.stderr` も読む。答えは `終了コード <終了コード>・NG の行 <件数>` で、無いディレクトリの名前を
+# 渡せば、その名前が標準エラーに出たかを `・理由あり` / `・理由なし` で足す。NG の行を数えられなければ、件数を `数えられない` に
+# する。`<根>.status` が無ければ終了コードが空になる。
 #
-# $1 写しの根
+# $1 根
 # $2 標準エラーに出るはずの、無いディレクトリの名前(省くと照らさない)
 answer_of() {
   local ng_lines answer
@@ -187,7 +194,7 @@ done <<<"$copy_cases"
 report_cases_ran copy_cases "$cases_before"
 
 
-# 標準出力に出すものと、標準エラー・終了コードを残すファイル
+# 標準出力に出すものと、標準エラー・終了コードを残すファイルと、ケースを走らせずに終わった判定表の答え
 
 leftover_root="$work/leftover"
 own_stdout_line='走らせた判定表が標準出力に出した行'
@@ -203,5 +210,10 @@ own_stdout="$(output_of_copied_table "$leftover_root" three-lines-cases | paste 
 report "$(printf '%s\n' "${own_stderr_lines[@]}" | paste -sd '|' -)" "$(paste -sd '|' - <"$leftover_root.stderr")" "S1 標準エラーを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表が標準エラーに出した 2 行だけ"
 report 3 "$(paste -sd '|' - <"$leftover_root.status")" "S2 終了コードを残すファイルに前の行が残っていても、判定表を走らせた後に残るのは、その判定表の終了コードだけ"
 report "$own_stdout_line" "$own_stdout" "S3 判定表を走らせて標準出力に出るのは、その判定表が標準出力に出した行だけ"
+
+no_cases_root="$work/no-cases"
+place_program "$no_cases_root/harness/githooks/lib/no-cases-cases.sh" <<<"echo 'ケースを走らせず、ok の行を出さずに終わる'" || exit 1
+output_of_copied_table "$no_cases_root" no-cases-cases >"$no_cases_root.out"
+report '終了コード 0・NG の行 0・ok の行なし' "$(answer_of "$no_cases_root")" "S4 ケースを 1 件も走らせずに 0 で終わった判定表の答えは、P・D の期待と違う"
 
 exit "$cases_failed"
