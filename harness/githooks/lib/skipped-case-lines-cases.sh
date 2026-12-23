@@ -174,12 +174,8 @@ report_stray_skip_lines "$repo_root" "R1 本物の根の .sh に、report_skippe
 #
 # $1 行の綴り
 fixture_line_of() {
-  local wanted="$1" name line
-  while IFS='|' read -r name line; do
-    [ "$name" = "$wanted" ] || continue
-    spelled_out "$line"
-    return 0
-  done <<'FIXTURE_LINES'
+  local line
+  { line="$(row_rest_of "$1")"; } <<'FIXTURE_LINES' || return 1
 basic|printf '@skip@ %s(前提が成り立たないので飛ばした)\n' "$label"
 upper|echo "@SKIP@: T1"
 after-newline|printf 'ok   T1\n@skip@ T2\n'
@@ -211,21 +207,11 @@ plain|printf 'ok   T1\n'
 allowed-open|report_skipped_cases() {
 close|}
 FIXTURE_LINES
-  return 1
+  spelled_out "$line"
 }
 
-tree_count=0
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  decision="表に知らない綴りがある"
-  if place_scripts_from_line_names fixture_line_of "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_stray_skip_lines "$root" "$label")"
-  fi
-  report "$expected" "$decision" "$(spelled_out "$label")"
-done <<'STRAY_LINE_CASES'
+report_placed_script_cases report_stray_skip_lines fixture_line_of "$work/placed" <<'STRAY_LINE_CASES'
 NG a.sh:2|S1 引用符の直後に @skip@ と空白が続く行を拾う|a.sh=basic
 NG a.sh:2|S2 大文字の @SKIP@ と、後ろが : の行を拾う|a.sh=upper
 NG a.sh:2|S3 \n の直後の @skip@ を拾う|a.sh=after-newline

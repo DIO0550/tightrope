@@ -2,9 +2,10 @@
 #
 # driver のスレッドのラッパーの外のスレッドの起動の検査(`spawn-outside-thread-driver.sh`)の判定表。
 #
-# ケースごとに使い捨ての workspace を `$work/<ケース名>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
-# (`run_with_case_root`)。target もケースごとに `$work/<ケース名>/target` に分ける(`with_case_target`)。基準の
-# workspace(`place_case_tree`)は根に実物の `clippy.toml` を写し、`place_member` で置いた domain・infrastructure・
+# ケースごとに使い捨ての workspace を `$work/<workspace のディレクトリの名前>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
+# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<workspace のディレクトリの名前>/target` に分ける
+# (`cases-allowlist.sh` の `with_case_target`)。基準の workspace(`place_case_tree`)は
+# 根に実物の `clippy.toml` を写し、`place_member` で置いた domain・infrastructure・
 # tightrope の 3 つの crate を持つ。domain には実物の `crates/domain/clippy.toml` を写す。infrastructure はラッパーの
 # driver/thread.rs の 2 行目で素の `Builder::spawn` を呼び、driver/other.rs はスレッドを起こさない。tightrope は
 # infrastructure に path で依存する bin の crate で、lib.rs からラッパーを呼ぶ。Cargo.lock は `place_lockfile` で置き、
@@ -57,13 +58,6 @@ heading='^driver のスレッドのラッパーの外で std のスレッドを�
 # `place_control` が足す `std::thread::spawn` の呼び出しを報告する行。
 control_line='crates/infrastructure/src/driver/other.rs:3: use of a disallowed method `std::thread::spawn`'
 
-# ケースの workspace の infrastructure の crate のディレクトリを出す。
-#
-# $1 ケース名
-infrastructure_dir_of() {
-  printf '%s/%s/crates/infrastructure' "$work" "$1"
-}
-
 # ケースの workspace の bin の crate(tightrope)のディレクトリを出す。
 #
 # $1 ケース名
@@ -111,26 +105,6 @@ place_case_tree() {
 # $1 ケース名
 place_control() {
   append_lines "$(infrastructure_dir_of "$1")/src/driver/other.rs" $'pub fn control() {\n    std::thread::spawn(|| ());\n}'
-}
-
-# target をケースの workspace の下に置いて、コマンドを走らせる。
-#
-# $1 ケース名
-# $2 以降 走らせるコマンド
-with_case_target() {
-  local case_name="$1"
-  shift
-  CARGO_TARGET_DIR="$work/$case_name/target" "$@"
-}
-
-# ケースの workspace の根を引数に渡して、検査を走らせる。
-#
-# $1 ケース名
-# $2 以降 検査に渡す環境変数(`<名前>=<値>`。省くと何も足さない)
-run_with_case_root() {
-  local case_name="$1"
-  shift
-  with_case_target "$case_name" env "$@" bash "$script" "$work/$case_name"
 }
 
 # 検査を走らせて、検査できなかったこと(判定 unavailable)と、標準出力が空のファイルで、標準エラーがちょうど渡した 1 行

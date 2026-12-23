@@ -127,6 +127,8 @@
 # - S1: 本物の根で集めた `*.sh` の一覧に、判定表の `.github/scripts/red-commits-cases.sh` とテストのスクリプトの
 #   `.claude/hooks/session-url-notice-test.sh` が入っている
 # - S2: 同じ一覧に、ほかのスクリプトの `.github/scripts/check-red-commits.sh` と `harness/deps/resolve.sh` が入っている
+# - S3・S4: 同じ一覧に無いパスを混ぜると `範囲に無い`、一覧を出せない根なら `一覧を出せなかった` と答える(S1・S2 の対照)
+# - A1: `first_interrupt_answer_of` は、置き場の親が通常のファイルなら、走らせずに `置き場を作れなかった` と答える。SIGINT は送らない
 # - R1: 本物の根で `report_unguarded_exit_traps` を呼ぶ(`*.sh` ごとに 1 行)
 # - D1: 判定表・テストのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
 # - D2: ほかのスクリプトを照らす関数に無いファイルを渡すと 0 以外を返す
@@ -321,35 +323,26 @@ SH
   echo "終了コード=$status SIGINT の後も走った=$ran_after"
 }
 
-# 置き場の下の空の `tmp/` を TMPDIR にし、その直下を消すときに SIGINT を送る偽の `rm`(`interrupting_rm_path_prefix_of`)を PATH の
-# 先頭に足して、スクリプトに残りの引数を渡して `bash` で別のプロセスグループに走らせる(標準入力は /dev/null、出力は捨てる)。
+# `cases-fixtures.sh` の `interrupted_cleanup_path_prefix_of` の置き場で、`tmp/` を TMPDIR にし、偽の `rm` を PATH の先頭に足して、
+# スクリプトに残りの引数を渡して `bash` で別のプロセスグループに走らせる(標準入力は /dev/null、出力は捨てる)。
 # 置き場に `started` の印(`place_interrupt_waiting_program` が置いたプログラムが置くもの)が見えたら(0.1 秒ごとに
 # `interrupt_wait_tries` 回まで見る)そのプロセスグループへ SIGINT を送ってから置き場に `interrupted` の印を置き、終わるのを待って
-# `終了コード=<n> 残り=<tmp/ に残ったもの(`.` で始まる名前も)の数> 片付けの rm=<偽の rm が tmp/ の直下を消そうとした回数>
-# SIGINT の後も走った=<置き場に after の印があれば はい、無ければ いいえ>` を出す。終わった後に tmp/ を読めなければ(無い・
-# ディレクトリでないときも)`残り=数えられない` にする。`started` の印が見えなければ SIGINT を送らずに終わるのを待って
+# `cases-fixtures.sh` の `finished_cleanup_answer_of` の答えに続けて ` SIGINT の後も走った=<置き場に after の印があれば はい、無ければ
+# いいえ>` を出す。`started` の印が見えなければ SIGINT を送らずに終わるのを待って
 # `SIGINT を待つ偽物が始まらなかった` を、置き場・偽の `rm` を置けなければそのことを出す。
 #
 # $1      スクリプト
 # $2      置き場(無ければ作る)
 # $3 $4.. スクリプトに渡す引数(無くてもよい)
 first_interrupt_answer_of() {
-  local script="$1" place="$2" prefix pid tries status hits remaining ran_after=いいえ
+  local script="$1" place="$2" prefix_or_failure pid tries status ran_after=いいえ
   shift 2
-  mkdir -p "$place/tmp" || {
-    echo "置き場を作れなかった"
-    return 0
-  }
-  : >"$place/interrupted-rm.log" || {
-    echo "置き場を作れなかった"
-    return 0
-  }
-  prefix="$(interrupting_rm_path_prefix_of "$place" "$place/tmp" "$place/interrupted-rm.log")" || {
-    echo "偽の rm を置けなかった"
+  prefix_or_failure="$(interrupted_cleanup_path_prefix_of "$place")" || {
+    echo "$prefix_or_failure"
     return 0
   }
   set -m
-  PATH="$prefix$PATH" TMPDIR="$place/tmp" bash "$script" "$@" </dev/null >/dev/null 2>&1 &
+  PATH="$prefix_or_failure$PATH" TMPDIR="$place/tmp" bash "$script" "$@" </dev/null >/dev/null 2>&1 &
   pid=$!
   set +m
   for ((tries = 0; tries < interrupt_wait_tries; tries++)); do
@@ -365,10 +358,8 @@ first_interrupt_answer_of() {
   : >"$place/interrupted"
   wait "$pid"
   status=$?
-  hits="$(wc -l <"$place/interrupted-rm.log")" || hits="数えられない"
-  remaining="$(entry_count_at_depth_of "$place/tmp" 1)" || remaining="数えられない"
   [ -e "$place/after" ] && ran_after=はい
-  echo "終了コード=$status 残り=$remaining 片付けの rm=${hits//[[:space:]]/} SIGINT の後も走った=$ran_after"
+  echo "$(finished_cleanup_answer_of "$place" "$status") SIGINT の後も走った=$ran_after"
 }
 
 # SIGINT を待つ偽物(`place_interrupt_waiting_program`)を `<置き場>/bin/` に渡した名前で置き、それを PATH の先頭に足して、
@@ -872,18 +863,8 @@ exit_trap_fixture_line_of() {
   esac
 }
 
-tree_count=0
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  decision="表に知らない綴りがある"
-  if place_scripts_from_line_names exit_trap_fixture_line_of "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_unguarded_exit_traps "$root" T)"
-  fi
-  report "$expected" "$decision" "$(spelled_out "$label")"
-done <<'EXIT_TRAP_CASES'
+report_placed_script_cases report_unguarded_exit_traps exit_trap_fixture_line_of "$work/placed" <<'EXIT_TRAP_CASES'
 ok|T1 補助の形の @trap@ を cases-fixtures.sh を読む行より後に置けば ok|a-cases.sh=fixtures,helper
 NG a-cases.sh:4|T2 ${名前:?} を渡す補助の形は報告しない|a-cases.sh=fixtures,helper-checked,direct
 NG a-cases.sh:4|T3 . で cases-fixtures.sh を読んだ後の補助の形は報告しない|a-cases.sh=fixtures-dot,helper,direct
@@ -943,33 +924,24 @@ NG lib/cases-lib.sh:3|T55 名前に cases を含んでも -cases.sh で終わら
 EXIT_TRAP_CASES
 report_cases_ran EXIT_TRAP_CASES "$cases_before"
 
-# 本物の根で集めた `*.sh` の一覧に、両方のパスが入っていれば `範囲にある`、片方でも無ければ `範囲に無い`、
-# 一覧を出せない・件数を確かめられなければ `一覧を出せなかった` を出す。
-#
-# $1 根からのパス
-# $2 根からのパス
-real_root_range_of() {
-  local scripts count
-  scripts="$(shell_scripts_of "$repo_root")" || {
-    echo "一覧を出せなかった"
-    return 0
-  }
-  count="$(selected_line_count_of -xF -e "$repo_root/$1" -e "$repo_root/$2" <<<"$scripts")" || {
-    echo "一覧を出せなかった"
-    return 0
-  }
-  [ "$count" = 2 ] || {
-    echo "範囲に無い"
-    return 0
-  }
-  echo "範囲にある"
-}
-
-report "範囲にある" "$(real_root_range_of .github/scripts/red-commits-cases.sh .claude/hooks/session-url-notice-test.sh)" \
+report "範囲にある" \
+  "$(shell_script_range_answer_of "$repo_root" .github/scripts/red-commits-cases.sh .claude/hooks/session-url-notice-test.sh)" \
   "S1 本物の根で集めた一覧に、判定表の red-commits-cases.sh とテストのスクリプトの session-url-notice-test.sh が入っている"
 
-report "範囲にある" "$(real_root_range_of .github/scripts/check-red-commits.sh harness/deps/resolve.sh)" \
+report "範囲にある" "$(shell_script_range_answer_of "$repo_root" .github/scripts/check-red-commits.sh harness/deps/resolve.sh)" \
   "S2 本物の根で集めた一覧に、ほかのスクリプトの check-red-commits.sh と resolve.sh が入っている"
+
+report "範囲に無い" "$(shell_script_range_answer_of "$repo_root" .github/scripts/missing.sh harness/deps/resolve.sh)" \
+  "S3 本物の根で集めた一覧に、無い missing.sh と、在る resolve.sh の両方が入っているとは答えない"
+
+report "一覧を出せなかった" \
+  "$(shell_script_range_answer_of "$work/missing-root" .github/scripts/check-red-commits.sh harness/deps/resolve.sh 2>/dev/null)" \
+  "S4 無い根で集めれば、一覧を出せなかったと答える"
+
+: >"$work/not-a-directory" || exit 1
+report "置き場を作れなかった" \
+  "$(first_interrupt_answer_of "$work/not-run.sh" "$work/not-a-directory/place" 2>/dev/null)" \
+  "A1 first_interrupt_answer_of は、置き場の親が通常のファイルなら、走らせずにそのことを答える"
 
 report_unguarded_exit_traps "$repo_root" R1
 

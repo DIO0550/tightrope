@@ -9,7 +9,8 @@
 # 書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する検出器の落とす側の
 # ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category <報告> <見出しの正規表現>` を
 # 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。grep が選んだ行の件数を、grep の
-# 終了コードと照らしてから読むなら `selected_line_count_of <grep の引数>…` を使う。表をループで
+# 終了コードと照らしてから読むなら `selected_line_count_of <grep の引数>…` を使う。判定表を 1 本走らせた終了コードと
+# NG の行の数を 1 行にするなら `finished_table_run_answer_of <標準出力> <終了コード>` を使う。表をループで
 # 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
@@ -70,6 +71,16 @@ selected_line_count_of() {
     return 0
   fi
   return 1
+}
+
+# 判定表を 1 本走らせた答えを `終了コード <n>・NG <`NG ` で始まる行の数> 行` の 1 行で出す。行の数を確かめられなければ、数を `?` にする。
+#
+# $1 判定表の標準出力
+# $2 判定表の終了コード
+finished_table_run_answer_of() {
+  local ng_lines
+  ng_lines="$(selected_line_count_of '^NG ' <<<"$1")" || ng_lines='?'
+  echo "終了コード $2・NG $ng_lines 行"
 }
 
 # 検出器の出力と終了コードを突き合わせて、pass / deny / broken を決める。

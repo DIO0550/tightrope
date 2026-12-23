@@ -81,7 +81,7 @@ printf 'jobs:\n  late:\n    steps:\n      - run: cargo build\n' >"$repo/.github/
 # git だけを置いた PATH。pre-push を cargo の無い手元と同じ形で流し、道具が無ければ後ろの検査を飛ばす区間の印(偽の
 # `skip_following_checks` の行)を書き出させる。git だけで流せる前提は pre-push の冒頭のコメント。
 git_only_bin="$work/git-only-bin"
-mkdir -p "$git_only_bin" && ln -s "$(command -v git)" "$git_only_bin/git" || exit 1
+place_program_links "$git_only_bin" git || exit 1
 
 enter_repo "$repo"
 written="$(PATH="$git_only_bin" "$BASH" harness/githooks/pre-push)"

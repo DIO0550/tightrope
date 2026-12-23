@@ -130,18 +130,18 @@ reasonless_users
 )"
 
 # FX・QFX が受け継がせる export された関数と、それと同じ名前の変数。
-exported_function='BASH_FUNC_function_from_environment%%=() { :; }'
+exported_function="$(silent_function_entry_of function_from_environment)"
 exported_function_namesake=function_from_environment=1
 
 # `FX:<一覧の最初の使う側>:unset・declare・local・set`・`QFX:<一覧の最初の使う側>:unset・declare・local・set` が一緒に受け継がせる、
 # 何もしない組み込みと同じ名前の export された関数。
-silent_unset='BASH_FUNC_unset%%=() { :; }'
-silent_declare='BASH_FUNC_declare%%=() { :; }'
-silent_local='BASH_FUNC_local%%=() { :; }'
-silent_set='BASH_FUNC_set%%=() { :; }'
+silent_unset="$(silent_function_entry_of unset)"
+silent_declare="$(silent_function_entry_of declare)"
+silent_local="$(silent_function_entry_of local)"
+silent_set="$(silent_function_entry_of set)"
 
 # FG・QFG と `FX:<一覧の最初の使う側>:unset・declare・local・set` が受け継がせる、名前にパターンの字を持つ export された関数と、その名前。
-glob_named_function='BASH_FUNC_a*%%=() { :; }'
+glob_named_function="$(silent_function_entry_of 'a*')"
 glob_named_function_name='a*'
 
 # A・QA で bash のコマンドラインのオプションにする `set -o` のオプション。1 行 `set -o <名前>`(既定で立っていないものを立てる)か
@@ -466,13 +466,7 @@ bash_env_answer_of() {
 #
 # $1 使う側の根からのパス
 expected_own_set_options_of() {
-  local path value
-  while IFS='|' read -r path value; do
-    [ "$path" = "$1" ] || continue
-    echo "$value"
-    return 0
-  done <<<"$own_set_options"
-  echo '2 個(nounset,pipefail)'
+  row_rest_of "$1" <<<"$own_set_options" || echo '2 個(nounset,pipefail)'
 }
 
 # 本物の根(この判定表の根)をカレントにして `lib-users.sh` を走らせ、`終了コード <n>・出力 <行数> 行` を出す(出力は標準出力と標準

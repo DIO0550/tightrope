@@ -33,7 +33,7 @@ work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 repo="$work/repo"
 
-mkdir -p "$repo/harness/githooks/lib" "$work/bin/git" || exit 1
+mkdir -p "$repo/harness/githooks/lib" || exit 1
 git -C "$repo" init -q || exit 1
 cp "$here/../pre-push" "$repo/harness/githooks/pre-push" || exit 1
 cp "$here/inherited-shell-state.sh" "$repo/harness/githooks/lib/" || exit 1
@@ -49,7 +49,7 @@ run_check() {
 finish_checks() { run_check 最後の文 finish_checks; }
 TALLY
 
-ln -s "$(command -v git)" "$work/bin/git/git" || exit 1
+place_program_links "$work/bin/git" git || exit 1
 for tool in "${tools[@]}"; do
   place_program "$work/bin/$tool/$tool" </dev/null || exit 1
 done
