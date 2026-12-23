@@ -48,9 +48,8 @@ bash harness/deps/resolve.sh add <crate> -p <メンバー>             # 3
   crate の名前を足す。足さないと `crate-deps.sh` が `<メンバー>: [dependencies] の <crate>(外部 crate)` を出して
   exit 1 で落ちる
 - `AGENTS.md`「プロジェクト構成」の外部依存の一覧（その行の「ここへ足す」）に足す
-- 根の `[workspace.dependencies]` に依存の別名（`package =`）を書かない。根の `Cargo.toml` に `package =` の行が
-  あると `harness/githooks/lib/folder-deps.sh` が検査できないとして exit 2 で落ちる（理由の一覧は `folder-deps.sh`
-  の冒頭）。コメントの行の `package =` も拾う
+- 根の `[workspace.dependencies]` に依存の別名（`package =`）を書かない。メンバーが別名の依存を使うと
+  `harness/githooks/lib/folder-deps.sh` が検査できないとして exit 2 で落ちる（理由の一覧は `folder-deps.sh` の冒頭）
 
 手順を外れたときに起きること。
 

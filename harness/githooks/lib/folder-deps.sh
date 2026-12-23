@@ -13,20 +13,23 @@
 #   <場所>: 許可表に行が無い場所
 #   <ファイル>[:<行>]: 読めない参照の形(<形>)
 # 検査できないときは、理由を `folder-deps: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
-#   隣の `root-directory.sh`・`test-file-path.sh`・`rust-lexical.sh` のどれかを読み込めない / <根>/crates がディレクトリでない /
-#   `<根>/crates/*/Cargo.toml` が 1 つも無い / crate のディレクトリ名に `-` がある /
-#   `[package]` の name が無いかディレクトリ名と違う / `[lib]` の name がディレクトリ名と違う /
-#   `[package]` か `[lib]` の name が 3 重引用符の文字列(`"""…"""` / `'''…'''`)で読めない /
-#   crate の Cargo.toml が `[lib]` / `[[bin]]` / `[[test]]` / `[[example]]` / `[[bench]]` に `path =` を、
-#   `[package]` に `build =` を書いている / crate の Cargo.toml が `lib` を見出し(`[lib]`)の外に書いている /
+#   隣の `root-directory.sh`・`cargo-metadata.sh`・`test-file-path.sh`・`rust-lexical.sh` のどれかを読み込めない /
+#   <根>/crates がディレクトリでない / `<根>/crates/*/Cargo.toml` が 1 つも無い / crate のディレクトリ名に `-` がある /
+#   cargo metadata からメンバーを読めない(cargo が Cargo.toml を拒むときを含む。理由は隣の `cargo-metadata.sh` の関数の doc) /
+#   cargo metadata から作ったメンバーの行を 1 つも読めない /
+#   `<根>/crates/*/Cargo.toml` が workspace のメンバーでない / メンバーが `<根>/crates` の直下の crate でない /
+#   package の名前かライブラリの名前がディレクトリ名と違う / crate の本体(lib・bin・test・example・bench・build script)が、
+#   cargo が `path =`・`build =` 無しで見つける場所(`src/lib.rs`・`src/main.rs`・`src/bin/<名前>.rs`・`src/bin/<名前>/main.rs`・
+#   `tests`・`examples`・`benches` の下の `<名前>.rs`・`<名前>/main.rs`・`build.rs`)でない / メンバーの依存に別名(`package =`)がある /
 #   表 `allowed_dependencies`・`non_io_modules`・`io_module_exceptions` を読めない / 許可表の行の相手を読めない /
 #   `non_io_modules` が識別子でない行を持つ / `io_module_exceptions` に 3 段でない行か、モジュールが `non_io_modules` にある
 #   行がある / 許可表の相手の `std::<モジュール>` のモジュールが `non_io_modules` にある /
 #   `allowed_dependencies` か、空でない `non_io_modules`・`io_module_exceptions` から行を 1 つも読めない(空の
 #   `allowed_dependencies` は空の 1 行として読むのでこれに当たらず、どの場所も許可表に行が無い場所として出す) /
-#   crate の Cargo.toml か根の Cargo.toml に依存の別名(`package =`)がある / 走査(find・xargs・awk)に失敗した /
+#   走査(find・xargs・awk)に失敗した /
 #   既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む)。
-#   Cargo.toml は先頭の BOM を外し、見出しの名前とキーは引用符を外して読む(`["lib"]` は `[lib]`、`"name" =` は `name =`)
+# Cargo.toml は自分では読まず、`cargo metadata --no-deps` の答えで見る。根の `[workspace.dependencies]` の別名は、メンバーが
+# 使っていればそのメンバーの依存の別名として出し、どのメンバーも使っていなければ落とさない。
 # 参照に出る crate 名を `crates/` の下のディレクトリ名とみなし、crate の本体が `crates/` の下の決まった場所に
 # あるとみなして照らすので、そうみなせない workspace は検査しない。
 #
@@ -119,6 +122,7 @@ exit_unavailable() {
 }
 
 . "$here/root-directory.sh" || exit_unavailable "$here/root-directory.sh を読み込めません"
+. "$here/cargo-metadata.sh" || exit_unavailable "$here/cargo-metadata.sh を読み込めません"
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/rust-lexical.sh" || exit_unavailable "$here/rust-lexical.sh を読み込めません"
 
@@ -594,107 +598,37 @@ BEGIN {
 }
 '
 
-# Cargo.toml の行が依存の別名(`package =`)を書いているか。`[package]` の見出しには当たらない。
-rename_pattern='(^|[^A-Za-z0-9_-])["'"'"']?package["'"'"']?[[:space:]]*='
-# UTF-8 の BOM(U+FEFF)。cargo は Cargo.toml の先頭にあれば 1 つ外して読む。
-byte_order_mark=$'\357\273\277'
-# TOML の表の見出し(`[package]` / `[[bin]]` / `["lib"]`)。1 つ目の組が、空白と引用符を除く前の表の名前。
-section_pattern='^[[:space:]]*\[+([^]]*)\]+'
-# 見出しの名前から除く文字(空白と引用符)。
-section_noise='[[:space:]"'"'"']'
-# 表の中の `name = "<名前>"`(キーは引用符で囲んでもよい)。1 つ目の組が名前。
-name_pattern='^[[:space:]]*["'"'"']?name["'"'"']?[[:space:]]*=[[:space:]]*["'"'"']([^"'"'"']*)["'"'"']'
-# 表の中の、値が 3 重引用符の文字列(`"""…"""` / `'''…'''`)の `name =`。`name_pattern` はこの値を空の名前と読む。
-triple_quoted_name_pattern='^[[:space:]]*["'"'"']?name["'"'"']?[[:space:]]*=[[:space:]]*("""|'"'''"')'
-# target の表の中の `path =`。
-path_key_pattern='^[[:space:]]*["'"'"']?path["'"'"']?[[:space:]]*='
-# `[package]` の中の `build =`。
-build_key_pattern='^[[:space:]]*["'"'"']?build["'"'"']?[[:space:]]*='
-# 見出しより前の、`lib` を見出しの外で書く行(`lib.name =` / `lib = { … }`)。
-lib_key_pattern='^[[:space:]]*["'"'"']?lib["'"'"']?[[:space:]]*[.=]'
-
-# Cargo.toml が依存の別名を書いていれば、検査できないとして終える。
-#
-# $1 Cargo.toml のパス
-exit_if_renamed() {
-  local line
-  while IFS= read -r line || [ -n "$line" ]; do
-    [[ "$line" =~ $rename_pattern ]] && exit_unavailable "$1 に依存の別名(package =)があります"
-  done <"$1"
-  return 0
-}
-
-# Cargo.toml の 1 行が crate の本体の場所を変えうる書き方(target の `path =`・`[package]` の `build =`・
-# 見出しの外の `lib`)なら、検査できないとして終える。
-#
-# $1 Cargo.toml のパス
-# $2 その行がある表の名前(空白と引用符を除いたもの。見出しより前なら空)
-# $3 行
-exit_if_sources_relocated() {
-  local manifest="$1" section="$2" line="$3"
-  case "$section" in
-    lib | bin | test | example | bench)
-      [[ "$line" =~ $path_key_pattern ]] &&
-        exit_unavailable "$manifest の [$section] に path = があります(crate の本体を走査の外へ出せる)"
-      ;;
-    package)
-      [[ "$line" =~ $build_key_pattern ]] &&
-        exit_unavailable "$manifest の [package] に build = があります(build script を走査の外へ出せる)"
-      ;;
-    '')
-      [[ "$line" =~ $lib_key_pattern ]] &&
-        exit_unavailable "$manifest の lib が見出し([lib])の外に書かれています"
-      ;;
-  esac
-  return 0
-}
-
-# Cargo.toml の 1 行が `[package]` か `[lib]` の name を 3 重引用符の文字列で書いていれば、検査できないとして終える。
-#
-# $1 Cargo.toml のパス
-# $2 その行がある表の名前(空白と引用符を除いたもの。見出しより前なら空)
-# $3 行
-exit_if_name_unreadable() {
-  local manifest="$1" section="$2" line="$3"
-  case "$section" in
-    package | lib) ;;
-    *) return 0 ;;
-  esac
-  [[ "$line" =~ $triple_quoted_name_pattern ]] &&
-    exit_unavailable "$manifest の [$section] の name が 3 重引用符の文字列で読めません"
-  return 0
-}
-
-# crate の Cargo.toml を読み、参照に出る crate 名をそのディレクトリ名とみなせなければ、検査できないとして終える。
-#
-# $1 Cargo.toml のパス
-# $2 crate のディレクトリ名
-exit_unless_named_after_directory() {
-  local manifest="$1" crate_dir="$2" line section='' package_name='' lib_name='' lib_name_differs=no
-  local leading_mark="$byte_order_mark"
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line#"$leading_mark"}"
-    leading_mark=''
-    if [[ "$line" =~ $section_pattern ]]; then
-      section="${BASH_REMATCH[1]//$section_noise/}"
-      continue
-    fi
-    exit_if_sources_relocated "$manifest" "$section" "$line"
-    exit_if_name_unreadable "$manifest" "$section" "$line"
-    [[ "$line" =~ $name_pattern ]] || continue
-    case "$section" in
-      package) package_name="${BASH_REMATCH[1]}" ;;
-      lib) lib_name="${BASH_REMATCH[1]}" ;;
-    esac
-  done <"$manifest"
-  [ -n "$package_name" ] || exit_unavailable "$manifest の [package] の name がありません"
-  [ "$package_name" = "$crate_dir" ] ||
-    exit_unavailable "$manifest の [package] の name($package_name)がディレクトリ名($crate_dir)と違います"
-  [ -n "$lib_name" ] && [ "$lib_name" != "$crate_dir" ] && lib_name_differs=yes
-  [ "$lib_name_differs" = no ] ||
-    exit_unavailable "$manifest の [lib] の name($lib_name)がディレクトリ名($crate_dir)と違います"
-  return 0
-}
+# cargo metadata の出力から、workspace のメンバーごとに 1 行を出す jq のフィルタ。行は、参照に出る crate 名と crate の本体の
+# 場所をディレクトリ名から決められれば `member<TAB><crate のディレクトリ名>`、決められなければ `unavailable<TAB><理由>`。
+# `default_source` は、`targets` の 1 つから、本体の決まった場所(`place`。crate のディレクトリからの、`.rs` を除いたパスの正規表現)と、
+# 理由に出す書き方(`spelling`)を引く。`kind` の 1 つ目が一覧に無いもの(`lib`・`proc-macro` など)は、ライブラリとして読む。
+member_lines_filter='
+  def default_source: {
+    "bin": {spelling: "[bin] に path =", place: "src/(main|bin/[^/]+(/main)?)"},
+    "test": {spelling: "[test] に path =", place: "tests/[^/]+(/main)?"},
+    "example": {spelling: "[example] に path =", place: "examples/[^/]+(/main)?"},
+    "bench": {spelling: "[bench] に path =", place: "benches/[^/]+(/main)?"},
+    "custom-build": {spelling: "[package] に build =", place: "build"}
+  }[.kind[0]] // {spelling: "[lib] に path =", place: "src/lib", is_library: true};
+  "\(.workspace_root)/crates/" as $crates
+  | workspace_member_packages[]
+  | .manifest_path as $manifest
+  | ($manifest | rtrimstr("Cargo.toml")) as $crate_path_prefix
+  | ($crate_path_prefix | ltrimstr($crates) | rtrimstr("/")) as $crate_dir
+  | first(
+      (select($crate_dir | contains("/")) | "\($manifest) は \($crates) の直下の crate ではありません"),
+      (select(.name != $crate_dir) | "\($manifest) の [package] の name(\(.name))がディレクトリ名(\($crate_dir))と違います"),
+      (.targets[] | select(default_source.is_library) | select(.name != $crate_dir)
+        | "\($manifest) の [lib] の name(\(.name))がディレクトリ名(\($crate_dir))と違います"),
+      (.targets[] | default_source as $default_source
+        | select(.src_path | ltrimstr($crate_path_prefix) | test("\\A\($default_source.place)\\.rs\\z") | not)
+        | "\($manifest) の \($default_source.spelling) があります(\(.src_path) は crate の本体の決まった場所ではありません)"),
+      (.dependencies[] | select(.rename != null) | "\($manifest) に依存の別名(package =)があります(\(.rename))"),
+      null
+    ) as $reason
+  | (if $reason == null then ["member", $crate_dir] else ["unavailable", $reason] end)
+  | @tsv
+'
 
 # Rust の識別子(ASCII だけ。`non_io_modules` の行と `io_module_exceptions` の段)の、アンカーを付けない正規表現。
 identifier_fragment='[A-Za-z_][A-Za-z0-9_]*'
@@ -763,22 +697,37 @@ exit_if_table_allows_non_io_module
 
 [ -d "$root/crates" ] || exit_unavailable "$root/crates はディレクトリではありません"
 
-# 参照に出る crate 名とみなす、`crates/` の下のディレクトリ名(空白区切り)。
-crate_names=''
+# 参照に出る crate 名とみなす、`crates/` の下のディレクトリ名(1 要素 1 つ)。空白・改行・glob の文字を含む名前も綴りのまま持つ。
+crate_dirs=()
 for manifest in "$root"/crates/*/Cargo.toml; do
   [ -f "$manifest" ] || continue
-  crate_dir="$(basename -- "$(dirname -- "$manifest")")"
+  crate_dir="${manifest%/Cargo.toml}"
+  crate_dir="${crate_dir##*/}"
   case "$crate_dir" in
     *-*) exit_unavailable "$root/crates/$crate_dir の名前に - があります(参照に出る crate 名は _ になる)" ;;
   esac
-  exit_if_renamed "$manifest"
-  exit_unless_named_after_directory "$manifest" "$crate_dir"
-  crate_names="$crate_names $crate_dir"
+  crate_dirs+=("$crate_dir")
 done
-[ -n "$crate_names" ] || exit_unavailable "$root/crates/*/Cargo.toml が 1 つもありません"
-if [ -f "$root/Cargo.toml" ]; then
-  exit_if_renamed "$root/Cargo.toml"
-fi
+[ "${#crate_dirs[@]}" -gt 0 ] || exit_unavailable "$root/crates/*/Cargo.toml が 1 つもありません"
+
+metadata="$(cargo_metadata_of "$root" folder-deps)" || exit 2
+member_lines="$(workspace_member_lines_of "$root" folder-deps "$member_lines_filter" <<<"$metadata")" || exit 2
+
+# workspace のメンバーの crate のディレクトリ名(ディレクトリ名に入らない `/` で区切り、前後にも `/` を置く)。
+member_names='/'
+read_member=no
+while IFS=$'\t' read -r line_kind crate_dir_or_reason; do
+  read_member=yes
+  [ "$line_kind" = member ] || exit_unavailable "$crate_dir_or_reason"
+  member_names="$member_names$crate_dir_or_reason/"
+done <<<"$member_lines"
+[ "$read_member" = yes ] || exit_unavailable "$root/Cargo.toml の cargo metadata から作ったメンバーの行を 1 つも読めません"
+for crate_dir in "${crate_dirs[@]}"; do
+  case "$member_names" in
+    *"/$crate_dir/"*) ;;
+    *) exit_unavailable "$root/crates/$crate_dir/Cargo.toml が workspace のメンバーではありません" ;;
+  esac
+done
 
 # `find -type f` はシンボリックリンクを辿らないので、リンクは読めない参照の形として別に出す。
 symlinks="$(with_root_as_cwd "$root" find crates -type l)"
@@ -786,7 +735,7 @@ symlink_status=$?
 [ "$symlink_status" -eq 0 ] ||
   exit_unavailable "$root/crates のシンボリックリンクの走査に失敗しました(終了コード $symlink_status)"
 
-violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="$crate_names" \
+violations="$(FOLDER_DEPS_TABLE="$allowed_dependencies" FOLDER_DEPS_CRATES="${crate_dirs[*]}" \
   FOLDER_DEPS_NON_IO_MODULES="$non_io_modules" FOLDER_DEPS_IO_MODULE_EXCEPTIONS="$io_module_exceptions" \
   FOLDER_DEPS_FIXTURES_ENTRY="$fixtures_entry_pattern" FOLDER_DEPS_WHITESPACE="$rustc_whitespace_pattern" LC_ALL=C \
   awk_rs_files_under "$root/crates" "$test_file_path_awk$rust_lexical_awk$violations_awk")"

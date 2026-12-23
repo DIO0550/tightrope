@@ -5,6 +5,7 @@
 #
 # 使う側(どれも source し、`cargo_metadata_of` の出力を `workspace_member_lines_of` へ渡して、メンバーごとの行を受け取る)
 # - crate-deps.sh: メンバーの行と、その後ろに続くメンバーの依存の行を受け取り、crate の依存の許可表と照らす
+# - folder-deps.sh: メンバーごとに、crate のディレクトリ名か、crate 名と本体の場所をディレクトリ名から決められない理由の行を受け取る
 # - lints-inheritance.sh: メンバーの名前と Cargo.toml のパスの行を受け取り、メンバーが workspace の lints を継承するかを照らす
 #
 # どちらの関数も、検査できなかったとき(理由は関数ごとの doc)は `<理由の頭>: <理由>` を標準エラーへ出し、
