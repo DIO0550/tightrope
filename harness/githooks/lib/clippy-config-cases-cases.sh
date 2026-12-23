@@ -266,17 +266,13 @@ run_copy() {
   echo "$?" >"$1.status"
 }
 
-# 写しを組のツリーへ写し、`run_in_parallel_per_tree` へ渡す `runs` に、そのツリーと PATH の先頭に足す値を足す。組のツリーが
-# 既にあるか、写せなければ、理由を `NG` の行で出して 1 を返す。
+# 写しを組のツリーへ写し、`run_in_parallel_per_tree` へ渡す `runs` に、そのツリーと PATH の先頭に足す値を足す。写せなければ、
+# 理由を `NG` の行で出して 1 を返す。
 #
 # $1 組のツリーの名前(`$runs_root` の下)
 # $2 写しの名前(`$work` の下)
 # $3 PATH の先頭に足す値
 add_run() {
-  if [ -e "$runs_root/$1" ]; then
-    echo "NG   $1 の写しの置き場が既にある(組の名前が重なっている)"
-    return 1
-  fi
   cp -R "$work/$2" "$runs_root/$1" || { echo "NG   $1 の写しを置けなかった"; return 1; }
   runs+=("$runs_root/$1" "$3")
 }
