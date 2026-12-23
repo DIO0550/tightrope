@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree`
 # が置く基準の木(今の driver の公開面と、そこに出る名前を結ぶ use を 1 つにまとめた `crates/infrastructure/src/driver.rs`、
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
-# `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1 は
+# `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケースと E1・R412 は
 # `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで照らす。P35・P36・
 # P38〜P41 は対照に加えて、`driver/r1.rs` の 2 行目に置いた対照(`-> std::fs::File`)の行も、P42 は 1 行目に置いた同じ対照の行も
 # 報告されるかで照らす。
@@ -1955,6 +1955,54 @@ place_tree || exit 1
 printf 'pub fn f() -> m::ret! {} { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
   'R19 戻り値の型の位置のパス付きのマクロ(-> m::ret! {})は m::ret を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::let!(std::fs::File) { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R406 戻り値の型の位置の、最後の段がキーワードのマクロ(-> m::let!(std::fs::File))は m::let を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出して括弧の中を読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Self::m::let!() { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R407 戻り値の型の位置の、Self:: で始まり最後の段がキーワードのマクロ(-> Self::m::let!())は Self:: の次の名前として飛ばさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::let! { std::fs::File } { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: std::fs::File" \
+  'R408 戻り値の型の位置の、最後の段がキーワードの波括弧のマクロ(-> m::let! { std::fs::File } { loop {} })は 読めない形(型の位置のマクロ)を出して括弧の中を読まず、照らす範囲がマクロの { の前で終わるので後ろの { を 読めない形(項目でない字句 {)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::let![std::fs::File] { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R411 戻り値の型の位置の、最後の段がキーワードの角括弧のマクロ(-> m::let![std::fs::File])は m::let を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出して括弧の中を読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> m::crate!(std::fs::File) { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R409 戻り値の型の位置の、最後の段がパスの最初の段に書けるキーワードのマクロ(-> m::crate!(std::fs::File))は m::crate を名前として照らさず 読めない形(型の位置のマクロ)を 1 行だけ出して括弧の中を読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() -> Self::m::crate!() { loop {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'R410 戻り値の型の位置の、Self:: で始まり最後の段がパスの最初の段に書けるキーワードのマクロ(-> Self::m::crate!())は Self:: の次の名前として飛ばさず 読めない形(型の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'pub fn f() -> &'"'"'static mut ! { loop {} }\nfn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line" \
+  'R412 参照の never 型の戻り値(pub fn f() -> &'"'"'static mut ! { loop {} })は、! の前の mut がキーワードなので { … } をマクロの括弧と読まず本体と読み、次の行の private な fn も照らさない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f<T>() -> T!(std::fs::File) { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(型の位置のマクロ)" \
+  'R413 型引数と同じ名前のマクロ(pub fn f<T>() -> T!(std::fs::File))は、型引数の名前として飛ばさず 読めない形(型の位置のマクロ)を出して括弧の中を読まない' \
   run_with_root "$tree"
 
 place_tree || exit 1
