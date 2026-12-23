@@ -28,7 +28,7 @@
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
-# R376 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
+# R376・R418〜R421 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -38,7 +38,7 @@
 # U19 は `exposable_spellings` に 20000 字の名前の行 2 つと `fmt::Result prelude` を足した写しを呼び、U20 は同じ写しを一時ファイルを
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
-# D104・D105・D107・D108・D109・R139・R142・R145・R147・R151・R152 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
+# D104・D105・D107・D108・D109・R139・R142・R145・R147・R151・R152・R421 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -4234,6 +4234,38 @@ sorted_find_prefix="$(sorted_find_path_prefix_of "$work")" || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 b)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 c)"$'\n'"$r2:1: 読めない形(項目の位置のマクロ)"$'\n'"$r2:2: std::fs::File" \
   'R376 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルで読んだ、直後に ! の続かないパスの位置を次のファイルへ持ち越さず、r1 のパス(a::b::c)は字句ごとに 読めない形(項目でない字句 a)・(項目でない字句 ::)・(項目でない字句 b)・(項目でない字句 c)を出し、r2 の同じ位置から始まる、パスの直後に ! の続く形(x!();<改行>pub fn g() -> std::fs::File { loop {} })は項目の位置のマクロと読んで 読めない形(項目の位置のマクロ)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
   env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+printf 'pub type A = std::fs::File;\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'pub type A = std::\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r2:1: std"$'\n'"$r2:1: 読めない形(終わらない項目)" \
+  'R418 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルの字句の種類のうち、次のファイルの字句の数より後ろのものを次のファイルへ持ち越さず、r1 の pub な type(pub type A = std::fs::File;)は std::fs::File を出し、それより字句の少ない、:: で終わる r2 の pub な type(pub type A = std::)は std と 読めない形(終わらない項目)を 1 行ずつ出して、std:: も std::fs::File も出さない' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+printf 'x!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'a\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(項目でない字句 a)" \
+  'R419 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルの字句のうち、次のファイルの字句の数より後ろのものを次のファイルへ持ち越さず、r1 の項目の位置のマクロ(x!();<改行>pub fn g() -> std::fs::File { loop {} })は 読めない形(項目の位置のマクロ)と次の行の -> std::fs::File を出し、それより字句の少ない、識別子 1 つだけの r2(a)は項目の位置のマクロと読まず、読めない形(項目でない字句 a)だけを出して 読めない形(項目の位置のマクロ)を出さない' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+printf 'pub mod m { pub fn a() {} }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'pub mod m {\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(閉じない括弧)" \
+  'R420 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルの波括弧の対のうち、閉じが次のファイルの字句の数より後ろにあるものを次のファイルへ持ち越さず、r1 の閉じた inline の pub mod(pub mod m { pub fn a() {} }<改行>pub fn g() -> std::fs::File { loop {} })は次の行の -> std::fs::File だけを出し、それより字句の少ない、閉じない inline の pub mod の r2(pub mod m {)は 読めない形(閉じない括弧)を 1 行だけ出して、字句の列の外を項目として読まず 読めない形(項目でない字句 )を出さない' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+printf 'pub struct S(pub u8, pub u16, pub u32, pub i8);\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'pub struct S(\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+PATH="$sorted_find_prefix$PATH" run_case deny "$r1:1: i8"$'\n'"$r1:1: u16"$'\n'"$r1:1: u32"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(閉じない括弧)" \
+  'R421 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルの丸括弧の対のうち、閉じが次のファイルの字句の数より後ろにあるものを次のファイルへ持ち越さず、r1 の閉じた pub な tuple struct(pub struct S(pub u8, pub u16, pub u32, pub i8);<改行>pub fn g() -> std::fs::File { loop {} })は pub なフィールドの u8・u16・u32・i8 と次の行の -> std::fs::File を出し、それより字句の少ない r2 の、開き括弧で終わる閉じない pub な tuple struct の 1 行(pub struct S( だけ)も、プロセスごとの CPU 時間 5 秒のうちに読み終えて、r2 の字句の列の外を項目として読まず、読めない形(閉じない括弧)を 1 行だけ出す' \
+  run_with_root_within_cpu_seconds 5 "$tree"
 
 place_tree || exit 1
 place_case <<'RS' || exit 1
