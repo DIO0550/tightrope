@@ -43,20 +43,29 @@
 # - 許可表に行が無い場所は 1 行だけ出し、そこのファイルの参照は照らさない(読めない参照の形は出す)
 #
 # 拾う参照
-# - 行頭(字下げを除く)が `//` の行は読まない。文字列・ブロックコメントの中は読み分けずに参照として数える
+# - 行頭(字下げを除く)が `//` の行の中身は、参照として読まない(下の「切れ目になりうる字句」を決めるのに
+#   だけ使う)。文字列・ブロックコメントの中は読み分けずに参照として数える
 # - `use` の宣言(グループ・入れ子・`self`・`as` を展開する)と、式・型の中の `crate` / `self` / `super` /
-#   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでも、引用符に
-#   空白なしで続く語(次の項)でもなければパスの途中の段なので、根として読まない(`foo::std::fs`)。
-#   式・型の中の根から読むパスは、途中の段が Rust のキーワードならその段までで終え、後ろの語は別に読む。`std::` の下は
+#   `std` / crate 名で始まるパス。直前が `<識別子>::` の語は、その識別子が Rust のキーワードでなく、
+#   `<識別子>` と `::` のどちらも切れ目になりうる字句(次の項)でなければパスの途中の段なので、根として読まない(`foo::std::fs`)。
+#   式・型の中の根から読むパスは、途中の段が Rust のキーワードならその段までで終え、後ろの語は別に読む。
+#   キーワードが無くても、照らすのに要る段数(`violations_awk` の doc の `path_segment_limit`)までで終える。`std::` の下は
 #   I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照だけを照らす。`std` の直下のマクロの呼び出し
 #   (`std::env!(…)`。`!` の次の字句が `(` / `[` / `{`)は、モジュールへの参照と読まない
-# - 引用符に空白なしで続く語は、引用符(`"` か `'`)か、`"` に続く `#`(raw 文字列の閉じ `"#` の綴り)のすぐ後ろの語と、
-#   そこに続いた `r#` のすぐ後ろの語(`'r#a` の `a`)。リテラルの接尾辞(`"a"x`)・文字列か文字の中身の頭・ライフタイム
-#   (`'a` の `a`)・`#` の後ろの別の語(`"a"#x`)のどれかで、文字列を読み分けないのでどれとも決めない。
-#   その語から始まる use とパスは他と同じに照らしたうえで、その語を後ろのパスの前の段とも、後ろを読み飛ばす use の宣言とも
-#   読まず、次の字句から読み直す。その語が `r` なら、後ろに `#` が続いても生の識別子の頭と読まない(`"a"r#crate` は `r` と
-#   `#` と `crate`)。出す行が増える側へ倒れ、その語から始まるパスの次の段(文字列の `"self::domain::policy"` の `domain`)と、
-#   その語から始まる use の木のグループの中の項(文字列の `"use foo::{std::fs, x};"` の `std::fs`)も、パスの根から始まると読む
+# - 切れ目になりうる字句は次の 4 つ。文字列・コメントを読み分けないので、後ろの字句とつながるかを決めない。その字句から始まる
+#   use とパスは他と同じに照らしたうえで、その字句を後ろのパスの前の段とは読まない。出す行が増える側へ倒れる
+#   - 引用符に空白なしで続く語。引用符(`"` か `'`)か、`"` に続く `#`(raw 文字列の閉じ `"#` の綴り)のすぐ後ろの語と、そこに
+#     続いた `r#` のすぐ後ろの語(`'r#a` の `a`)。リテラルの接尾辞(`"a"x`)・文字列か文字の中身の頭・ライフタイム(`'a` の
+#     `a`)・`#` の後ろの別の語(`"a"#x`)のどれか。その語が `r` なら、後ろに `#` が続いても生の識別子の頭と読まない
+#     (`"a"r#crate` は `r` と `#` と `crate`)。その語から始まるパスの次の段(文字列の `"self::domain::policy"` の `domain`)と、
+#     その語から始まる use の木のグループの中の項(文字列の `"use foo::{std::fs, x};"` の `std::fs`)も、パスの根から始まると読む
+#   - 10 進の数の指数部の、符号の後ろの語(`1e+_1` の `_1`。rustc は全体を 1 つの数と読む)
+#   - `//` を含む行の最後の字句(行末のコメントの終わり。`//` を文字列の中に持つ行でも当たる)
+#   - 行頭が `//` で `"` か `*/` を含む行の、直前の字句(その行が、前の行から続く文字列かブロックコメントを閉じうる)
+# - `use` の木は、木に出ない字句(余った `}` を含む)か、`as` の後ろの識別子でない字句か、切れ目になりうる字句(`use` 自身を
+#   除く)の次の字句に当たれば、読めない参照の形(use の木)として出し、その字句から読み直す(`;` の前にファイルが
+#   終わっても出す)。出す行は読み直す字句の行なので、行末のコメントの中の use では後ろの行が出うる。`use` 自身が
+#   切れ目になりうる字句なら、木を照らした後に `use` の次の字句から読み直す
 # - 識別子 `serde` は、use の中か外か・パスのどの段かを問わず `serde` と数える
 # - `super` はファイルの深さ(`src/` からの段の数。`mod.rs` は 1 段浅い)と比べ、根まで上がれば次の段を
 #   フォルダとして照らす。自分のフォルダへの参照は照らさない。inline の `mod` は段に数えないので、その中の
@@ -67,7 +76,7 @@
 #   根の別名(`use std;` / `use crate as x;` など) / 根の glob(`use crate::*;` など)/ 根より上の super / use の木(展開できない use)/
 #   shebang(1 行目。読み方は `rust-lexical.sh` の `has_shebang_spelling`。その行の参照は拾わない。ASCII 以外の空白を
 #   置き換えずに渡すので、`#!` と `[` の間にそれを挟んだもの(rustc は内側の属性と読む)も当たる)/
-#   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` は除く)/
+#   `::` の後ろが識別子でないパス(`std::/**/fs`。型引数の `::<` と、照らすのに要る段数より後ろは除く)/
 #   I/O か serde の再エクスポート(`pub` の付いた use の葉が I/O のモジュール(`non_io_modules` と `io_module_exceptions` の doc)への参照か、段に `serde` を持つ)/
 #   tests/fixtures の main.rs か mod.rs(Cargo が結合テストとして拾うか、`mod fixtures;` で取り込める)/
 #   シンボリックリンク(`test-file-path.sh` の `crate_fixtures_pattern` の下は、直下の `main.rs` と `mod.rs` だけ)
@@ -83,9 +92,12 @@
 # - 行頭が `//` の行の中身(doc の例と、複数行の文字列・ブロックコメントの中で行頭が `//` になった行の
 #   後ろのコードを含む)
 # - 字句の区切りが Rust と合わない形: rustc が空白とみなす ASCII 以外の文字(U+200E など)が識別子に
-#   くっついた語(`std::` の直下の段にくっついた語は、`non_io_modules` に無い名前として I/O と数える) /
-#   `pub` と `use` の間にコメントを挟んだ use(`pub/**/use`)の再エクスポート
-# - 属性の中の文字列が `]` を含むときの、その後ろの `path =`
+#   くっついた語(`std::` の直下の段にくっついた語は、`non_io_modules` に無い名前として I/O と数える)
+# - 2 つ以上の字句で見分ける形の、字句の間にコメントを挟んだもの: 根(`super` を重ねた根の途中を含む)と `::` の間に挟んだ、
+#   use の外のパス(`std/**/::fs::read` / `super::super/**/::policy::X`)/
+#   `extern/**/crate` / `include/**/!(…)` / `#/**/[path = "…"]` と `#[path/**/= "…"]` / `pub/**/use` の再エクスポート
+# - マクロの引数の中で、use の木の形をしていないのに `;` まで読める use の後ろの参照(`m!(use x as std::fs::File;)`)
+# - 属性の中の文字列かコメントが `]` を含むときの、その後ろの `path =`
 # - 空のファイルの場所に、許可表の行があるか(参照を持たないので、隠れる参照も無い)
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列など bash 4 以降の機能は使わない。
@@ -267,7 +279,11 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # 空白区切りの `FOLDER_DEPS_CRATES`、見ない置き場の中で出すファイルは `FOLDER_DEPS_FIXTURES_ENTRY` で受け取る。見ない置き場は
 # `test-file-path.sh` の `is_crate_fixtures_path`、識別子の字・キーワードの一覧(`rust_keyword`)・生の識別子の読み方・属性の
 # 始まりの読み方(`opens_attribute`)・1 行目の shebang の綴り(`has_shebang_spelling`)は `rust-lexical.sh` の `rust_lexical_awk` が
-# 持つ。`follows_quote[k]` は、字句の列の k の字句が、引用符に空白なしで続く語(冒頭の「拾う参照」)か。
+# 持つ。`may_break_after[k]` は、字句の列の k の字句が、切れ目になりうる字句(冒頭の「拾う参照」)か。
+# `opening_paren[k]` は、字句の列の k の字句が `)` なら対になる `(` の位置で、対が無いか `)` でなければ 0。
+# `record_opening_parens` が、`use` を読む前にファイルごとに書き直す。
+# `path_segment_limit()` は、式・型の中のパスから読む段数の上限。照らすのに要る段(`self` 1 つ・根より上と分かるまでの
+# `super`(`depth` + 1 個)・根の次の 2 段)の数の和で、後ろの段は照らす結果を変えない。
 # 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 function is_ident(t,   head) {
@@ -285,24 +301,29 @@ function is_path_root(t) {
   return is_relative_path_root(t)
 }
 function is_crate_root_name(name) { return name == "lib.rs" || name == "main.rs" }
-function emit(t, ln) { ntok++; tok[ntok] = t; tline[ntok] = ln; follows_quote[ntok] = 0 }
-function emit_word(t, ln, word_follows_quote) { emit(t, ln); follows_quote[ntok] = word_follows_quote }
+function emit(t, ln) { ntok++; tok[ntok] = t; tline[ntok] = ln; may_break_after[ntok] = 0 }
+function emit_word(t, ln, word_may_break_after) { emit(t, ln); may_break_after[ntok] = word_may_break_after }
 function follows_quote_at(line, i) {
   if (substr(line, i - 2, 2) == "r#") i -= 2
   if (substr(line, i - 1, 1) == "\047") return 1
   while (i > 1 && substr(line, i - 1, 1) == "#") i--
   return substr(line, i - 1, 1) == "\""
 }
+function follows_exponent_sign() {
+  if (tok[ntok] !~ /^[+-]$/) return 0
+  return tok[ntok - 1] ~ /^[0-9][0-9_]*[eE]$/
+}
 function opens_dollar_crate(line, i) {
   if (substr(line, i, 6) != "$crate") return 0
   return !is_ident_char(substr(line, i + 6, 1))
 }
-function emit_word_at(line, i,   j, k, w, word_follows_quote, is_raw_ident) {
+function emit_word_at(line, i,   j, k, w, word_follows_quote, word_may_break_after, is_raw_ident) {
   j = ident_end(line, i)
   w = substr(line, i, j - i)
   word_follows_quote = follows_quote_at(line, i)
+  word_may_break_after = word_follows_quote || follows_exponent_sign()
   is_raw_ident = opens_raw_ident(line, w, j) && !word_follows_quote
-  if (!is_raw_ident) { emit_word(w, FNR, word_follows_quote); return j }
+  if (!is_raw_ident) { emit_word(w, FNR, word_may_break_after); return j }
   k = ident_end(line, j + 1)
   emit(raw_ident_token(substr(line, j + 1, k - j - 1)), FNR)
   return k
@@ -319,6 +340,11 @@ function emit_token_at(line, i,   c) {
 function emit_tokens_of(line,   n, i) {
   n = length(line)
   for (i = 1; i <= n; ) i = emit_token_at(line, i)
+  if (index(line, "//")) may_break_after[ntok] = 1
+}
+function may_close_string_or_comment(line) {
+  if (index(line, "\"")) return 1
+  return index(line, "*/") > 0
 }
 function begin_file() {
   ntok = 0
@@ -330,7 +356,7 @@ FNR == 1 { if (current != "") end_file(); current = FILENAME; begin_file() }
 skipping { next }
 { is_shebang = FNR == 1 && has_shebang_spelling($0) }
 is_shebang { report_unreadable(FNR, "shebang"); next }
-/^[ \t]*\/\// { next }
+/^[ \t]*\/\// { if (may_close_string_or_comment($0)) may_break_after[ntok] = 1; next }
 { emit_tokens_of($0) }
 END { if (current != "") end_file() }
 function join(a, b) { if (a == "") return b; if (b == "") return a; return a "::" b }
@@ -424,10 +450,13 @@ function report_path_violations(p, in_use, is_pub, ln,   s, ns, at, reexports_se
   check("std::" s[at], ln)
   if (is_pub) report_unreadable(ln, reexport_form)
 }
-function parse_use(k, is_pub,   sp, stack, leaf, leaf_line, t, closes_self) {
-  sp = 1; stack[1] = ""; leaf = ""
+function parse_use(k, is_pub,   after_use, sp, stack, leaf, leaf_line, t, closes_self, breaks_inside_tree) {
+  after_use = k; sp = 1; stack[1] = ""; leaf = ""
   for (; k <= ntok; k++) {
     t = tok[k]
+    breaks_inside_tree = (k > after_use && may_break_after[k - 1])
+    if (breaks_inside_tree) break
+    if (tok[k - 1] == "as") { if (is_ident(t)) continue; break }
     if (t == ";") { if (leaf != "") report_path_violations(join(stack[sp], leaf), 1, is_pub, leaf_line); return k }
     if (t == "::") { if (leaf == "") leaf_line = tline[k]; continue }
     if (t == "{") { sp++; stack[sp] = join(stack[sp - 1], leaf); leaf = ""; continue }
@@ -437,32 +466,33 @@ function parse_use(k, is_pub,   sp, stack, leaf, leaf_line, t, closes_self) {
       else if (leaf != "") report_path_violations(join(stack[sp], leaf), 1, is_pub, leaf_line)
       leaf = ""
       if (t == "}") sp--
-      if (sp < 1) { report_unreadable(tline[k], "use の木"); return k }
+      if (sp < 1) break
       continue
     }
-    if (t == "as") { k++; continue }
+    if (t == "as") continue
     if (t == "*") { if (leaf == "") leaf_line = tline[k]; leaf = join(leaf, "*"); continue }
     if (is_ident(t)) { if (leaf == "") leaf_line = tline[k]; leaf = join(leaf, t); continue }
-    report_unreadable(tline[k], "use の木"); return k
+    break
   }
-  report_unreadable(tline[ntok], "use の木")
-  return k
+  report_unreadable(tline[k], "use の木")
+  return k - 1
 }
-function opening_paren_of(k,   d) {
-  d = 0
-  for (; k >= 1; k--) {
-    if (tok[k] == ")") d++
-    if (tok[k] != "(") continue
-    d--
-    if (d == 0) return k
+function record_opening_parens(   k, unclosed, unclosed_count) {
+  unclosed_count = 0
+  for (k = 1; k <= ntok; k++) {
+    opening_paren[k] = 0
+    if (tok[k] == "(") { unclosed_count++; unclosed[unclosed_count] = k; continue }
+    if (tok[k] != ")") continue
+    if (unclosed_count == 0) continue
+    opening_paren[k] = unclosed[unclosed_count]
+    unclosed_count--
   }
-  return 0
 }
 function is_pub_before(k,   open) {
   if (k <= 1) return 0
   if (tok[k - 1] == "pub") return 1
   if (tok[k - 1] != ")") return 0
-  open = opening_paren_of(k - 1)
+  open = opening_paren[k - 1]
   if (open <= 1) return 0
   return tok[open - 1] == "pub"
 }
@@ -486,7 +516,8 @@ function is_path_continuation(k,   before) {
   before = tok[k - 2]
   if (!is_ident(before)) return 0
   if (before in rust_keyword) return 0
-  return !follows_quote[k - 2]
+  if (may_break_after[k - 1]) return 0
+  return !may_break_after[k - 2]
 }
 function starts_path(k) { if (!is_path_root(tok[k])) return 0; return tok[k + 1] == "::" }
 function continues_path(k,   segment) {
@@ -501,11 +532,13 @@ function invokes_std_root_macro(p, k) {
   if (tok[k + 1] != "!") return 0
   return opens_macro_arguments(tok[k + 2])
 }
-function report_expression_path(k,   p, ln, cut) {
-  p = tok[k]; ln = tline[k]
-  for (; continues_path(k); k += 2) {
+function path_segment_limit() { return 1 + (depth + 1) + 2 }
+function report_expression_path(k,   p, ln, cut, segments, limit) {
+  p = tok[k]; ln = tline[k]; limit = path_segment_limit()
+  for (segments = 1; segments < limit && continues_path(k); segments++) {
     if (tok[k] in rust_keyword) break
     p = p "::" tok[k + 2]
+    k += 2
   }
   if (invokes_std_root_macro(p, k)) return
   cut = (tok[k + 1] == "::" && tok[k + 2] != "<" && !continues_path(k))
@@ -517,7 +550,7 @@ function report_violations_at(k,   use_end) {
   if (is_include_macro(k)) { report_unreadable(tline[k], "include!"); return k }
   if (opens_use_declaration(k)) {
     use_end = parse_use(k + 1, is_pub_before(k))
-    if (follows_quote[k]) return k
+    if (may_break_after[k]) return k
     return use_end
   }
   if (is_path_continuation(k)) return k
@@ -526,12 +559,13 @@ function report_violations_at(k,   use_end) {
 }
 function end_file(   k) {
   if (skipping) return
-  tok[ntok + 1] = ""; tok[ntok + 2] = ""; tok[ntok + 3] = ""
+  tline[ntok + 1] = tline[ntok]; tok[ntok + 1] = ""; tok[ntok + 2] = ""; tok[ntok + 3] = ""
   locate()
   allowed = allowed_targets_of(location)
   if (allowed == "-") print location ": 許可表に行が無い場所"
   for (k = 1; k <= ntok; k++) if (is_serde(tok[k])) check("serde", tline[k])
   report_attribute_paths()
+  record_opening_parens()
   for (k = 1; k <= ntok; k++) k = report_violations_at(k)
 }
 BEGIN {
