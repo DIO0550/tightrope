@@ -435,13 +435,15 @@ run_body_case '- Issue #628' "$with_closed_issue" \
 # --- 問い合わせの再試行 ---
 #
 # `gh` を差し替えて、GitHub の API が 5xx を返したときの振る舞いを固定する。
-# 再試行の待ちは、渡された秒数を書き留めて待たない偽の `sleep` で受ける。照らすのは渡された秒数と順番だけで、検査が
-# `sleep` の終わりを待ってから次を問い合わせること(`sleep` を `&` で起こさないこと)は照らさない。
+# 再試行の待ちは、呼ばれた時点の `gh` の呼び出し回数と渡された秒数を書き留めて待たない偽の `sleep` で受ける。照らすのは
+# 何回目の問い合わせの後に何秒を渡したかだけで、検査が `sleep` の終わりを待ってから次を問い合わせること(`sleep` を `&` で
+# 起こさないこと)は照らさない。
 # いちばん守りたいのは「3 回とも駄目なら赤」。この検査は判定では赤にしないので、
 # ここが黙って通るようになると、検査が動いていないことに誰も気づけない。
 #
-# 最初の $2 回だけ 5xx で落ちる `gh` と偽の `sleep` を置いて走らせ、$1 に、`gh` を呼んだ回数の count と、`sleep` に渡された
-# 秒数を 1 行ずつ並べた waits を残す(1 度も呼ばれなければ残さない)。終了コードは検査のもの
+# 最初の $2 回だけ 5xx で落ちる `gh` と偽の `sleep` を置いて走らせ、$1 に、`gh` を呼んだ回数の count と、`sleep` が
+# 呼ばれるたびに `<その時点の gh の呼び出し回数>:<渡された秒数>` を 1 行ずつ並べた waits を残す(1 度も
+# 呼ばれなければ残さない)。終了コードは検査のもの
 run_with_failing_gh() {
   local dir="$1" fail_times="$2"
 
@@ -454,7 +456,7 @@ if [ "$calls" -le "$FAIL_TIMES" ]; then
 fi
 echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[]}},"pullRequests":{"totalCount":0,"nodes":[]}}}}'
 STUB
-  place_program "$dir/bin/sleep" <<<'echo "$*" >>"$STUB_WAIT_FILE"' || exit 1
+  place_program "$dir/bin/sleep" <<<'echo "$(cat "$STUB_COUNT_FILE"):$*" >>"$STUB_WAIT_FILE"' || exit 1
   PATH="$dir/bin:$PATH" STUB_COUNT_FILE="$dir/count" STUB_WAIT_FILE="$dir/waits" FAIL_TIMES="$fail_times" \
     GITHUB_REPOSITORY=owner/repo PR_NUMBER=604 \
     bash "$script" >/dev/null 2>&1
@@ -464,7 +466,7 @@ run_fetch_case() {
   local expected="$1" fail_times="$2" expected_calls="$3" label="$4"
   local dir actual=0 calls
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   run_with_failing_gh "$dir" "$fail_times" || actual=$?
   calls="$(cat "$dir/count" 2>/dev/null || echo 0)"
   rm -rf "$dir"
@@ -482,11 +484,11 @@ run_fetch_case 0 0 1 '問い合わせが通れば再試行しない'
 run_fetch_case 0 1 2 '一時的な 5xx は再試行して通る'
 run_fetch_case 1 9 3 '3 回とも失敗したら赤にする（握りつぶさない）'
 
-# 再試行の前に待つ秒数を、待った順に空白でつないで照らす
+# 再試行の前の待ちを、`<何回目の問い合わせの後か>:<秒数>` の形で、待った順に空白でつないで照らす
 run_retry_wait_case() {
   local expected="$1" fail_times="$2" label="$3" dir waits
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   run_with_failing_gh "$dir" "$fail_times"
   waits="$(tr '\n' ' ' <"$dir/waits")"
   rm -rf "$dir"
@@ -499,7 +501,7 @@ run_retry_wait_case() {
   failed=1
 }
 
-run_retry_wait_case '5' 1 '1 回目が失敗したら、5 秒待って再試行する'
-run_retry_wait_case '5 10' 9 '2 回目も失敗したら 10 秒待って再試行し、3 回目の失敗の後は待たない'
+run_retry_wait_case '1:5' 1 '1 回目が失敗したら、5 秒待って再試行する'
+run_retry_wait_case '1:5 2:10' 9 '2 回目も失敗したら 10 秒待って再試行し、3 回目の失敗の後は待たない'
 
 exit "$failed"
