@@ -26,9 +26,9 @@ hook="$lib_dir/../block-parent-session-edit.sh"
 record_hook="$lib_dir/../record-firings.sh"
 repo_root="$(cd "$lib_dir/../../.." && pwd)"
 
-TMPDIR="$(mktemp -d)"
-export TMPDIR
-trap 'remove_ignoring_interrupts "$TMPDIR"' EXIT
+work="$(mktemp -d)" || exit 1
+export TMPDIR="$work"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # セッションの見出しを発火ログに書かせ、続けて起動したものを順に書かせる。
 #
