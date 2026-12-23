@@ -5,10 +5,11 @@
 # 必須チェックでも Success と報告される。
 # Why(権限を足さない): PR が書いたコードを先端と Red の 2 つの木で走らせ、Red の木は Files changed に出ない。
 # そのため `pull_request_target`・秘密情報・書き込み権限・キャッシュの保存を足さず、checkout の認証情報も残さない。
-# Why(残る弱さ): Red の側は Red のコミットが変えた検査だけを走らせ、「落ちた」と数えるのは結果行が `失敗 N`(N≥1)のとき
-# だけ。変えた検査の中のどのケース・テストで落ちたかは見ない。Red で落ちたものを名前ごとに先端で照らすのは #235。
+# Why(残る弱さ): Red のコミットが変えていない検査が先端だけで落ち、マージコミットでは通る PR を赤で知らせない。
+# 「落ちた」と数えるのは結果行が `失敗 N`(N≥1)のときだけ。変えた検査の中のどのケース・テストで落ちたかは見ない。
+# Red で落ちたものを名前ごとに先端で照らすのは #235。
 # Why(マージコミットではなく PR の先端で走らせる): Red と比べる相手を、Red と同じ枝の上のコミットにする。
-# マージコミットで pre-push が通ることは rust.yml の harness ジョブが見る。
+# マージコミットで pre-push の全体が通ることは rust.yml の harness ジョブが見る。
 #
 # ci-trace.yml の `workflows:` に載せ、実行時間を追って timeout-minutes を見直す。
 name: TDD Red
@@ -30,10 +31,11 @@ jobs:
   red-commits:
     name: Red のコミットが落ちるかのチェック
     runs-on: ubuntu-latest
-    # 新しい作業ツリーで、先端の pre-push(所要は rust.yml の harness ジョブ)と、Red のコミットが変えた検査を走らせる分と、
-    # ツールチェーン・checkout。timeout-minutes の決め方は ci-trace.yml の冒頭。値は #910 の時点の見積もり
-    # (先端 872 秒と最も重い Red 251 秒の和の 1.5 倍)。実測での見直しは #963。
-    timeout-minutes: 30
+    # 先端と Red の 2 つの新しい作業ツリーで Red のコミットが変えた検査を走らせる分と、ツールチェーン・checkout。
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。ただし最も重い Red が範囲に無ければ、所要の最大は、実測と
+    # 見積もり(最も重い Red の 2 回分 + 準備)の大きいほうを使う。今の値は見積もり(251 秒の 2 回分 + 10 秒。#963)から。
+    # 実測での見直しは #1044。
+    timeout-minutes: 15
     steps:
       # pull_request ではマージコミットを取り出す。HEAD^1 が main の先端、HEAD^2 が PR の先端。
       # Why(全履歴): red-commits.sh は浅いクローンで止まる(理由はそちら)。
@@ -51,5 +53,5 @@ jobs:
           rustup component add rustfmt clippy
 
       # Why(rust.yml の harness ジョブと違い、判定表の skip の行を失敗に数えさせない): 結果の行の `失敗 N` を Red で落ちたと数えるので、Red の木で skip の行が出ただけで Red の確かめが通る。
-      - name: PR の先端の pre-push と、Red のコミットが変えた検査
+      - name: Red のコミットが変えた検査(PR の先端と Red)
         run: bash .github/scripts/check-red-commits.sh HEAD^1 HEAD^2

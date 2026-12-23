@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# PR の Red のコミット(`red-commits.sh` が拾うもの)でそのコミットが変えた検査が落ち、PR の先端で pre-push が通ることを確かめる。
+# PR の Red のコミット(`red-commits.sh` が拾うもの)が変えた検査が、Red で落ち、PR の先端で通ることを確かめる。
 # Red が 2 つ以上なら落とす(rules/tdd.md「Red はコミットに残し、落ちたのを確かめてから Green へ進む」)。
 # git は呼んだ側のカレントのリポジトリへ打ち、呼んだ側の HEAD と作業ツリーは変えない。
 #
@@ -14,18 +14,24 @@
 #
 # 終了コード:
 #   0 = 通過(Red で落ちて先端で通った・Red の印のコミットが無い)
-#   1 = 失敗(Red が 2 つ以上ある・先端で落ちた・Red が検査を 1 つも変えていない・Red が変えた検査が Red で落ちなかった)
+#   1 = 失敗(Red が 2 つ以上ある・Red が検査を 1 つも変えていない・Red が変えた検査が先端の pre-push に無い・先端で落ちた・
+#       Red が変えた検査が Red で落ちなかった)
 #   2 = 確かめられない(引数が 2 つでない・消す git の環境変数の一覧を git から読めない・Red を拾えない・
-#       Red を数えられない・Red が変えた検査を読めない・pre-push の結果を読めない・結果の分け方に無い値が出た・
-#       一時ディレクトリを作れない・既定のシェルオプションへ戻せない)
+#       Red を数えられない・Red が変えた検査を Red か先端の pre-push から読めない・先端の pre-push にあるかを照らせない・
+#       pre-push の結果を読めない・結果の分け方に無い値が出た・一時ディレクトリを作れない・既定のシェルオプションへ戻せない)
 #   127 = 読み込む `harness/githooks/lib/inherited-shell-state.sh` / `lib/usage.sh` を読み込めない
 #
-# Red で走らせる検査
-# - Red の木の pre-push の写しから、Red が変えた検査の行だけを残して走らせる。先端では pre-push をそのまま走らせる
+# 走らせる検査
+# - Red と先端のそれぞれで、その木の pre-push の写しから、Red が変えた検査の行だけを残して走らせる。先端の検査の全体は見ない
+#   (マージコミットで rust.yml の harness ジョブが見る)
 # - 変えた検査は、`run_check "<名前>" bash <スクリプト>[ <引数>]` の 1 行のうち、スクリプトそのものを Red が変えたもの。Red が
 #   `crates/` の下を変えたなら `harness/githooks/lib/rust-checks.sh test` の行も入る。スクリプトが読み込むファイルは見ない
 # - 漏れの倒れる向き: この形に読めない行(折り返し・`;` `&` `|` を含む行・スクリプトを引用符や変数で書いた行など)は消さずに
-#   走らせ、落ちれば Red で落ちたと数える。ただし変えた検査には数えないので、読めた行に変えた検査が無ければ、走らせずに失敗になる
+#   走らせ、落ちればその側で落ちたと数える。ただし変えた検査には数えないので、読めた行に変えた検査が無ければ、走らせずに失敗になる
+# - Red の pre-push からこの形に読めて残した行の `<スクリプト>[ <引数>]` が、1 つでも先端の側のものに無ければ、走らせずに失敗に
+#   する。検査の名前は照らさない
+# - 見ない形: 先端の pre-push に行はあるが `if` などで走らない検査・この形に読めない行が先端で消えること・行を囲む `for` の
+#   回数や、`<スクリプト>[ <引数>]` が同じ行の数が先端で減ること
 # - 前提: pre-push の検査は、手前の検査が作ったものに依らない。依る検査を足すと、手前の検査を消した写しでは作られていない
 #   だけで落ち、それを Red で落ちたと数える
 #
@@ -48,6 +54,7 @@ failed_pattern='^pre-push: 結果 失敗\(失敗 [1-9][0-9]* /'
 work="$(mktemp -d)" || exit 2
 tree="$work/tree"
 red_prepush="$work/red-pre-push"
+head_prepush="$work/head-pre-push"
 
 # 作業ツリーが残っていれば外し、一時ディレクトリを消す。SIGINT は変えないので、呼ぶ側(EXIT の trap)が無視にしてから呼ぶ。
 #
@@ -97,18 +104,18 @@ outcome_of() {
   echo unreadable
 }
 
-# Red のコミットの pre-push から、そのコミットが変えた検査の行だけを残した写しを `$red_prepush` に置く(残し方は冒頭
-# 「Red で走らせる検査」)。
+# コミットの pre-push から、Red が変えた検査の行だけを残した写しと、残した行の `<スクリプト>[ <引数>]` を 1 行ずつ並べた
+# `<写し>.checks` を置く(残し方は冒頭「走らせる検査」)。Red が変えたファイルは `$work/changed-files` から読む。
 #
 # Why(ほかの検査の行を消さずに `:` に替える): `for` の中の行を消すと、中身が空になって構文エラーになる。
-# Why(パスの中の改行を `\001` に替える): 改行のままだと 1 つのパスが 2 行に割れ、変えていない検査が後ろの行に当たる。
 #
-# $1 Red のコミット
-# 戻り値: 変えた検査が 1 つ以上あれば 0、無ければ 3。変えたファイルか pre-push を読めなければそれ以外
+# $1 pre-push を読むコミット
+# $2 写しを置くパス
+# 戻り値: 置ければ 0(残した行が無くても)。pre-push を読めないか、置けなければそれ以外
 place_changed_checks_prepush() {
-  git diff-tree -r -z --name-only "$1^" "$1" | tr '\n\0' '\001\n' >"$work/changed-files" || return 2
   git show "$1:$prepush" >"$work/whole-pre-push" || return 2
-  awk '
+  : >"$2.checks" || return 2
+  KEPT_CHECKS="$2.checks" awk '
     FILENAME == ARGV[1] {
       changed[$0]
       if (index($0, "crates/") == 1) changes_crates = 1
@@ -124,19 +131,18 @@ place_changed_checks_prepush() {
       is_changed = (script in changed) || is_changed_cargo_test
       if (is_changed) {
         print
-        kept++
+        print command_line >ENVIRON["KEPT_CHECKS"]
         next
       }
       print ":"
     }
-    END { exit kept ? 0 : 3 }
-  ' "$work/changed-files" "$work/whole-pre-push" >"$red_prepush"
+  ' "$work/changed-files" "$work/whole-pre-push" >"$2"
 }
 
 # コミットの木を一時ディレクトリに取り出し、`PRE_PUSH_REQUIRE_ALL=1` で pre-push を走らせて結果を分ける。
 #
 # $1 走らせるコミット
-# $2 走らせる pre-push(取り出した木の根からのパスか、絶対パス)
+# $2 走らせる pre-push の写しの絶対パス
 # 出力: `outcome_of` の出力。取り出せなければ `unreadable`
 prepush_outcome_at() {
   local status last
@@ -159,23 +165,31 @@ red_count="$(grep -c '' <<<"$reds")" || exit_with_result 2 "確かめられな�
 [ "$red_count" -eq 1 ] || exit_with_result 1 "失敗(Red が 2 つ以上ある: ${red_count} 件)"
 echo "Red のコミット: ${reds}"
 
+# Why(パスの中の改行を `\001` に替える): 改行のままだと 1 つのパスが 2 行に割れ、変えていない検査が後ろの行に当たる。
+git diff-tree -r -z --name-only "$reds^" "$reds" | tr '\n\0' '\001\n' >"$work/changed-files" &&
+  place_changed_checks_prepush "$reds" "$red_prepush" ||
+  exit_with_result 2 "確かめられない(Red のコミットが変えた検査を読めない)"
+[ -s "$red_prepush.checks" ] || exit_with_result 1 "失敗(Red のコミットが検査を 1 つも変えていない: ${reds})"
+place_changed_checks_prepush "$2" "$head_prepush" ||
+  exit_with_result 2 "確かめられない(PR の先端の pre-push から、Red のコミットが変えた検査を読めない)"
+
+comparing_status=0
+missing_checks="$(grep -vxFf "$head_prepush.checks" "$red_prepush.checks")" || comparing_status=$?
+case "$comparing_status" in
+  0) exit_with_result 1 "失敗(Red のコミットが変えた検査が、PR の先端の pre-push に無い: ${missing_checks//$'\n'/, })" ;;
+  1) ;;
+  *) exit_with_result 2 "確かめられない(Red のコミットが変えた検査が、PR の先端の pre-push にあるかを照らせない)" ;;
+esac
+
 # Why: 先端を Red より先に走らせる。先端が落ちれば Red の結果によらず失敗なので、Red の分を省ける。
 # Why(どちらの case にも `*)` を置く): bash の case は枝の網羅を確かめない。`outcome_of` の値を増やして枝を
 # 直し忘れても、通過や Red の確かめへ素通りさせず、確かめられない側へ倒す。
-head_outcome="$(prepush_outcome_at "$2" "$prepush")"
+head_outcome="$(prepush_outcome_at "$2" "$head_prepush")"
 case "$head_outcome" in
   passed) ;;
   failed) exit_with_result 1 "失敗(PR の先端で検査が通らない)" ;;
   unreadable) exit_with_result 2 "確かめられない(PR の先端の pre-push の結果を読めない)" ;;
   *) exit_with_result 2 "確かめられない(PR の先端の結果が分け方に無い値: ${head_outcome})" ;;
-esac
-
-placing_status=0
-place_changed_checks_prepush "$reds" || placing_status=$?
-case "$placing_status" in
-  0) ;;
-  3) exit_with_result 1 "失敗(Red のコミットが検査を 1 つも変えていない: ${reds})" ;;
-  *) exit_with_result 2 "確かめられない(Red のコミットが変えた検査を読めない)" ;;
 esac
 
 red_outcome="$(prepush_outcome_at "$reds" "$red_prepush")"
