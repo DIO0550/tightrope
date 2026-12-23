@@ -9,8 +9,8 @@
 # ケースごとに一時ディレクトリの下に根を 1 つ置き、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の
 # `place_script_dir_copies`)を元と同じ相対パスで写す。写しの `comment-style-cases.sh` を表 `edited_tables`
 # (`ケース名|期待|sed の編集|ケースの文`)の 3 列目で書き換え、写しの `self-location-cd-cases.sh` を 1 回走らせる(標準エラーは捨てる)。
-# 期待は、写しの出力から番号で選んだ R3 と R4 の行の先頭の語(`ok` / `NG`)を、この順に空白でつないだもの。写しのほかのケースと
-# 終了コードは見ない。
+# 期待は、写しの出力から番号で選んだ R3 と R4 の行の先頭の語(`ok` / `NG`。`cases-fixtures.sh` の `verdict_of_case` に、番号で選ぶ
+# `is_report_line_of_case_number` を渡して読む)を、この順に空白でつないだもの。写しのほかのケースと終了コードは見ない。
 # B5 は表の後ろに置き、B4 と同じ編集の写しを、環境に `here` を置いて走らせる。どのケースの写しも、`cases-fixtures.sh` の
 # `run_in_parallel_per_tree` で同時に置いて走らせる。
 set -uo pipefail
@@ -44,16 +44,6 @@ is_report_line_of_case_number() {
   [[ "$1" =~ ^(ok|NG)[^R]*\ $2\  ]]
 }
 
-# 写しの出力から番号で選んだケースの行の先頭の語を出す。選べなければ `case_line_of` の出力を出す。
-#
-# $1 写しの判定表の出力
-# $2 `R` で始まるケースの番号(`R3` など)
-verdict_of_case_number() {
-  local line
-  line="$(case_line_of "$1" "$2" is_report_line_of_case_number)" && line="${line%% *}"
-  printf '%s\n' "$line"
-}
-
 # `<根>` に写しを置き(`place_copy`)、写しの判定表を走らせて、出力の R3 と R4 の行の先頭の語を空白でつないで出す。写しを
 # 置けなければ `書き換えた写しを置けなかった` を出す。
 #
@@ -66,7 +56,8 @@ verdicts_of_edited_copy() {
     return 0
   }
   copy_output="$(env ${assignment:+"$assignment"} bash "$1/harness/githooks/lib/self-location-cd-cases.sh" </dev/null 2>/dev/null)"
-  printf '%s %s\n' "$(verdict_of_case_number "$copy_output" R3)" "$(verdict_of_case_number "$copy_output" R4)"
+  printf '%s %s\n' "$(verdict_of_case "$copy_output" R3 is_report_line_of_case_number)" \
+    "$(verdict_of_case "$copy_output" R4 is_report_line_of_case_number)"
 }
 
 # 空の写しの根を作り、`run_in_parallel_per_tree` へ渡す `copies` に、その根と `verdicts_of_edited_copy` の 2 つ目の引数を足す。

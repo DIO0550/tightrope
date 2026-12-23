@@ -70,15 +70,22 @@ zero_count_grep_output="$(run_copy "$work/zero-count-grep" "$zero_count_grep_pre
 
 report "終了コード 0" "終了コード $real_status" "C0 本物の count.sh なら写しの count-cases.sh は終了コード 0 で終わる"
 
+# 渡した組み方の写しの `count-cases.sh` が出した標準出力を出す。
+# `place_copy` が受けない組み方では何も出さない。
+#
+# $1 写しの組み方(`place_copy` の $2)
+output_of_kind() {
+  case "$1" in
+    本物) printf '%s' "$real_output" ;;
+    落ちる) printf '%s' "$failing_output" ;;
+    'grep -c が件数 0 で落ちる') printf '%s' "$zero_count_grep_output" ;;
+  esac
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r expected label kind target; do
   [ -n "$label" ] || continue
-  case "$kind" in
-    本物) output="$real_output" ;;
-    落ちる) output="$failing_output" ;;
-    'grep -c が件数 0 で落ちる') output="$zero_count_grep_output" ;;
-    *) output="" ;;
-  esac
+  output="$(output_of_kind "$kind")"
   report "$expected" "$(verdict_of_case "$output" "$target")" "$label"
 done <<'CASES'
 ok|C1 本物の count.sh なら「まだ指摘を残していない」の見出しが出ないケースは ok|本物|定義が 1 つも無ければ「まだ指摘を残していない」の見出しも出ない
@@ -99,12 +106,7 @@ while IFS='|' read -r expected label kind target; do
   [ -n "$label" ] || continue
   [ "$expected" = NG ] || continue
   case_id="${label%% *}"
-  case "$kind" in
-    本物) output="$real_output" ;;
-    落ちる) output="$failing_output" ;;
-    'grep -c が件数 0 で落ちる') output="$zero_count_grep_output" ;;
-    *) output="" ;;
-  esac
+  output="$(output_of_kind "$kind")"
   case "$case_id" in
     F1) expected_decision='終了コード 3' ;;
     F2) expected_decision='alpha-reviewer= 定義の無い名前=終了コード 3' ;;

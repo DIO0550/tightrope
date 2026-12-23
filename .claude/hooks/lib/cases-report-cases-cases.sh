@@ -106,15 +106,22 @@ if failing_grep_prefix="$(place_copy "$work/failing-grep" '一覧を出す grep 
   failing_grep_output="$(run_copy "$work/failing-grep" "$failing_grep_prefix")"
 fi
 
+# 渡した組み方の写しの `cases-report-cases.sh` が出した標準出力を出す。
+# 写しを置けなかった組み方と、`place_copy` が受けない組み方では何も出さない。
+#
+# $1 写しの組み方(`place_copy` の $2)
+output_of_kind() {
+  case "$1" in
+    大きな一覧で相手役を置く) printf '%s' "$with_partner_output" ;;
+    大きな一覧で相手役を置かない) printf '%s' "$no_partner_output" ;;
+    '一覧を出す grep が相手役を出してから 2 で終わる') printf '%s' "$failing_grep_output" ;;
+  esac
+}
+
 cases_before=$cases_reported
 while IFS='|' read -r expected label kind target; do
   [ -n "$label" ] || continue
-  case "$kind" in
-    大きな一覧で相手役を置く) output="$with_partner_output" ;;
-    大きな一覧で相手役を置かない) output="$no_partner_output" ;;
-    '一覧を出す grep が相手役を出してから 2 で終わる') output="$failing_grep_output" ;;
-    *) output="" ;;
-  esac
+  output="$(output_of_kind "$kind")"
   report "$expected" "$(verdict_of_case "$output" "$target")" "$label"
 done <<'CASES'
 ok|L1 判定表を並べた一覧がパイプの容量を何倍も超えても、相手役を置けば写しの相手役の照合は ok|大きな一覧で相手役を置く|本物のルートで集めた判定表に harness/githooks/lib/check-tally-cases.sh が入っている
@@ -129,12 +136,7 @@ while IFS='|' read -r expected label kind target; do
   [ -n "$label" ] || continue
   [ "$expected" = NG ] || continue
   case_id="${label%% *}"
-  case "$kind" in
-    大きな一覧で相手役を置く) output="$with_partner_output" ;;
-    大きな一覧で相手役を置かない) output="$no_partner_output" ;;
-    '一覧を出す grep が相手役を出してから 2 で終わる') output="$failing_grep_output" ;;
-    *) output="" ;;
-  esac
+  output="$(output_of_kind "$kind")"
   case "$case_id" in
     N1) expected_decision=範囲に無い ;;
     F1) expected_decision=一覧を出せなかった ;;
