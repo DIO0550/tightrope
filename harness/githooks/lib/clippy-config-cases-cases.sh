@@ -23,7 +23,7 @@
 # 使い方: bash harness/githooks/lib/clippy-config-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 一時ディレクトリに `harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_copies`)・
+# 一時ディレクトリに `harness/githooks/lib` と `.claude/hooks/lib` の `*.sh`(`cases-fixtures.sh` の `place_script_dir_copies`)・
 # 根の Cargo.toml / Cargo.lock / clippy.toml・crates/*/Cargo.toml と、crates/*/ の clippy の設定ファイル(.clippy.toml・
 # clippy.toml のうちあるもの)を元と同じ相対パスで写し、写した `harness/githooks/lib/rust-checks.sh` を、clippy を
 # 走らせずに次の 3 組の見出しを一度に出して終了コード 0 で終わる偽物で上書きする。どの crate で走らせても同じものを出す。
@@ -175,10 +175,8 @@ crate_config_path_of() {
 #
 # $1 写す先のツリー
 place_copy() {
-  local tree="$1" dir manifest crate name
-  for dir in harness/githooks/lib .claude/hooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" manifest crate name
+  place_script_dir_copies "$repo_root" "$tree" harness/githooks/lib .claude/hooks/lib || return 1
   cp "$repo_root/Cargo.toml" "$repo_root/Cargo.lock" "$repo_root/clippy.toml" "$tree/" || return 1
   for manifest in "$repo_root"/crates/*/Cargo.toml; do
     crate="$(basename "$(dirname "$manifest")")"

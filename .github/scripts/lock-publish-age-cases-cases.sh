@@ -9,7 +9,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 一時ディレクトリに `.github/scripts`・`.github/scripts/lib`・`harness/deps/lib`・`.claude/hooks/lib`・`harness/githooks/lib` の
-# `*.sh`(`cases-fixtures.sh` の `place_script_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
+# `*.sh`(`cases-fixtures.sh` の `place_script_dir_copies`)と `.cargo/config.toml`・`.github/workflows/lock-publish-age.yml` を元と
 # 同じ相対パスで写し、写しの `lock-publish-age-cases.sh` を走らせる。写しの組み方は 9 つで、組み方ごとの写しは
 # `cases-fixtures.sh` の `run_in_parallel_per_tree` で同時に走らせる。
 # - 壊さない: 写したまま
@@ -151,6 +151,10 @@ wrapper_capture_lines=(
   '[ "$status" -eq 2 ] || { printf '"'"'%s'"'"' "$errors" >&2; exit "$status"; }'
 )
 
+# 包みの後半のうち、`wrapper_capture_lines` が `errors` に受けた標準エラーをそのまま流す行。写しの組み方が `標準エラーをそのまま流す` /
+# `件数の行を足す` / `崩れた版の行を足す` の包みが使う。
+errors_passing_line='printf '"'"'%s'"'"' "$errors" >&2'
+
 # 偽の検出器(V3〜V15)が標準エラーへ出す行。自分の理由の行と、自分の理由の行だけを落とす包みが残す curl の行・bash の行を
 # 交互に並べ、その後ろに、その包みが残す、頭と惜しく外れる行(頭の `:` の後に空白が無い・頭を行の途中に含む・字下げの後に
 # 頭が続く)を並べる。
@@ -283,54 +287,47 @@ spellings_present_in() {
 }
 
 # `<ツリー>` に、判定表と検出器と、それらが読み込む lib と `.cargo/config.toml`・ワークフローを元と同じ相対パスで写し、
-# 組み方が決める形に壊す。写せない・壊せなければ 1 を返す。
+# 組み方が決める形に壊す。写せない・壊せなければ 1 を返す。包みを置く組み方どうしで違うのは、包んだ検出器が 2 で終わったときに走らせる行
+# (`wrapper_undecidable_lines`)だけ。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`壊さない` / `理由を差し替える` / `自分の理由の行だけを落とす` / `理由の行の前後に文字を付ける` /
 #    `標準エラーをそのまま流す` / `検出器が無い` / `件数の行を足す` / `崩れた版の行を足す` /
 #    `呼び出しの綴りを変える`。それ以外なら 1 を返す)
 place_copy() {
-  local tree="$1" kind="$2" dir
-  for dir in .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib; do
-    place_script_copies "$repo_root/$dir" "$tree/$dir" || return 1
-  done
+  local tree="$1" kind="$2" wrapper_undecidable_lines
+  place_script_dir_copies "$repo_root" "$tree" .github/scripts .github/scripts/lib harness/deps/lib .claude/hooks/lib harness/githooks/lib || return 1
   place_cargo_config "$tree" <"$repo_root/.cargo/config.toml" || return 1
   place_file_under "$tree" .github/workflows/lock-publish-age.yml <"$repo_root/.github/workflows/lock-publish-age.yml" ||
     return 1
   case "$kind" in
     壊さない) return 0 ;;
-    検出器が無い) rm -- "$tree/.github/scripts/lock-publish-age.sh" ;;
-    理由を差し替える)
-      printf '%s\n' "${wrapper_capture_lines[@]}" "echo 'lock-publish-age: 決められない' >&2" 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+    検出器が無い)
+      rm -- "$tree/.github/scripts/lock-publish-age.sh"
+      return
       ;;
+    呼び出しの綴りを変える)
+      respell_detector_calls "$tree/.github/scripts/lock-publish-age.sh"
+      return
+      ;;
+    理由を差し替える) wrapper_undecidable_lines=("echo 'lock-publish-age: 決められない' >&2") ;;
     自分の理由の行だけを落とす)
-      printf '%s\n' "${wrapper_capture_lines[@]}" \
-        'printf '"'"'%s'"'"' "$errors" | grep -v -- '"'"'^lock-publish-age: '"'"' >&2' 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      wrapper_undecidable_lines=('printf '"'"'%s'"'"' "$errors" | grep -v -- '"'"'^lock-publish-age: '"'"' >&2')
       ;;
     理由の行の前後に文字を付ける)
-      printf '%s\n' "${wrapper_capture_lines[@]}" \
-        'printf '"'"'%s'"'"' "$errors" | awk '"'"'{ print "! " $0; print $0 " !" }'"'"' >&2' 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      wrapper_undecidable_lines=('printf '"'"'%s'"'"' "$errors" | awk '"'"'{ print "! " $0; print $0 " !" }'"'"' >&2')
       ;;
-    標準エラーをそのまま流す)
-      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
-      ;;
+    標準エラーをそのまま流す) wrapper_undecidable_lines=("$errors_passing_line") ;;
     件数の行を足す)
-      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' \
-        "printf '%s\\n' $(printf '%q' "$added_count_line")" 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      wrapper_undecidable_lines=("$errors_passing_line" "printf '%s\\n' $(printf '%q' "$added_count_line")")
       ;;
     崩れた版の行を足す)
-      printf '%s\n' "${wrapper_capture_lines[@]}" 'printf '"'"'%s'"'"' "$errors" >&2' \
-        "printf '%s\\n' $(printf '%q' "$malformed_denied_line")" 'exit 2' |
-        place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
+      wrapper_undecidable_lines=("$errors_passing_line" "printf '%s\\n' $(printf '%q' "$malformed_denied_line")")
       ;;
-    呼び出しの綴りを変える) respell_detector_calls "$tree/.github/scripts/lock-publish-age.sh" ;;
     *) return 1 ;;
   esac
+  printf '%s\n' "${wrapper_capture_lines[@]}" "${wrapper_undecidable_lines[@]}" 'exit 2' |
+    place_moved_wrappers "$tree" .github/scripts/lock-publish-age.sh
 }
 
 # 組み方を決めた写しを置き(`place_copy`)、写しの `lock-publish-age-cases.sh` を走らせて標準出力を返す(標準エラーは捨てる)。
