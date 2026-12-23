@@ -2778,6 +2778,48 @@ run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r
   'D202 ファイルの直下に置いた、self を as で結び直した use と、{} の中の , の後ろに glob を置いた use と、pub な struct と、型引数を宣言した pub でない struct(use std::io::{self as Result};<改行>use std::fs::{File, *};<改行>pub struct Result;<改行>struct Option<T>(T);)は、self の前の段 io でなく as の後ろの名前 Result で照らした 許可表と違うパスへ結んだ名前 Result と、* と、可視性と型引数によらず 許可表の名前を定義した項目 Result と 許可表の名前を定義した項目 Option を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::io::Result as _;
+use ::std::io::Result as _;
+use std::io::{Result as _};
+use std::io::{Result as _, ErrorKind};
+use std::{path::Path, io::Result as _};
+use std::{io::{Result as _}};
+use std::option::Option::{self as _};
+use std::io::{ErrorKind, Result as _};
+use std::{io::Result as _, option::Option as _};
+use std::{fs::*, io::Result as _};
+use std::{io::Result as _, fs::*};
+use std::io::{ErrorKind as _, Result};
+use std::io::Result;
+RS
+run_case deny "$r1:10: *"$'\n'"$r1:11: *"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Result" \
+  'D203 ファイルの直下に置いた、葉を as _ で結んだ use の 12 行と、対照の use の 1 行(use std::io::Result as _;<改行>use ::std::io::Result as _;<改行>use std::io::{Result as _};<改行>use std::io::{Result as _, ErrorKind};<改行>use std::{path::Path, io::Result as _};<改行>use std::{io::{Result as _}};<改行>use std::option::Option::{self as _};<改行>use std::io::{ErrorKind, Result as _};<改行>use std::{io::Result as _, option::Option as _};<改行>use std::{fs::*, io::Result as _};<改行>use std::{io::Result as _, fs::*};<改行>use std::io::{ErrorKind as _, Result};<改行>use std::io::Result;)は、as _ で結んだ葉をどれも名前に結んだと読まず、as _ の後ろの葉も読み続けて、glob の 2 行の * と、as _ でない葉 Result を持つ行と対照の行の 許可表と違うパスへ結んだ名前 Result だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+trait Tr {
+use std::io::Result as _;
+use ::std::io::Result as _;
+use std::io::{Result as _};
+use std::io::{Result as _, ErrorKind};
+use std::{path::Path, io::Result as _};
+use std::{io::{Result as _}};
+use std::option::Option::{self as _};
+use std::io::{ErrorKind, Result as _};
+use std::{io::Result as _, option::Option as _};
+use std::{fs::*, io::Result as _};
+use std::{io::Result as _, fs::*};
+use std::io::{ErrorKind as _, Result};
+use std::io::Result;
+}
+RS
+run_case deny "$r1:11: *"$'\n'"$r1:12: *"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 Result" \
+  'D204 pub でない trait の本体に置いた、D203 の use の 13 行(trait Tr {<改行><use の 13 行><改行>})は照らす項目と読まず、D203 の違反の行を 1 行下げたものだけを出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
