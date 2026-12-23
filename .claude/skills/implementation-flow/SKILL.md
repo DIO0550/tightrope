@@ -446,7 +446,8 @@ PRE_PUSH_REQUIRE_ALL=1 bash harness/githooks/pre-push   # git hooks と同じ検
 - **不発と分かったら**、その旨を PR 本文と記録に残す。ゲートは git hooks と CI にあるので、
   通ってしまっても以降の手順は変わらない。**このセッションで、層 3 でしか止まらない行為**
   (親セッションの編集・サブエージェント実行中の git 操作)を既に行っていないかも見直す
-  (`.claude/hooks/README.md`「カバー範囲と残る穴」)
+  (`.claude/hooks/README.md`「カバー範囲と残る穴」)。止められても、`lib/inherited-shell-settings.sh` を
+  読めない・戻せないと知らせる行が出たら同じ扱いにする
 - **`&&` で 1 本に連ねない。** 連ねると途中の出力が流れて末尾しか見えず、「全部通った」と
   読み違える。**カナリアを混ぜた場合はさらに、deny でコマンド全体が止まり、後ろの検査が 1 つも走らない**
 - **フックは保険ではなく確認。** push 前検査の enforcement は git hooks(`harness/githooks/`)が

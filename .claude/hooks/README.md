@@ -58,7 +58,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
 | `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックのうち 6 本(どの 6 本かと、残りを何が見るかは冒頭)を、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが頭の 6 行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
-| `lib/hook-unchanged-answers-cases.sh` | `harness/githooks/pre-push` | `hook-canary.sh`・`session-url-notice.sh` が、受け継いだ関数・`TMOUT` などの下でも、`lib/inherited-shell-settings.sh` を読めない・戻せないときも、受け継がないときと同じ答えを返すかを見る（ケースは冒頭） |
+| `lib/hook-unchanged-answers-cases.sh` | `harness/githooks/pre-push` | `hook-canary.sh`・`session-url-notice.sh` が、受け継いだ関数・`TMOUT` などの下でも、`lib/inherited-shell-settings.sh` を読めない・戻せないときも、決まった答えを返すかを見る（ケースは冒頭） |
 
 **部品が無い・読めないと、その部品を使う経路ではフックが何もせずに exit 0 で終わりうる**
 （`post-merge-review.sh` の MCP のマージは `gh-pr-merge-command.sh` を使わないので、それが無くても促す）。
@@ -192,18 +192,20 @@ push の前に `echo hook-canary` を 1 度実行する。**止められれば**
 
 **止めるのは害の無いコマンド 1 つだけで、ゲートではない。**
 
-- **答えを外部コマンドにも lib にも頼らない。** 理由は `hook-canary.sh` の冒頭
+- **止めるかどうかを外部コマンドにも lib にも頼らない。** 理由は `hook-canary.sh` の冒頭
 - **止めたとき、他のフックが使う `jq` / `cargo` が無ければその名前も出す。** 発火していても、
   それらが欠けていれば他のフックは黙って素通りする
 - **止め方は exit 2 と stderr。** stdout に `permissionDecision` の JSON を出す形は、
   組み立てを誤ると非ブロック扱いで黙って通る
-- **`lib/inherited-shell-settings.sh` を読めない・戻せないことは、文にして知らせない。** そのとき、何もせずに終える
-  終わり方のフック(「受け継いだシェルの設定を戻す」)は 0 で通るが、`hook-canary.sh` は止め続ける(読めないときに `read`・`exit` などの
-  関数や `TMOUT` を受け継いでいれば、止めずに通しうる)。手がかりは、bash 自身が標準エラーへ出すエラーの行だけ(起こした bash が何も答えずに終わったときは、それも出ない)
+- **止めたとき、`lib/inherited-shell-settings.sh` を読めない・戻せないなら、それも文にして出す。** そのとき、何もせずに終える
+  終わり方のフック(「受け継いだシェルの設定を戻す」)は黙って 0 で通る
+- **`bash -p` で起こさない。** ほかのフックと同じ起こし方(`bash`)で起こすから、受け継いだ noexec などでカナリアが通ることが、
+  ほかのフックも黙っている印になる。`-p` を付けると、その下でカナリアだけが止めうるので、ほかのフックが黙っていることが見えなくなりうる
 
 **`echo hook-canary` が通っても、それだけでは不発と決まらない。** 受け継いだ noexec・onecmd や、フックを終える `BASH_ENV` の下では、
 発火していても通しうる（「受け継いだシェルの設定を戻す」の防げないもの）。`lib/inherited-shell-settings.sh` を読めないときに、
-受け継いだ関数・`TMOUT` の下で走ったときも同じ。`.claude/settings.json` は
+受け継いだ関数・`TMOUT` の下で走ったときも同じで、通したときは lib の欠けも知らせない(stderr が Claude に返るのは 2 で終えたときだけ)。
+そのとき関数 `printf` を受け継いでいれば、止めても文が出ないことがある。`.claude/settings.json` は
 セッションの起動時に読まれるので、**起動した時点の** `PreToolUse` に `hook-canary.sh` が
 配線されていたかを確かめる。配線より前のブランチから起動したセッションでは通って当たり前で、
 そのときは「canary が無いので判定できなかった」と書く。`PreToolUse` には `pre-push-check.sh` も
