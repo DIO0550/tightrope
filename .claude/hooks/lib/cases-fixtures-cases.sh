@@ -2,7 +2,8 @@
 #
 # `cases-fixtures.sh` の、ディレクトリの `*.sh` を写す `place_script_copies` と、渡したディレクトリごとの `*.sh` を同じ根からのパスへ写す
 # `place_script_dir_copies` と、`lib-users.sh` の表のディレクトリの `*.sh` を写す
-# `place_checked_lib_dir_copies` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
+# `place_checked_lib_dir_copies` と、表の 1 列目が値と一致する行を数える `row_count_of` と、それで 2 つの表を照らす
+# `report_listed_once_cases` と、出力から当てる関数が選ぶ 1 行を出す `case_line_of` と、写しの判定表の出力から 1 つの
 # ケースの判定を読む `verdict_of_case` と、その行が照らした判定を読む `reported_decision_of_case` と、その行に続く詳細の行を
 # 1 行ずつ出す `detail_lines_of_case` と、それを 1 行につなぐ `details_of_case` と、
 # スクリプトのループに読ませるヒアドキュメントの中身を読む `loop_heredoc_of` と、
@@ -39,13 +40,17 @@
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
 # `reported_decision_of_case`・`detail_lines_of_case`・`details_of_case` は組んだ出力を直に渡し、出したものを照らす。
 # K7・K10・G21 は、パイプの容量を超える出力を here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡す。
+# I3・I4 は、パイプの容量を超える表を同じく渡す。
 # `loop_heredoc_of` は一時ディレクトリに置いたスクリプトを渡し、出したものを照らす。
 #
 # ケース
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
 #   `broken.sh`・ディレクトリ `dir.sh/`・通常のファイル `note.txt` を置いた元を写す。0 で終わり、`real.sh` と、リンク先の中身の
 #   `link.sh` だけが通常のファイルとして写る
+# - S7: 通常のファイルの `.sh` を 3 つ置いた元を、起動ごとに記録のファイルへ 1 行足してから本物の `cp` に渡す偽の `cp` を PATH の
+#   先頭に置いて写すと、0 で終わり、3 つとも写り、`cp` の起動は 1 回
 # - C1: 写し先に `a.sh/` ディレクトリを置いた元の `a.sh` を写すと、写せずに 1 を返す
+# - C2: 写せる `a.sh` と、写し先に同じ名前のディレクトリがあって写せない `b.sh` を置いた元を写すと、1 を返し、`a.sh` は写し先に残る
 # - N1・N2: 元が通常のファイル・無いパスなら、そのパスを標準エラーに出して 1 を返す
 # - E1: 元に `*.sh` が 1 つも無くても 0 で終わり、写し先を空のディレクトリとして作る
 # - F1・R0〜R2: lib のパスが `/` で始まり、表のディレクトリに空の行が出る表(F1 で確かめる)で、0 で終わり、照らすディレクトリ
@@ -81,6 +86,13 @@
 #   並べた出力を読めなければ、詳細を読まずに `出力を読めない` を出す(G21)
 # - G22: `detail_lines_of_case` は、対象のケースの報告の行に続く詳細の行だけを、先頭の中身が空の詳細を空行として、`; ` を含む詳細を
 #   そのまま、1 行ずつ出す。出したものの改行を `|` に直して照らす
+# - I2・I3: `row_count_of` は、1 列目が値と一致する行の数を、最後の行が一致しない表でも出して 0 を返し(I2)、パイプの容量を超える表を
+#   here-string の一時ファイルを書けなくして(`with_unwritable_here_string`)渡せば、何も出さずに 1 を返す(I3。
+#   `row_count_result_of`)
+# - I4: `report_listed_once_cases` に、拾ったものを載せた 1 行の表と、拾ったものを載せたパイプの容量を超える表を、I3 と同じく一時
+#   ファイルを書けなくして渡すと、1 行だけあると数えず、`表を読めない` と照らす。一時ファイルを書けない bash で 1 行の here-string も
+#   落ちる(bash 5.1 より前)なら、拾ったものを読めずにケースが走らないので飛ばす
+# - I5: `report_listed_once_cases` に、拾ったものを 1 行ずつ載せた 2 つの表を渡すと、`2` と照らす
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -312,6 +324,22 @@ report 無い "$(entry_of "$work/kinds-copy/broken.sh")" "S4 壊れたリンク�
 report 無い "$(entry_of "$work/kinds-copy/dir.sh")" "S5 名前が .sh で終わるディレクトリは写らない"
 report 無い "$(entry_of "$work/kinds-copy/note.txt")" "S6 .sh 以外の通常のファイルは写らない"
 
+real_cp="$(command -v cp)" || exit 1
+place_program "$work/recording-cp-bin/cp" <<SH || exit 1
+echo x >>$(printf '%q' "$work/recording-cp.log")
+exec $(printf '%q' "$real_cp") "\$@"
+SH
+mkdir -p "$work/several" || exit 1
+printf 'one' >"$work/several/one.sh" || exit 1
+printf 'two' >"$work/several/two.sh" || exit 1
+printf 'three' >"$work/several/three.sh" || exit 1
+several_status=0
+PATH="$work/recording-cp-bin:$PATH" place_script_copies "$work/several" "$work/several-copy" || several_status=$?
+several_cp_runs="$(($(wc -l <"$work/recording-cp.log")))"
+report '終了コード 0・写し 3 件・cp 1 回' \
+  "終了コード $several_status・写し $(entry_count_of "$work/several-copy") 件・cp $several_cp_runs 回" \
+  "S7 写す .sh が 3 つあっても、cp を 1 回だけ起動して写す"
+
 
 # 写せなければ 1 を返す
 
@@ -320,6 +348,14 @@ printf 'a' >"$work/blocked/a.sh" || exit 1
 blocked_status=0
 place_script_copies "$work/blocked" "$work/blocked-copy" 2>/dev/null || blocked_status=$?
 report 1 "$blocked_status" "C1 写し先に同じ名前のディレクトリがあって写せなければ、1 を返す"
+
+mkdir -p "$work/partly-blocked" "$work/partly-blocked-copy/b.sh" || exit 1
+printf 'a' >"$work/partly-blocked/a.sh" || exit 1
+printf 'b' >"$work/partly-blocked/b.sh" || exit 1
+partly_blocked_status=0
+place_script_copies "$work/partly-blocked" "$work/partly-blocked-copy" 2>/dev/null || partly_blocked_status=$?
+report '終了コード 1・通常のファイル:a' "終了コード $partly_blocked_status・$(entry_of "$work/partly-blocked-copy/a.sh")" \
+  "C2 写せる .sh と写せない .sh が混ざっていれば、1 を返し、写せたものは写し先に残る"
 
 
 # 元がディレクトリでなければ理由を出して 1、*.sh が無くても写し先を作る
@@ -554,6 +590,40 @@ detail_lines_output="$(printf '%s\n' 'NG   expected=一致 got=食い違う  前
   '       余分 c' 'NG   expected=一致 got=食い違う  後ろのケース' '       余分 z')"
 report '|欠け a; 余分 b|余分 c|' "$(detail_lines_of_case "$detail_lines_output" G22対象 | tr '\n' '|')" \
   "G22 detail_lines_of_case は、対象のケースの報告の行に続く詳細の行だけを、先頭の空の詳細も ; を含む詳細もそのまま 1 行ずつ出し、前後のケースの詳細を出さない(| 区切り)"
+
+
+# 表の 1 列目が値と一致する行を数える
+
+# 渡した引数のまま `row_count_of` を呼び、`<出したもの>・終了コード <終了コード>` を出す。
+#
+# $@ `row_count_of` に渡す引数(表・1 列目の値)
+row_count_result_of() {
+  local count status=0
+  count="$(row_count_of "$@")" || status=$?
+  echo "$count・終了コード $status"
+}
+
+counted_table="$(printf '%s\n' 'Q対象|a' 'Qほか|b' 'Q対象|c' 'Qほか|d')"
+report '2・終了コード 0' "$(row_count_result_of "$counted_table" Q対象)" \
+  "I2 row_count_of は、最後の行が一致しない表でも、1 列目が一致する行の数を出して 0 を返す"
+past_capacity_table="$(printf '%s\n' 'Q対象|a' "$filler_past_pipe_capacity")"
+report '・終了コード 1' "$(with_unwritable_here_string row_count_result_of "$past_capacity_table" Q対象)" \
+  "I3 row_count_of は、here-string の一時ファイルを書けず表を読めなければ、何も出さずに 1 を返す"
+
+listed_once_premise=no
+here_string_readable_without_temp_files Q対象 && ! here_string_readable_without_temp_files "$past_capacity_table" && listed_once_premise=yes
+listed_once_label="I4 report_listed_once_cases は、両方の表に載るものを、片方の表を読めないときに 1 行だけと数えず、表を読めないと照らす"
+if [ "$listed_once_premise" = yes ]; then
+  listed_once_output="$(with_unwritable_here_string report_listed_once_cases Q対象 'Q対象|a' "$past_capacity_table" は一度だけ載る 表)"
+  report 表を読めない "$(reported_decision_of_case "$listed_once_output" 'C:Q対象 は一度だけ載る')" "$listed_once_label"
+else
+  report_skipped_cases '一時ファイルを書けない bash で、1 行の here-string が通り、パイプの容量を超える here-string が落ちる、が成り立たない' \
+    "$listed_once_label"
+fi
+
+listed_twice_output="$(report_listed_once_cases Q対象 "$(printf '%s\n' 'Qほか|a' 'Q対象|b')" 'Q対象|c' は一度だけ載る 表)"
+report 2 "$(reported_decision_of_case "$listed_twice_output" 'C:Q対象 は一度だけ載る')" \
+  "I5 report_listed_once_cases は、両方の表に 1 行ずつ載るものを、1 行だけと数えず、2 と照らす"
 
 
 # ループに読ませるヒアドキュメントの中身を読む
