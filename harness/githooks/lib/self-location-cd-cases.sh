@@ -505,7 +505,7 @@ ok|V8 置き場へ移る文に終わり方を続けた行を通す|a-test.sh=gua
 ok|V9 字下げ・dirname の後ろの /..・pwd -P・固定のパスの続く行を通す|a-cases.sh=guarded-suffixed+exit-1
 ok|V10 -- の無い dirname に $0 を渡す行を通す|a-cases.sh=guarded-plain-dirname+exit-1
 NG .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V11 どの種類も、終わり方の無い行は NG|a-cases.sh=guarded .github/scripts/a.sh=guarded harness/githooks/lib/files-by-name.sh=guarded harness/githooks/lib/tool.sh=guarded
-NG .claude/hooks/lib/a.sh:2 .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V12 別の種類の終わり方は NG|a-cases.sh=guarded+exit-0 .claude/hooks/lib/a.sh=guarded+exit-0 .github/scripts/a.sh=guarded+exit-1 harness/githooks/lib/files-by-name.sh=guarded+exit-1 harness/githooks/lib/tool.sh=guarded+exit-1
+NG .claude/hooks/a.sh:2 .claude/hooks/lib/a.sh:2 .github/scripts/a.sh:2 a-cases.sh:2 harness/githooks/lib/files-by-name.sh:2 harness/githooks/lib/tool.sh:2|V12 別の種類の終わり方は NG|a-cases.sh=guarded+exit-0 .claude/hooks/a.sh=guarded+exit-0 .claude/hooks/lib/a.sh=guarded+exit-0 .github/scripts/a.sh=guarded+exit-1 harness/githooks/lib/files-by-name.sh=guarded+exit-1 harness/githooks/lib/tool.sh=guarded+exit-1
 NG harness/githooks/lib/other.sh:2|V13 理由の行の頭が別のファイルの名前なら NG|harness/githooks/lib/other.sh=guarded+tool-exit-2
 NG harness/githooks/lib/files-by-name.sh:2|V14 local を付けた代入は NG|harness/githooks/lib/files-by-name.sh=guarded-local+return-1
 NG a-cases.sh:2|V15 readonly を付けた代入は NG|a-cases.sh=guarded-readonly+exit-1
