@@ -107,22 +107,22 @@ run_case() {
 #
 # $1 照らす出力(標準エラーか標準出力)を書いたファイル
 # $2 当たるはずの行の拡張正規表現(1 行 1 件)
-missing_reasons_of() {
-  local stderr_file="$1" reason
-  while IFS= read -r reason; do
-    [ -n "$reason" ] || continue
-    grep -qE -- "$reason" "$stderr_file" || printf '%s\n' "$reason"
+unmatched_patterns_of() {
+  local output_file="$1" pattern
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    grep -qE -- "$pattern" "$output_file" || printf '%s\n' "$pattern"
   done <<<"$2"
 }
 
 # 照らす行の全体(`literal_ere_of` に通して `^…$` で囲む)に当たる行が出力にあるかを、あれば `yes`、無ければ `no`、
-# 照らせなければ(`missing_reasons_of` が 1 を返したら)`unverifiable` で出す。
+# 照らせなければ(`unmatched_patterns_of` が 1 を返したら)`unverifiable` で出す。
 #
 # $1 照らす出力(標準エラーか標準出力)を書いたファイル
 # $2 照らす行の全体(改行を含まない)
 line_presence_of() {
   local missing
-  if ! missing="$(missing_reasons_of "$1" "^$(literal_ere_of "$2")\$")"; then
+  if ! missing="$(unmatched_patterns_of "$1" "^$(literal_ere_of "$2")\$")"; then
     echo unverifiable
     return 0
   fi
@@ -132,7 +132,7 @@ line_presence_of() {
 
 # 検査を走らせて、検査できなかったこと(判定 unavailable)と、その理由が標準エラーに出たことを照らす。
 # 当たる行が無い綴りがあれば、判定の後ろに `(理由が無い)` を付けて食い違いにし、その綴りと標準エラーを出す。
-# 綴りを照らせなかった(`missing_reasons_of` が 1 を返した)ときは、判定の後ろに `(理由を確かめられない)` を付けて
+# 綴りを照らせなかった(`unmatched_patterns_of` が 1 を返した)ときは、判定の後ろに `(理由を確かめられない)` を付けて
 # 食い違いにし、標準エラーを出す。
 #
 # $1 標準エラーに当たるはずの行の拡張正規表現(1 行 1 件)
@@ -143,7 +143,7 @@ run_unavailable_case() {
   shift 2
   "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
   decision="$(decision_of "$work/stdout" "$work/stderr" "$status" '')"
-  if ! missing_reasons="$(missing_reasons_of "$work/stderr" "$expected_reasons")"; then
+  if ! missing_reasons="$(unmatched_patterns_of "$work/stderr" "$expected_reasons")"; then
     decision="$decision(理由を確かめられない)"
   elif [ -n "$missing_reasons" ]; then
     decision="$decision(理由が無い)"

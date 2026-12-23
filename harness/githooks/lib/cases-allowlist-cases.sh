@@ -2,7 +2,7 @@
 #
 # 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
 # ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)と、判定(`cases-allowlist.sh` の `decision_of`)が標準出力の空を
-# 0 バイトで読むかと、理由の行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)の判定表。
+# 0 バイトで読むかと、行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)の判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
