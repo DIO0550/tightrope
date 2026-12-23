@@ -5,12 +5,17 @@ set -u
 # send.sh は curl を呼ぶ前に止まる。
 unset DISCORD_WEBHOOK_URL
 CDPATH= cd -- "$(dirname -- "$0")" || exit 1
-source ../../hooks/lib/cases-fixtures.sh || exit 1
+source "../../hooks/lib/cases-fixtures.sh" || exit 1
 fail=0
 
 run() { printf '%s' "$1" | DISCORD_DRY_RUN=1 bash ./send.sh; }
 expect() { # <名前> <期待する出力> <実際の出力>
-  if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAIL: $1 (期待 '$2' / 実際 '$3')"; fail=1; fi
+  if [ "$2" = "$3" ]; then
+    echo "ok: $1"
+    return 0
+  fi
+  failed_test_line_of "$1" "「$2」ではなく「$3」"
+  fail=1
 }
 
 short="$(printf 'a%.0s' $(seq 1 100))"

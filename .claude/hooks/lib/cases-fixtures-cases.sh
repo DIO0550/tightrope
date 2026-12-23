@@ -7,7 +7,7 @@
 # 根の下の `*.sh` を並べる `shell_scripts_of` と、既定の `set +o` の出力から `SHELLOPTS` に並べるオプションの並びを組む
 # `raised_set_options_of` と、飛ばしたケースの行を出す `report_skipped_cases` と、環境に `BASHOPTS=<オプション>` を
 # 付けて起こした bash がそのオプションを立てて走るかを見る `shell_option_inherited_from_bashopts` と、それが成り立たずに飛ばした
-# ケースの行を出す `report_skipped_bashopts_cases` と、`.claude/hooks` の `*-test.sh` の食い違ったケースの行を出す
+# ケースの行を出す `report_skipped_bashopts_cases` と、テストのスクリプト(`*-test.sh`)の食い違ったケースの行を出す
 # `failed_test_line_of` と、標準エラーの行を書き換える
 # 包みの標準エラーを包む先の検出器のそれを書き換えたものと照らす `rewritten_stderr_summary_of`(期待する行は `rewritten_lines_of` が
 # 検出器の標準エラーから組む)と、前後に文字を付ける包みでそれを照らす `framed_stderr_summary_of`(書き換えるコマンドは
@@ -633,7 +633,7 @@ report '・終了コード 2・標準エラーあり' "$(skipped_cases_result_of
   "P7 report_skipped_bashopts_cases は、オプションの名前が空なら行を出さず、標準エラーへ出して 2 を返す"
 
 
-# `.claude/hooks` の `*-test.sh` の、食い違ったケースの行を出す
+# テストのスクリプト(`*-test.sh`)の、食い違ったケースの行を出す
 
 report 'FAIL T1対象: 「a」ではなく「b」|終了コード 0|' \
   "$({ failed_test_line_of T1対象 '「a」ではなく「b」'; echo "終了コード $?"; } | tr '\n' '|')" \
