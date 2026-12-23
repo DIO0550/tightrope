@@ -12,7 +12,8 @@
 #   <ファイル>:<行>: <綴り>
 #     許可表に無い綴り。`impl <綴り>` / `dyn <綴り>`、`async` の行の `impl Future`、fn ポインタの `fn` を含む
 #   <ファイル>:<行>: 許可表と違うパスへ結んだ名前 <名前>
-#     許可表の綴りの最初の段の名前を、許可表の結ぶものと違うパスへ結んだ use の行
+#     許可表の綴りの最初の段の名前を、許可表の結ぶものと違うパスへ結んだ use の行。結ぶものが `prelude`・`driver` の
+#     行は、どのパスへ結んでも一致しない(下の許可表の「結ぶもの」)
 #   <ファイル>:<行>: 許可表の名前を定義した項目 <名前>
 #     許可表の綴りの最初の段の名前を定義した項目(結ぶものが `driver` の名前を除く)の行
 #   <ファイル>:<行>: 型引数 <名前>
@@ -188,7 +189,8 @@
 # `#[cfg(test)]` の mod を含む)で、可視性によらず次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの
 # 最初の段と、結ぶものに書いたパスの最初の段(`std` など)。
 # - use: 結んだ名前(`as` の後ろの名前か、`self` なら前の段か、葉の名前。`as _` は何も結ばない)が照らす名前で、use の
-#   パス(先頭の `::` を外し、`{}` を開いた全体)が許可表の結ぶものと一致しないもの
+#   パス(先頭の `::` を外し、`{}` を開いた全体)が許可表の結ぶものと一致しないもの。結ぶものが `prelude`・`driver` の
+#   行は、どのパスへ結んでも一致しない(下の許可表の「結ぶもの」)
 # - glob の use(`*`)
 # - 照らす名前を定義した mod・struct・enum・union・type・trait。結ぶものが `driver` の名前なら出さない。impl・trait の中
 #   (impl・trait の本体と、そこに inline の mod を挟まずに入れ子になった extern のブロックの本体)では出さない
@@ -506,6 +508,7 @@ function add_exposable_row(row,   fields) {
   exposable[fields[1]] = 1
   watched_name[fields[3]] = 1
   binder[fields[3], fields[2]] = 1
+  if (fields[4] != "") use_binder[fields[3], fields[2]] = 1
   if (fields[4] != "") watched_name[fields[4]] = 1
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
@@ -814,7 +817,7 @@ function joined_path(prefix, name) {
 }
 function last_segment_of(p) { sub(/.*::/, "", p); return p }
 function check_use_leaf(ln, leaf, bound, use_path, checked,   rebinds, reexports_unlisted) {
-  rebinds = (bound in watched_name) && !((bound, use_path) in binder)
+  rebinds = (bound in watched_name) && !((bound, use_path) in use_binder)
   if (rebinds) report(ln, "許可表と違うパスへ結んだ名前 " bound)
   if (!checked) return
   reexports_unlisted = leaf == "self" || !(bound in exposable)
