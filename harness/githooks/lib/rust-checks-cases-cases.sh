@@ -188,24 +188,21 @@ place_copy() {
   esac
 }
 
-# `cases-fixtures.sh` の `place_wrapper_copy_over_fake_detector` で包みを写す先のツリーへ写し、写す先のツリーの
+# `cases-fixtures.sh` の `place_wrapper_copy_over_fake_detector_with_added_lines` で包みを写す先のツリーへ写し、写す先のツリーの
 # `harness/githooks/lib/wrapped-rust-checks.sh` を、渡した行を 1 行ずつ(最後の行も改行で終えて)標準出力へ出し、標準エラーへは
-# 何も出さずに渡した終了コードで終わる偽の検査に置き換える。行を渡さなければ標準出力へ何も出さない。写せない・置けなければ
-# 1 を返す。
+# 何も出さずに渡した終了コードで終わる偽の検査にする。行を渡さなければ標準出力へ何も出さない。写せない・置けない・
+# 行を足せなければ 1 を返す。
 #
 # $1   包みを置いたツリー
 # $2   写す先のツリー
 # $3   偽の検査の終了コード
 # $4.. 偽の検査が標準出力へ出す行
 place_wrapper_copy_over_stdout_fake_detector() {
-  local to="$2" status="$3" text=""
-  place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$1" "$to" "$rust_checks_path" "$status" || return 1
+  local from="$1" to="$2" status="$3" text=""
   shift 3
   [ "$#" -eq 0 ] || text="$(printf '%s\n' "$@"; printf x)"
-  {
-    printf 'printf %%s %q\n' "${text%x}"
-    printf 'exit %s\n' "$status"
-  } | place_program "$to/$(renamed_wrap_target_of "$rust_checks_path")"
+  printf 'printf %%s %q\n' "${text%x}" |
+    place_wrapper_copy_over_fake_detector_with_added_lines renamed_wrap_target_of "$from" "$to" "$rust_checks_path" "$status"
 }
 
 # 表 BROKEN_COPIES・DECISION_ONLY_COPIES のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、
