@@ -1473,6 +1473,56 @@ run_case deny 'crates/domain/src/entity/a/b/c/r1.rs:1: domain::policy(許可表�
 crates/domain/src/entity/a/b/c/r1.rs:2: 読めない参照の形(根より上の super)' \
   'S28 深いフォルダのファイルで super を重ねた式のパスも、根の次の段と根より上へ上がることまで読む' run_with_root "$tree"
 
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m! { use x }
+use std::fs::File;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:1: 読めない参照の形(use の木)
+crates/domain/src/entity/r1.rs:2: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'S29 マクロの引数の中の ; の無い use は、余った } で読むのをやめ、次の行の use を隠さない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() {} // use std::fs::read
+struct T;
+use std::env::Args;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:2: 読めない参照の形(use の木)
+crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S30 use の木が途切れたら途切れた字句から読み直し、木の中で読んだ字句は読み直さない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+const A: usize = 1 / foo::
+std::fs::LEN;
+use foo::{a,
+// * 注
+std::fs::File,
+// /* 注
+b};
+use std::env::Args;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:8: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S31 / を 1 つだけ持つ行(割り算)と、* か /* を持つ行頭の // の行を挟むパスと use のグループは、続けて読む' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+m!(1e5 + _1::std::fs::read);
+m!(_1e+_1::std::fs::read);
+m!(1e5::std::env::var);
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S32 指数部が済んだ数(1e5)と e で終わる識別子(_1e)の後ろの + _1 は指数部と読まない' run_with_root "$tree"
+
+place_tree_b || exit 1
+place_file_under "$tree" crates/domain/src/entity/r1.rs <<'RS' || exit 1
+fn f() -> &'static str { "std::mem::as::x::" }
+use std::env::Args;
+RS
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::env(許可表の行 domain/src/entity|domain::value_object)' \
+  'S33 式のパスは途中の段がキーワードならその段までで終え、その後ろの :: は見ない' run_with_root "$tree"
+
 # 検査できない
 
 place_tree_b || exit 1
