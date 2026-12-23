@@ -271,6 +271,19 @@ pick_summary_of() {
   printf 'exit=%s picked=%s' "$status" "$(IFS=,; printf '%s' "${subjects[*]}")"
 }
 
+# 拾い方を走らせ(`pick_summary_of`)、`exit=<終了コード> reason_on_stderr=<理由の行を照らした結果>` を出す。照らした結果は
+# `line_presence_of` が出すもの。拾い方の標準エラーは `$pick_stderr` に残す。PATH を足して呼ぶと、理由の行を照らす `grep` と
+# `sed` もその PATH から引くので、どちらかの偽物を置いた PATH では呼ばない。
+#
+# $1   標準エラーに出るはずの理由の行の全体
+# $2.. `red-commits.sh` へ渡す引数
+undecidable_pick_summary_of() {
+  local reason_line="$1" pick_summary
+  shift
+  pick_summary="$(pick_summary_of "$@")"
+  printf '%s reason_on_stderr=%s' "${pick_summary%% *}" "$(line_presence_of "$pick_stderr" "$reason_line")"
+}
+
 # 最後の行の見出しを出す。`Red のコミットの検査: 結果 ` を除き、最初の `:` より前だけを残す。
 # その形でなければ `?<最後の行>`。
 #
@@ -378,9 +391,8 @@ report "exit=2 usage_on_stderr=yes" "${pick_summary%% *} usage_on_stderr=$usage_
 
 start_repo l10
 commit_with_message "$(message_of red 'TDD: red')"
-pick_summary="$(pick_summary_of main no-such-revision)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: <head> の 'no-such-revision' をコミットへ解決できない")"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(undecidable_pick_summary_of "red-commits: <head> の 'no-such-revision' をコミットへ解決できない" main no-such-revision)" \
   "L10 範囲を解決できない(存在しない revision)なら止まる"
 
 start_repo l11-source
@@ -389,10 +401,8 @@ commit_with_message "$(message_of red 'TDD: red')"
 commit_with_message head
 git clone -q --depth 2 "file://$work/l11-source" "$work/l11" || exit 1
 enter_repo "$work/l11"
-pick_summary="$(pick_summary_of HEAD~1 HEAD)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" \
-  'red-commits: 浅いクローンでは範囲を辿り切れず Red を取りこぼしうるので止める(全履歴を取ってから走らせる)')"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(undecidable_pick_summary_of 'red-commits: 浅いクローンでは範囲を辿り切れず Red を取りこぼしうるので止める(全履歴を取ってから走らせる)' HEAD~1 HEAD)" \
   "L11 浅いクローン(git clone --depth 2 file://…)なら、標準エラーに理由を出して止まる"
 
 start_repo l12
@@ -422,17 +432,15 @@ report "exit=0 picked=control" "$(pick_summary_of main pr)" "L16 値が green<TA
 
 start_repo l17
 commit_with_message "$(message_of red 'TDD: red')"
-pick_summary="$(pick_summary_of main '')"
-reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: <head> の '' をコミットへ解決できない")"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(undecidable_pick_summary_of "red-commits: <head> の '' をコミットへ解決できない" main '')" \
   "L17 head が空なら、HEAD と読まずに標準エラーに理由を出して止まる"
 
 start_repo l18
 commit_with_message "$(message_of red 'TDD: red')"
 : >'main..unknown' || exit 1
-pick_summary="$(pick_summary_of main unknown)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: <head> の 'unknown' をコミットへ解決できない")"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(undecidable_pick_summary_of "red-commits: <head> の 'unknown' をコミットへ解決できない" main unknown)" \
   "L18 存在しない revision は、作業ツリーに同じ名前のパスがあっても、標準エラーに理由を出して止まる"
 
 start_repo l21
@@ -440,11 +448,11 @@ commit_with_message "$(message_of red 'TDD: red')"
 main_commit="$(git rev-parse main)" || exit 1
 pr_commit="$(git rev-parse pr)" || exit 1
 failing_log_git_prefix="$(failing_program_path_prefix_in "$work/fakes/l21" "$pr_commit" git log)" || exit 1
-pick_summary="$(PATH="$failing_log_git_prefix$PATH" pick_summary_of main pr)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" "red-commits: $main_commit..$pr_commit のコミットを辿れない")"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(PATH="$failing_log_git_prefix$PATH" undecidable_pick_summary_of "red-commits: $main_commit..$pr_commit のコミットを辿れない" main pr)" \
   "L21 範囲のコミットを git log で辿れなければ、標準エラーに理由を出して止まる"
 
+unreadable_shallow_reason='red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)'
 real_git="$(command -v git)" || exit 1
 place_program "$work/fakes/l22/git" <<SH || exit 1
 case " \$* " in
@@ -454,19 +462,15 @@ exec $(printf '%q' "$real_git") "\$@"
 SH
 start_repo l22
 commit_with_message "$(message_of red 'TDD: red')"
-pick_summary="$(PATH="$work/fakes/l22:$PATH" pick_summary_of main pr)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" \
-  'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(PATH="$work/fakes/l22:$PATH" undecidable_pick_summary_of "$unreadable_shallow_reason" main pr)" \
   "L22 浅いクローンかの git の答えが true でも false でもなければ、浅いクローンと読まずに、標準エラーに読めない理由を出して止まる"
 
 failing_shallow_git_prefix="$(failing_program_path_prefix_in "$work/fakes/l23" false git --is-shallow-repository)" || exit 1
 start_repo l23
 commit_with_message "$(message_of red 'TDD: red')"
-pick_summary="$(PATH="$failing_shallow_git_prefix$PATH" pick_summary_of main pr)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" \
-  'red-commits: 浅いクローンかを git から読めないので止める(Red を取りこぼしうるかを決められない)')"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(PATH="$failing_shallow_git_prefix$PATH" undecidable_pick_summary_of "$unreadable_shallow_reason" main pr)" \
   "L23 浅いクローンかを尋ねた git が落ちたら、false を出していても浅くないと読まずに、標準エラーに読めない理由を出して止まる"
 
 start_repo l24
@@ -483,10 +487,8 @@ case "\$input" in
 esac
 printf '%s' "\$input" | $(printf '%q' "$real_awk") "\$@"
 SH
-pick_summary="$(PATH="$work/fakes/l24:$PATH" pick_summary_of main pr)"
-reason_on_stderr="$(line_presence_of "$pick_stderr" \
-  "red-commits: $main_commit..$pr_commit の Red の印のコミットを出し切れない")"
-report "exit=2 reason_on_stderr=yes" "${pick_summary%% *} reason_on_stderr=$reason_on_stderr" \
+report "exit=2 reason_on_stderr=yes" \
+  "$(PATH="$work/fakes/l24:$PATH" undecidable_pick_summary_of "red-commits: $main_commit..$pr_commit の Red の印のコミットを出し切れない" main pr)" \
   "L24 Red の印のコミットを選ぶ awk が途中まで出して 1 で落ちたら、拾い終えたとせずに、標準エラーに理由を出して 2 で止まる"
 
 start_repo l25
