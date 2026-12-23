@@ -187,7 +187,7 @@ detector_call_spelling_pairs=(
   '確かめる版を絞る awk' 'NR == FNR' 'NR==FNR'
 )
 
-# コメントの行(字下げを除いた行頭が `#` の行)に当たる拡張正規表現。行の途中から始まるコメントの行には当たらない。複数行の文字列の
+# コメントの行(字下げを除いた行頭が `#` の行)に当たる拡張正規表現。行の途中から始まるコメントを持つ行には当たらない。複数行の文字列の
 # 中の、`#` で始まる行にも当たる。
 comment_line_pattern='^[[:space:]]*#'
 
@@ -207,7 +207,7 @@ non_comment_lines_of() {
 #
 # $1 スクリプトの中身
 # $2 置き換える行。`non_comment_lines_of` が $1 から出した行と、数と順が同じもの
-lines_with_non_comments_replaced_of() {
+lines_with_non_comment_lines_replaced_of() {
   local rest="$1"$'\n' replacements="$2"$'\n' line
   while [ -n "$rest" ]; do
     line="${rest%%$'\n'*}"
@@ -237,7 +237,7 @@ respell_detector_calls() {
     shift 3
     text=${text//"$present"/"$other"}
   done
-  text="$(lines_with_non_comments_replaced_of "$original" "$text")"
+  text="$(lines_with_non_comment_lines_replaced_of "$original" "$text")"
   printf '%s\n' "$text" >"$detector"
 }
 

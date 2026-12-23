@@ -53,7 +53,9 @@
 # 渡し、決められる側の要約に印が付くことを照らす。G43〜G45 は件数の行の前に余計な行を出す。G46・G47 は余計な行を出さず、要約を
 # 作る間だけ sed・grep を偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)で落とす。
 # G50〜G53 は、同じコマンドに、期間を経ていない版の行の 1 箇所(公開の時刻・ハッシュ・committer の時刻・日数)だけを崩した行と件数の行を
-# 出させ、その行を版の行と数えずに印が付くことを照らす。1 で終わらせるのは、2 で終わらせると `ok broken` で始まる行が増え、
+# 出させ、その行を版の行と数えずに印が付くことを照らす。崩した行は、G44 が使う正しい行(`handmade_denied_line`)から、表
+# MALFORMED_DENIED_LINES(`番号|崩し方|崩す前の部分|崩した後の部分`)の崩す前の部分を崩した後の部分に置き換えて作る。崩す前の部分が
+# 正しい行に無ければ、行は正しいままなので、`denied=two@1.0.0` が出て落ちる。1 で終わらせるのは、2 で終わらせると `ok broken` で始まる行が増え、
 # `lock-publish-age-cases-cases.sh` の K1 が落ちるため(印を付ける `extra_line_mark_of` は、2 で終わるときと同じ)。
 #
 # G48・G49 は、`$run_stderr` に手で 1 行残してから、要約の関数(G48 は `summary_of_command`、G49 は `stdout_summary_of_command`)で、
@@ -1060,16 +1062,17 @@ report "pass commits=1 checked=2 denied=(標準出力を確かめられない)" 
   "G47 件数の行だけを出して 0 で終わるコマンドの要約は、余計な行を探す grep が落ちれば、標準出力を確かめられないことを示す"
 
 cases_before=$cases_reported
-while IFS='|' read -r number flaw line; do
-  [ -n "$line" ] || continue
+while IFS='|' read -r number flaw intact_part malformed_part; do
+  [ -n "$malformed_part" ] || continue
+  malformed_line=${handmade_denied_line/"$intact_part"/"$malformed_part"}
   report "deny commits=1 checked=2 denied=(標準出力に余計な行)" \
-    "$(summary_of_command finish_with_lines 1 "$line" "$handmade_count_line")" \
+    "$(summary_of_command finish_with_lines 1 "$malformed_line" "$handmade_count_line")" \
     "$number 期間を経ていない版の行で、${flaw}、その行と件数の行を出して 1 で終わるコマンドの要約は、その版を並べず、標準出力に余計な行があることを示す"
 done <<'MALFORMED_DENIED_LINES'
-G50|公開の時刻の末尾に Z が無ければ|lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00 の公開で、足したコミット 2222222222222222222222222222222222222222（2020-03-01T00:00:00Z）の時点で 3 日経っていない
-G51|足したコミットのハッシュが 39 桁しか無ければ|lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 222222222222222222222222222222222222222（2020-03-01T00:00:00Z）の時点で 3 日経っていない
-G52|committer の時刻が日付だけなら|lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 2222222222222222222222222222222222222222（2020-03-01）の時点で 3 日経っていない
-G53|日数が数字でなければ|lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 2222222222222222222222222222222222222222（2020-03-01T00:00:00Z）の時点で 不明 日経っていない
+G50|公開の時刻の末尾に Z が無ければ|2020-02-28T00:00:00Z の公開|2020-02-28T00:00:00 の公開
+G51|足したコミットのハッシュが 39 桁しか無ければ|コミット 2222222222222222222222222222222222222222（|コミット 222222222222222222222222222222222222222（
+G52|committer の時刻が日付だけなら|（2020-03-01T00:00:00Z）|（2020-03-01）
+G53|日数が数字でなければ|時点で 3 日|時点で 不明 日
 MALFORMED_DENIED_LINES
 report_cases_ran MALFORMED_DENIED_LINES "$cases_before"
 
