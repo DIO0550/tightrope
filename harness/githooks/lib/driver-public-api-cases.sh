@@ -2873,6 +2873,73 @@ run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 io"$'\n'"$r1:1:
   'D208 ファイルの直下に置いた、許可表の綴りの名前を別のパスへ結び直した pub use の 4 行(pub use crate::fake::io;<改行>pub use std::{fmt as io, io as fmt};<改行>pub use std::fs::File as io;<改行>pub use std::{fs::{File as fmt}};)は、as の無い結び直しの 1 行目でも葉の io を、{} の中の 2 つ目の結び直し(io as fmt)でも 1 つ目の葉 fmt に続けて葉の io を、3 段以上のパスを結び直した 3・4 行目でも葉の File を、どれも 許可表と違うパスへ結んだ名前 に加えて出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub use driver as CodebaseError;
+pub use driver as ConfigFileError;
+pub use driver as ThreadError;
+pub use prelude as Option;
+pub use prelude as Result;
+pub use prelude as String;
+pub use prelude as Vec;
+pub use prelude as Send;
+pub use prelude as FnOnce;
+pub use ::driver as ThreadError;
+pub use {prelude as Vec};
+pub use std::path::{Path, PathBuf};
+use driver as ConfigFileError;
+use driver::{self as CodebaseError};
+use prelude::{self as Option};
+use std::{fmt, io};
+RS
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 CodebaseError"$'\n'"$r1:2: 許可表と違うパスへ結んだ名前 ConfigFileError"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 String"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 Vec"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Send"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 FnOnce"$'\n'"$r1:9: prelude"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 Vec"$'\n'"$r1:13: 許可表と違うパスへ結んだ名前 ConfigFileError"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 CodebaseError"$'\n'"$r1:15: 許可表と違うパスへ結んだ名前 Option" \
+  'D209 ファイルの直下に置いた、許可表の綴りの名前を結ぶものが driver・prelude の許可表の行に当たるパス driver・prelude へ結んだ use の 14 行と、許可表どおりのパスへ結んだ use の 2 行(pub use driver as CodebaseError;<改行>pub use driver as ConfigFileError;<改行>pub use driver as ThreadError;<改行>pub use prelude as Option;<改行>pub use prelude as Result;<改行>pub use prelude as String;<改行>pub use prelude as Vec;<改行>pub use prelude as Send;<改行>pub use prelude as FnOnce;<改行>pub use ::driver as ThreadError;<改行>pub use {prelude as Vec};<改行>pub use std::path::{Path, PathBuf};<改行>use driver as ConfigFileError;<改行>use driver::{self as CodebaseError};<改行>use prelude::{self as Option};<改行>use std::{fmt, io};)は、as で結んだ 1〜9 行目も、先頭の :: の 10 行目も、{} の中の 11 行目も、照らさない位置の 13 行目と self を as で結び直した 14・15 行目も 許可表と違うパスへ結んだ名前 を出し、結んだ名前が出してよい型でない FnOnce の 9 行目は葉の prelude も出し、許可表どおりのパスへ結んだ 12・16 行目は何も出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl CodebaseError {
+use driver as CodebaseError;
+use driver as ConfigFileError;
+use driver as ThreadError;
+use prelude as Option;
+use prelude as Result;
+use prelude as String;
+use prelude as Vec;
+use prelude as Send;
+use prelude as FnOnce;
+use ::driver as ThreadError;
+use {prelude as Vec};
+use std::path::{Path, PathBuf};
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 CodebaseError"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 ConfigFileError"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 String"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Vec"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Send"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 FnOnce"$'\n'"$r1:10: prelude"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Vec" \
+  'D210 impl の本体に pub を付けずに置いた、D209 の 1〜12 行目の use(impl CodebaseError {<改行><use の 12 行><改行>})は、pub でなくても照らし、D209 の 1〜12 行目の違反の行を 1 行下げたもの(許可表と違うパスへ結んだ名前 に加えて、10 行目の葉 prelude)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+mod m {
+use driver as CodebaseError;
+use driver as ConfigFileError;
+use driver as ThreadError;
+use prelude as Option;
+use prelude as Result;
+use prelude as String;
+use prelude as Vec;
+use prelude as Send;
+use prelude as FnOnce;
+use ::driver as ThreadError;
+use {prelude as Vec};
+use std::path::{Path, PathBuf};
+use driver::{self as CodebaseError};
+use prelude::{self as Option};
+}
+RS
+run_case deny "$r1:2: 許可表と違うパスへ結んだ名前 CodebaseError"$'\n'"$r1:3: 許可表と違うパスへ結んだ名前 ConfigFileError"$'\n'"$r1:4: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:5: 許可表と違うパスへ結んだ名前 Option"$'\n'"$r1:6: 許可表と違うパスへ結んだ名前 Result"$'\n'"$r1:7: 許可表と違うパスへ結んだ名前 String"$'\n'"$r1:8: 許可表と違うパスへ結んだ名前 Vec"$'\n'"$r1:9: 許可表と違うパスへ結んだ名前 Send"$'\n'"$r1:10: 許可表と違うパスへ結んだ名前 FnOnce"$'\n'"$r1:11: 許可表と違うパスへ結んだ名前 ThreadError"$'\n'"$r1:12: 許可表と違うパスへ結んだ名前 Vec"$'\n'"$r1:14: 許可表と違うパスへ結んだ名前 CodebaseError"$'\n'"$r1:15: 許可表と違うパスへ結んだ名前 Option" \
+  'D211 ファイルの直下の pub でない inline の mod の本体に置いた、D210 の use の 12 行と、self を as で結び直した use の 2 行(mod m {<改行><use の 12 行><改行>use driver::{self as CodebaseError};<改行>use prelude::{self as Option};<改行>})は照らす項目と読まず、2〜12 行目と 14・15 行目の 許可表と違うパスへ結んだ名前 だけを出し、葉は出さない' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
