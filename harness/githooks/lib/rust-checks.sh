@@ -16,7 +16,13 @@
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
-# 足りない依存を入れるよう案内する 1 行を標準エラーに足す。
+# 足りない依存を入れるよう案内する 1 行を標準エラーに足す。検査したクレートの Cargo.toml は `cargo locate-project` で決め
+# (ワークスペースの中なら、その根のもの)、案内は次のどれかの形になる。
+# - リポジトリの根の Cargo.toml なら、`--manifest-path` を付けない。`cargo locate-project` が落ちても、カレントがリポジトリの
+#   根なら同じ
+# - リポジトリの根のものでなければ、パスをシェルの 1 語に直して `--manifest-path` で名指しする
+# - リポジトリの根でないディレクトリで決められなければ、決められないことを言い、`--manifest-path` で名指しする形を
+#   `<クレート>` の置き換え付きで出す
 #
 # clippy は `isolated-clippy.sh` で走らせ(塞ぐ入口・塞がなくてよい入口・見ない形は `isolated-clippy.sh` が持つ)、外から渡された
 # `CLIPPY_CONF_DIR` を外す(crate ごとに、その crate のディレクトリから上へ探した clippy の設定ファイルで照らす)。
@@ -82,16 +88,32 @@ if ! grep -qF -e '--locked was passed to prevent this' "$stderr_log"; then
   exit "$status"
 fi
 
-# resolve.sh はリポジトリの根へ移ってから cargo を走らせるので、根でないクレートは manifest を名指しする。
+# 検査したクレートの Cargo.toml(ワークスペースの中なら、その根のもの)を置いたディレクトリを、シンボリックリンクを解いた
+# パスで出す。決められなければ何も出さずに 0 以外を返す。
+checked_manifest_dir() {
+  local manifest
+  manifest="$(cargo locate-project --workspace --message-format plain 2>/dev/null)" || return 1
+  (cd "$(dirname "$manifest")" 2>/dev/null && pwd -P)
+}
+
+# resolve.sh はリポジトリの根へ移ってから cargo を走らせるので、根でないクレートは manifest を名指しする。決められない
+# ときに名指しを省くと、根でないクレートでも根の lock を直しに行かせるので、省くのは、カレントが根で、resolve.sh の cargo も
+# 同じディレクトリから探すときだけにする。
 repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P)"
-manifest="$(cargo locate-project --workspace --message-format plain 2>/dev/null)"
-manifest_dir="$(cd "$(dirname "$manifest")" 2>/dev/null && pwd -P)"
-outside_repository_root=no
-[ -n "$manifest" ] && [ "$manifest_dir" != "$repository_root" ] && outside_repository_root=yes
-manifest_option=""
-if [ "$outside_repository_root" = yes ]; then
-  manifest_option=" --manifest-path ${manifest_dir}/Cargo.toml"
+manifest_naming=needed
+if manifest_dir="$(checked_manifest_dir)"; then
+  [ "$manifest_dir" != "$repository_root" ] || manifest_naming=unneeded
+else
+  manifest_naming=undetermined
+  [ "$(pwd -P)" != "$repository_root" ] || manifest_naming=unneeded
 fi
-echo "rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace${manifest_option} で入れてください" >&2
+
+resolve_command='bash harness/deps/resolve.sh update --workspace'
+case "$manifest_naming" in
+  unneeded) hint="lock に足りない依存は $resolve_command で入れてください" ;;
+  needed) hint="lock に足りない依存は $resolve_command --manifest-path $(printf '%q' "$manifest_dir/Cargo.toml") で入れてください" ;;
+  undetermined) hint="検査したクレートの Cargo.toml を cargo locate-project で決められませんでした。lock に足りない依存は $resolve_command --manifest-path <クレート>/Cargo.toml の <クレート> を、検査したクレートのディレクトリの絶対パス(空白や \$ などの特別な字があれば、シェルの引用符で囲む)に置き換えて入れてください" ;;
+esac
+echo "rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。$hint" >&2
 
 exit "$status"

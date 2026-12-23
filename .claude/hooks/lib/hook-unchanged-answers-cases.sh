@@ -23,7 +23,12 @@
 #   落ちない
 # - F1・F2: 素通しする関数 `command` と `FUNCNEST=1` を受け継いだ 2 本
 # - P1・P2・S: `SHELLOPTS=errexit` を受け継ぎ、一時ディレクトリをカレントにして走らせる 2 本の写し。隣の `lib/inherited-shell-settings.sh` は、P1 では無く、P2 では構文が
-#   壊れていて、S では既定の `set -o` を尋ねる bash を起こせない。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
+#   壊れていて、S では既定の `set -o` を尋ねる bash を起こせない。hook-canary.sh は、止めた理由の後に、何もせずに
+#   終えるフックが素通りすることを知らせる行も出す(M・L1・C1 も同じ)。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
+# - M: `PATH` に何も無く、何も受け継がずに走らせる、P1 の hook-canary.sh の写し。答えから bash 自身のエラーの行を除く
+#   (`without_bash_errors_of`)
+# - L1・L2: 何も受け継がずに走らせる、P1 の hook-canary.sh の写し。L1 は標準出力を捨て、終了コードと標準エラーだけを見る。L2 は
+#   コマンドが `echo hello` の入力を渡す。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
 # - C1・C2: 標準入力を読み切って 1 行出し 0 で終わる `reset_inherited_shell_settings` という名前のコマンドを置いた PATH で、
 #   何も受け継がずに走らせる、P1 の 2 本の写し。C1 の PATH は、そのコマンド・偽の `jq`・`cargo`・この判定表の PATH の順、
 #   C2 の PATH は、そのコマンド・この判定表の PATH の順。答えから bash 自身のエラーの行を除く(`without_bash_errors_of`)
@@ -79,6 +84,13 @@ answer_of() {
   output="$("$@" 2>&1 < <(sleep "$delay"; printf '%s' "$input" 2>/dev/null))"
   status=$?
   echo "終了コード $status・${output//$'\n'/ / }"
+}
+
+# コマンドを、標準出力を捨てて走らせる。`answer_of` に渡すと、答えの出力が標準エラーだけになる。
+#
+# $@ 走らせるコマンドと引数(`run_hook` か `run_url_hook` の呼び出し)
+run_without_stdout() {
+  "$@" >/dev/null
 }
 
 # hook-canary.sh の `answer_of`。
@@ -156,6 +168,7 @@ git init -q -b claude/issue-51-x "$work/project" || exit 1
 fired='hook-canary: このセッションでは PreToolUse のフックが発火しています'
 stopped="終了コード 2・$fired"
 stopped_without_tools="$stopped / hook-canary: ただし次のコマンドが無く、それを使うフックは黙って素通りします: jq cargo"
+unrestorable_notice='hook-canary: ただし lib/inherited-shell-settings.sh を読めないか、受け継いだ設定を戻せず、そのとき何もせずに終えるフックは黙って素通りします'
 passed='終了コード 0・'
 url_only='終了コード 0・このセッションの URL: https://claude.ai/code/session_abc'
 url_with_issue="$url_only / ブランチ claude/issue-51-x の対象: Issue #51。着手した時点で、この Issue へセッションの URL をコメントする"
@@ -246,8 +259,8 @@ cases_before=$cases_reported
 while IFS='|' read -r label copy sentence; do
   [ -n "$sentence" ] || continue
   canary_answer="$(cd -- "$work" && hooks_dir="$work/$copy" && canary_answer_of "$canary_path" 'echo hook-canary' SHELLOPTS=errexit)"
-  report "$stopped" "$(without_bash_errors_of "$canary_answer")" \
-    "$label:hook-canary.sh errexit を受け継ぎ、$sentence hook-canary も、echo hook-canary を 2 で止める"
+  report "$stopped / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
+    "$label:hook-canary.sh errexit を受け継ぎ、$sentence hook-canary も、echo hook-canary を 2 で止め、何もせずに終えるフックの素通りを知らせる"
   url_answer="$(cd -- "$work" && hooks_dir="$work/$copy" && url_answer_of "$PATH" SHELLOPTS=errexit)"
   report "$url_with_issue" "$(without_bash_errors_of "$url_answer")" \
     "$label:session-url-notice.sh errexit を受け継ぎ、$sentence session-url-notice も、URL と Issue の行を出して 0 で終わる"
@@ -258,14 +271,25 @@ S|unstartable|既定の set -o を尋ねる bash を起こせない
 UNRESTORABLE
 report_cases_ran UNRESTORABLE "$cases_before"
 
+canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$empty_path" 'echo hook-canary')"
+report "$stopped_without_tools / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
+  'M PATH に何も無く lib/inherited-shell-settings.sh も無い hook-canary は、無いコマンドと lib の両方を知らせる'
+
+canary_answer="$(answer_of 0 "$(canary_input_of 'echo hook-canary')" run_without_stdout run_hook "$work/lib-less/hook-canary.sh" "$canary_path")"
+report "$stopped / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
+  'L1 lib/inherited-shell-settings.sh の無い hook-canary は、止めた理由も、何もせずに終えるフックの素通りも、標準エラーへ出す'
+canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$canary_path" 'echo hello')"
+report "$passed" "$(without_bash_errors_of "$canary_answer")" \
+  'L2 lib/inherited-shell-settings.sh の無い hook-canary も、echo hello を何も知らせずに通す'
+
 same_name_path="$work/same-name-path"
 place_program "$same_name_path/reset_inherited_shell_settings" <<'SH' || exit 1
 cat >/dev/null
 echo '同じ名前のコマンドの行'
 SH
 canary_answer="$(hooks_dir="$work/lib-less" && canary_answer_of "$same_name_path:$canary_path:$PATH" 'echo hook-canary')"
-report "$stopped" "$(without_bash_errors_of "$canary_answer")" \
-  'C1 lib/inherited-shell-settings.sh の無い hook-canary は、戻す関数と同じ名前のコマンドが PATH にあっても、echo hook-canary を 2 で止める'
+report "$stopped / $unrestorable_notice" "$(without_bash_errors_of "$canary_answer")" \
+  'C1 lib/inherited-shell-settings.sh の無い hook-canary は、戻す関数と同じ名前のコマンドが PATH にあっても、echo hook-canary を 2 で止め、何もせずに終えるフックの素通りを知らせる'
 url_answer="$(hooks_dir="$work/lib-less" && url_answer_of "$same_name_path:$PATH")"
 report "$url_with_issue" "$(without_bash_errors_of "$url_answer")" \
   'C2 lib/inherited-shell-settings.sh の無い session-url-notice は、戻す関数と同じ名前のコマンドが PATH にあっても、URL と Issue の行だけを出す'

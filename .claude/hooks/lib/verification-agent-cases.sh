@@ -33,9 +33,9 @@ lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 track_hook="$lib_dir/../track-verification-agent-activity.sh"
 block_hook="$lib_dir/../block-git-during-verification-agent.sh"
 
-TMPDIR="$(mktemp -d)"
-export TMPDIR
-trap 'remove_ignoring_interrupts "$TMPDIR"' EXIT
+work="$(mktemp -d)" || exit 1
+export TMPDIR="$work"
+trap 'remove_ignoring_interrupts "$work"' EXIT
 
 # Task/Agent のフックへ流す 1 回分の呼び出しの入力を組む。ツール名は `TOOL_NAME` で
 # 差し替えられる(既定は Agent)。

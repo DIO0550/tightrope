@@ -3,7 +3,8 @@
 # cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(cargo の終了コードと出力をそのまま返し、
 # `--locked` で止まったときは lock の直し方を案内する 1 行(案内の行)を標準エラーに足し、`rust-checks.sh` の冒頭の「使い方」が
 # 並べる形のときは理由の行を標準エラーへ出して 2 で終わる)を崩した写しで、写しの判定表のケースが ok にならず、崩した形の
-# とおりの判定で落ちるかを確かめる。
+# とおりの判定で落ちるかを確かめる。検査を崩さない写しは Q1 だけで、手元の cargo を、パスに空白・引用符・`$` のある
+# ディレクトリから走らせても、写しの判定表の R9 の判定が変わらないかを確かめる。
 #
 # 「使い方」が並べる形のうち、`rust-checks-cases.sh` とこの表が照らすのは、検査の名前と一時ファイルの 2 つ。シェルオプションへ戻せない形は
 # `check-shell-options-cases.sh` の `U:` が、そのうち `inherited-shell-state.sh` を読み込めないときは
@@ -24,29 +25,33 @@
 # 判定を F12 と同じ `check_decision_of` で出す)と R6 が、どちらも `ok` になること(写しが走り、fmt の見出しの判定と、検査が通る
 # ケースが残ることの対照。ほかのケースが `ok` のままかは示さない。H1 が W1 でも `ok` なのは fmt の終了コードが 1 だからで、
 # `deny exit=101` を期待するケースは W1 で `NG` になる)。写しの判定表の終了コードは見ない。
-# 表 RERUN_COPIES(`写しの番号|写しの組み方|写しの説明`)は写しを置くだけで、ケースを報告しない。
+# 表 DECISION_ONLY_COPIES(`写しの番号|写しの組み方|写しの説明`)は写しを置くだけで、ケースを報告しない。
 # IS1・ES1・WS1(写しの番号の英字の後ろに `S` を付けたもの)は、BROKEN_COPIES の行を `cases-fixtures.sh` の `loop_heredoc_of` で
 # 読み直して回し、I1・E1・W1 が見ない、F12 がどの判定で `ok` にならなかったかを見る。F12 の照らした判定が、写しの番号ごとに
 # 定数で書いた期待になること(期待を書いていない番号の行は `NG`)。
 # 表 CHECKED_DECISIONS(`ケースの番号|写しの番号|照らすケース名|期待`)は F12 を照らさない。両方の表の写しの判定表の F1・G1〜G7・
 # H1・R1〜R3・R6・R8〜R11・T1 の照らした判定が、写しが崩す欄(`exit=`(`deny` の後ろのものを含む)・`heading=`・`failure=`・
 # `reason=`・R の要約の最後の `hint`)を崩したとおりに定数で書いた期待になること。写しで崩さない R6 の行(OG3・DG2)は、期待が
-# 写しの判定表のそのケースの期待と同じで、写しが走ることの対照。
-# IS1・ES1・WS1 と CHECKED_DECISIONS は、両方の表の写しの判定表を `cases-fixtures.sh` の `run_in_parallel_per_tree` の 1 回の
-# 呼び出しで同時に走らせ、その出力から `cases-fixtures.sh` の `reported_decision_of_case` で照らした判定(`NG` の行の `got=` の値。
-# `ok` の行なら期待)を読む。
+# 写しの判定表のそのケースの期待と同じで、写しが走ることの対照。検査を崩さない Q1 の行(QG1)も、期待が写しの判定表のその
+# ケースの期待と同じ。
+# 両方の表の写しの判定表は、`cases-fixtures.sh` の `run_in_parallel_per_tree` の 1 回の呼び出しで同時に 1 回ずつ走らせ、どの表の
+# ケースもその出力を読む。IS1・ES1・WS1 と CHECKED_DECISIONS は、`cases-fixtures.sh` の `reported_decision_of_case` で照らした
+# 判定(`NG` の行の `got=` の値。`ok` の行なら期待)を読む。
 #
-# 表の外の V1〜V9 は、包み(`rust-checks.sh`)を写しの判定表を通さずに直に走らせて照らす(理由は `cases-fixtures.sh` の
-# `stream_lines_summary_of` の doc)。どの包みを何の上で走らせ、何を照らすかはケース名が持つ。
+# 表の外の V1〜V10 は、包み(V1〜V9 は `rust-checks.sh`、V10 は `rust-checks-cases.sh`)を、写しの判定表を通さずに直に走らせて
+# 照らす(理由は `cases-fixtures.sh` の `stream_lines_summary_of` の doc)。どの包みを何の上で走らせ、何を照らすかはケース名が持つ。
 # - V1・V2 は E1 の包みを `cases-fixtures.sh` の `rewritten_stderr_summary_of`(書き換えるコマンドは `printf '! %s\n'`)で照らす。
 #   V1 は同じ写しの改名した検査(`wrapped-rust-checks.sh`)の上で走らせる。その経路の標準エラーは 1 行で検査は 2 で終わるので、
 #   各行に付けること・終了コードをそのまま返すことは見分けられない。それを見分けるのが V2
-# - V2〜V9 は包みを別のツリーへ写し、写す先の `wrapped-rust-checks.sh` の位置に偽の検査を置いて照らす。偽の検査は、型エラーの
+# - V2〜V9 は検査の包みを別のツリーへ写し、写す先の `wrapped-rust-checks.sh` の位置に偽の検査を置いて照らす。偽の検査は、型エラーの
 #   抜粋と末尾の空行(`mistyped_stderr_lines`)か、`--locked` で止まったときの標準エラーの抜粋と末尾の空行
 #   (`locked_stderr_lines`)を標準エラーへ出して 101 で終わるもの(`cases-fixtures.sh` の
 #   `place_wrapper_copy_over_fake_detector`)か、rustfmt の差分の抜粋と末尾の空行(`unformatted_stdout_lines`)を標準出力へ出して
 #   1 で終わるもの(`place_wrapper_copy_over_stdout_fake_detector`)。V3〜V9 は `cases-fixtures.sh` の
 #   `stream_lines_summary_of` で照らす
+# - V10 は Q1 の包みを別のツリーへ写し、写す先の `wrapped-rust-checks-cases.sh` の位置に、`command -v cargo` の答えを標準出力へ
+#   出す偽の判定表を置いて、`stream_lines_summary_of` で照らす。期待のパスは、ディレクトリの名前を包みを置く補助と共有せずに
+#   直に書く(共有すると、名前を特別な字の無いものに変えても通る)
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -64,6 +69,9 @@ locked_test_label='R6 lock が依存と合っていれば、test は lock を書
 
 # 包む検査の根からのパス。包みを置く・偽の検査を置く呼び出しが使う(包みの中身と report の行は、パスを直に書いたまま)。
 rust_checks_path=harness/githooks/lib/rust-checks.sh
+
+# 包む判定表の根からのパス。Q1 の包みを置く・V10 の偽の判定表を置く呼び出しが使う。
+rust_checks_cases_path=harness/githooks/lib/rust-checks-cases.sh
 
 # 偽の検査(V2〜V4・V7・V9)が標準エラーへ出す、型エラーの抜粋と末尾の空行。
 mistyped_stderr_lines=(
@@ -88,6 +96,7 @@ locked_stderr_lines=(
 
 # P1 の包みが案内の行の `--manifest-path` を差し替える先。写しの判定表のクレートは `$work` の下にあるので、どのケースの案内の行が
 # 名指しする Cargo.toml とも一致しない。包みの中の sed の置換に逃がさずに埋めるので、`\`・`&`・`#` とシェルで特別な字を含めない。
+# クレートを決められないときの案内の行は、P1 の包みは書き換えない(名指しする Cargo.toml のパスが無い)。
 unrelated_manifest=/elsewhere/app/Cargo.toml
 
 # 偽の検査(V5・V6)が標準出力へ出す、rustfmt の差分の抜粋と末尾の空行。
@@ -113,15 +122,32 @@ place_stderr_filtering_wrapper() {
     place_renamed_wrapper "$1" "$rust_checks_path"
 }
 
-# `<ツリー>` に、判定表と検査と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形に壊す。`clippy の起動が無い`
-# なら写しの `isolated-clippy.sh` を消し、ほかは `cases-fixtures.sh` の `place_renamed_wrapper` で、改名した検査を受け取った
-# 引数のまま走らせる包みを置く。写せない・壊せなければ 1 を返す。
+# 写したツリーの `cargo o'f $HOME/`(名前に空白・閉じない単一引用符と、展開される綴りの `$HOME` を文字どおり含むディレクトリ)に
+# 手元の cargo へのリンクを置き、判定表を `cases-fixtures.sh` の `place_renamed_wrapper` で改名し、元の位置に、PATH の先頭に
+# そのディレクトリを足してから、改名した判定表を受け取った引数のまま走らせる包みを置く。手元の cargo が PATH に無い・置けなければ
+# 1 を返す。
+#
+# $1 写したツリー(PATH に足すので絶対パス)
+place_special_cargo_path_wrapper() {
+  local cargo_dir="$1/cargo o'f \$HOME" real_cargo
+  real_cargo="$(command -v cargo)" || return 1
+  mkdir -p "$cargo_dir" || return 1
+  ln -s "$real_cargo" "$cargo_dir/cargo" || return 1
+  printf '%s\n' "export PATH=$(printf '%q' "$cargo_dir"):\"\$PATH\"" \
+    'exec bash "$(dirname -- "${BASH_SOURCE[0]}")/wrapped-rust-checks-cases.sh" "$@"' |
+    place_renamed_wrapper "$1" "$rust_checks_cases_path"
+}
+
+# `<ツリー>` に、判定表と検査と、それらが読み込む lib を元と同じ相対パスで写し、組み方が決める形にする。`clippy の起動が無い`
+# なら写しの `isolated-clippy.sh` を消し、`手元の cargo を特別な字のあるパスに置く` なら検査を変えずに
+# `place_special_cargo_path_wrapper` で判定表を包み、ほかは `cases-fixtures.sh` の `place_renamed_wrapper` で、改名した検査を
+# 受け取った引数のまま走らせる包みを置く。写せない・その形にできなければ 1 を返す。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`clippy の起動が無い` / `標準エラーの行の前に文字を付ける` / `終了コードを 1 にまとめる` /
 #    `標準出力の行の前に文字を付ける` / `終了コードを 2 にまとめる` / `標準出力を標準エラーへ回す` /
-#    `標準エラーを標準出力へ回す` / `案内の --manifest-path を差し替えるか付ける` / `標準エラーの各行を 2 回出す`。それ以外なら
-#    1 を返す)
+#    `標準エラーを標準出力へ回す` / `案内の --manifest-path を差し替えるか付ける` / `標準エラーの各行を 2 回出す` /
+#    `手元の cargo を特別な字のあるパスに置く`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" dir
   for dir in harness/githooks/lib .claude/hooks/lib; do
@@ -157,6 +183,7 @@ place_copy() {
   -e "s#(update --workspace) で入れて#\1 --manifest-path $(printf %s "$PWD/Cargo.toml" | sed '"'"'s/[\&#]/\\&/g'"'"') で入れて#"'
       ;;
     '標準エラーの各行を 2 回出す') place_stderr_filtering_wrapper "$tree" 'sed p' ;;
+    '手元の cargo を特別な字のあるパスに置く') place_special_cargo_path_wrapper "$tree" ;;
     *) return 1 ;;
   esac
 }
@@ -181,7 +208,7 @@ place_wrapper_copy_over_stdout_fake_detector() {
   } | place_program "$to/$(renamed_wrap_target_of "$rust_checks_path")"
 }
 
-# 表 BROKEN_COPIES・RERUN_COPIES のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、
+# 表 BROKEN_COPIES・DECISION_ONLY_COPIES のループが置いた写しの `rust-checks-cases.sh` を、標準入力を空にし、標準エラーを捨てて走らせ、
 # 標準出力を出す(`run_in_parallel_per_tree` が渡す組み方は読まない)。
 #
 # $1 写したツリー
@@ -193,7 +220,7 @@ output_of_placed_copy() {
 # 説明を出す。その行が無ければ `<写しの番号> の説明が無い` を出す。
 #
 # $1 写しの番号
-# $2 表の行の並び(BROKEN_COPIES・RERUN_COPIES の行)
+# $2 表の行の並び(BROKEN_COPIES・DECISION_ONLY_COPIES の行)
 copy_description_of() {
   local copy="$1" number rest
   while IFS='|' read -r number rest; do
@@ -204,12 +231,33 @@ copy_description_of() {
   printf '%s の説明が無い\n' "$copy"
 }
 
+broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"
+decision_only_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" DECISION_ONLY_COPIES)"
+placed_copies=()
+while IFS='|' read -r copy control_case kind description checked_description; do
+  [ -n "$description" ] || continue
+  place_copy "$work/$copy" "$kind" || { echo "NG   $copy の写しを置けなかった"; exit 1; }
+  placed_copies+=("$work/$copy" "$kind")
+done <<<"$broken_copies_table"
+while IFS='|' read -r copy kind description; do
+  [ -n "$description" ] || continue
+  place_copy "$work/$copy" "$kind" || { echo "NG   $copy の写しを置けなかった"; exit 1; }
+  placed_copies+=("$work/$copy" "$kind")
+done <<'DECISION_ONLY_COPIES'
+O1|標準出力の行の前に文字を付ける|標準出力の各行の前に文字を付け、終了コードはそのまま返して fmt の差分の見出しと test の結果の行を崩す
+D1|終了コードを 2 にまとめる|標準出力と標準エラーは変えずに、0 以外の終了コードを 2 にまとめる
+OE1|標準出力を標準エラーへ回す|標準出力を標準エラーへ回し、標準出力に出る見出しの行を崩す
+EO1|標準エラーを標準出力へ回す|標準エラーを標準出力へ回し、標準エラーに出る見出しの行・test の失敗の行・理由の行・案内の行を崩す
+P1|案内の --manifest-path を差し替えるか付ける|案内の行の --manifest-path を、あれば名指しする先を無関係な Cargo.toml に差し替え、無ければカレントの Cargo.toml を名指しして付ける
+U1|標準エラーの各行を 2 回出す|標準エラーの各行を 2 回出し、1 行だけ足すはずの案内の行を 2 行にする
+Q1|手元の cargo を特別な字のあるパスに置く|手元の cargo を、パスに空白・引用符・$ のあるディレクトリから走らせる
+DECISION_ONLY_COPIES
+run_in_parallel_per_tree output_of_placed_copy "${placed_copies[@]}" || exit 1
+
 cases_before=$cases_reported
 while IFS='|' read -r copy control_case kind description checked_description; do
   [ -n "$description" ] || continue
-  copy_output=""
-  place_copy "$work/$copy" "$kind" &&
-    copy_output="$(bash "$work/$copy/harness/githooks/lib/rust-checks-cases.sh" </dev/null 2>/dev/null)"
+  copy_output="$(<"$work/$copy.out")"
   report NG "$(verdict_of_case "$copy_output" "$mistyped_label")" \
     "$copy $description写しでは、「$mistyped_label」は ok にならない"
   report "ok ok" "$(verdict_of_case "$copy_output" "$formatting_label") $(verdict_of_case "$copy_output" "$locked_test_label")" \
@@ -230,18 +278,6 @@ place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/E1" "$work/f
 report 'exit=101 prefixed=yes' \
   "$(rewritten_stderr_summary_of prefixed "$work/fake-checks-exit-101/harness/githooks/lib/rust-checks.sh" "$work/fake-checks-exit-101/harness/githooks/lib/wrapped-rust-checks.sh" printf '! %s\n')" \
   "V2 標準エラーの行の前に文字を付ける写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を出して 101 で終わるとき、空行を含む各行の前に ! を付けて出し、101 で終わる"
-
-while IFS='|' read -r copy kind description; do
-  [ -n "$description" ] || continue
-  place_copy "$work/$copy" "$kind" || exit 1
-done <<'RERUN_COPIES'
-O1|標準出力の行の前に文字を付ける|標準出力の各行の前に文字を付け、終了コードはそのまま返して fmt の差分の見出しと test の結果の行を崩す
-D1|終了コードを 2 にまとめる|標準出力と標準エラーは変えずに、0 以外の終了コードを 2 にまとめる
-OE1|標準出力を標準エラーへ回す|標準出力を標準エラーへ回し、標準出力に出る見出しの行を崩す
-EO1|標準エラーを標準出力へ回す|標準エラーを標準出力へ回し、標準エラーに出る見出しの行・test の失敗の行・理由の行・案内の行を崩す
-P1|案内の --manifest-path を差し替えるか付ける|案内の行の --manifest-path を、あれば名指しする先を無関係な Cargo.toml に差し替え、無ければカレントの Cargo.toml を名指しして付ける
-U1|標準エラーの各行を 2 回出す|標準エラーの各行を 2 回出し、1 行だけ足すはずの案内の行を 2 行にする
-RERUN_COPIES
 
 place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/O1" "$work/fake-checks-under-O1-exit-101" "$rust_checks_path" 101 \
   "${mistyped_stderr_lines[@]}" || exit 1
@@ -287,19 +323,11 @@ done
 report 'exit=101 same=yes' \
   "$(stream_lines_summary_of stderr "$work/fake-checks-under-U1-exit-101/harness/githooks/lib/rust-checks.sh" "${doubled_mistyped_stderr_lines[@]}")" \
   "V9 標準エラーの各行を 2 回出す写しの包みは、偽の検査が型エラーの抜粋と末尾の空行を標準エラーへ出して 101 で終わるとき、空行を含む各行を続けて 2 回ずつ標準エラーへ出し、101 で終わる"
-
-broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"
-rerun_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" RERUN_COPIES)"
-placed_copies=()
-while IFS='|' read -r copy control_case kind description checked_description; do
-  [ -n "$description" ] || continue
-  placed_copies+=("$work/$copy" "$kind")
-done <<<"$broken_copies_table"
-while IFS='|' read -r copy kind description; do
-  [ -n "$description" ] || continue
-  placed_copies+=("$work/$copy" "$kind")
-done <<<"$rerun_copies_table"
-run_in_parallel_per_tree output_of_placed_copy "${placed_copies[@]}" || exit 1
+place_wrapper_copy_over_fake_detector renamed_wrap_target_of "$work/Q1" "$work/fake-cases-under-Q1" "$rust_checks_cases_path" 0 || exit 1
+add_lines_after_shebang "$work/fake-cases-under-Q1/$(renamed_wrap_target_of "$rust_checks_cases_path")" <<<'command -v cargo' || exit 1
+report 'exit=0 same=yes' \
+  "$(stream_lines_summary_of stdout "$work/fake-cases-under-Q1/$rust_checks_cases_path" "$work/Q1/cargo o'f \$HOME/cargo")" \
+  "V10 手元の cargo を特別な字のあるパスに置く写しの包みは、改名した判定表に、そのパスの cargo を見つけさせる"
 
 cases_before=$cases_reported
 while IFS='|' read -r copy control_case kind description checked_description; do
@@ -322,7 +350,7 @@ while IFS='|' read -r checked_case copy checked_label expected_decision; do
   [ -n "$expected_decision" ] || continue
   copy_output="$(<"$work/$copy.out")"
   report "$expected_decision" "$(reported_decision_of_case "$copy_output" "$checked_label")" \
-    "$checked_case $(copy_description_of "$copy" "$broken_copies_table"$'\n'"$rerun_copies_table")写しでは、「$checked_label」は $expected_decision と照らされる"
+    "$checked_case $(copy_description_of "$copy" "$broken_copies_table"$'\n'"$decision_only_copies_table")写しでは、「$checked_label」は $expected_decision と照らされる"
 done <<'CHECKED_DECISIONS'
 IG1|I1|G3 lib に clippy の警告があれば clippy は落ち、resolve.sh を案内しない|exit=127:kept:-:- heading=no
 IG2|I1|G4 テストにだけ clippy の警告があっても clippy は落ちる|exit=127:kept:-:- heading=no
@@ -369,6 +397,7 @@ PG1|P1|R1 lock に無い依存があると、clippy は lock を書き換えず 
 PG2|P1|R10 リポジトリの根のクレートで --locked に止められると、--manifest-path を付けずに resolve.sh を案内して落ちる|exit=101:kept:locked:hint(行が違う)
 PG3|P1|R11 リポジトリの根のクレートで cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる|exit=101:kept:locked:hint(行が違う)
 UG1|U1|R1 lock に無い依存があると、clippy は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる|exit=101:kept:locked:hint(行が違う)
+QG1|Q1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|exit=101:kept:locked:hint
 CHECKED_DECISIONS
 report_cases_ran CHECKED_DECISIONS "$cases_before"
 
