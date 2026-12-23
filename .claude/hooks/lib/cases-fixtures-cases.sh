@@ -18,8 +18,9 @@
 # `place_stderr_text_program` がそのまま委ねる)と、置いてあるプログラムのシェバンの次に行を足す `add_lines_after_shebang` と、
 # 渡したプログラムを渡した引数で走らせるプログラムを置く `place_program_running` と、
 # 表に行の名前で書いた置くものをスクリプトとして置く `place_scripts_from_line_names` と、ディレクトリの中身を並べて出す
-# `tree_snapshot_of` と、決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、素通しする関数
-# `command` のそれを出す `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
+# `tree_snapshot_of` と、一覧を並べ替えて出す偽の `find` を置く `sorted_find_path_prefix_of` と、
+# 決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、素通しする関数 `command` のそれを出す
+# `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
 # プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
@@ -90,18 +91,26 @@
 #   0 以外を返し、そのパスを標準エラーに出し、標準出力にはパスの行のほかに何も出さない(`listing_answer_with_file_of`)
 # - H6・H7: 改行を含む名前でも、`.sh` で終わらないファイル(H6)・`node_modules` の下の `.sh`(H7)なら、`shell_scripts_of` は、
 #   そのパスを標準エラーに出さずに 0 で終わる(H4・H5 と同じ答えで照らす)
-# - A1〜A5: `place_scripts_from_line_names` に、行の名前 `one`・`two` を `echo 1`・`echo 2` の行にし、ほかの名前では何も出さずに 1 を返す関数
-#   (`numbered_line_of`)を渡す。2 本を書いた順の行の実行できるスクリプトとして置き、親のディレクトリも作る(A1・A2)。知らない名前が
-#   前の 1 本の途中にあれば、`pipefail` を下ろしたシェルから呼んでも 1 を返す(A3)。`-` なら空の根だけを作って 0 で終わる(A4)。
-#   `-` でも、根のパスに通常のファイルがあれば 1 を返す(A5)
+# - A1〜A6: `place_scripts_from_line_names` に、行の名前 `one`・`two` を `echo 1`・`echo 2` の行にし、ほかの名前では何も出さずに 1 を返す関数
+#   (`numbered_line_of`)を渡す。2 本を書いた順の行の実行できるスクリプトとして置き、親のディレクトリも作る(A1・A2)。3 本のうち
+#   2 本目の途中に知らない名前があれば、`pipefail` を下ろしたシェルから呼んでも、1 本目と、知らない名前の前の行までの 2 本目を残し、
+#   3 本目を置かずに 1 を返す(A3)。`-` なら空の根だけを作って 0 で終わる(A4)。`-` でも、根のパスに通常のファイルがあれば
+#   1 を返す(A5)。親の無い根へ置け、既にある根へは、前に置いたものを残してもう一度置ける(A6)
 # - V1〜V8: `tree_snapshot_of` の、変える前と後の出力が、何も変えなければ同じで(V1)、同じ大きさのまま中身を変えたファイル(V2)・
 #   空のディレクトリを足した木(V3)なら違う(`snapshot_change_of`)。`pipefail` を下ろしたシェルから呼んでも、パスを並べる `find` が
 #   落ちれば中身のチェックサムを(V4)、`cksum` が落ちればパスを(V5)出してから 0 以外を返す(`failing_snapshot_answer_of`)。無い
 #   ディレクトリなら何も出さずに 0 以外を返す(V6)。ファイルの無い木でも 0 で終わる(V7)。`find` が一覧を逆の順に出しても、
 #   昇順に出すときと同じものを出す(V8。`listing_order_answer_of`)
+# - M1: `sorted_find_path_prefix_of` は、置き場の親が通常のファイルなら、標準出力へ何も出さずに 1 を返す
+# - M2: `sorted_find_path_prefix_of` が置いた偽の `find` は、本物の `find` が 0 以外で終わる無いパスを渡されても、`sort` の終了コードの
+#   0 で終わる
+# - M3・M4: `sorted_find_path_prefix_of` は、`find`(M3)・`sort`(M4)だけが PATH に無ければ 1 を返す。どちらも揃った PATH で
+#   0 を返すことを対照に並べる(`sorted_find_answer_without`)
 # - X1・X2: `returning_function_entry_of` の綴りを環境に足して起こした bash で、その関数は、値を省けば 0(X1)、3 を渡せば 3(X2)を返す
 # - X3: `passing_command_entry` の綴りを環境に足して起こした bash で、`command` は関数で、引数のコマンドを走らせる
-# - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` も含めてそのまま入れた JSON を、末尾の改行無しで出す
+# - X4・X5: その `command` は、空白が 2 つ続く引数と空の引数を、分けず・詰めず・落とさずに渡し(X4)、3 で終わるコマンドの終了コードを
+#   そのまま返す(X5)
+# - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` と 2 文字の `\n` も含めてそのまま入れた JSON を、末尾の改行無しで出す
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
 #   (`raised_set_options_answer_of`)
@@ -650,6 +659,16 @@ numbered_line_of() {
   esac
 }
 
+# ディレクトリの直下にあるもの(`.` で始まる名前を含む)の名前を、バイトで比べた昇順に空白でつないで出す。
+#
+# $1 ディレクトリ
+entry_names_of() (
+  shopt -s nullglob dotglob
+  LC_ALL=C
+  local entries=("$1"/*)
+  echo "${entries[*]##*/}"
+)
+
 placed="$work/line-names"
 placed_status=0
 place_scripts_from_line_names numbered_line_of 'a.sh=one,two lib/deep/b.sh=two' "$placed" || placed_status=$?
@@ -661,10 +680,11 @@ report 2 "$("$placed/lib/deep/b.sh" 2>/dev/null)" \
 unlisted_status=0
 (
   set +o pipefail
-  place_scripts_from_line_names numbered_line_of 'a.sh=one,unlisted,two b.sh=one' "$work/line-names-unlisted"
+  place_scripts_from_line_names numbered_line_of 'a.sh=two b.sh=one,unlisted,two c.sh=one' "$work/line-names-unlisted"
 ) || unlisted_status=$?
-report 1 "$unlisted_status" \
-  "A3 place_scripts_from_line_names は、pipefail を下ろしたシェルから呼んでも、知らない名前が 1 本目の途中にあれば 1 を返す"
+report '終了コード 1・置いたもの a.sh b.sh・b.sh #!/usr/bin/env bash|echo 1|' \
+  "終了コード $unlisted_status・置いたもの $(entry_names_of "$work/line-names-unlisted")・b.sh $(tr '\n' '|' <"$work/line-names-unlisted/b.sh")" \
+  "A3 place_scripts_from_line_names は、pipefail を下ろしたシェルから呼んでも、知らない名前が 2 本目の途中にあれば、そこまでに置いたものを残し、3 本目を置かずに 1 を返す"
 
 empty_status=0
 place_scripts_from_line_names numbered_line_of - "$work/line-names-empty" || empty_status=$?
@@ -676,6 +696,14 @@ report '終了コード 0・ディレクトリ・0 件' \
 blocked_root_status=0
 place_scripts_from_line_names numbered_line_of - "$work/line-names-file" 2>/dev/null || blocked_root_status=$?
 report 1 "$blocked_root_status" "A5 place_scripts_from_line_names は、何も置かないときでも、根のパスに通常のファイルがあれば 1 を返す"
+
+parentless_status=0
+place_scripts_from_line_names numbered_line_of a.sh=one "$work/line-names-parentless/deep/root" || parentless_status=$?
+existing_status=0
+place_scripts_from_line_names numbered_line_of b.sh=two "$work/line-names-parentless/deep/root" || existing_status=$?
+report '1 回目 0・2 回目 0・置いたもの a.sh b.sh' \
+  "1 回目 $parentless_status・2 回目 $existing_status・置いたもの $(entry_names_of "$work/line-names-parentless/deep/root")" \
+  "A6 place_scripts_from_line_names は、親の無い根へ置け、既にある根へは、前に置いたものを残してもう一度置ける"
 
 
 # ディレクトリの中身を並べて出す
@@ -772,6 +800,47 @@ report 'find の一覧 違う・tree_snapshot_of 同じ' "$(listing_order_answer
   "V8 tree_snapshot_of は、find が一覧を逆の順に出しても、昇順に出すときと同じものを出す"
 
 
+# 一覧を並べ替えて出す偽の find を置く
+
+: >"$work/sorted-find-file" || exit 1
+unplaced_find_status=0
+unplaced_find_prefix="$(sorted_find_path_prefix_of "$work/sorted-find-file/bin" 2>/dev/null)" || unplaced_find_status=$?
+report '終了コード 1・' "終了コード $unplaced_find_status・$unplaced_find_prefix" \
+  "M1 sorted_find_path_prefix_of は、置き場の親が通常のファイルなら、何も出さずに 1 を返す"
+
+sorted_find_path_prefix_of "$work/sorted-find" >/dev/null || exit 1
+real_find_ended=0
+find "$work/sorted-find-missing" >/dev/null 2>&1 || real_find_ended="0 以外"
+sorted_find_status=0
+env -u SHELLOPTS "$work/sorted-find/find" "$work/sorted-find-missing" >/dev/null 2>&1 || sorted_find_status=$?
+report '本物の find 0 以外・偽の find 0' "本物の find $real_find_ended・偽の find $sorted_find_status" \
+  "M2 sorted_find_path_prefix_of が置いた find は、無いパスを渡されて本物の find が落ちても、sort の終了コードの 0 で終わる"
+
+# `sorted_find_path_prefix_of` が走らせるか探すプログラムへのリンクだけを並べたディレクトリを PATH にして、
+# `sorted_find_path_prefix_of` を呼ぶ。すべて揃えたときと、渡した名前のリンクだけを外したときの終了コードを
+# `揃えて <終了コード>・外して <終了コード>` の形で出す。置けなければ `用意できなかった` を出す。
+#
+# $1 リンクと偽の find を置くディレクトリ
+# $2 外すプログラムの名前
+sorted_find_answer_without() {
+  local directory="$1" name complete=0 lacking=0
+  mkdir -p "$directory/bin" "$directory/lacking-bin" || { echo 用意できなかった; return 0; }
+  for name in find sort dirname mkdir cat chmod; do
+    ln -s "$(type -P "$name")" "$directory/bin/$name" || { echo 用意できなかった; return 0; }
+    [ "$name" = "$2" ] && continue
+    ln -s "$(type -P "$name")" "$directory/lacking-bin/$name" || { echo 用意できなかった; return 0; }
+  done
+  (PATH="$directory/bin" && sorted_find_path_prefix_of "$directory/complete") >/dev/null || complete=$?
+  (PATH="$directory/lacking-bin" && sorted_find_path_prefix_of "$directory/lacking") >/dev/null || lacking=$?
+  echo "揃えて $complete・外して $lacking"
+}
+
+report '揃えて 0・外して 1' "$(sorted_find_answer_without "$work/sorted-find-no-find" find)" \
+  "M3 sorted_find_path_prefix_of は、find が PATH に無ければ 1 を返す"
+report '揃えて 0・外して 1' "$(sorted_find_answer_without "$work/sorted-find-no-sort" sort)" \
+  "M4 sorted_find_path_prefix_of は、sort が PATH に無ければ 1 を返す"
+
+
 # 受け継がせる関数の環境の綴りと、Bash の呼び出しの入力を出す
 
 report 0 "$(env "$(returning_function_entry_of git)" "$BASH" -c 'git >/dev/null 2>&1; echo "$?"')" \
@@ -780,9 +849,13 @@ report 3 "$(env "$(returning_function_entry_of git 3)" "$BASH" -c 'git >/dev/nul
   "X2 returning_function_entry_of の綴りを受け継いだ bash では、3 を渡した関数が 3 を返す"
 report 'function 素通し' "$(env "$(passing_command_entry)" "$BASH" -c 'echo "$(type -t command) $(command echo 素通し)"')" \
   "X3 passing_command_entry の綴りを受け継いだ bash では、command が関数で、引数のコマンドを走らせる"
+report '<a  b><>' "$(env "$(passing_command_entry)" "$BASH" -c 'command printf "<%s>" "a  b" ""')" \
+  "X4 passing_command_entry の綴りを受け継いだ bash では、command が、空白の 2 つ続く引数と空の引数をそのまま渡す(X3 が対照)"
+report 3 "$(env "$(passing_command_entry)" "$BASH" -c 'command "$BASH" -c "exit 3"; echo "$?"')" \
+  "X5 passing_command_entry の綴りを受け継いだ bash では、command が、0 以外で終わるコマンドの終了コードをそのまま返す(X3 が対照)"
 
-report '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"%s\""}}|' "$(bash_command_input_of 'git commit -m \"%s\"'; echo '|')" \
-  "I1 bash_command_input_of は、渡したコマンドをそのまま入れた JSON を、末尾の改行無しで出す"
+report '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"%s\n\""}}|' "$(bash_command_input_of 'git commit -m \"%s\n\"'; echo '|')" \
+  'I1 bash_command_input_of は、渡したコマンドを、\" と 2 文字の \n も書いたまま入れた JSON を、末尾の改行無しで出す'
 
 
 # 飛ばしたケースの行を出す
