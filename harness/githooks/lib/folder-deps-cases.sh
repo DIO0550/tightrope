@@ -1923,6 +1923,18 @@ printf '\357\273\277lib.path = "tests/fixtures/lib.rs"\n\n[package]\nname = "dom
 run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の lib が見出し\(\[lib\]\)の外に書かれています' \
   'E55 1 行目の BOM の後ろの、見出しの外の lib.path = があれば検査できない' run_with_root "$tree"
 
+place_tree_b || exit 1
+printf '\357\273\277dependencies.app = { package = "application", path = "../application" }\n\n[package]\nname = "domain"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml に依存の別名\(package =\)があります' \
+  'E56 1 行目の BOM の後ろの依存の別名(package =)があれば検査できない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf '[package]\nname = "domain"\ndescription = """\n\357\273\277[y]\n"""\nbuild = "tests/fixtures/build.rs"\n' \
+  >"$tree/crates/domain/Cargo.toml" || exit 1
+run_unavailable_case '^folder-deps: .*crates/domain/Cargo\.toml の \[package\] に build = があります' \
+  'E57 複数行の文字列の中の、行頭が BOM の [y] の後ろの build = があれば検査できない' run_with_root "$tree"
+
 # 見ない形
 
 place_tree_b || exit 1
