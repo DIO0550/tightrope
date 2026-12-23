@@ -30,7 +30,8 @@
 # 1 件(R2)で見る。守られていない行のある判定表・行を拾う関数の `grep` が落ちて読めない判定表・守られている判定表を並べた根と、
 # 判定表の無い根の報告を、字のまま出すかは、行を `/` でつないで全文で照らす表の外の 1 件(R3)で見る。
 # 行を拾う関数の最後の `sed` だけが落ちるとき、守られている判定表も守られていない行のある判定表も ok にせず、読めない行を出すかは、
-# 同じく全文で照らす表の外の 1 件(R4)で見る。
+# 同じく全文で照らす表の外の 1 件(R4)で見る。拾った行の中に `:` があっても、元の行の字を変えずに出すかは、同じく全文で照らす
+# 表の外の 1 件(R5)で見る。
 #
 # 最後に本物のリポジトリのルートで `report_tables_fail_when_cases_lib_unreadable` を呼び、集めた判定表に
 # `.github/scripts/check-pr-closing-issue-cases.sh` が入っているかも確かめる(判定表の一覧を出せなければ
@@ -153,6 +154,7 @@ sourcing_line() {
     two-libs) printf '%s\n' 'source "$here/cases-report.sh"; source "$here/cases-fixtures.sh" || exit 1' ;;
     semicolon) printf '%s\n' 'source "$here/cases-report.sh"; true || exit 1' ;;
     comment) printf '%s\n' '# source "$here/cases-report.sh"' ;;
+    colon) printf '%s\n' 'source "${here:-.}/cases-report.sh"' ;;
     *) return 1 ;;
   esac
 }
@@ -237,6 +239,15 @@ if place_scripts_from_line_names sourcing_line "a-cases.sh=guarded b-cases.sh=ba
 fi
 failing_sed_expected="$(printf 'NG   %s を読めない\n' a-cases.sh b-cases.sh | paste -sd '/' -)"
 report "$failing_sed_expected" "$failing_sed_answer" "R4 行番号の後ろに空白を足す sed が落ちれば、守られている判定表も守られていない行のある判定表も ok にせず、読めないと報告する"
+
+colon_root="$work/colon"
+colon_answer="判定表を置けなかった"
+if place_scripts_from_line_names sourcing_line "a-cases.sh=colon" "$colon_root"; then
+  colon_answer="$(report_tables_fail_when_cases_lib_unreadable "$colon_root" 2>/dev/null | paste -sd '/' -)"
+fi
+colon_expected="$(printf '%s\n' 'NG   a-cases.sh に、共有の lib を読み込めなくても続ける行がある' \
+  '       a-cases.sh:2: source "${here:-.}/cases-report.sh"' | paste -sd '/' -)"
+report "$colon_expected" "$colon_answer" "R5 守られていない行の中に : があっても、元の行の字を変えずに出す"
 
 report_tables_fail_when_cases_lib_unreadable "$repo_root"
 
