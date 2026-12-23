@@ -473,6 +473,7 @@ done <<'UNDECIDABLE'
 56|G76 version を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
 57|G77 source を Unicode の escape で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
 58|G79 version の無い [[package]] の後ろに別の [[package]] が続く Cargo.lock は、version の無いほうの見出しの行の番号を出して exit 2
+59|G83 source のホスト名を大文字で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2
 UNDECIDABLE
 report_cases_ran UNDECIDABLE "$cases_before"
 

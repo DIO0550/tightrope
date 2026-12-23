@@ -20,8 +20,10 @@
 #   - Cargo.lock は、Cargo が書き出す形の行(`packages_of`)だけでできているときだけ読む。ほかの行が 1 行でもあれば、
 #     [[package]] を読めないとして止める
 #   - 範囲で変えていなくても、head の Cargo.lock が通常のファイルでなければ(シンボリックリンクなど)止める
-#   - 確かめるのは、head の Cargo.lock にあり base の Cargo.lock に無く、範囲で足した版だけ
-#   - source が crates.io の版を確かめ、git と path の版は飛ばす。それ以外の registry の版は止める
+#   - 確かめるのは、範囲で足し、base の Cargo.lock に無い版だけ
+#   - そのうち 1 つでも source が、Cargo の書き出す crates.io の綴り(`crates_io_source`)・git・path のどれでもなければ、範囲の
+#     後のコミットで消した版・書き換えた版でも止める
+#   - 期間を見るのは、source が crates.io で head の Cargo.lock にある版だけ。git と path の版は飛ばす
 #   - 足したコミットの committer の時刻が、公開の時刻に期間を足した時刻より前なら、期間を経ていない
 #
 # 出力(標準出力):
@@ -37,10 +39,10 @@
 #   2 = 引数が 2 つでない・引数をコミットへ解決できない・浅いクローン・浅いクローンかを git から読めない・
 #       git から範囲やコミットを読めない・ルート以外の Cargo.lock を変えた・Cargo.lock の [[package]] を読めない・
 #       コミットの committer の時刻を読めない・[[package]] の一覧を比べられない・足した版を足した時刻の順に
-#       並べられない・確かめる版を絞れない・crates.io 以外の registry の版を足した・crate の名前が crates.io の
-#       文字種でない・設定 / index / 版のどれかが読めない・既定のシェルオプションへ戻せない・コミットで足した
-#       [[package]] の一覧 / 確かめる版の一覧 / 確かめる crates.io の版の一覧を 1 行も読めない(空の一覧も空の
-#       1 行として読む)。どれも理由を標準エラーに出す(経ていたかを決められないので、通さない側に倒す)。
+#       並べられない・確かめる版を絞れない・確かめる版の source が crates.io の綴り・git・path のどれでもない・
+#       crate の名前が crates.io の文字種でない・設定 / index / 版のどれかが読めない・既定のシェルオプションへ戻せない・
+#       コミットで足した [[package]] の一覧 / 確かめる版の一覧 / 確かめる crates.io の版の一覧を 1 行も読めない(空の一覧も
+#       空の 1 行として読む)。どれも理由を標準エラーに出す(経ていたかを決められないので、通さない側に倒す)。
 #       Cargo.lock の [[package]] を読めない理由の前には、分かれば、読めない所(Cargo が書き出す形でない行の番号・name か
 #       version を読めない [[package]] の見出しの行の番号・通常のファイルでないこと)も出す。読めない行の中身は出さない
 #   127 = 読み込む lib を読み込めない
@@ -251,6 +253,7 @@ done
 regular_lock_entry_of "$head" >/dev/null || undecidable_for_unreadable_lock "$head"
 
 to_check=""
+packages_only_in_head=""
 if [ -n "$additions" ]; then
   earliest_additions="$(printf '%s' "$additions" | LC_ALL=C sort -t "$sep" -k1,1 -k2,2 -k3,3 -k4,4n |
     awk -F "$sep" '!seen[$1 FS $2 FS $3]++')" || undecidable "足した版を、足した時刻の早い順に並べられない"
@@ -258,19 +261,27 @@ if [ -n "$additions" ]; then
   base_packages="$(packages_of "$base")" || undecidable_for_unreadable_lock "$base"
   packages_only_in_head="$(packages_only_in_latter_of "$base_packages" "$head_packages")" ||
     undecidable "$base と $head の Cargo.lock の [[package]] を比べられない"
-  to_check="$(awk -F "$sep" 'NR == FNR { wanted[$0]; next } ($1 FS $2 FS $3) in wanted' \
-    <(printf '%s\n' "$packages_only_in_head") <(printf '%s\n' "$earliest_additions"))" ||
+  to_check="$(awk -F "$sep" 'NR == FNR { in_base[$0]; next } !(($1 FS $2 FS $3) in in_base)' \
+    <(printf '%s\n' "$base_packages") <(printf '%s\n' "$earliest_additions"))" ||
     undecidable "確かめる版を絞れない"
 fi
 
-# crates.io の版だけを残す。git と path の版は公開の時刻を持たないので飛ばす。
+# head にある crates.io の版だけを残す。git と path の版は公開の時刻を持たないので飛ばす。
+# Why(head に無い版の source も見る): Cargo は、ホスト名を大文字にした・末尾に `/` を足したような別の綴りの source も同じ crates.io と
+# 読む。期間内にその綴りで足し、後のコミットで直した版は、head だけを見ると後のコミットで足したことになる。
+# Why not(別の綴りを crates.io の綴りに直して比べる): Cargo の直し方の写しを持つことになり、写し漏らした綴りの版を通す。
+# Why not(`packages_of` で止める): main の Cargo.lock に別の registry の版があると、Cargo.lock を変える PR がどれも止まる。
 crates_io_additions=""
 read_package_to_check=no
 while IFS="$sep" read -r name version source added_at commit; do
   read_package_to_check=yes
   [ -n "$name" ] || continue
   case "$source" in
-    "$crates_io_source") crates_io_additions+="$name$sep$version$sep$added_at$sep$commit"$'\n' ;;
+    "$crates_io_source")
+      package_line=$'\n'"$name$sep$version$sep$source"$'\n'
+      [[ $'\n'"$packages_only_in_head"$'\n' == *"$package_line"* ]] || continue
+      crates_io_additions+="$name$sep$version$sep$added_at$sep$commit"$'\n'
+      ;;
     git+* | "") ;;
     *) undecidable "$name $version の source '$source' は crates.io 以外の registry で、公開の時刻を読む先が無い" ;;
   esac

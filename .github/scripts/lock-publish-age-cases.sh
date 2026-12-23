@@ -91,6 +91,10 @@
 #
 # G78 は、読めない Cargo.lock が main に既にあるとき、Cargo.lock を変えない範囲を止めないことを見る。G81・G82 は、ほかのケースが置かない、
 # 実行権限の付いた Cargo.lock と `version = 3` の Cargo.lock を足し、読んで `fresh@1.0.0` を落とすことを見る。
+#
+# G83 は、`fresh@1.0.0` の source のホスト名を大文字で書いて足し(Cargo は同じ crates.io の版と読む)、期間を経た後のコミットで直す。
+# 足した綴りの版は head に無いので、head にある版の source だけを見れば、後のコミットの時刻で見て通す。G84 は G83 の対照で、main の
+# Cargo.lock にある別の registry の版を、main を取り込むマージで受け取る。
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -1314,5 +1318,27 @@ printf '%s\n' "$version_3_lock" >Cargo.lock
 commit_at "$added_at" "adds fresh to a version 3 lock"
 report "deny commits=1 checked=1 denied=fresh@1.0.0" "$(summary_of "$index" "$fourteen_days" main pr)" \
   "G82 version = 3 の Cargo.lock も読み、期間を経ていない fresh を落とす"
+
+# --- head に残っていない版の source ---
+
+start_repo g83
+printf '\n[[package]]\n%s\n' "${fresh_fields/github.com/GITHUB.COM}" >>Cargo.lock
+commit_at "$added_at" "adds fresh with an upper-case host"
+write_lock base@1.0.0 fresh@1.0.0
+commit_at "$later" "lowers the host"
+report "broken reason=yes" "$(undecidable_summary_of "lock-publish-age: fresh 1.0.0 の source 'registry+https://GITHUB.COM/rust-lang/crates.io-index' は crates.io 以外の registry で、公開の時刻を読む先が無い" \
+  "$index" "$fourteen_days" main pr)" \
+  "G83 source のホスト名を大文字で書いて足し、期間を経た後のコミットで直した版は、後のコミットで足したと読んで通さずに exit 2"
+
+start_repo g84
+git checkout -q main || exit 1
+write_lock base@1.0.0 other@1.0.0@other
+commit_at "$added_at" "main adds other"
+git checkout -q pr || exit 1
+merge_at "$next_day" main base@1.0.0 other@1.0.0@other
+write_lock base@1.0.0 old@1.0.0 other@1.0.0@other
+commit_at "$later" "adds old"
+report "pass commits=2 checked=1 denied=" "$(summary_of "$index" "$fourteen_days" main pr)" \
+  "G84 main にある crates.io 以外の registry の版を、main を取り込むマージで受け取っても止めず、足した old だけを確かめて通す(G83 の対照)"
 
 exit "$cases_failed"
