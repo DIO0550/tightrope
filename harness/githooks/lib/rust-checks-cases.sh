@@ -168,7 +168,7 @@ case "\$1" in
     exit 101
     ;;
 esac
-exec "$real_cargo" "\$@"
+exec $(printf '%q' "$real_cargo") "\$@"
 EOF
   printf '%s:' "$1/old-cargo-bin"
 }
