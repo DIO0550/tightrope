@@ -17,6 +17,9 @@
 #   - 範囲の各コミットについて、そのコミットと 1 つ目の親の Cargo.lock の [[package]] を比べ、増えた
 #     (name, version, source) を「そのコミットで足した版」とする。同じ版を足したコミットが複数あれば、committer の
 #     時刻がいちばん早いものを使う
+#   - Cargo.lock は、Cargo が書き出す形の行(`packages_of`)だけでできているときだけ読む。ほかの行が 1 行でもあれば、
+#     [[package]] を読めないとして止める
+#   - 範囲で変えていなくても、head の Cargo.lock が通常のファイルでなければ(シンボリックリンクなど)止める
 #   - 確かめるのは、head の Cargo.lock にあり base の Cargo.lock に無く、範囲で足した版だけ
 #   - source が crates.io の版を確かめ、git と path の版は飛ばす。それ以外の registry の版は止める
 #   - 足したコミットの committer の時刻が、公開の時刻に期間を足した時刻より前なら、期間を経ていない
@@ -75,44 +78,62 @@ head="$(commit_of '<head>' "$2")" || exit 2
 
 min_days="$(min_publish_days_of "$prefix" "$config")" || exit 2
 
+# そのコミットのルートの Cargo.lock の行(`git ls-tree` の `<mode> <種類> <blob><タブ>Cargo.lock`)を出す。Cargo.lock が無ければ何も出さない。
+#
+# $1 コミット
+# 終了コード: git から読めないなら 0 以外
+lock_entry_of() {
+  git ls-tree --full-tree "$1" -- Cargo.lock
+}
+
+# Cargo.lock の行が、通常のファイルを指すか空(Cargo.lock が無い)なら 0 を、そうでなければ(シンボリックリンクなど)1 を返す。
+#
+# $1 Cargo.lock の行(`lock_entry_of` の出力)
+is_readable_lock_entry() {
+  [[ -z "$1" || "$1" == 100* ]]
+}
+
 # そのコミットのルートの Cargo.lock の [[package]] を、`<name><区切り><version><区切り><source>` の行でバイト順に
 # 重複なく出す。path の版は source が空になる。Cargo.lock が無ければ何も出さない。
 #
 # $1 コミット
-# 終了コード: name か version を読めない [[package]] がある・[[package]] の中に引用符で囲んだキーがある・
-#   `[[package]]` 以外で package を含む見出しがある・Cargo.lock を取り出せないなら 0 以外
-#   (引用符で囲んだキーは、それが source かを読み分けずに止める。読み落とすと source の無い path の版と読む)
+# 終了コード: Cargo が version 2 以降の lock に書き出す形でない行がある・name か version を読めない [[package]] がある・
+#   Cargo.lock が通常のファイルでない(シンボリックリンクなど)・Cargo.lock を取り出せないなら 0 以外
+# Why(知らない形の行を飛ばさずに止める): TOML は同じ [[package]] を何通りにも書けて、Cargo は受け付ける。知らない書き方を
+#   飛ばすと、その版を数えないまま通す。
+# Why not(version 1 の `[root]`・`[metadata]` も受け付ける): Cargo は `[root]` も [[package]] と同じく版として読むので、飛ばせない。
+#   `[metadata]` は、Cargo が version 2 以降の lock に自分から足すことは無く、手で足したものを残すだけ。
 packages_of() {
-  local lock
-  git cat-file -e "$1:Cargo.lock" 2>/dev/null || return 0
+  local entry lock
+  entry="$(lock_entry_of "$1")" || return 1
+  is_readable_lock_entry "$entry" || return 1
+  [ -n "$entry" ] || return 0
   lock="$(git show "$1:Cargo.lock")" || return 1
-  awk -v sep="$sep" -v single_quote="'" '
-    BEGIN {
-      quoted_key = "^[[:space:]]*(\"([^\"\\\\]|\\\\.)*\"|" single_quote "[^" single_quote "]*" single_quote ")[[:space:]]*[.=]"
-    }
+  awk -v sep="$sep" '
     function flush() {
       if (!in_package) return
       lacks_name_or_version = (name == "" || version == "")
       if (lacks_name_or_version) { broken = 1; return }
       print name sep version sep source
     }
-    /^[[:space:]]*\[/ {
+    $0 == "[[package]]" || $0 == "[[patch.unused]]" {
       flush()
       in_package = ($0 == "[[package]]")
-      other_package_heading = (!in_package && $0 ~ /package/)
-      if (other_package_heading) broken = 1
       name = ""; version = ""; source = ""
       next
     }
-    in_package && $0 ~ quoted_key { broken = 1; next }
-    in_package && /^[[:space:]]*(name|version|source)[[:space:]]*=/ {
-      if ($0 !~ /^(name|version|source) = "[^"]*"$/) { broken = 1; next }
+    /^(name|version|source) = "[^"]*"$/ {
       key = $0; sub(/ = .*$/, "", key)
       value = $0; sub(/^[a-z]+ = "/, "", value); sub(/"$/, "", value)
       if (key == "name") name = value
       else if (key == "version") version = value
       else source = value
+      next
     }
+    /^(checksum|replace) = "[^"]*"$/ { next }
+    $0 == "dependencies = [" || /^ "[^"]*",$/ || $0 == "]" { next }
+    /^version = [0-9]+$/ || /^#/ || $0 == "" { next }
+    { broken = 1 }
     END { flush(); exit (broken ? 3 : 0) }
   ' <<<"$lock" | LC_ALL=C sort -u
 }
@@ -160,12 +181,13 @@ for commit in $commits; do
   # Why not(`git rev-list -- Cargo.lock` で lock を変えたコミットだけを拾う): 既定の履歴の簡略化で、マージの lock が
   # 2 つ目の親と同じときに 1 つ目の親の側を辿らず、先に足したコミットを取りこぼして遅い時刻で見る。
   parent="$(git rev-parse -q --verify "$commit^1")" || parent=""
-  lock_blob="$(git rev-parse -q --verify "$commit:Cargo.lock")" || lock_blob=""
-  parent_lock_blob=""
+  # Why(blob だけでなく行の全体を比べる): 同じ blob のまま、通常のファイルからシンボリックリンクに変えられる。
+  lock_entry="$(lock_entry_of "$commit")" || undecidable "$commit の Cargo.lock の [[package]] を読めない"
+  parent_lock_entry=""
   if [ -n "$parent" ]; then
-    parent_lock_blob="$(git rev-parse -q --verify "$parent:Cargo.lock")" || parent_lock_blob=""
+    parent_lock_entry="$(lock_entry_of "$parent")" || undecidable "$parent の Cargo.lock の [[package]] を読めない"
   fi
-  [ "$lock_blob" = "$parent_lock_blob" ] && continue
+  [ "$lock_entry" = "$parent_lock_entry" ] && continue
 
   packages="$(packages_of "$commit")" || undecidable "$commit の Cargo.lock の [[package]] を読めない"
   parent_packages=""
@@ -184,6 +206,11 @@ for commit in $commits; do
   done <<<"$added_packages"
   [ "$read_added_package" = yes ] || undecidable "$commit で足した [[package]] の一覧を 1 行も読めない"
 done
+
+# Why(変わっていなくても head の種類を見る): base から Cargo.lock がシンボリックリンクなら、リンク先だけを変えても Cargo.lock の行は変わらない。
+# Why not(中身まで読む): main の Cargo.lock を読めないとき、Cargo.lock を変えない PR も止まる。
+head_lock_entry="$(lock_entry_of "$head")" || undecidable "$head の Cargo.lock の [[package]] を読めない"
+is_readable_lock_entry "$head_lock_entry" || undecidable "$head の Cargo.lock の [[package]] を読めない"
 
 to_check=""
 if [ -n "$additions" ]; then
