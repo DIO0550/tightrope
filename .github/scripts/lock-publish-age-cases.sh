@@ -10,15 +10,15 @@
 # 1 ケースの結果は、終了コードで次の要約にして照らす。
 #   0 / 1  `pass` / `deny` に続けて `commits=<N> checked=<M> denied=<name@version,...>`。N と M は最後の行
 #          `lock-publish-age: <base>..<head> の <N> コミットを見て、足した版 <M> 件を確かめた` から読み
-#          (その形でなければ `?`)、denied は「日経っていない」で終わる行の版を名前の順に並べる。後ろに、最後の行を
-#          除いた残りを照らした印(下)を付ける
+#          (その形でなければ `?`)、denied は期間を経ていない版の行(`denied_line_pattern`)の版を名前の順に並べる。
+#          後ろに、最後の行を除いた残りを照らした印(下)を付ける
 #   2      `broken` の後ろに、標準出力の全体を照らした印(下)を付ける。決められない側のケースは、印が
 #          付かず `broken` のままなら、後ろに ` reason=<照らした結果>` を足す(`undecidable_summary_of`)。
 #          照らすのは、ケースごとに決めた理由の行の全体に当たる行が標準エラーにあるか(`cases-allowlist.sh` の
 #          `line_presence_of`)で、あれば `yes`、無ければ `no`、照らせなければ `unverifiable`
 #   それ以外 `exit<N>`
-# 標準出力を照らした印は、期間を経ていない版の行のほかの行(exit 2 のときの件数の行など)があれば `(標準出力に余計な行)`、あるかを
-# 確かめられなければ `(標準出力を確かめられない)` で、無ければ何も付けない。
+# 標準出力を照らした印は、期間を経ていない版の行(`denied_line_pattern`)のほかの行(exit 2 のときの件数の行など)があれば
+# `(標準出力に余計な行)`、あるかを確かめられなければ `(標準出力を確かめられない)` で、無ければ何も付けない。
 # 標準出力の末尾の空行は、どの終了コードでも見ない(コマンド置換が落とす)。
 #
 # 偽の index と設定は、環境変数 `LOCK_PUBLISH_AGE_INDEX_URL`(sparse index の根)と
@@ -52,6 +52,12 @@
 # G43〜G47 は、検出器の代わりに、決めた行を出して 0・1 で終わる手作りのコマンド(`finish_with_lines`)を `summary_of_command` に
 # 渡し、決められる側の要約に印が付くことを照らす。G43〜G45 は件数の行の前に余計な行を出す。G46・G47 は余計な行を出さず、要約を
 # 作る間だけ sed・grep を偽物(`cases-fixtures.sh` の `failing_program_path_prefix`)で落とす。
+# G50〜G55 は、同じコマンドに、期間を経ていない版の行の 1 箇所(G50 は公開の時刻、G51・G54 はハッシュ、G52・G55 は committer の
+# 時刻、G53 は日数)だけを崩した行と件数の行を出させ、その行を版の行と数えずに印が付くことを照らす。崩した行は、G44 が使う
+# 正しい行(`handmade_denied_line`)から、表 MALFORMED_DENIED_LINES(`番号|崩し方|崩す前の部分|崩した後の部分`)の崩す前の部分を崩した後の
+# 部分に置き換えて作る。崩す前の部分が正しい行に無ければ、行は正しいままなので、`denied=two@1.0.0` が出て落ちる。1 で終わらせるのは、
+# 2 で終わらせると `ok broken` で始まる行が増え、`lock-publish-age-cases-cases.sh` の K1 が落ちるため(印を付ける
+# `extra_line_mark_of` は、2 で終わるときと同じ)。
 #
 # G48・G49 は、`$run_stderr` に手で 1 行残してから、要約の関数(G48 は `summary_of_command`、G49 は `stdout_summary_of_command`)で、
 # 標準エラーに別の 1 行を出す手作りのコマンド(`finish_with_lines_after_stderr_line`)を走らせ、`$run_stderr` の行の全体(`|` で
@@ -198,10 +204,13 @@ counts_of() {
   printf 'commits=? checked=?'
 }
 
-# 期間を経ていない版の行に当たる拡張正規表現。
-denied_line_pattern='^lock-publish-age: [^ ]+ [^ ]+ は .* 日経っていない$'
+# UTC の時刻(`YYYY-MM-DDTHH:MM:SSZ`)に当たる拡張正規表現。
+utc_time_pattern='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 
-# 「日経っていない」で終わる行の版を、`<name>@<version>` で名前の順に , でつないで出す。
+# 期間を経ていない版の行の全体に当たる拡張正規表現。行の形は検出器の冒頭の「出力(標準出力)」が持つ。ハッシュは 40 桁以上の 16 進。
+denied_line_pattern="^lock-publish-age: [^ ]+ [^ ]+ は $utc_time_pattern の公開で、足したコミット [0-9a-f]{40,}（$utc_time_pattern）の時点で [0-9]+ 日経っていない\$"
+
+# 期間を経ていない版の行(`denied_line_pattern`)の版を、`<name>@<version>` で名前の順に , でつないで出す。
 #
 # $1 検出器の標準出力
 denied_of() {
@@ -1031,7 +1040,7 @@ report_cases_ran MISSING_LIBS "$cases_before"
 
 # --- 決められる側の要約に付く印 ---
 
-handmade_denied_line='lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 222222222222（2020-03-01T00:00:00Z）の時点で 3 日経っていない'
+handmade_denied_line='lock-publish-age: two 1.0.0 は 2020-02-28T00:00:00Z の公開で、足したコミット 2222222222222222222222222222222222222222（2020-03-01T00:00:00Z）の時点で 3 日経っていない'
 handmade_count_line='lock-publish-age: 000000000000..111111111111 の 1 コミットを見て、足した版 2 件を確かめた'
 report "pass commits=1 checked=2 denied=(標準出力に余計な行)" \
   "$(summary_of_command finish_with_lines 0 '余計な行' "$handmade_count_line")" \
@@ -1052,6 +1061,23 @@ grep_failing_path="$(failing_program_path_prefix "$work/fakes/g47" grep)" || exi
 report "pass commits=1 checked=2 denied=(標準出力を確かめられない)" \
   "$(PATH="$grep_failing_path$PATH" summary_of_command finish_with_lines 0 "$handmade_count_line" 2>/dev/null)" \
   "G47 件数の行だけを出して 0 で終わるコマンドの要約は、余計な行を探す grep が落ちれば、標準出力を確かめられないことを示す"
+
+cases_before=$cases_reported
+while IFS='|' read -r number flaw intact_part malformed_part; do
+  [ -n "$malformed_part" ] || continue
+  malformed_line=${handmade_denied_line/"$intact_part"/"$malformed_part"}
+  report "deny commits=1 checked=2 denied=(標準出力に余計な行)" \
+    "$(summary_of_command finish_with_lines 1 "$malformed_line" "$handmade_count_line")" \
+    "$number 期間を経ていない版の行で、${flaw}、その行と件数の行を出して 1 で終わるコマンドの要約は、その版を並べず、標準出力に余計な行があることを示す"
+done <<'MALFORMED_DENIED_LINES'
+G50|公開の時刻の末尾に Z が無ければ|2020-02-28T00:00:00Z の公開|2020-02-28T00:00:00 の公開
+G51|足したコミットのハッシュが 39 桁しか無ければ|コミット 2222222222222222222222222222222222222222（|コミット 222222222222222222222222222222222222222（
+G52|committer の時刻が日付だけなら|（2020-03-01T00:00:00Z）|（2020-03-01）
+G53|日数が数字でなければ|時点で 3 日|時点で 不明 日
+G54|足したコミットのハッシュが 40 桁でも 16 進でない字があれば|コミット 2222222222222222222222222222222222222222（|コミット 222222222222222222222222222222222222222g（
+G55|committer の時刻が括弧ごと無ければ|（2020-03-01T00:00:00Z）の時点|の時点
+MALFORMED_DENIED_LINES
+report_cases_ran MALFORMED_DENIED_LINES "$cases_before"
 
 # --- 標準エラーを残すファイル ---
 
