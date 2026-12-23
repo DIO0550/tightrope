@@ -945,14 +945,14 @@ is_report_line_of_case() {
   [[ "$1" == *" $2" ]]
 }
 
-# `case_line_of`(当てる関数は `is_report_line_of_case`)で選んだ行の先頭の語を出す。選べなければ `case_line_of` の
-# 出力をそのまま出す。
+# `case_line_of` で選んだ行の先頭の語を出す。選べなければ `case_line_of` の出力をそのまま出す。
 #
-# $1 写しの判定表の出力
-# $2 対象のケース名
+# $1 判定表の出力
+# $2 対象のケース名(当てる関数を渡すなら、その関数が受けるもの)
+# $3 当てる関数(`case_line_of` の $3。省くと `is_report_line_of_case`)
 verdict_of_case() {
-  local line
-  if ! line="$(case_line_of "$1" "$2" is_report_line_of_case)"; then
+  local line matcher="${3:-is_report_line_of_case}"
+  if ! line="$(case_line_of "$1" "$2" "$matcher")"; then
     echo "$line"
     return 0
   fi
@@ -965,7 +965,7 @@ verdict_of_case() {
 # 4 字に満たない期待の後ろに詰めた空白も除く)、どちらの形でもなければ行の先頭の語を出す。選べなければ `case_line_of` の出力を
 # そのまま出す。`verdict_of_case` が出すのは `ok` / `NG` の別で、こちらは照らした値そのもの。
 #
-# $1 写しの判定表の出力
+# $1 判定表の出力
 # $2 対象のケース名
 reported_decision_of_case() {
   local line target="$2" rest

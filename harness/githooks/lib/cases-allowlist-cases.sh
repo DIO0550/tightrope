@@ -9,11 +9,11 @@
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
 # U1〜U4 は、判定表が定義した検査の代わりのコマンドを `run_unavailable_case` に渡してコマンド置換の中で呼び、
-# 出力を読む。U1 は、出力の最初の行(`report` が出した 1 行)が `ok` で始まるか `NG` で始まるかを照らし、U3・U4 は、
-# その行だけを `cases-fixtures.sh` の `reported_decision_of_case` に渡して読んだ判定(`ok` の行なら期待、`NG` の行なら
-# `got=` の値)を照らす。U2 は、`run_unavailable_case` が立てた `cases_failed` を照らす。`cases_failed` は
-# コマンド置換の外へ出ないので、U2 は同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に出させ
-# (`run_unavailable_case_showing_failed`)、その行を読む。U5 は U4 と、U6 は U3 と同じ出力を読み、その最初の行の
+# 出力を読む。U1 は、出力の最初の行(`report` が出した 1 行)だけを `cases-fixtures.sh` の `verdict_of_case` に渡して読んだ
+# 先頭の語(`ok` / `NG`)を照らし、U3・U4 は、その行だけを `cases-fixtures.sh` の `reported_decision_of_case` に渡して読んだ
+# 判定(`ok` の行なら期待、`NG` の行なら `got=` の値)を照らす。U2 は、`run_unavailable_case` が立てた `cases_failed` を照らす。
+# `cases_failed` はコマンド置換の外へ出ないので、U2 は同じサブシェルの中で `run_unavailable_case` の後にその値を出力の最後の 1 行に
+# 出させ(`run_unavailable_case_showing_failed`)、その行を読む。U5 は U4 と、U6 は U3 と同じ出力を読み、その最初の行の
 # 全体(行頭の `NG`・期待・判定・ケース名)を照らす。U3・U4 は `ok` の行なら期待だけを、`NG` の行なら `got=` の値だけを
 # 読むので、期待が `unavailable` でない値(判定と同じ値を含む)だったことに気づけず、それは U6・U5 が照らす。
 #
@@ -30,7 +30,7 @@
 # `FAKE_REASON` で形を変える(`original` は写す前のディレクトリ `FAKE_ORIGINAL_DIR` のファイルを指し、`other-parent` は写しの
 # ディレクトリの親の下の `other/<写しのディレクトリの名前>` のファイルを指し、`trailing` は行の後ろに続きを付け、`other-check` は
 # 検査の名前を `not-fake-check` にする)。`FAKE_ARGS_FILE` を渡すと、受け取った引数の数と引数を
-# `:` でつないだ 1 行をそのファイルに書く。N1 は出力の最初の行をケース名ごと照らし、N2 は出力の最初の行が `ok` で始まるかと
+# `:` でつないだ 1 行をそのファイルに書く。N1 は出力の最初の行をケース名ごと照らし、N2 は U1 と同じく読んだ先頭の語と
 # 書かれた引数の行を、N3・N4・N6・N7 は出力の最初の行から読んだ判定を、N5・N8〜N10 は戻り値と出力を照らす。
 # N5 は写しのディレクトリの場所に通常のファイルを置いて、写しのディレクトリを作れなくする。N8 は写しのディレクトリの中に、除かない隣の
 # `b.sh` と同じ名前のディレクトリを置いて、写しのディレクトリは作れて移れるが `b.sh` を写せなくする。N8 が除くのは N5 と同じ `a.sh`
@@ -99,17 +99,6 @@ single_line_past_pipe_capacity() {
   printf '%s%*s\n' "$1" "$((pipe_overflow_lines * 4))" ''
 }
 
-# `run_unavailable_case` の出力の最初の行が `ok` で始まれば `ok`、`NG` で始まれば `NG`、それ以外は `broken` を出す。
-#
-# $1 `run_unavailable_case` の出力
-verdict_word_of() {
-  case "${1%%$'\n'*}" in
-    'ok '*) echo ok ;;
-    'NG '*) echo NG ;;
-    *) echo broken ;;
-  esac
-}
-
 # `cases_failed` を 0 にしてから `run_unavailable_case` を走らせ、その出力に続けて、走らせた後の `cases_failed` を
 # `cases_failed=<値>` の 1 行で出す。サブシェルで走らせるので、呼んだ側の `cases_failed` は変わらない。
 #
@@ -137,7 +126,7 @@ reasons_with_one_missing=$'理由 A\n理由 C'
 reasons_past_pipe_capacity="$(single_line_past_pipe_capacity '無い理由 A')"$'\n'"$(single_line_past_pipe_capacity '無い理由 B')"
 
 outcome="$(run_unavailable_case "$reasons_in_stderr" 'U1' unavailable_with_reasons)"
-report ok "$(verdict_word_of "$outcome")" 'U1 標準エラーに理由がすべて出ていれば ok'
+report ok "$(verdict_of_case "${outcome%%$'\n'*}" U1)" 'U1 標準エラーに理由がすべて出ていれば ok'
 
 outcome="$(with_unwritable_here_string run_unavailable_case_showing_failed "$reasons_past_pipe_capacity" 'U2' unavailable_silently)"
 report 1 "$(cases_failed_of "$outcome")" 'U2 照らす理由を here-string の一時ファイルに書けなければ、照らせないことを表の失敗として立てる(`cases_failed` が 1)'
@@ -224,7 +213,7 @@ outcome="$(run_without_neighbor_case b.sh 'N1')"
 report 'ok   unavailable N1' "${outcome%%$'\n'*}" 'N1 隣の b.sh だけを除いた写しは、a.sh を読み込んでから b.sh を読み込めないことを出すので、ケース名の付いた ok の行を出す'
 
 outcome="$(FAKE_ARGS_FILE="$work/received-args" run_without_neighbor_case b.sh 'N2' 'given root' second)"
-report 'ok 2:given root:second' "$(verdict_word_of "$outcome") $(cat "$work/received-args" 2>/dev/null)" \
+report 'ok 2:given root:second' "$(verdict_of_case "${outcome%%$'\n'*}" N2) $(cat "$work/received-args" 2>/dev/null)" \
   'N2 ケース名の後ろの引数を、そのまま、それだけを写しに渡す'
 
 outcome="$(FAKE_REASON=original FAKE_ORIGINAL_DIR="$fake_lib" run_without_neighbor_case b.sh 'N3')"
