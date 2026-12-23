@@ -108,12 +108,7 @@ report_lines_bypassing_failed_test_line "$repo_root" "R1 本物の根の *-test.
 #
 # $1 行の綴り
 failed_test_fixture_line_of() {
-  local wanted="$1" name line
-  while IFS='|' read -r name line; do
-    [ "$name" = "$wanted" ] || continue
-    printf '%s\n' "$line"
-    return 0
-  done <<'FIXTURE_LINES'
+  row_rest_of "$1" <<'FIXTURE_LINES'
 called|  failed_test_line_of "$name" "$reason"
 called-comment|  # failed_test_line_of "$name" "$reason"
 called-prefixed|  my_failed_test_line_of "$name" "$reason"
@@ -138,21 +133,10 @@ lowercase-fail|  fail=1
 failures|  failures=$((failures + 1))
 passed|  echo "ok   $1"
 FIXTURE_LINES
-  return 1
 }
 
-tree_count=0
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  decision="表に知らない綴りがある"
-  if place_scripts_from_line_names failed_test_fixture_line_of "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_lines_bypassing_failed_test_line "$root" "$label")"
-  fi
-  report "$expected" "$decision" "$label"
-done <<'BYPASSING_LINE_CASES'
+report_placed_script_cases report_lines_bypassing_failed_test_line failed_test_fixture_line_of "$work/placed" <<'BYPASSING_LINE_CASES'
 NG a-test.sh:3|F1 echo で直に書いた FAIL を拾う|a-test.sh=called,echo
 NG a-test.sh:3|F2 printf で直に書いた FAIL を拾う|a-test.sh=called,printf
 NG a-test.sh:3|F3 行の途中で直に書いた FAIL を拾う|a-test.sh=called,mid-line

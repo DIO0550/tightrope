@@ -668,10 +668,7 @@ report 'deny exit=101' "$(script=harness/githooks/lib/rust-checks.sh unwrap_deci
 #
 # $1 置き場のディレクトリ
 place_cargo_home_with_clippy() {
-  local real_clippy
-  real_clippy="$(command -v cargo-clippy)" || return 1
-  mkdir -p "$1/cargo-home/bin" || return 1
-  ln -s "$real_clippy" "$1/cargo-home/bin/cargo-clippy"
+  place_program_links "$1/cargo-home/bin" cargo-clippy
 }
 
 # 手元の PATH から cargo-clippy の実行ファイルを持つ要素を除き、手元の cargo と rustc へのリンクを置いたディレクトリ
@@ -679,13 +676,9 @@ place_cargo_home_with_clippy() {
 #
 # $1 置き場のディレクトリ
 path_without_cargo_clippy_of() {
-  local tool real_tool directory path_value="$1/tools"
+  local directory path_value="$1/tools"
   local -a directories=()
-  mkdir -p "$1/tools" || exit 1
-  for tool in cargo rustc; do
-    real_tool="$(command -v "$tool")" || exit 1
-    ln -s "$real_tool" "$1/tools/$tool" || exit 1
-  done
+  place_program_links "$1/tools" cargo rustc || exit 1
   IFS=: read -ra directories <<<"$PATH"
   for directory in "${directories[@]}"; do
     [ -x "${directory:-.}/cargo-clippy" ] && continue

@@ -54,8 +54,7 @@ qfn|QFN 対照: 何もしない偽の lib では、FUNCNEST=1 を受け継いだ
 UNREADABLE
 report_cases_ran UNREADABLE "$cases_before"
 
-ng_lines="$(selected_line_count_of '^NG ' <<<"$output")" || ng_lines='?'
-report '終了コード 1・NG 3 行' "終了コード $status・NG $ng_lines 行" \
+report '終了コード 1・NG 3 行' "$(finished_table_run_answer_of "$output" "$status")" \
   'R4 hook-inherited-shell-settings-cases.sh は、中身を読めなかった 3 件だけを NG にして 1 で終わる'
 
 exit "$cases_failed"

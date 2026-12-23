@@ -155,7 +155,7 @@ printf '%s\n' '. harness/githooks/lib/check-tally.sh || exit 1' 'run_check 対�
 
 # git だけを置いた PATH(前提は pre-push の冒頭のコメント)。
 git_only_bin="$work/git-only-bin"
-mkdir -p "$git_only_bin" && ln -s "$(command -v git)" "$git_only_bin/git" || exit 1
+place_program_links "$git_only_bin" git || exit 1
 
 default_shopt_options="$( (exec -c "$BASH" -c 'shopt -p') | without_compat_lines)"
 if [ -z "$default_shopt_options" ]; then
@@ -644,7 +644,8 @@ other_root_git="BASH_FUNC_git%%=() { echo $(printf '%q' "$other_root"); }"
 builtin_functions="$work/builtin-functions"
 builtin_functions_status="$(
   hook_status_of "$builtin_functions" harness/githooks/pre-push SHELLOPTS=keyword:noglob \
-    'BASH_FUNC_eval%%=() { :; }' 'BASH_FUNC_set%%=() { :; }' 'BASH_FUNC_export%%=() { :; }' 'BASH_FUNC_exec%%=() { :; }' \
+    "$(silent_function_entry_of eval)" "$(silent_function_entry_of set)" "$(silent_function_entry_of export)" \
+    "$(silent_function_entry_of exec)" \
     "$other_root_git"
 )"
 report 無し "$(observed_answer_of "$builtin_functions" own-set "$builtin_functions_status" set_options_answer_of)" \
@@ -673,13 +674,13 @@ report crates/a/src "$(test_file_length_arguments_of "$readonly_ifs_git" "$reado
 
 silent_builtins_git="$work/silent-builtins-git"
 silent_builtins_git_status="$(
-  hook_status_of "$silent_builtins_git" harness/githooks/pre-push 'BASH_FUNC_declare%%=() { :; }' 'BASH_FUNC_unset%%=() { :; }' \
+  hook_status_of "$silent_builtins_git" harness/githooks/pre-push "$(silent_function_entry_of declare)" "$(silent_function_entry_of unset)" \
     "$other_root_git" git=1
 )"
 report crates/a/src "$(test_file_length_arguments_of "$silent_builtins_git" "$silent_builtins_git_status")" \
   "P40 何もしない declare・unset の export された関数と、別の根を出す git の export された関数とそれと同じ名前の変数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
 
-glob_named_function='BASH_FUNC_a*%%=() { :; }'
+glob_named_function="$(silent_function_entry_of 'a*')"
 glob_named_plain="$work/glob-named-plain"
 glob_named_plain_status="$(hook_status_of "$glob_named_plain" harness/githooks/plain-hook BASHOPTS=nullglob "$glob_named_function")"
 report '残った関数 a*' "$(remaining_functions_answer_of "$glob_named_plain" "$glob_named_plain_status" 'a*')" \
@@ -731,7 +732,7 @@ report '2 回以上 / 有り' \
   "$(bash_env_reads_answer_of "$bash_env_plain" "$bash_env_plain_status") / $(observed_answer_of "$bash_env_plain" own-functions "$bash_env_plain_status" bash_env_function_answer_of)" \
   "Q5 戻す処理を持たないフックを BASH_ENV を付けて流すと、フック自身のほかに子・孫の bash もそれを読み、フック自身はそのファイルが定義した関数を持つ(P14・P22 の対照)"
 
-exported_function='BASH_FUNC_function_from_environment%%=() { :; }'
+exported_function="$(silent_function_entry_of function_from_environment)"
 function_inherited="$work/function-inherited"
 function_inherited_status="$(hook_status_of "$function_inherited" harness/githooks/pre-push "$exported_function")"
 report 無し "$(observed_answer_of "$function_inherited" own-functions "$function_inherited_status" environment_function_answer_of)" \
@@ -745,8 +746,8 @@ report '子 有り / 自身 有り' \
   "Q6 戻す処理を持たないフックを export された関数を付けて流すと、子の bash もフック自身もその関数を持つ(P15・P16 の対照)"
 
 returning_read="$(returning_function_entry_of read)"
-silent_declare='BASH_FUNC_declare%%=() { :; }'
-silent_unset='BASH_FUNC_unset%%=() { :; }'
+silent_declare="$(silent_function_entry_of declare)"
+silent_unset="$(silent_function_entry_of unset)"
 
 read_inherited="$work/read-inherited"
 read_inherited_status="$(time_limited_hook_status_of "$read_inherited" harness/githooks/pre-push "$returning_read" "$exported_function")"

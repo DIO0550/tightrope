@@ -30,8 +30,7 @@ report '終了コード=0 標準出力=受け継いだまま 標準エラー=無
   "$(reported_decision_of_case "$output" 'C7 使える TMPDIR の直下には、何も残らない')" \
   'R1 ls が落ちたら、C7 は TMPDIR の直下に残ったものを読めなかったと答える'
 
-ng_lines="$(selected_line_count_of '^NG ' <<<"$output")" || ng_lines='?'
-report '終了コード 1・NG 1 行' "終了コード $status・NG $ng_lines 行" \
+report '終了コード 1・NG 1 行' "$(finished_table_run_answer_of "$output" "$status")" \
   'R2 inherited-tmpdir-cases.sh は、残ったものを読めなかった C7 だけを NG にして 1 で終わる'
 
 exit "$cases_failed"

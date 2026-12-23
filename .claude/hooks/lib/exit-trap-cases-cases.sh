@@ -68,7 +68,6 @@ report '終了コード=0 残り=2 片付けの rm=1 差分の残り=1' \
   "$(reported_decision_of_case "$output" 'K11 片付けの rm に SIGINT が届いても、mutants の README のブロックは作業用の一時ディレクトリを残さず 0 で終わる')" \
   "$r3_label"
 
-ng_lines="$(selected_line_count_of '^NG ' <<<"$output")" || ng_lines='?'
-report '終了コード 1・NG 3 行' "終了コード $status・NG $ng_lines 行" "$r4_label"
+report '終了コード 1・NG 3 行' "$(finished_table_run_answer_of "$output" "$status")" "$r4_label"
 
 exit "$cases_failed"

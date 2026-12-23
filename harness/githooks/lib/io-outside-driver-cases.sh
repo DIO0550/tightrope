@@ -3,8 +3,9 @@
 # infrastructure の driver の外の I/O の検査(`io-outside-driver.sh`)の判定表。
 #
 # ケースごとに使い捨ての workspace を `$work/<ケース名>` に組み、根を引数に渡して、本物の cargo で検査を走らせる
-# (`run_with_case_root`)。target もケースごとに `$work/<ケース名>/target` に分ける(`with_case_target`)。基準の
-# workspace(`place_case_tree`)は `place_member` で置いた domain と infrastructure の 2 つの crate を持ち、domain には
+# (`cases-allowlist.sh` の `run_with_case_root`)。target もケースごとに `$work/<ケース名>/target` に分ける
+# (`cases-allowlist.sh` の `with_case_target`)。基準の workspace(`place_case_tree`)は
+# `place_member` で置いた domain と infrastructure の 2 つの crate を持ち、domain には
 # 実物の `crates/domain/clippy.toml` を写す。infrastructure は driver.rs に I/O の呼び出しを 1 つ、translation.rs に
 # I/O でないメソッドの呼び出しを 1 つ持つ。Cargo.lock は `place_lockfile` で置き、Cargo.toml を書き換えたケースは
 # 置き直す。多くのケースは translation.rs の 5 行目に I/O の呼び出しを 1 つ足し(`place_control`)、その 1 行だけが
@@ -49,13 +50,6 @@ heading='^infrastructure の driver の外で I/O を使っています'
 
 # `place_control` が足す I/O の呼び出しを報告する行。
 control_line='crates/infrastructure/src/translation.rs:5: use of a disallowed method `std::path::Path::is_dir`'
-
-# ケースの workspace の infrastructure の crate のディレクトリを出す。
-#
-# $1 ケース名
-infrastructure_dir_of() {
-  printf '%s/%s/crates/infrastructure' "$work" "$1"
-}
 
 # ファイルの末尾に、`&Path` にメソッドを呼ぶ関数 `here` を足す(ファイルが無ければ作る)。呼び出しは足した 2 行目。
 #
@@ -115,26 +109,6 @@ place_control() {
 place_case_tree_with_other() {
   place_case_tree "$1" && place_control "$1" && place_member "$work/$1/crates/other" other || return 1
   append_io_function "$work/$1/crates/other/src/lib.rs" exists
-}
-
-# target をケースの workspace の下に置いて、コマンドを走らせる。
-#
-# $1 ケース名
-# $2 以降 走らせるコマンド
-with_case_target() {
-  local case_name="$1"
-  shift
-  CARGO_TARGET_DIR="$work/$case_name/target" "$@"
-}
-
-# ケースの workspace の根を引数に渡して、検査を走らせる。
-#
-# $1 ケース名
-# $2 以降 検査に渡す環境変数(`<名前>=<値>`。省くと何も足さない)
-run_with_case_root() {
-  local case_name="$1"
-  shift
-  with_case_target "$case_name" env "$@" bash "$script" "$work/$case_name"
 }
 
 place_case_tree P1 || exit 1

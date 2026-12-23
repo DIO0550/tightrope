@@ -150,19 +150,12 @@ unguarded_mktemp_lines_of() {
 # $1 探す根
 # $2 行の頭に出すケース名
 report_unguarded_mktemp() {
-  local root="$1" head="$2" listed script scripts
-  if ! listed="$(shell_scripts_of "$root")"; then
+  local root="$1" head="$2" scripts
+  if ! scripts="$(case_scripts_of "$root")"; then
     printf 'NG   %s %s の下の *.sh を一覧にできない\n' "$head" "$root"
     cases_failed=1
     return 0
   fi
-  scripts="$(
-    while IFS= read -r script; do
-      case "$script" in
-        *-cases.sh | *-test.sh) printf '%s\n' "$script" ;;
-      esac
-    done <<<"$listed"
-  )"
   report_no_picked_lines_per_file unguarded_mktemp_lines_of "$scripts" '判定表・テストのスクリプト' "$root" "$head " \
     ' に、失敗しても止まらない mktemp の行は無い' " に、\`$guarded_line\` の形(exit は return でもよい)でない mktemp の行がある"
 }

@@ -21,8 +21,12 @@
 # 渡したプログラムを渡した引数で走らせるプログラムを置く `place_program_running` と、
 # 表に行の名前で書いた置くものをスクリプトとして置く `place_scripts_from_line_names` と、ディレクトリの中身を並べて出す
 # `tree_snapshot_of` と、一覧を並べ替えて出す偽の `find` を置く `sorted_find_path_prefix_of` と、
-# 決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、素通しする関数 `command` のそれを出す
+# 決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、何もしない関数のそれを出す
+# `silent_function_entry_of` と、素通しする関数 `command` のそれを出す
 # `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
+# 表の 1 列目が値と一致する最初の行の残りの列を出す `row_rest_of` と、照合の表の置くものを置いた根の判定を期待と照らす
+# `report_placed_script_cases` と、渡した名前のプログラムだけを並べたディレクトリを置く `place_program_links` と、根の下の判定表・
+# テストのスクリプトを並べる `case_scripts_of` と、渡したパスが `*.sh` の一覧にあるかを見る `shell_script_range_answer_of` と、
 # プログラムの標準出力か標準エラーを渡した行の並びと照らす `stream_lines_summary_of` と、
 # ツリーと組み方の組ごとにコマンドを同時に走らせる `run_in_parallel_per_tree` と、
 # 検出器を包むときに包みが走らせる位置を出す `renamed_wrap_target_of`・`moved_wrap_target_of` と、写したツリーの検出器を改名・
@@ -94,6 +98,9 @@
 #   ファイルを書けなくして渡すと、1 行だけあると数えず、`表を読めない` と照らす。一時ファイルを書けない bash で 1 行の here-string も
 #   落ちる(bash 5.1 より前)なら、拾ったものを読めずにケースが走らないので飛ばす
 # - I5: `report_listed_once_cases` に、拾ったものを 1 行ずつ載せた 2 つの表を渡すと、`2` と照らす
+# - I6・I7: `row_rest_of` は、1 列目が値と字で一致する最初の行の残りの列を、`|` を含んでいてもそのまま出して 0 を返し(I6。値の後ろに字が続く行・
+#   値をパターンと読めば当たる行・一致する 2 つ目の行を並べる)、一致する行が無ければ何も出さずに 1 を返す(I7)。
+#   残りが 1 列だけで行末が `|` なら、その `|` を出さない(I8)
 # - D1・D2: `loop_heredoc_of` に、区切りが `ROWS` の変数のヒアドキュメント・区切りが `OTHER` の表・`done <<'ROWS'` の表・その区切りの
 #   後ろの行をこの順に並べたスクリプトを渡す。区切り `ROWS` ならその表の中身だけを読み(D1)、表の無い区切り `ROW` なら何も
 #   出さない(D2)
@@ -107,6 +114,12 @@
 #   0 以外を返し、そのパスを標準エラーに出し、標準出力にはパスの行のほかに何も出さない(`listing_answer_with_file_of`)
 # - H6・H7: 改行を含む名前でも、`.sh` で終わらないファイル(H6)・`node_modules` の下の `.sh`(H7)なら、`shell_scripts_of` は、
 #   そのパスを標準エラーに出さずに 0 で終わる(H4・H5 と同じ答えで照らす)
+# - H19・H20: `case_scripts_of` は、`*-cases.sh`・`*-test.sh` だけを昇順に並べ(H19)、一覧を出してから落ちる `find` の下では 0 以外を返す(H20)
+# - H21〜H23: `shell_script_range_answer_of` は、渡したパスがすべて一覧にあれば `範囲にある`(H21)、在るパスに無いパスを混ぜる・在るパスの途中
+#   までを渡す・在るパスに正規表現で当たる綴りを渡すなら `範囲に無い`(H22)、一覧を出してから落ちる `find` の下では `一覧を出せなかった`(H23)
+# - A7・A8: `report_placed_script_cases` に、`a.sh` の `echo 2` の行を拾う照合(`report_two_lines`)と `numbered_line_of` を渡す。行ごとに別の根へ
+#   置き、判定を期待と照らした行だけを出す。照合には表に書いたままのケース名を渡し、報告には `@<英字>@` を戻して出す。ケース名の
+#   無い行は飛ばし、知らない行の名前は `表に知らない綴りがある` と照らす(A7)。行の無い表なら、何も報告しない(A8)
 # - A1〜A6: `place_scripts_from_line_names` に、行の名前 `one`・`two` を `echo 1`・`echo 2` の行にし、ほかの名前では何も出さずに 1 を返す関数
 #   (`numbered_line_of`)を渡す。2 本を書いた順の行の実行できるスクリプトとして置き、親のディレクトリも作る(A1・A2)。3 本のうち
 #   2 本目の途中に知らない名前があれば、`pipefail` を下ろしたシェルから呼んでも、1 本目と、知らない名前の前の行までの 2 本目を残し、
@@ -122,10 +135,15 @@
 #   0 で終わる。環境から `SHELLOPTS` を外したときと、`SHELLOPTS=pipefail` を受け継がせたときを並べる
 # - M3・M4: `sorted_find_path_prefix_of` は、`find`(M3)・`sort`(M4)だけが PATH に無ければ 1 を返す。どちらも揃った PATH で
 #   0 を返すことを対照に並べる(`sorted_find_answer_without`)
+# - M5〜M9: `place_program_links` は、渡した名前のリンクだけを置き、そのディレクトリだけの PATH で走る(M5)。置く側に同じ名前の関数があっても
+#   PATH の実行ファイルを指す(M6)。PATH に無い名前があれば、その名前を標準エラーへ出して 1 を返し、後ろの名前は置かない(M7)。
+#   ディレクトリを作れない(M8)・同じ名前のものが既にあってリンクを置けない(M9。後ろの名前は置かない)なら 1 を返す
 # - X1・X2: `returning_function_entry_of` の綴りを環境に足して起こした bash で、その関数は、値を省けば 0(X1)、3 を渡せば 3(X2)を返す
 # - X3: `passing_command_entry` の綴りを環境に足して起こした bash で、`command` は関数で、引数のコマンドを走らせる
 # - X4・X5: その `command` は、空白が 2 つ続く引数と空の引数を、分けず・詰めず・落とさずに渡し(X4)、3 で終わるコマンドの終了コードを
 #   そのまま返す(X5)
+# - X6・X7: `silent_function_entry_of` の綴りを受け継いだ bash では、その関数は何も出さずに 0 を返し(X6)、名前にパターンの字のある `a*` も
+#   その名前の関数になる(X7)
 # - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` と 2 文字の `\n` も含めてそのまま入れた JSON を、末尾の改行無しで出す
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
@@ -300,15 +318,6 @@ entry_of() {
   echo 無い
 }
 
-# ディレクトリの直下にあるもの(`.` で始まる名前を含む)の数を出す。
-#
-# $1 ディレクトリ
-entry_count_of() (
-  shopt -s nullglob dotglob
-  local entries=("$1"/*)
-  echo "${#entries[@]}"
-)
-
 # 表 `checked_libs` に渡した行を並べた `lib-users.sh` を置く。
 #
 # $1 置くパス
@@ -351,7 +360,7 @@ several_status=0
 PATH="$work/recording-cp-bin:$PATH" place_script_copies "$work/several" "$work/several-copy" || several_status=$?
 several_cp_runs="$(($(wc -l <"$work/recording-cp.log")))"
 report '終了コード 0・写し 3 件・cp 1 回' \
-  "終了コード $several_status・写し $(entry_count_of "$work/several-copy") 件・cp $several_cp_runs 回" \
+  "終了コード $several_status・写し $(entry_count_at_depth_of "$work/several-copy" 1) 件・cp $several_cp_runs 回" \
   "S7 写す .sh が 3 つあっても、cp を 1 回だけ起動して写す"
 
 
@@ -398,7 +407,7 @@ mkdir -p "$work/no-scripts" || exit 1
 printf 'note' >"$work/no-scripts/note.txt" || exit 1
 no_scripts_status=0
 place_script_copies "$work/no-scripts" "$work/no-scripts-copy" || no_scripts_status=$?
-no_scripts_answer="終了コード $no_scripts_status・$(entry_of "$work/no-scripts-copy")・中身 $(entry_count_of "$work/no-scripts-copy") 件"
+no_scripts_answer="終了コード $no_scripts_status・$(entry_of "$work/no-scripts-copy")・中身 $(entry_count_at_depth_of "$work/no-scripts-copy" 1) 件"
 report "終了コード 0・ディレクトリ・中身 0 件" "$no_scripts_answer" "E1 元に .sh が 1 つも無くても 0 で終わり、写し先を空のディレクトリとして作る"
 
 
@@ -639,6 +648,15 @@ listed_twice_output="$(report_listed_once_cases Q対象 "$(printf '%s\n' 'Qほ�
 report 2 "$(reported_decision_of_case "$listed_twice_output" 'C:Q対象 は一度だけ載る')" \
   "I5 report_listed_once_cases は、両方の表に 1 行ずつ載るものを、1 行だけと数えず、2 と照らす"
 
+rest_table="$(printf '%s\n' 'a*b|後ろに字が続く' 'axx|パターンなら当たる' 'a*|x|y  z' 'a*|2 つ目')"
+rest="$(row_rest_of 'a*' <<<"$rest_table")"
+report '終了コード 0・x|y  z' "終了コード $?・$rest" \
+  "I6 row_rest_of は、1 列目が字で一致する最初の行の、残りの列をそのまま出して 0 を返す"
+rest="$(row_rest_of a <<<"$rest_table")"
+report '終了コード 1・' "終了コード $?・$rest" "I7 row_rest_of は、1 列目が一致する行が無ければ、何も出さずに 1 を返す"
+rest="$(row_rest_of a <<<'a|x|')"
+report '終了コード 0・x' "終了コード $?・$rest" "I8 row_rest_of は、残りが 1 列だけで行末が | なら、その | を出さない"
+
 
 # ループに読ませるヒアドキュメントの中身を読む
 
@@ -751,6 +769,26 @@ report "0 で終わった 標準エラーのパス=無し 標準出力のほか�
   "$(listing_answer_with_file_of "$work/newline-pruned" $'node_modules/a\nb.sh')" \
   "H7 shell_scripts_of は、名前に改行を含む .sh が node_modules の下なら 0 で終わる"
 
+ranged="$work/ranged"
+for ranged_name in b-test.sh lib/a-cases.sh lib/cases-lib.sh lib/a-cases.bash node_modules/c-cases.sh; do
+  place_program "$ranged/$ranged_name" <<<'exit 0' || exit 1
+done
+listed="$(case_scripts_of "$ranged")"
+listed="$?・${listed//$'\n'/|}"
+report '0・<根>/b-test.sh|<根>/lib/a-cases.sh' "${listed//"$ranged"/<根>}" \
+  "H19 case_scripts_of は、*-cases.sh と *-test.sh だけを 1 行 1 本で並べる"
+ranged_find_prefix="$(listed_then_failing_find_path_prefix_of "$work/ranged-bin")" || exit 1
+ranged_status=0
+PATH="$ranged_find_prefix$PATH" case_scripts_of "$ranged" >/dev/null || ranged_status='0 以外'
+report '0 以外' "$ranged_status" "H20 case_scripts_of は、find が一覧を出してから落ちれば 0 以外を返す"
+report 範囲にある "$(shell_script_range_answer_of "$ranged" lib/cases-lib.sh b-test.sh)" \
+  "H21 shell_script_range_answer_of は、渡したパスがすべて一覧にあれば、範囲にあると答える"
+report '範囲に無い 範囲に無い 範囲に無い' \
+  "$(shell_script_range_answer_of "$ranged" b-test.sh missing.sh) $(shell_script_range_answer_of "$ranged" lib/cases-lib) $(shell_script_range_answer_of "$ranged" lib/cases.lib.sh)" \
+  "H22 shell_script_range_answer_of は、在るパスに無いパスを混ぜても、在るパスの途中まででも、正規表現で当たるだけの綴りでも、範囲に無いと答える"
+report 一覧を出せなかった "$(PATH="$ranged_find_prefix$PATH" shell_script_range_answer_of "$ranged" b-test.sh)" \
+  "H23 shell_script_range_answer_of は、find が一覧を出してから落ちれば、渡したパスが一覧に出ていても、一覧を出せなかったと答える"
+
 
 # 表に行の名前で書いた置くものを、スクリプトとして置く
 
@@ -795,7 +833,7 @@ report '終了コード 1・置いたもの a.sh b.sh・b.sh #!/usr/bin/env bash
 empty_status=0
 place_scripts_from_line_names numbered_line_of - "$work/line-names-empty" || empty_status=$?
 report '終了コード 0・ディレクトリ・0 件' \
-  "終了コード $empty_status・$(entry_of "$work/line-names-empty")・$(entry_count_of "$work/line-names-empty") 件" \
+  "終了コード $empty_status・$(entry_of "$work/line-names-empty")・$(entry_count_at_depth_of "$work/line-names-empty" 1) 件" \
   "A4 place_scripts_from_line_names は、- なら空の根だけを作って 0 で終わる"
 
 : >"$work/line-names-file" || exit 1
@@ -810,6 +848,39 @@ place_scripts_from_line_names numbered_line_of b.sh=two "$work/line-names-parent
 report '1 回目 0・2 回目 0・置いたもの a.sh b.sh' \
   "1 回目 $parentless_status・2 回目 $existing_status・置いたもの $(entry_names_of "$work/line-names-parentless/deep/root")" \
   "A6 place_scripts_from_line_names は、親の無い根へ置け、既にある根へは、前に置いたものを残してもう一度置ける"
+
+# 根の `a.sh` に `echo 2` の行があれば、NG の行とその位置の行を出して `cases_failed` を立て、無ければ ok の行を出す。渡されたケース名を
+# `$work/received-labels` に 1 行足す。
+#
+# $1 根
+# $2 ケース名
+report_two_lines() {
+  local two_line
+  printf '%s\n' "$2" >>"$work/received-labels"
+  if two_line="$(grep -n 'echo 2' "$1/a.sh")"; then
+    printf 'NG   %s\n       a.sh:%s\n' "$2" "${two_line/:/: }"
+    cases_failed=1
+    return 0
+  fi
+  printf 'ok   %s\n' "$2"
+}
+
+placed_output="$(
+  report_placed_script_cases report_two_lines numbered_line_of "$work/placed-cases" <<'ROWS'
+NG a.sh:3|L1 @two@ を拾う|a.sh=one,two
+
+ok|L2 期待と違う|a.sh=two
+ok|L3 知らない名前|a.sh=unlisted
+ok|L4 拾わない|b.sh=two a.sh=one
+ROWS
+)"
+expected_placed_output="$(printf '%s\n' 'ok   NG a.sh:3 L1 two を拾う' 'NG   expected=ok got=NG a.sh:2  L2 期待と違う' \
+  'NG   expected=ok got=表に知らない綴りがある  L3 知らない名前' 'ok   ok   L4 拾わない')"
+report "${expected_placed_output//$'\n'/|}・L1 @two@ を拾う|L2 期待と違う|L4 拾わない・tree-1 tree-2 tree-3 tree-4" \
+  "${placed_output//$'\n'/|}・$(paste -sd '|' - <"$work/received-labels")・$(entry_names_of "$work/placed-cases")" \
+  "A7 report_placed_script_cases は、表の行ごとに別の根へ置いて照合を呼び、その判定を期待と照らして出す"
+rowless_output="$(report_placed_script_cases report_two_lines numbered_line_of "$work/no-placed-cases" <<<'')"
+report '終了コード 0・' "終了コード $?・$rowless_output" "A8 report_placed_script_cases は、行の無い表なら、何も報告しない"
 
 
 # ディレクトリの中身を並べて出す
@@ -932,13 +1003,14 @@ report '本物の find 0 以外・偽の find 0・pipefail を受け継いだ偽
 # $1 リンクと偽の find を置くディレクトリ
 # $2 外すプログラムの名前
 sorted_find_answer_without() {
-  local directory="$1" name complete=0 lacking=0
-  mkdir -p "$directory/bin" "$directory/lacking-bin" || { echo 用意できなかった; return 0; }
-  for name in find sort dirname mkdir cat chmod; do
-    ln -s "$(type -P "$name")" "$directory/bin/$name" || { echo 用意できなかった; return 0; }
-    [ "$name" = "$2" ] && continue
-    ln -s "$(type -P "$name")" "$directory/lacking-bin/$name" || { echo 用意できなかった; return 0; }
+  local directory="$1" name names=(find sort dirname mkdir cat chmod) remaining_names=() complete=0 lacking=0
+  for name in "${names[@]}"; do
+    [ "$name" = "$2" ] || remaining_names+=("$name")
   done
+  place_program_links "$directory/bin" "${names[@]}" && place_program_links "$directory/lacking-bin" "${remaining_names[@]}" || {
+    echo 用意できなかった
+    return 0
+  }
   (PATH="$directory/bin" && sorted_find_path_prefix_of "$directory/complete") >/dev/null || complete=$?
   (PATH="$directory/lacking-bin" && sorted_find_path_prefix_of "$directory/lacking") >/dev/null || lacking=$?
   echo "揃えて $complete・外して $lacking"
@@ -948,6 +1020,32 @@ report '揃えて 0・外して 1' "$(sorted_find_answer_without "$work/sorted-f
   "M3 sorted_find_path_prefix_of は、find が PATH に無ければ 1 を返す"
 report '揃えて 0・外して 1' "$(sorted_find_answer_without "$work/sorted-find-no-sort" sort)" \
   "M4 sorted_find_path_prefix_of は、sort が PATH に無ければ 1 を返す"
+
+place_program "$work/linked-source/linked-tool" <<<'echo 道具' || exit 1
+links_status=0
+PATH="$work/linked-source:$PATH" place_program_links "$work/links/deep" linked-tool bash || links_status=$?
+report '終了コード 0・bash linked-tool・道具' \
+  "終了コード $links_status・$(entry_names_of "$work/links/deep")・$(PATH="$work/links/deep" bash -c linked-tool 2>&1)" \
+  "M5 place_program_links は、渡した名前のリンクだけを置き、そのディレクトリだけの PATH で走る"
+function_shadowed="$(
+  linked-tool() { :; }
+  PATH="$work/linked-source:$PATH" place_program_links "$work/links/shadowed" linked-tool && "$work/links/shadowed/linked-tool"
+)"
+report 道具 "$function_shadowed" "M6 place_program_links は、置く側に同じ名前の関数があっても、PATH の実行ファイルを指すリンクを置く"
+lacking_message="$(place_program_links "$work/links/lacking" sort no-such-tool cat 2>&1 >/dev/null)"
+report 'place_program_links: no-such-tool が PATH に無い・終了コード 1・sort' \
+  "$lacking_message・終了コード $?・$(entry_names_of "$work/links/lacking")" \
+  "M7 place_program_links は、PATH に無い名前を標準エラーへ出して 1 を返し、その後ろの名前は置かない"
+
+: >"$work/links-file" || exit 1
+unplaceable_status=0
+place_program_links "$work/links-file/bin" sort 2>/dev/null || unplaceable_status=$?
+report 1 "$unplaceable_status" "M8 place_program_links は、置くディレクトリを作れなければ 1 を返す"
+place_program_links "$work/links/occupied" cat || exit 1
+occupied_status=0
+place_program_links "$work/links/occupied" sort cat wc 2>/dev/null || occupied_status=$?
+report '終了コード 1・cat sort' "終了コード $occupied_status・$(entry_names_of "$work/links/occupied")" \
+  "M9 place_program_links は、既にある名前のリンクを置けなければ 1 を返し、その後ろの名前は置かない"
 
 
 # 受け継がせる関数の環境の綴りと、Bash の呼び出しの入力を出す
@@ -962,6 +1060,11 @@ report '<a  b><>' "$(env "$(passing_command_entry)" "$BASH" -c 'command printf "
   "X4 passing_command_entry の綴りを受け継いだ bash では、command が、空白の 2 つ続く引数と空の引数をそのまま渡す(X3 が対照)"
 report 3 "$(env "$(passing_command_entry)" "$BASH" -c 'command "$BASH" -c "exit 3"; echo "$?"')" \
   "X5 passing_command_entry の綴りを受け継いだ bash では、command が、0 以外で終わるコマンドの終了コードをそのまま返す(X3 が対照)"
+
+report '0・function・' "$(env "$(silent_function_entry_of git)" "$BASH" -c 'printed="$(git --version 2>&1)"; echo "$?・$(type -t git)・$printed"')" \
+  "X6 silent_function_entry_of の綴りを受け継いだ bash では、その関数が何も出さずに 0 を返す"
+report 'declare -fx a*' "$(env "$(silent_function_entry_of 'a*')" "$BASH" -c 'declare -Fx' | grep -F 'a*')" \
+  "X7 silent_function_entry_of は、a* を渡せば、その字のままの名前の関数を受け継がせる"
 
 report '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"%s\n\""}}|' "$(bash_command_input_of 'git commit -m \"%s\n\"'; echo '|')" \
   'I1 bash_command_input_of は、渡したコマンドを、\" と 2 文字の \n も書いたまま入れた JSON を、末尾の改行無しで出す'

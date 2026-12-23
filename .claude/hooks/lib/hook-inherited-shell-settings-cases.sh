@@ -459,16 +459,11 @@ acting_answer_of() {
   echo "終了コード $status・標準出力 $(stdout_kind_of "$output")・TMPDIR $tmp_answer"
 }
 
-# 表 ACTING のそのフックの答えを出す。表に無ければ何も出さない。
+# 表 ACTING のそのフックの答えを出す。表に無ければ何も出さずに 1 を返す。
 #
 # $1 フックのファイル名
 acting_expected_of() {
-  local hook answer
-  while IFS='|' read -r hook answer; do
-    [ "$hook" = "$1" ] || continue
-    printf '%s\n' "$answer"
-    return 0
-  done <<<"$acting_answers"
+  row_rest_of "$1" <<<"$acting_answers"
 }
 
 # QP・QF・QT・QB・QX の答え。素の置き場のスクリプトを、標準入力を空にして `run_in_case` で走らせ、標準出力の行を空白で並べて出す。

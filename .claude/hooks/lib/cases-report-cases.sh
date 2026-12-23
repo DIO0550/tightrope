@@ -4,7 +4,7 @@
 # 表のケースが走ったかの照合（`report_cases_ran`）と、
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `verdict_by_permission_of` / `normalize_miss`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
-# grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、
+# grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、判定表を 1 本走らせた答え（`finished_table_run_answer_of`）と、
 # 判定の取り出し（`reporting_verdict_of` / `verdict_requiring_line_of`）と、
 # 1 ファイルずつの報告（`report_no_picked_lines_per_file`）の判定表。`report` の表は `report` だけを呼び、NG を出して
 # `cases_failed` を立てるか ok だけを出すかを確かめる。
@@ -332,6 +332,14 @@ printf '[alpha] 1 件\n' >"$count_files/2-one.txt"
 report 失敗 "$(cd "$count_files" && count_verdict_of selected_line_count_of -E '^\[alpha\]' 1-none.txt 2-one.txt </dev/null)" "ファイルを 2 つ渡せば、件数の行が <ファイル>:<件数> になるので、件数を出さずに失敗する"
 rm -rf "$count_files"
 
+ng_and_near_misses=$'NG   a\nok   b\nNG\n  NG   c\nNGx d\nNG   e'
+report '終了コード 3・NG 2 行' "$(finished_table_run_answer_of "$ng_and_near_misses" 3)" \
+  "判定表を走らせた答えは、渡した終了コードと、行頭が NG と空白の行だけを数えた数を出す"
+report '終了コード 0・NG 0 行' "$(finished_table_run_answer_of 'ok   b' 0)" "判定表を走らせた答えは、NG の行が無ければ 0 行にする"
+report '終了コード 1・NG ? 行' \
+  "$(with_unwritable_here_string finished_table_run_answer_of "$(lines_past_pipe_capacity 'NG   a')" 1)" \
+  "判定表の出力を渡す here-string を読めなければ、NG の行を 0 と読まず ? にする"
+
 cases_before=$cases_reported
 while IFS='|' read -r expected label status output; do
   [ -n "$label" ] || continue
@@ -546,42 +554,18 @@ table_sourcing() {
   esac
 }
 
-# 表に書いた置くもの（`パス=読み方:終わり方` の空白区切り。`-` なら何も置かない）を `<root>` の下へ置く。
-# 読み方か終わり方に表の知らない綴りがあれば 1 を返す。
+# 最後の文の照合の表に書いた `読み方:終わり方` を、置く判定表の 2 行目から後の行にする。読み方か終わり方に表の知らない
+# 綴りがあれば 1 を返す。
 #
-# $1 表に書いた置くもの
-# $2 置くルート
-place_tables() {
-  local placements="$1" root="$2" placement path how
-  mkdir -p "$root"
-  [ "$placements" = "-" ] && return 0
-  for placement in $placements; do
-    path="$root/${placement%%=*}"
-    how="${placement#*=}"
-    mkdir -p "$(dirname "$path")"
-    {
-      printf '%s\n' '#!/usr/bin/env bash'
-      table_sourcing "${how%%:*}" || return 1
-      printf '%s\n' 'report ok ok "ケース"'
-      table_ending "${how#*:}" || return 1
-    } >"$path"
-  done
+# $1 `読み方:終わり方`
+placed_table_lines_of() {
+  table_sourcing "${1%%:*}" || return 1
+  printf '%s\n' 'report ok ok "ケース"'
+  table_ending "${1#*:}"
 }
 
-tree_count=0
 cases_before=$cases_reported
-while IFS='|' read -r expected label placements; do
-  [ -n "$label" ] || continue
-  tree_count=$((tree_count + 1))
-  root="$work/tree-$tree_count"
-  # 綴りを打ち間違えたケースは、期待が ok でも NG でも食い違いとして落とす（置かれなかった木を照合して
-  # 期待どおりの判定が出ると、打ち間違いが緑のまま残る）。
-  decision="表に知らない綴りがある"
-  if place_tables "$placements" "$root"; then
-    decision="$(reporting_verdict_of report_tables_exit_with_cases_failed "$root")"
-  fi
-  report "$expected" "$decision" "$label"
-done <<'EXIT_CASES'
+report_placed_script_cases report_tables_exit_with_cases_failed placed_table_lines_of "$work/placed" <<'EXIT_CASES'
 ok|最後の文が exit "$cases_failed" なら ok|a-cases.sh=source:exit
 ok|exit "$cases_failed" の後ろがコメントと空行だけなら ok|a-cases.sh=source:exit-then-comments
 NG|最後の文が exit 0 なら NG|a-cases.sh=source:exit-0

@@ -264,33 +264,11 @@ range_samples=(
   .github/scripts/red-commits.sh
 )
 
-# 本物の根で集めた `*.sh` の一覧に、`range_samples` のパスがすべて入っていれば `範囲にある`、1 つでも無ければ `範囲に無い`、
-# 一覧を出せない・件数を確かめられなければ `一覧を出せなかった` を出す。
-real_root_range_of() {
-  local scripts count sample patterns=()
-  scripts="$(shell_scripts_of "$repo_root")" || {
-    echo "一覧を出せなかった"
-    return 0
-  }
-  for sample in "${range_samples[@]}"; do
-    patterns+=(-e "$repo_root/$sample")
-  done
-  count="$(selected_line_count_of -xF "${patterns[@]}" <<<"$scripts")" || {
-    echo "一覧を出せなかった"
-    return 0
-  }
-  [ "$count" = "${#range_samples[@]}" ] || {
-    echo "範囲に無い"
-    return 0
-  }
-  echo "範囲にある"
-}
-
-report "範囲にある" "$(real_root_range_of)" \
+report "範囲にある" "$(shell_script_range_answer_of "$repo_root" "${range_samples[@]}")" \
   "R2 本物の根で集めた .sh に、harness・.claude の hooks と skills・.github/scripts の下のスクリプトとこの判定表が入っている"
-report "範囲に無い" "$(range_samples+=(harness/missing.sh) && real_root_range_of)" \
+report "範囲に無い" "$(shell_script_range_answer_of "$repo_root" "${range_samples[@]}" harness/missing.sh)" \
   "R6 R2 のパスに無い harness/missing.sh を足すと、範囲にあるとは答えない"
-report "一覧を出せなかった" "$(repo_root="$work/missing-root" && real_root_range_of 2>/dev/null)" \
+report "一覧を出せなかった" "$(shell_script_range_answer_of "$work/missing-root" "${range_samples[@]}" 2>/dev/null)" \
   "R7 無い根で集めれば、一覧を出せなかったと答える"
 
 # 写しのスクリプトを、無いパスを出す偽の `dirname` を PATH の先頭に置いて走らせ、`<終了コード>・<出力>` を出す。出力は標準出力と
@@ -432,28 +410,8 @@ self_location_line_of() {
   esac
 }
 
-tree_count=0
-
-# 標準入力の照合の表(形はファイルの冒頭を参照)のケースごとに、置くものを新しいルートへ置いて報告の関数を呼び、その判定を
-# 期待と照らして報告する。
-#
-# $1 報告の関数(探すルートと報告に出すケース名を渡して呼ぶ)
-report_placed_script_cases() {
-  local reporting="$1" expected label placements root decision
-  while IFS='|' read -r expected label placements; do
-    [ -n "$label" ] || continue
-    tree_count=$((tree_count + 1))
-    root="$work/tree-$tree_count"
-    decision="表に知らない綴りがある"
-    if place_scripts_from_line_names self_location_line_of "$placements" "$root"; then
-      decision="$(reporting_verdict_of "$reporting" "$root" "$label")"
-    fi
-    report "$expected" "$decision" "$(spelled_out "$label")"
-  done
-}
-
 cases_before=$cases_reported
-report_placed_script_cases report_bare_cd_self_location <<'SELF_LOCATION_CASES'
+report_placed_script_cases report_bare_cd_self_location self_location_line_of "$work/bare" <<'SELF_LOCATION_CASES'
 NG a.sh:2|M1 $(@cd@ "$(dirname …)" && pwd) で置き場を解決する行を拾う|a.sh=subst
 NG a.sh:2|M2 文の @cd@ で置き場へ移る行を拾う|a.sh=statement
 NG a.sh:2|M3 dirname の後ろにパスが続く行を拾う|a.sh=parent
@@ -482,7 +440,7 @@ SELF_LOCATION_CASES
 report_cases_ran SELF_LOCATION_CASES "$cases_before"
 
 cases_before=$cases_reported
-report_placed_script_cases report_misended_self_location <<'SELF_LOCATION_ENDING_CASES'
+report_placed_script_cases report_misended_self_location self_location_line_of "$work/misended" <<'SELF_LOCATION_ENDING_CASES'
 ok|V1 判定表は exit 1 で終わる行を通す|a-cases.sh=guarded+exit-1
 ok|V2 テストは exit 1 で終わる行を通す|a-test.sh=guarded+exit-1
 ok|V4 .github/scripts の直下のスクリプトは exit 127 で終わる行を通す|.github/scripts/a.sh=guarded+exit-127
