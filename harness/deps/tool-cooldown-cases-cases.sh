@@ -62,9 +62,10 @@
 # 期待はどの行でも `argued_fake_lines` のままで、標準出力の期待で引数の行の後に `argued_fake_lines` が続くのは、S の偽の検出器が
 # 2 で終わるときだけ。
 #
-# 表の外の RE1〜RE4 は、HS・SS が使う `reported_decision_of_case_exiting` を、写しの判定表を通さずに手で作った出力で照らす。次の行の
+# 表の外の RE1〜RE6 は、HS・SS が使う `reported_decision_of_case_exiting` を、写しの判定表を通さずに手で作った出力で照らす。次の行の
 # 終了コードが渡したものと同じなら判定だけを(RE1。判定が `broken` でなくても、その判定を出す RE4)、渡したものを頭と末尾に含む別の
-# 数(RE2)・次の行が無い(RE3。前のケースの行の次には渡した終了コードの行がある)なら、判定の後ろに食い違いを付けて出すこと。
+# 数(RE2)・次の行が無い(RE3。前のケースの行の次には渡した終了コードの行がある)・渡したものの後ろに `; ` と別の字が続く行(RE5)・
+# 字下げだけの行(RE6。その次には渡した終了コードの行がある)なら、判定の後ろに食い違いを付けて出すこと。
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -150,18 +151,18 @@ labels_skippable_in_intact_copy
 )"
 
 # 写しの判定表の出力から、対象のケースの照らした判定を `cases-fixtures.sh` の `reported_decision_of_case` で読んで出す。ケースを
-# 報告した行に続く詳細を `cases-fixtures.sh` の `details_of_case` で読み、その頭の 1 件(最初の `; ` の手前まで)が、渡した
-# 終了コードを出す行(`cases-allowlist.sh` の `run_unavailable_case` が食い違ったときに出す `終了コード: <n>`)でなければ、判定の
-# 後ろに `(次の行が終了コード: <渡した終了コード> でない)` を付ける。
+# 報告した行に続く詳細の行を `cases-fixtures.sh` の `detail_lines_of_case` で読み、その最初の行が、渡した終了コードを出す行
+# (`cases-allowlist.sh` の `run_unavailable_case` が食い違ったときに出す `終了コード: <n>`)と同じでなければ、判定の後ろに
+# `(次の行が終了コード: <渡した終了コード> でない)` を付ける。
 #
 # $1 次の行にあるはずの終了コード
 # $2 写しの判定表の出力
 # $3 対象のケース名
 reported_decision_of_case_exiting() {
-  local expected_status="$1" output="$2" target="$3" decision details
+  local expected_status="$1" output="$2" target="$3" decision detail_lines
   decision="$(reported_decision_of_case "$output" "$target")"
-  details="$(details_of_case "$output" "$target")"
-  [ "${details%%; *}" = "終了コード: $expected_status" ] || decision+="(次の行が終了コード: $expected_status でない)"
+  detail_lines="$(detail_lines_of_case "$output" "$target")"
+  [ "${detail_lines%%$'\n'*}" = "終了コード: $expected_status" ] || decision+="(次の行が終了コード: $expected_status でない)"
   printf '%s\n' "$decision"
 }
 
@@ -311,5 +312,11 @@ report 'broken(次の行が終了コード: 1 でない)' \
 report 'unavailable(理由が無い)' \
   "$(reported_decision_of_case_exiting 2 $'NG   expected=unavailable got=unavailable(理由が無い)  対象のケース\n       終了コード: 2' 対象のケース)" \
   "RE4 reported_decision_of_case_exiting は、照らした判定が broken でなければ、その判定をそのまま出す"
+report 'broken(次の行が終了コード: 1 でない)' \
+  "$(reported_decision_of_case_exiting 1 "$broken_report_line"$'\n       終了コード: 1; extra' 対象のケース)" \
+  "RE5 reported_decision_of_case_exiting は、次の行が渡した終了コードの後ろに ; と別の字が続く行なら、判定の後ろに食い違いを付けて出す"
+report 'broken(次の行が終了コード: 1 でない)' \
+  "$(reported_decision_of_case_exiting 1 "$broken_report_line"$'\n       \n       終了コード: 1' 対象のケース)" \
+  "RE6 reported_decision_of_case_exiting は、次の行が字下げだけの行なら、その後ろに渡した終了コードの行があっても、判定の後ろに食い違いを付けて出す"
 
 exit "$cases_failed"
