@@ -40,10 +40,11 @@
 # ツリーと組み方の組ごとにコマンドを同時に走らせるもの、見張るディレクトリの直下を消すときに SIGINT を送る偽の `rm` を置くもの、
 # 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
-# SIGINT を無視したまま起こされたかを見るもの。
+# SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの。
 #
 # 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
-# 切り離せなければ、このファイルの残りを読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
+# 続けて `require_usable_tmpdir` を呼び、受け継いだ `TMPDIR` が一時ファイルの置き場に使えることを確かめる。
+# 切り離せない・`TMPDIR` が使えないときは、このファイルの残りを読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -188,6 +189,49 @@ isolate_git_env() {
   export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 }
 isolate_git_env || return 1
+
+# ディレクトリの直下に一時ディレクトリを 1 つ作って消せれば 0 を、できなければ 0 以外を返す。どちらも何も出さない。
+#
+# Why(`[ -w ]` で見ない): root では、作れない `/proc` にも真を返す。
+# Why(`rm` で消さない): `exit-trap-cases.sh` は、`TMPDIR` の直下を消す `rm` を片付けの `rm` と数えて SIGINT を送る。
+#
+# $1 ディレクトリの絶対パス
+can_create_temporary_directory_in() {
+  local created
+  created="$(mktemp -d "$1/usable-tmpdir.XXXXXX" 2>/dev/null)" && rmdir -- "$created" 2>/dev/null
+}
+
+# 受け継いだ `TMPDIR` が、判定表・テストのスクリプトの一時ファイルの置き場に使えることを確かめる。このファイルを読んだ時点で、
+# 定義のすぐ下の行が呼ぶ。無い・空なら `mktemp` が既定の場所を使うので見ない。次のどれかなら、`TMPDIR` の値と、先に当たった
+# 理由の 1 行を標準エラーへ出して 1 を返す。`TMPDIR` は書き換えない。
+#
+# - 絶対パスでない
+# - ディレクトリが無い(ディレクトリでないものを指すときを含む)
+# - git のリポジトリの中にある(根・`.git` の下・linked worktree・bare と、所有者が実行者と違うリポジトリを含む)。リポジトリの設定が
+#   壊れていて git が答えられなければ、外にあるとみなす
+# - 直下に一時ディレクトリを作れない。リポジトリの中へは作らないよう、最後に見る
+#
+# Why: 相対パスは `cd` の後や `git -C` の下で別の場所を指す。リポジトリの中では、根の下の `*.sh` を集める判定表がほかの判定表の
+# 置いたスクリプトまで拾い、git のリポジトリでない置き場を前提にするケースが外側のリポジトリを読む。
+require_usable_tmpdir() {
+  local reason
+  [ -n "${TMPDIR:-}" ] || return 0
+  if [[ "$TMPDIR" != /* ]]; then
+    reason='絶対パスでない'
+  elif [ ! -d "$TMPDIR" ]; then
+    reason='ディレクトリが無い'
+  elif git -c 'safe.directory=*' -C "$TMPDIR" rev-parse --git-dir >/dev/null 2>&1; then
+    reason='git のリポジトリの中にある'
+  elif ! can_create_temporary_directory_in "$TMPDIR"; then
+    reason='一時ディレクトリを作れない'
+  else
+    return 0
+  fi
+  printf 'require_usable_tmpdir: TMPDIR(%s)は使えません(%s)。git のリポジトリの外の、書けるディレクトリを絶対パスで渡してください\n' \
+    "$TMPDIR" "$reason" >&2
+  return 1
+}
+require_usable_tmpdir || return 1
 
 # ディレクトリへ cd し、git がそのリポジトリを指していることを確かめる。指していなければ表ごと止める。
 #
