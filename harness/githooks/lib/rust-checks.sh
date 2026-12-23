@@ -16,7 +16,7 @@
 #
 # clippy / doc / test は `--locked` で走る(理由と落ちたときの直し方は harness/deps/README.md「lock の外で解決しない」)。
 # cargo の標準エラーに `--locked was passed to prevent this` があれば、`harness/deps/resolve.sh` で lock に
-# 足りない依存を入れるよう案内する 1 行を標準エラーに足す。
+# 足りない依存を入れるよう案内する 1 行を標準エラーに足す。名指しする Cargo.toml のパスはシェルの 1 語に直して出す。
 #
 # clippy は `isolated-clippy.sh` で走らせ(塞ぐ入口・塞がなくてよい入口・見ない形は `isolated-clippy.sh` が持つ)、外から渡された
 # `CLIPPY_CONF_DIR` を外す(crate ごとに、その crate のディレクトリから上へ探した clippy の設定ファイルで照らす)。
@@ -90,7 +90,7 @@ outside_repository_root=no
 [ -n "$manifest" ] && [ "$manifest_dir" != "$repository_root" ] && outside_repository_root=yes
 manifest_option=""
 if [ "$outside_repository_root" = yes ]; then
-  manifest_option=" --manifest-path ${manifest_dir}/Cargo.toml"
+  manifest_option=" --manifest-path $(printf '%q' "$manifest_dir/Cargo.toml")"
 fi
 echo "rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace${manifest_option} で入れてください" >&2
 

@@ -8,9 +8,9 @@
 #   kept / changed    Cargo.lock が検査の前と同じ中身のまま残ったか(検査の前に無ければ、無いまま残ったか)
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
 #   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行(`locked_hint_line_of`)1 行だけなら
-#                     `hint`、どちらの出力にも無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml を
-#                     `--manifest-path` で名指しするもの(R10・R11 だけは `--manifest-path` の無いもの)
-# 例外は 10 個。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
+#                     `hint`、どちらの出力にも無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml の
+#                     パスをシェルの 1 語に直して `--manifest-path` で名指しするもの(R10・R11 だけは `--manifest-path` の無いもの)
+# 例外は次のとおり。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
 # 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
 # 診断の見出し、G5 は標準出力の rustfmt の差分の見出し、G6 は標準出力の落ちたテストの結果の行。G6 はさらに後ろに
 # ` failure=<標準エラーに test の失敗の行があるか(同じ綴り)>` を足す。G6b は G6 のクレートを、呼び出し側から
@@ -24,6 +24,7 @@
 # R10 は R1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き(検査から見て、クレートが
 # リポジトリの根になる)、その写しで走らせる。R11 は R10 と同じ組み方で、`cargo locate-project` だけが落ちる偽の cargo で走らせる。
 # R11b は、R11 の検査が起動した偽の cargo が `locate-project` で落ちたかを、偽の cargo の終了コードで照らす。
+# R12 はパスに空白・引用符・`$` のあるクレートで組む。
 # F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
 # 走らせ、検査が見出しの行を出して落ちたかと、その終了コード(`pass / deny exit=<終了コード> / broken exit=<終了コード>`、
@@ -87,9 +88,10 @@ run_check_in_crate() {
 
 # `--locked` で止まったときに検査が標準エラーに足す、案内の行の全体を出す。
 #
-# $1 案内の行が `--manifest-path` で名指しする Cargo.toml(空なら `--manifest-path` の無い行を出す)
+# $1 案内の行が `--manifest-path` で名指しする Cargo.toml のパス(シェルの 1 語に直して出す。空なら
+#    `--manifest-path` の無い行を出す)
 locked_hint_line_of() {
-  printf 'rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace%s で入れてください\n' "${1:+ --manifest-path $1}"
+  printf 'rust-checks: Cargo.lock が Cargo.toml の依存と合わない(または無い)ので止めました。lock に足りない依存は bash harness/deps/resolve.sh update --workspace%s で入れてください\n' "${1:+ --manifest-path $(printf '%q' "$1")}"
 }
 
 # `run_check_in_crate` がクレートの親に残した検査の出力の、`harness/deps/resolve.sh` を含む行を渡した案内の行と照らし、冒頭の要約の
@@ -289,6 +291,8 @@ report exit=101:kept:locked:hint \
   "R11 リポジトリの根のクレートで cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる"
 report exit=2 "$(<"$r11_locate_project_status")" \
   "R11b R11 の検査が起動した偽の cargo は、locate-project で落ちて 2 で終わった"
+report exit=101:kept:locked:hint "$(outcome_of "$(crate_with_unlocked_dep_of "r12 it's \$HOME")" clippy)" \
+  "R12 クレートのパスに空白・引用符・\$ があっても、--manifest-path のパスをシェルの 1 語に直して resolve.sh を案内して落ちる"
 
 report "exit=2 reason=yes" \
   "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: 無し）')" \
