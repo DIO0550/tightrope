@@ -164,22 +164,19 @@ crate_without_lock_of() {
 
 # clippy / check / doc / test では cargo 1.85〜1.92 の文言(`the lock file <path>/Cargo.lock needs to be updated but --locked
 # was passed to prevent this`)を標準エラーに出して 101 で終わり、それ以外(案内を組むときの `locate-project`)は
-# 手元の cargo へ渡す偽の cargo を置き、PATH の先頭に足す値を出す。
+# 置いた時点の PATH で見つかる本物の cargo(同じ名前の関数・組み込みは見ない)へ受け取った引数のまま渡す偽の cargo を
+# 置き(`cases-fixtures.sh` の `intercepting_program_path_prefix_in`)、PATH の先頭に足す値を出す。
 #
 # $1 置き場のディレクトリ(その下の `old-cargo-bin/` に置く)
 old_cargo_path_prefix() {
-  local real_cargo
-  real_cargo="$(command -v cargo)" || exit 1
-  place_program "$1/old-cargo-bin/cargo" <<EOF || exit 1
-case "\$1" in
+  intercepting_program_path_prefix_in "$1/old-cargo-bin" cargo <<'EOF' || exit 1
+case "$1" in
   clippy | check | doc | test)
-    printf 'error: the lock file %s/Cargo.lock needs to be updated but --locked was passed to prevent this\n' "\$PWD" >&2
+    printf 'error: the lock file %s/Cargo.lock needs to be updated but --locked was passed to prevent this\n' "$PWD" >&2
     exit 101
     ;;
 esac
-exec $(printf '%q' "$real_cargo") "\$@"
 EOF
-  printf '%s:' "$1/old-cargo-bin"
 }
 
 # 依存を持たず、src/lib.rs に渡したソースを置いたクレートを、lock を添えて置き、そのディレクトリを出す。
