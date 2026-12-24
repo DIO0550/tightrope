@@ -198,15 +198,15 @@ zero_count_failing_program_path_prefix() {
   failing_program_path_prefix_in "$1/zero-count-failing-$2-bin" 0 "${@:2}"
 }
 
-# 標準入力の行を先に走らせ、そこで終わらなければ、置いた時点の PATH で見つかる同じ名前の本物へ受け取った引数のまま渡す偽物を渡したディレクトリ
-# そのものに置き、PATH の先頭に足す値を出す。置いた時点の PATH に同じ名前のプログラムが無ければ、何も置かずに 1 を返す。標準入力を
-# 読めない・置けなければ 1 を返す。
+# 標準入力の行を先に走らせ、そこで終わらなければ、置いた時点の PATH で見つかる同じ名前の本物(同じ名前の関数・組み込みは見ない)へ
+# 受け取った引数のまま渡す偽物を渡したディレクトリそのものに置き、PATH の先頭に足す値を出す。置いた時点の PATH に同じ名前のプログラムが
+# 無ければ、何も置かずに 1 を返す。標準入力を読めない・置けなければ 1 を返す。
 #
 # $1 置くディレクトリ
 # $2 プログラムの名前
 intercepting_program_path_prefix_in() {
   local real_program leading_lines
-  real_program="$(command -v "$2")" || return 1
+  real_program="$(type -P "$2")" || return 1
   leading_lines="$(cat)" || return 1
   place_program "$1/$2" <<SH || return 1
 $leading_lines
@@ -235,20 +235,20 @@ esac
 SH
 }
 
-# 渡した引数のまま本物の `find` を走らせて一覧を出してから 2 で終わる偽の `find` を、`<置き場>/listed-then-failing-find-bin/`
-# に置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
+# 渡した引数のまま置いた時点の PATH で見つかる本物の `find`(関数・組み込みは見ない)を走らせて一覧を出してから 2 で終わる偽の `find` を、
+# `<置き場>/listed-then-failing-find-bin/` に置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
 #
 # $1 置き場のディレクトリ
 listed_then_failing_find_path_prefix_of() {
   local directory="$1/listed-then-failing-find-bin" real_find
-  real_find="$(command -v find)" || return 1
+  real_find="$(type -P find)" || return 1
   printf '%q "$@"\nexit 2\n' "$real_find" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
 
 # 渡した引数のまま本物の `find` を走らせ、一覧を本物の `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。
-# 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの。並べ替えはロケールによらずバイトで比べ、偽の `find` の終了コードは、
-# 環境の `SHELLOPTS` から `pipefail` を受け継いでも `sort` のもの。置けなければ 1 を返す。
+# 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの(関数・組み込みは見ない)。並べ替えはロケールによらずバイトで比べ、
+# 偽の `find` の終了コードは、環境の `SHELLOPTS` から `pipefail` を受け継いでも `sort` のもの。置けなければ 1 を返す。
 #
 # $1   偽の `find` を置くディレクトリ
 # $2.. `sort` に渡す引数(省けば行を昇順に並べる。`-z` なら、`find` に NUL 区切りで出させたとき(`-print0` など)だけ並べ替わる)
