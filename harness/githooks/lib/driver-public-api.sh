@@ -68,8 +68,9 @@
 #     項目の並びが終わるときも出さない(`mod m {` の次の行に `//! d`、その次の行に `}` を置いたもの)
 #     項目の並び(下の「照らす範囲」の冒頭)の外と項目の見出しの中(属性・可視性・修飾子を飛ばした後ろの項目のキーワードより
 #     後ろ)の内側の属性・内側の doc コメントも、項目でない字句の <字句> を空にして出す。行は内側の属性なら `#` の行、内側の doc
-#     コメントならその始まりの行(同じ位置に 2 つ以上あれば最後のもの)で、同じ位置に両方あれば内側の doc コメントの行。項目の
-#     並びの終わりの位置のもの(上の項目の並びの終わりの決まり)と、属性・可視性・修飾子を飛ばす前の位置から項目のキーワードの
+#     コメントならその始まりの行(同じ位置に 2 つ以上あれば最後のもの)で、同じ位置に両方あれば内側の doc コメントの行
+#     (下の決まりで内側の doc コメントが外側の doc コメントより前の並びに入るときは、両方の行)。
+#     項目の並びの終わりの位置のもの(上の項目の並びの終わりの決まり)と、属性・可視性・修飾子を飛ばす前の位置から項目のキーワードの
 #     位置までのもの(`pub(…)` の括弧の中を含む。上の、項目ごとに最初のもの 1 つの行に出す 2 つの段落)は、ここでは出さない。項目の並びでもフィールドの並び(項目として
 #     読む struct / union / enum の本体の `{` と、項目として読む enum の本体の直下で直前が識別子かキーワードの `{`)でもない `{` の
 #     先頭から内側の属性と内側の doc コメントだけが並ぶ区間(最初の外側の属性か、属性でない字句で終わる。同じ位置の外側の doc
@@ -80,10 +81,13 @@
 #     `(`・`[` の中と、項目として読む struct / union / enum のフィールドの並びには区間を置かない。マクロの呼び出しの括弧(`rust-tokens.sh` の `opens_macro_call` に当たる
 #     もの)と、`macro_rules` `!` 名前の直後の括弧の中は読まない。間に外側の属性・外側の doc コメント・属性でない字句を挟まずに
 #     続く内側の属性・内側の doc コメントの並び 1 つにつき、最初のもの 1 つの行に出す(外側の属性か外側の doc コメントを挟めば 2 つの
-#     並び)。たとえば、`pub struct S {` の次の行に `//! d`、その次の行に `a: u8,`、その次の行に `}` を置いたもの・
-#     `fn f() #![a] {}`・`fn f() {` の次の行に `let _x = 1;`、その次の行に `#![a]`、その次の行に `#![b]`、その次の行に `}` を置いた
-#     もの(`#![a]` の 1 行)は出し、`fn f() {` の次の行に `#![a]`、その次の行に `//! d`、その次の行に `}` を置いたもの・fn の本体の
-#     中の `m!(a,` の次の行に `//! d`、その次の行に `);` を置いたものは出さない
+#     並び)。同じ位置の内側の doc コメントは、どれも同じ位置の外側の doc コメントより前なら前の並びに入り、どれかが
+#     外側の doc コメントより後ろなら、どれも同じ位置のどの外側の doc コメントよりも後ろと読む。
+#     たとえば、`pub struct S {` の次の行に `//! d`、その次の行に `a: u8,`、その次の行に `}` を置いたもの・`fn f() #![a] {}`・
+#     `fn f() {` の次の行に `let _x = 1;`、その次の行に `#![a]`、その次の行に `#![b]`、その次の行に `}` を置いたもの(`#![a]` の
+#     1 行)・`fn f() {` の次の行に `let _x = 1;`、その次の行に `//! d`、その次の行に `/// a`、その次の行に `#![a]`、その次の行に
+#     `}` を置いたもの(`//! d` の行と `#![a]` の行)は出し、`fn f() {` の次の行に `#![a]`、その次の行に `//! d`、その次の行に
+#     `}` を置いたもの・fn の本体の中の `m!(a,` の次の行に `//! d`、その次の行に `);` を置いたものは出さない
 #     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わると、属性・
 #     可視性・修飾子を飛ばした後ろの項目のキーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に
 #     出す。項目の終わりの字句は、その項目を囲む並びの終わりより先では探さない。
@@ -545,13 +549,19 @@ done <<<"$exposable_spellings"
 # - `is_field_list_at(o, parent)`: 字句の列の o の `{` が、項目として読む struct / union / enum のフィールドの並び(冒頭の違反の
 #   行の決まり)か。`field_list` の印があるか、parent(o を直に囲む開き括弧の位置。無ければ 0)が `enum_body` の印を持ち、o の直前の
 #   字句が識別子かキーワードなら真
-# - `inner_line_outside_item_lists(k, leading)`: 字句の列の k の直前の内側の doc コメントか、k から始まる内側の属性が場違いなら
-#   その行。内側の doc コメントは `inner_doc_out_of_place_line(k, leading)` で先に見る。内側の属性は、leading(k の手前までが
-#   `{` の先頭の区間の中か)が真で、k に外側の doc コメントが無ければ場違いでない。どちらも場違いでなければ 0
-# - `report_inner_outside_item_lists()`: 字句の列を先頭から括弧の段を数えて読み、`inner_line_outside_item_lists` が 0 でない位置の
-#   行に「項目でない字句 」を出す。`item_head_end` の範囲と、項目の並びの閉じ括弧の位置は見ない。属性は丸ごと飛ばし、
-#   `opens_macro_body` の括弧は中を飛ばす。内側の属性・内側の doc コメントの並び 1 つにつき最初のものだけを出す。`check_tokens` が
-#   `report_nested_impls` の後ろに呼ぶ
+# - `inner_attribute_out_of_place_line(k, leading)`: 字句の列の k から始まる内側の属性が場違いならその `#` の行。leading(k の
+#   手前までが `{` の先頭の区間の中か)が真で、k に外側の doc コメントが無ければ場違いでない。k が内側の属性でないか、場違いで
+#   なければ 0
+# - `in_run_after_reporting(ln, in_run)`: ln(場違いな内側の属性・内側の doc コメントの行。無ければ 0)が 0 でなく、in_run(内側の
+#   属性・内側の doc コメントの並びの中か)が偽なら、その行に「項目でない字句 」を出す。出した後に並びの中か(in_run が真か、ln が
+#   0 でなければ 1)を返す
+# - `report_inner_outside_item_lists()`: 字句の列を先頭から括弧の段を数えて読み、場違いな内側の doc コメント
+#   (`inner_doc_out_of_place_line`)と内側の属性(`inner_attribute_out_of_place_line`)の行に、内側の属性・内側の doc コメントの
+#   並び 1 つにつき最初のものだけ「項目でない字句 」を出す(`in_run_after_reporting`)。位置ごとに、外側の doc コメントで並びを
+#   切る(`inner_doc_after_outer` があるとき)→ 内側の doc コメントを見る → 外側の doc コメントで並びを切る(外側の doc コメント
+#   があり、`inner_doc_after_outer` が無いとき)→ 内側の属性を見る、の順に読む。`item_head_end` の範囲と、項目の並びの閉じ括弧の
+#   位置は見ない。属性は丸ごと飛ばし、`opens_macro_body` の括弧は中を飛ばす。`check_tokens` が `report_nested_impls` の後ろに
+#   呼ぶ
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -1102,15 +1112,19 @@ function is_field_list_at(o, parent) {
   if (!(parent in enum_body)) return 0
   return tkind[o - 1] == "I"
 }
-function inner_line_outside_item_lists(k, leading,   ln, allowed_at_head) {
-  ln = inner_doc_out_of_place_line(k, leading)
-  if (ln) return ln
+function inner_attribute_out_of_place_line(k, leading,   allowed_at_head) {
   if (!opens_inner_attribute(k)) return 0
   allowed_at_head = leading && !(k in outer_doc_line)
   if (allowed_at_head) return 0
   return tline[k]
 }
-function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip_end, at_list, ends_list, checks_position, ln, reports_line, ends_run, pops_bracket) {
+function in_run_after_reporting(ln, in_run,   reports_line, stays_in_run) {
+  reports_line = ln && !in_run
+  if (reports_line) report_unreadable(ln, "項目でない字句 ")
+  stays_in_run = in_run || ln != 0
+  return stays_in_run
+}
+function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip_end, at_list, ends_list, checks_position, cuts_before_doc, cuts_after_doc, ends_run, pops_bracket) {
   sp = 0
   opener[0] = 0
   leading = 0
@@ -1120,13 +1134,13 @@ function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip
     if (k in item_head_end) skip_end = item_head_end[k]
     at_list = sp == 0 || (opener[sp] in item_list)
     ends_list = at_list && sp > 0 && is_closer(tok[k])
-    if (k in outer_doc_line) in_run = 0
+    cuts_before_doc = (k in inner_doc_after_outer)
+    cuts_after_doc = (k in outer_doc_line) && !(k in inner_doc_after_outer)
     checks_position = k > skip_end && !ends_list
-    ln = 0
-    if (checks_position) ln = inner_line_outside_item_lists(k, leading)
-    reports_line = ln && !in_run
-    if (reports_line) report_unreadable(ln, "項目でない字句 ")
-    if (ln) in_run = 1
+    if (cuts_before_doc) in_run = 0
+    if (checks_position) in_run = in_run_after_reporting(inner_doc_out_of_place_line(k, leading), in_run)
+    if (cuts_after_doc) in_run = 0
+    if (checks_position) in_run = in_run_after_reporting(inner_attribute_out_of_place_line(k, leading), in_run)
     ends_run = !opens_inner_attribute(k)
     if (ends_run) { leading = 0; in_run = 0 }
     if (opens_attribute(k)) { k = attribute_end(k); continue }
