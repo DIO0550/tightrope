@@ -3,10 +3,12 @@
 # cargo の検査の判定表(`rust-checks-cases.sh`)の判定表。検査(`rust-checks.sh`)の約束(cargo の終了コードと出力をそのまま返し、
 # `--locked` で止まったときは lock の直し方を案内する 1 行(案内の行)を標準エラーに足し、`rust-checks.sh` の冒頭の「使い方」が
 # 並べる形のときは理由の行を標準エラーへ出して 2 で終わる)を崩した写しで、写しの判定表のケースが ok にならず、崩した形の
-# とおりの判定で落ちるかを確かめる。検査を崩さない写しは Q1 と L1 で、Q1 は手元の cargo を、パスに空白・引用符・`$` のある
+# とおりの判定で落ちるかを確かめる。検査を崩さない写しは Q1・L1・B1 で、Q1 は手元の cargo を、パスに空白・引用符・`$` のある
 # ディレクトリから走らせても、L1 は `command` で素通しする関数 `cargo` を export して写しの判定表を走らせても、写しの判定表の R9 の
 # 判定が変わらないかを確かめる。L1 では、写しの判定表が置いた偽の cargo が自分を起こし続けないか(LS1)と、写しの判定表が起こした
-# bash に関数 `cargo` が見えるか(LS2)も確かめる。
+# bash に関数 `cargo` が見えるか(LS2)も確かめる。B1 は検査の代わりに写しの判定表の偽の旧い cargo を崩し(R9 で置く
+# `old_cargo_path_prefix` の偽の cargo から `exit 101` の行を消し、clippy でも旧い文言を出してから本物の cargo へ抜けさせる)、
+# 写しの判定表の R9 の判定が、偽の cargo が止めなければ変わるかを確かめる。
 #
 # 「使い方」が並べる形のうち、`rust-checks-cases.sh` とこの表が照らすのは、検査の名前と一時ファイルの 2 つ。シェルオプションへ戻せない形は
 # `check-shell-options-cases.sh` の `U:` が、そのうち `inherited-shell-state.sh` を読み込めないときは
@@ -35,10 +37,14 @@
 # H1・R1〜R3・R6・R8〜R11・T1 の照らした判定が、写しが崩す欄(`exit=`(`deny` の後ろのものを含む)・`heading=`・`failure=`・
 # `reason=`・R の要約の最後の `hint`)を崩したとおりに定数で書いた期待になること。写しで崩さない R6 の行(OG3・DG2)は、期待が
 # 写しの判定表のそのケースの期待と同じで、写しが走ることの対照。検査を崩さない Q1・L1 の行(QG1・LG1)も、期待が写しの判定表の
-# そのケースの期待と同じ。
+# そのケースの期待と同じ。B1 の行(BG1)の期待は、写しの判定表の R9 の期待の最初の欄を `pass` にしたもの(偽の cargo が旧い文言を
+# 出してから本物の cargo へ抜け、R9 のクレートは lock が依存と合っているので通る)。最後の欄が `hint` のままなのは、検査が案内の行を
+# 足すかを cargo の終了コードでなく標準エラーの文言(`--locked was passed to prevent this`)だけで決め、0 で終わるときも足すため。
 # 表の後の LS1 は、L1 の写しに置いた、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)の
 # 記録を、`cases-fixtures.sh` の `self_called_programs_of` で読んで `無し` と照らす。LS2 は、L1 の写しの判定表が起こした bash が
-# `declare -F cargo` で出したものを `cargo` と照らす(LG1・LS1 が関数を export した下で走ったことの対照)。
+# `declare -F cargo` で出したものを `cargo` と照らす(LG1・LS1 が関数を export した下で走ったことの対照)。BS1 は、元の判定表と
+# B1 の写しの判定表の違いを `function_line_differences_of` で読み、元の判定表から `old_cargo_path_prefix` の中の `    exit 101` の
+# 1 行だけを消した違いと照らす(BG1 が、その形に崩した写しの判定表の上で走ったことの対照)。
 # 両方の表の写しの判定表は、`cases-fixtures.sh` の `run_in_parallel_per_tree` の 1 回の呼び出しで同時に 1 回ずつ走らせ、どの表の
 # ケースもその出力を読む。IS1・ES1・WS1 と CHECKED_DECISIONS は、`cases-fixtures.sh` の `reported_decision_of_case` で照らした
 # 判定(`NG` の行の `got=` の値。`ok` の行なら期待)を読む。
@@ -175,14 +181,18 @@ place_special_cargo_path_wrapper() {
 # `<ツリー>/self-call-stopper` に `cases-fixtures.sh` の `place_self_call_stopper` で印を置き(記録は `<ツリー>/self-called-programs`)、
 # 写しの判定表のシェバンの次に、`command` で素通しする関数 `cargo` を定義して export する行と、印を `BASH_ENV` に export する行と、
 # 起こした bash が `declare -F cargo` で出したものを `<ツリー>/functions-seen-by-child` に書く行を
-# `cases-fixtures.sh` の `add_lines_after_shebang` で足す。ほかは `cases-fixtures.sh` の `place_renamed_wrapper` で、改名した検査を
-# 受け取った引数のまま走らせる包みを置く。写せない・その形にできなければ 1 を返す。
+# `cases-fixtures.sh` の `add_lines_after_shebang` で足す。`偽の旧い cargo を本物へ抜けさせる` なら検査も判定表も包まずに、
+# 写しの判定表を、元の判定表から `old_cargo_path_prefix` の定義の中の `    exit 101` の行を消したものにし、偽の cargo に
+# 旧い文言を出してから本物の cargo へ抜けさせる(その行が無ければ sed は何も消さずに 0 で終わり、写しの判定表は元と同じに
+# なる。それは BS1 が落とす)。ほかは `cases-fixtures.sh` の `place_renamed_wrapper` で、改名した検査を受け取った引数のまま
+# 走らせる包みを置く。写せない・その形にできなければ 1 を返す。
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`clippy の起動が無い` / `標準エラーの行の前に文字を付ける` / `終了コードを 1 にまとめる` /
 #    `標準出力の行の前に文字を付ける` / `終了コードを 2 にまとめる` / `標準出力を標準エラーへ回す` /
 #    `標準エラーを標準出力へ回す` / `案内の --manifest-path を差し替えるか付ける` / `標準エラーの各行を 2 回出す` /
-#    `手元の cargo を特別な字のあるパスに置く` / `cargo の関数を export して走らせる`。それ以外なら 1 を返す)
+#    `手元の cargo を特別な字のあるパスに置く` / `cargo の関数を export して走らせる` / `偽の旧い cargo を本物へ抜けさせる`。
+#    それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2"
   place_script_dir_copies "$repo_root" "$tree" harness/githooks/lib .claude/hooks/lib || return 1
@@ -222,6 +232,10 @@ place_copy() {
         printf '%s\n' 'cargo() { command cargo "$@"; }' 'export -f cargo' "export BASH_ENV=$(printf '%q' "$tree/self-call-stopper")" \
           "bash -c 'declare -F cargo' >$(printf '%q' "$tree/functions-seen-by-child") 2>/dev/null" |
         add_lines_after_shebang "$tree/$rust_checks_cases_path"
+      ;;
+    '偽の旧い cargo を本物へ抜けさせる')
+      LC_ALL=C sed '/^old_cargo_path_prefix() {$/,/^}$/{/^    exit 101$/d;}' "$repo_root/$rust_checks_cases_path" \
+        >"$tree/$rust_checks_cases_path" || return 1
       ;;
     *) return 1 ;;
   esac
@@ -266,6 +280,22 @@ copy_description_of() {
   printf '%s\n' "${rest##*|}"
 }
 
+# 2 つのファイルの違いを `diff -U0` で読み、違いのまとまりごとに、その前で最も近い関数の定義の行(`<名前>() {`。無ければ出さない)と、
+# 消えた行(先頭に `-`)・足された行(先頭に `+`)を、`,` でつないだ 1 行を出す。違いが無ければ `無し`、比べられなければ `比べられない`。
+#
+# $1 元のファイル
+# $2 照らすファイル
+function_line_differences_of() {
+  local differences
+  differences="$(LC_ALL=C diff -U0 -F '^[a-z_]*() {$' -- "$1" "$2" 2>/dev/null)"
+  case "$?" in
+    0) echo 無し; return 0 ;;
+    1) ;;
+    *) echo 比べられない; return 0 ;;
+  esac
+  LC_ALL=C sed -n -e '1,2d' -e '/^@@ /s/^@@ [^@]* @@ //p' -e '/^[-+]/p' <<<"$differences" | paste -sd ',' -
+}
+
 broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"
 decision_only_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" DECISION_ONLY_COPIES)"
 placed_copies=()
@@ -287,6 +317,7 @@ P1|案内の --manifest-path を差し替えるか付ける|案内の行の --ma
 U1|標準エラーの各行を 2 回出す|標準エラーの各行を 2 回出し、1 行だけ足すはずの案内の行を 2 行にする
 Q1|手元の cargo を特別な字のあるパスに置く|手元の cargo を、パスに空白・引用符・$ のあるディレクトリから走らせる
 L1|cargo の関数を export して走らせる|command で素通しする関数 cargo を export して走らせる
+B1|偽の旧い cargo を本物へ抜けさせる|写しの判定表の偽の旧い cargo から exit 101 を消し、clippy でも旧い文言を出してから本物の cargo へ抜けさせる
 DECISION_ONLY_COPIES
 run_in_parallel_per_tree output_of_placed_copy "${placed_copies[@]}" || exit 1
 
@@ -496,6 +527,7 @@ PG3|P1|R11 リポジトリの根のクレートで cargo locate-project が落�
 UG1|U1|R1 lock に無い依存があると、clippy は lock を書き換えず --locked で止まり、resolve.sh を案内して落ちる|exit=101:kept:locked:hint(行が違う)
 QG1|Q1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|exit=101:kept:locked:hint
 LG1|L1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|exit=101:kept:locked:hint
+BG1|B1|R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる|pass:kept:locked:hint
 CHECKED_DECISIONS
 report_cases_ran CHECKED_DECISIONS "$cases_before"
 
@@ -503,11 +535,15 @@ report 無し "$(self_called_programs_of "$work/L1/self-called-programs")" \
   "LS1 $(copy_description_of L1 "$decision_only_copies_table")写しでは、写しの判定表が置いた偽の cargo が自分を起こし続けない"
 report cargo "$(cat -- "$work/L1/functions-seen-by-child" 2>/dev/null)" \
   "LS2 $(copy_description_of L1 "$decision_only_copies_table")写しでは、写しの判定表が起こした bash に関数 cargo が見える"
+report 'old_cargo_path_prefix() {,-    exit 101' \
+  "$(function_line_differences_of "$repo_root/$rust_checks_cases_path" "$work/B1/$rust_checks_cases_path")" \
+  "BS1 $(copy_description_of B1 "$decision_only_copies_table")写しでは、写しの判定表が元の判定表から old_cargo_path_prefix の中の exit 101 の行だけを消したもの"
 
 # 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
 copies_without_wrapper="$(cat <<'copies_without_wrapper'
 I1|写しの isolated-clippy.sh を消すだけで、検査も判定表も包まない
 L1|写しの判定表のシェバンの次に行を足すだけで、検査も判定表も包まない
+B1|写しの判定表の偽の旧い cargo から行を消すだけで、検査も判定表も包まない
 copies_without_wrapper
 )"
 report_argued_wrapper_cases "$work" "$copies_without_wrapper" || exit 1
