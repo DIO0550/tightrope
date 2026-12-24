@@ -5,8 +5,9 @@
 # 使い方: bash harness/githooks/lib/test-file-path-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
 #
-# 関数をこのファイルから直に呼び、awk のプログラムはどのケースも `"$test_file_path_awk"'<プログラム>'` の形で連結して渡す。
-# 根はケースごとに使い捨ての木(`$work`)の下に置く。awk のプログラムの `{}` は、ケースのデータとして変数に置いて連結する。
+# F1〜F9 は関数をこのファイルから直に呼び、awk のプログラムはどのケースも `"$test_file_path_awk"'<プログラム>'` の形で連結して
+# 渡す。根はそれらのケースごとに使い捨ての木(`$work`)の下に置く。awk のプログラムの `{}` は、ケースのデータとして変数に置いて
+# 連結する。F10・F11 は `awk_rs_files_under` を呼ばず、根も置かずに、F9 が置いた偽の xargs を直に走らせる。
 #
 # ケース
 # - F1: プログラムが `{}`(空の本体の関数・空の動作)を含んでも、根の下の `*.rs` をすべて読む(下のディレクトリのものも。
@@ -22,6 +23,8 @@
 #   終わる偽の find を PATH の先頭に置き、awk を 3 で終わらせる)
 # - F9: xargs が `-r` を受け付けなくても、根の下の `*.rs` をすべて読む(引数に `-r` があれば 1 で終わり、無ければ本物の
 #   xargs(置いた時点の PATH で見つかるもの。同じ名前の関数・組み込みは見ない)へ exec する偽の xargs を PATH の先頭に置く)
+# - F10: F9 が置いた偽の xargs は、`-r` を受け取ると、渡したコマンドを走らせずに 1 で終わる(`-r` の前に `-0` を渡す)
+# - F11: F9 が置いた偽の xargs は、`-r` を `-0` の前に受け取っても、渡したコマンドを走らせずに 1 で終わる
 
 set -uo pipefail
 
@@ -143,5 +146,10 @@ report '0:2' "$(
   PATH="$xargs_without_r_prefix$PATH"
   outcome_of awk_rs_files_under "$work/f9" "$test_file_path_awk"'FNR == 1 { files++ } END { print files + 0 }'
 )" 'F9 xargs が -r を受け付けなくても、根の下の *.rs をすべて読む'
+
+report '1:' "$(outcome_of "${xargs_without_r_prefix%:}/xargs" -0 -r echo ran <<<'input')" \
+  'F10 F9 が置いた偽の xargs は、-r を受け取ると、渡したコマンドを走らせずに 1 で終わる'
+report '1:' "$(outcome_of "${xargs_without_r_prefix%:}/xargs" -r -0 echo ran <<<'input')" \
+  'F11 F9 が置いた偽の xargs は、-r を -0 の前に受け取っても、渡したコマンドを走らせずに 1 で終わる'
 
 exit "$cases_failed"
