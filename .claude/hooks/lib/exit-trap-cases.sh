@@ -142,6 +142,8 @@
 #   一覧を読めない行を出して NG になる
 # - D8: 許す形でない行のある判定表・照らす `awk` が落ちて読めない判定表・許す形でない行の無い `*.sh` を並べた根と、`*.sh` の無い根で
 #   `report_unguarded_exit_traps` を呼んだ報告を、行を `/` でつないで全文で照らす
+# - D9: 許す形の判定表と許す形でない行のある判定表を並べた根で、D6 と同じ `find` の下で `report_unguarded_exit_traps` を呼んだ報告を、
+#   一覧にできない行だけを出すかを、行を `/` でつないで全文で照らす
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -1000,5 +1002,14 @@ text_expected="$(printf '%s\n' 'NG   D8 a-cases.sh に、EXIT の片付けを許
   'NG   D8 b-cases.sh を読めない' 'ok   D8 c.sh に、EXIT の片付けを許す形で書いていない行は無い' \
   "NG   D8 $work/empty の下に *.sh が見つからない" | paste -sd '/' -)"
 report "$text_expected" "$text_answer" "D8 許す形でない行のある・読めない・許す形でない行の無い *.sh と、*.sh の無い根の報告を、字のまま出す"
+
+listed_text_root="$work/listed-text"
+listed_text_answer="置くものか、一覧を出してから落ちる find を置けなかった"
+if place_scripts_from_line_names exit_trap_fixture_line_of "a-cases.sh=fixtures,helper b-cases.sh=direct" "$listed_text_root" &&
+  listed_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  listed_text_answer="$(PATH="$listed_prefix$PATH" && report_unguarded_exit_traps "$listed_text_root" D9 2>/dev/null | paste -sd '/' -)"
+fi
+report "NG   D9 $listed_text_root の下の *.sh を一覧にできない" "$listed_text_answer" \
+  "D9 find が一覧を出してから 0 以外で終わると、一覧に出た *.sh を照らさず、「見つからない」とも言わず、根を付けた、一覧にできない行だけを出す"
 
 exit "$cases_failed"

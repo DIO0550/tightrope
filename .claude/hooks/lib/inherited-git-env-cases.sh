@@ -39,6 +39,8 @@
 #   `shell_scripts_of` に差し替えて呼ぶ(差し替えないと、一覧を作る側が先に落ちて、照らすループまで届かない)
 # - D4: 読む行の無い判定表・照らす `awk` が落ちて読めない判定表・読む行のある判定表を並べた根と、`*.sh` の無い根で
 #   `report_scripts_not_sourcing_fixtures_first` を呼んだ報告を、行を `/` でつないで全文で照らす
+# - D5: D2 と同じ `find` の下で `report_scripts_not_sourcing_fixtures_first` を呼んだ報告を、一覧にできない行だけを出すかを、行を `/` で
+#   つないで全文で照らす
 # - R1: 本物の根で `report_scripts_not_sourcing_fixtures_first` を呼ぶ(判定表・テストのスクリプトごとに 1 行)
 #
 # 字句で照らす規則は 1 つで、`cases-fixtures.sh` を行頭の `source` / `.` で読む行(パスは二重引用符で囲み、後ろは何も無いか
@@ -292,6 +294,15 @@ text_expected="$(printf '%s\n' \
   'NG   D4 b-cases.sh を読めない' 'ok   D4 c-cases.sh は、cases-fixtures.sh を mktemp より前に読む' \
   "NG   D4 $work/empty の下に判定表・テストのスクリプトが見つからない" | paste -sd '/' -)"
 report "$text_expected" "$text_answer" "D4 読む行の無い・読めない・読む行のあるスクリプトと、スクリプトの無い根の報告を、字のまま出す"
+
+listed_root="$work/listed"
+listed_answer='スクリプトか、一覧を出してから落ちる find を置けなかった'
+if place_scripts_from_line_names git_env_fixture_line_of "a-cases.sh=fixtures b-cases.sh=report-only" "$listed_root" &&
+  find_prefix="$(listed_then_failing_find_path_prefix_of "$work")"; then
+  listed_answer="$(PATH="$find_prefix$PATH" && report_scripts_not_sourcing_fixtures_first "$listed_root" D5 2>/dev/null | paste -sd '/' -)"
+fi
+report "NG   D5 $listed_root の下の判定表・テストのスクリプトを一覧にできない" "$listed_answer" \
+  "D5 一覧を出してから find が落ちれば、「見つからない」とは言わず、根を付けた、一覧にできない行だけを出す"
 
 report_scripts_not_sourcing_fixtures_first "$repo_root" R1
 
