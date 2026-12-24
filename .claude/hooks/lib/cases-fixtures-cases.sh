@@ -56,8 +56,9 @@
 # - S0〜S6: 通常のファイル `real.sh`・通常のファイルを指すリンク `link.sh`・ディレクトリを指すリンク `dirlink.sh`・壊れたリンク
 #   `broken.sh`・ディレクトリ `dir.sh/`・通常のファイル `note.txt` を置いた元を写す。0 で終わり、`real.sh` と、リンク先の中身の
 #   `link.sh` だけが通常のファイルとして写る
-# - S7: 通常のファイルの `.sh` を 3 つ置いた元を、起動ごとに記録のファイルへ 1 行足してから本物の `cp` に渡す偽の `cp` を PATH の
-#   先頭に置いて写すと、0 で終わり、3 つとも写り、`cp` の起動は 1 回
+# - S7: 通常のファイルの `.sh` を 3 つ置いた元を、起動ごとに記録のファイルへ 1 行足してから本物の `cp`(置いた時点の PATH で
+#   見つかるもの。同じ名前の関数・組み込みは見ない)に渡す偽の `cp` を PATH の先頭に置いて写すと、0 で終わり、3 つとも写り、
+#   `cp` の起動は 1 回
 # - C1: 写し先に `a.sh/` ディレクトリを置いた元の `a.sh` を写すと、写せずに 1 を返す
 # - C2: 写せる `a.sh` と、写し先に同じ名前のディレクトリがあって写せない `b.sh` を置いた元を写すと、1 を返し、`a.sh` は写し先に残る
 # - N1・N2: 元が通常のファイル・無いパスなら、そのパスを標準エラーに出して 1 を返す
@@ -386,17 +387,16 @@ report 無い "$(entry_of "$work/kinds-copy/broken.sh")" "S4 壊れたリンク�
 report 無い "$(entry_of "$work/kinds-copy/dir.sh")" "S5 名前が .sh で終わるディレクトリは写らない"
 report 無い "$(entry_of "$work/kinds-copy/note.txt")" "S6 .sh 以外の通常のファイルは写らない"
 
-real_cp="$(command -v cp)" || exit 1
-place_program "$work/recording-cp-bin/cp" <<SH || exit 1
+recording_cp_prefix="$(intercepting_program_path_prefix_in "$work/recording-cp-bin" cp <<SH
 echo x >>$(printf '%q' "$work/recording-cp.log")
-exec $(printf '%q' "$real_cp") "\$@"
 SH
+)" || exit 1
 mkdir -p "$work/several" || exit 1
 printf 'one' >"$work/several/one.sh" || exit 1
 printf 'two' >"$work/several/two.sh" || exit 1
 printf 'three' >"$work/several/three.sh" || exit 1
 several_status=0
-PATH="$work/recording-cp-bin:$PATH" place_script_copies "$work/several" "$work/several-copy" || several_status=$?
+PATH="$recording_cp_prefix$PATH" place_script_copies "$work/several" "$work/several-copy" || several_status=$?
 several_cp_runs="$(($(wc -l <"$work/recording-cp.log")))"
 report '終了コード 0・写し 3 件・cp 1 回' \
   "終了コード $several_status・写し $(entry_count_at_depth_of "$work/several-copy" 1) 件・cp $several_cp_runs 回" \

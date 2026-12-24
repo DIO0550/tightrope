@@ -146,13 +146,13 @@ script_copy_with_allowed_rows_of() {
   echo "$copy"
 }
 
-# 本物の cargo の出力の `"kind":"build"` を `"kind":"future"` に置き換える偽の cargo を置き、PATH の先頭に足す値を出す。
-# 終了コードは本物の cargo のもの(pipefail)。
+# 本物の cargo(置いた時点の PATH で見つかるもの。同じ名前の関数・組み込みは見ない)の出力の `"kind":"build"` を `"kind":"future"` に
+# 置き換える偽の cargo を置き、PATH の先頭に足す値を出す。終了コードは本物の cargo のもの(pipefail)。
 #
 # $1 置き場のディレクトリ(その下の `future-kind-bin/` に置く)
 future_kind_cargo_path_prefix() {
   local dir="$1/future-kind-bin" real_cargo
-  real_cargo="$(command -v cargo)" || return 1
+  real_cargo="$(type -P cargo)" || return 1
   printf 'set -o pipefail\n%q "$@" | sed '\''s/"kind":"build"/"kind":"future"/g'\''\n' "$real_cargo" |
     place_program "$dir/cargo" || return 1
   printf '%s:' "$dir"

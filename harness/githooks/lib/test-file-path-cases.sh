@@ -21,7 +21,7 @@
 # - F8: find と awk がどちらも 0 以外で終われば、find の終了コードを返す(根の下の `*.rs` を NUL 区切りで出してから 7 で
 #   終わる偽の find を PATH の先頭に置き、awk を 3 で終わらせる)
 # - F9: xargs が `-r` を受け付けなくても、根の下の `*.rs` をすべて読む(引数に `-r` があれば 1 で終わり、無ければ本物の
-#   xargs(偽の xargs を置く前の PATH で探したもの)へ exec する偽の xargs を PATH の先頭に置く)
+#   xargs(置いた時点の PATH で見つかるもの。同じ名前の関数・組み込みは見ない)へ exec する偽の xargs を PATH の先頭に置く)
 
 set -uo pipefail
 
@@ -131,14 +131,16 @@ report '7' "$?" 'F8 find と awk がどちらも 0 以外で終われば、find 
 
 place_file "$work/f9/a.rs" || exit 1
 place_file "$work/f9/sub/b.rs" || exit 1
-real_xargs="$(command -v xargs)" || exit 1
-mkdir -p "$work/xargs-without-r" || exit 1
-printf '#!/bin/sh\nfor argument in "$@"; do\n  case "$argument" in\n    -r) exit 1 ;;\n  esac\ndone\nexec "$real_xargs" "$@"\n' \
-  >"$work/xargs-without-r/xargs" || exit 1
-chmod +x "$work/xargs-without-r/xargs" || exit 1
+xargs_without_r_prefix="$(intercepting_program_path_prefix_in "$work/xargs-without-r" xargs <<'SH'
+for argument in "$@"; do
+  case "$argument" in
+    -r) exit 1 ;;
+  esac
+done
+SH
+)" || exit 1
 report '0:2' "$(
-  export real_xargs
-  PATH="$work/xargs-without-r:$PATH"
+  PATH="$xargs_without_r_prefix$PATH"
   outcome_of awk_rs_files_under "$work/f9" "$test_file_path_awk"'FNR == 1 { files++ } END { print files + 0 }'
 )" 'F9 xargs が -r を受け付けなくても、根の下の *.rs をすべて読む'
 
