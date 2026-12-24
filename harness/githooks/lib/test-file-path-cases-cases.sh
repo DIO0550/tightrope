@@ -7,16 +7,17 @@
 # 使い方: bash harness/githooks/lib/test-file-path-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# R1〜R3 は写しを作らず、本物の `test-file-path-cases.sh` を、`command` で素通しする関数 `xargs` を export したサブシェルから、
-# 自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を `BASH_ENV` に渡して 1 回走らせる。
-# 同じ下で bash を起こし、関数 `xargs` が見えるかも見る。印は `BASH_ENV` を読まない `/bin/sh` の偽物を止めないので、下の CPU 時間の
-# 上限を掛ける。
+# R1〜R3 は写しを作らず、本物の `test-file-path-cases.sh` を、`command` で素通しする関数 `xargs` を受け継がせる環境の綴り
+# (`cases-fixtures.sh` の `passing_function_entry_of`)を `env` で足し、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の
+# `place_self_call_stopper`)を `run_with_self_call_stopper` で `BASH_ENV` に渡して 1 回走らせる。同じ下で bash を起こし、関数 `xargs` が
+# 見えるかも見る。印は `BASH_ENV` を読まない `/bin/sh` の偽物を止めないので、下の CPU 時間の上限を掛ける。
 #
 # D1・DS1 は、`harness/githooks/lib` と `.claude/hooks/lib` の `*.sh` を `cases-fixtures.sh` の `place_script_dir_copies` で
 # `$work/D1` の下へ写し、写しの `test-file-path-cases.sh` を、本物から F9 が置く偽の `xargs` の `-r` を拒む行を sed で消したものに
 # 置き換える。写しの `test-file-path-cases.sh` は、関数を export しないサブシェルで 1 回走らせる。
 #
-# R1〜R3 と D1 のサブシェルには CPU 時間の上限(`cpu_seconds` 秒)を掛け、標準エラーは捨てる。掛けられなければサブシェルは理由を
+# R1〜R3 と D1 は CPU 時間の上限(`cpu_seconds` 秒)を掛けたサブシェルで走らせ、その中で走らせたものの標準エラーは捨てる(R1・R3 で印を
+# 渡す `run_with_self_call_stopper` はそのサブシェルの外で走るので、それが標準エラーへ出すものは捨てない)。掛けられなければサブシェルは理由を
 # 標準エラーへ出し、何も走らせずに 3 で終わる。そのとき出力は空で、R1(`該当 0 行`)・R3(空)・D1(`終了コード 3・NG 0 行`)が
 # `NG` になって 1 で終わり、R2 は記録が空のまま `ok`、DS1 は `ok` と出る。
 #
@@ -65,20 +66,6 @@ run_under_cpu_limit() {
   )
 }
 
-# `command` で素通しする関数 `xargs` を export し、`$work/self-call-stopper` の印を `BASH_ENV` に渡したサブシェルで、渡したコマンドを
-# `run_under_cpu_limit` で走らせる。終了コードと、上限を掛けられないときの返し方は `run_under_cpu_limit` のとおり。
-#
-# $1   コマンド
-# $2.. コマンドに渡す引数
-run_under_exported_functions() {
-  (
-    xargs() { command xargs "$@"; }
-    export -f xargs
-    export BASH_ENV="$work/self-call-stopper"
-    run_under_cpu_limit "$@"
-  )
-}
-
 # 2 つのファイルの違いを `diff -U0` で読み、違いのまとまりごとに、その前に `xargs_without_r_prefix=` で始まる行があれば
 # `xargs_without_r_prefix=` だけ(行の残りは出さない)と、消えた行(先頭に `-`)・足された行(先頭に `+`)を、`,` でつないだ 1 行を
 # 出す。違いが無ければ `無し`、比べられなければ `比べられない`。
@@ -97,10 +84,12 @@ differing_lines_of() {
 }
 
 place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" || exit 1
-exported_output="$(run_under_exported_functions bash "$here/test-file-path-cases.sh")"
+exported_output="$(run_with_self_call_stopper "$work/self-call-stopper" \
+  run_under_cpu_limit env "$(passing_function_entry_of xargs)" bash "$here/test-file-path-cases.sh")"
 report 0:2 "$(reported_decision_of_case "$exported_output" "$f9_label")" "$r1_label"
 report 無し "$(self_called_programs_of "$work/self-called-programs")" "$r2_label"
-report xargs "$(run_under_exported_functions bash -c 'declare -F xargs')" "$r3_label"
+report xargs "$(run_with_self_call_stopper "$work/self-call-stopper" \
+  run_under_cpu_limit env "$(passing_function_entry_of xargs)" bash -c 'declare -F xargs')" "$r3_label"
 
 d1_cases_path="$work/D1/harness/githooks/lib/test-file-path-cases.sh"
 place_script_dir_copies "$repo_root" "$work/D1" harness/githooks/lib .claude/hooks/lib || exit 1

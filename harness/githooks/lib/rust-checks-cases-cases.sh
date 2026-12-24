@@ -179,8 +179,9 @@ place_special_cargo_path_wrapper() {
 # なら写しの `isolated-clippy.sh` を消し、`手元の cargo を特別な字のあるパスに置く` なら検査を変えずに
 # `place_special_cargo_path_wrapper` で判定表を包み、`cargo の関数を export して走らせる` なら検査も判定表も包まずに、
 # `<ツリー>/self-call-stopper` に `cases-fixtures.sh` の `place_self_call_stopper` で印を置き(記録は `<ツリー>/self-called-programs`)、
-# 写しの判定表のシェバンの次に、`command` で素通しする関数 `cargo` を定義して export する行と、印を `BASH_ENV` に export する行と、
-# 起こした bash が `declare -F cargo` で出したものを `<ツリー>/functions-seen-by-child` に書く行を
+# 写しの判定表のシェバンの次に、`command` で素通しする関数 `cargo` を定義して export する行と、印を `BASH_ENV` に export する行
+# (`cases-fixtures.sh` の `self_call_stopper_export_line_of`)と、起こした bash が `declare -F cargo` で出したものを
+# `<ツリー>/functions-seen-by-child` に書く行を
 # `cases-fixtures.sh` の `add_lines_after_shebang` で足す。`偽の旧い cargo を本物へ抜けさせる` なら検査も判定表も包まずに、
 # 写しの判定表を、元の判定表から `old_cargo_path_prefix` の定義の中の `    exit 101` の行を消したものにし、偽の cargo に
 # 旧い文言を出してから本物の cargo へ抜けさせる(その行が無ければ sed は何も消さずに 0 で終わり、写しの判定表は元と同じに
@@ -229,7 +230,7 @@ place_copy() {
     '手元の cargo を特別な字のあるパスに置く') place_special_cargo_path_wrapper "$tree" ;;
     'cargo の関数を export して走らせる')
       place_self_call_stopper "$tree/self-call-stopper" "$tree/self-called-programs" &&
-        printf '%s\n' 'cargo() { command cargo "$@"; }' 'export -f cargo' "export BASH_ENV=$(printf '%q' "$tree/self-call-stopper")" \
+        printf '%s\n' 'cargo() { command cargo "$@"; }' 'export -f cargo' "$(self_call_stopper_export_line_of "$tree/self-call-stopper")" \
           "bash -c 'declare -F cargo' >$(printf '%q' "$tree/functions-seen-by-child") 2>/dev/null" |
         add_lines_after_shebang "$tree/$rust_checks_cases_path"
       ;;
