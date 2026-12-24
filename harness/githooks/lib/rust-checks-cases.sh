@@ -20,9 +20,9 @@
 # (クレートを組まずに)走らせ、`exit=<終了コード> reason=<検査できない理由の行の全体に当たる行が標準エラーにあるか(`line_presence_of` の
 # yes / no / unverifiable)>` を照らす(標準出力と、標準エラーのほかの行は照らさない)。G5 は要約の最初の欄
 # (`pass / exit=<n>`)と、src/lib.rs が検査の前と同じ中身のまま残ったか(`kept / changed`)を照らす。
-# R8 は path 依存も Cargo.lock も持たないクレートで組む。R9 は手元の cargo の代わりに、
-# cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる(判定表は手元の toolchain でしか走らないので、旧版の文言は偽の
-# cargo でしか出せない)。R9b は R9 の標準エラーに、偽の cargo が出した文言があるかを照らす。
+# R8 は path 依存も Cargo.lock も持たないクレートで組む。R9 は R4〜R6 と同じ、lock の合ったクレートで組み、手元の
+# cargo の代わりに、cargo 1.85〜1.92 の文言で止まる偽の cargo で走らせる。R9b は R9 の標準エラーに、偽の cargo が出した
+# 文言があるかを照らす。
 # R10 は R1 と同じクレートの中に `harness/githooks/lib/` を組んで検査の写しを隣の `*.sh` ごと置き(検査から見て、クレートが
 # リポジトリの根になる)、その写しで走らせる。R11 は R10 と同じ組み方で、`cargo locate-project` だけが落ちる偽の cargo で走らせる。
 # R11b は、R11 の検査が起動した偽の cargo が `locate-project` で落ちたかを、偽の cargo の終了コードで照らす。
@@ -269,7 +269,7 @@ report pass:kept:-:- "$(outcome_of "$r7" fmt)" \
   "R7 lock に無い依存があっても、fmt は lock を書き換えず通る"
 report exit=101:kept:locked:hint "$(outcome_of "$(crate_without_lock_of r8)" clippy)" \
   "R8 lock が無ければ、clippy は lock を作らず --locked で止まり、resolve.sh を案内して落ちる"
-r9="$(crate_with_unlocked_dep_of r9)"
+r9="$(crate_with_locked_dep_of r9)"
 r9_path_prefix="$(old_cargo_path_prefix "$work/r9")"
 report exit=101:kept:locked:hint "$(PATH="$r9_path_prefix$PATH" outcome_of "$r9" clippy)" \
   "R9 cargo 1.85〜1.92 の文言で --locked に止められても、resolve.sh を案内して落ちる"
