@@ -216,6 +216,7 @@ curl jq|bash .github/scripts/lock-publish-age-cases-cases.sh
 cargo jq|bash .claude/hooks/post-edit-rust-test.sh
 cargo jq|bash harness/githooks/lib/crate-deps.sh
 cargo jq|bash harness/githooks/lib/crate-deps-cases.sh
+cargo jq|bash harness/githooks/lib/crate-deps-cases-cases.sh
 cargo jq|bash harness/githooks/lib/lints-inheritance.sh
 cargo jq|bash harness/githooks/lib/lints-inheritance-cases.sh
 cargo jq|bash harness/githooks/lib/root-spellings-cases.sh
