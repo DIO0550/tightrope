@@ -21,6 +21,7 @@
 # 渡したプログラムを渡した引数で走らせるプログラムを置く `place_program_running` と、
 # 表に行の名前で書いた置くものをスクリプトとして置く `place_scripts_from_line_names` と、ディレクトリの中身を並べて出す
 # `tree_snapshot_of` と、一覧を並べ替えて出す偽の `find` を置く `sorted_find_path_prefix_of` と、
+# 本物の `find` で一覧を出してから 2 で終わる偽の `find` を置く `listed_then_failing_find_path_prefix_of` と、
 # 決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、何もしない関数のそれを出す
 # `silent_function_entry_of` と、素通しする関数 `command` のそれを出す
 # `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
@@ -298,6 +299,13 @@
 #   その行を受け取った引数で先に走らせてから、空文字列を含む引数と標準入力を `tool` に渡して 5 で終わる(U6。`program_answer_of` で照らす)。
 #   置くディレクトリのパスが通常のファイルなら(U7)、標準入力を読めなければ `pipefail` に依らず(U8。`pipefail` を下ろしたシェルから、
 #   ディレクトリを標準入力にして呼ぶ)、標準出力へ何も出さずに 1 を返す
+# - U9・U10: 同じ名前の関数を export したサブシェルで偽物を置き、置いた偽物をパスで呼ぶ(`program_answer_of` で照らす)。
+#   `intercepting_program_path_prefix_in` に U1〜U5 と同じ `tool` を PATH の先頭に置いて渡し、2 回目の起動で印を見て 3 で終わる行を
+#   渡して置いた偽物は、置いたディレクトリと `tool` のディレクトリを PATH の先頭に置いて呼んでも、自分ではなく `tool` に渡して 5 で
+#   終わる(U9。サブシェルの頭で印を外す)。`listed_then_failing_find_path_prefix_of` で置いた `find` は、`bash` と `cat` のリンク
+#   だけを並べたディレクトリ(`place_program_links`)を PATH にして、ファイル `a` だけを置いた木で `-type f` を渡すと、関数ではなく本物の
+#   `find` で木の下の `a` のパスを出してから 2 で終わる(U10)
+# - U11: `intercepting_program_path_prefix_in` に、ファイルの無い組み込み `shopt` を渡すと、何も置かず何も出さずに 1 を返す
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -2217,6 +2225,32 @@ report '終了コード 1・' "終了コード $?・$blocked_prefix" \
 unreadable_lines_prefix="$(set +o pipefail; PATH="$faked/real:$PATH" intercepting_program_path_prefix_in "$faked/unreadable-lines" tool <"$work" 2>/dev/null)"
 report '終了コード 1・' "終了コード $?・$unreadable_lines_prefix" \
   "U8 intercepting_program_path_prefix_in は、標準入力を読めなければ、pipefail に依らず、標準出力へ何も出さずに 1 を返す"
+
+
+# 同じ名前の関数を export した環境で偽物を置く
+
+report '終了コード 5・標準出力 1|a|入力|・標準エラー ' "$(
+  unset INTERCEPTED_DEPTH
+  tool() { echo 関数の tool; }
+  export -f tool
+  PATH="$faked/real:$PATH" intercepting_program_path_prefix_in "$faked/exported" tool <<'SH' >/dev/null || exit 1
+[ -z "${INTERCEPTED_DEPTH-}" ] || { echo 偽物が自分を呼んだ; exit 3; }
+export INTERCEPTED_DEPTH=1
+SH
+  PATH="$faked/exported:$faked/real:$PATH" program_answer_of "$faked/exported/tool" a <<<入力
+)" "U9 intercepting_program_path_prefix_in で置いた偽物は、同じ名前の関数を export した環境でも、自分ではなく置いた時点の PATH の本物に渡す"
+mkdir -p "$faked/listed-tree" || exit 1
+: >"$faked/listed-tree/a" || exit 1
+place_program_links "$faked/only-bash" bash cat || exit 1
+report "終了コード 2・標準出力 $faked/listed-tree/a|・標準エラー " "$(
+  find() { echo 関数の find; }
+  export -f find
+  listed_then_failing_find_path_prefix_of "$faked/listed" >/dev/null || exit 1
+  PATH="$faked/only-bash" program_answer_of "$faked/listed/listed-then-failing-find-bin/find" "$faked/listed-tree" -type f
+)" "U10 listed_then_failing_find_path_prefix_of で置いた find は、find という関数を export した環境でも、関数ではなく本物の find で一覧を出してから 2 で終わる"
+builtin_output="$(intercepting_program_path_prefix_in "$faked/builtin" shopt <<<: 2>&1)"
+report '終了コード 1・・無い' "終了コード $?・$builtin_output・$(entry_of "$faked/builtin")" \
+  "U11 intercepting_program_path_prefix_in は、渡した名前がファイルの無い組み込みだけなら、何も置かず何も出さずに 1 を返す"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す
