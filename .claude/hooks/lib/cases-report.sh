@@ -351,15 +351,20 @@ report_no_picked_lines_per_file() {
 }
 
 # コメント行と空行を除いた、ファイルの最後の行を出す。1 行で書いた文を想定していて、複数行に
-# わたる文では、その最後の行が返る。
+# わたる文では、その最後の行が返る。除いて残る行が無ければ空の行を出す。ファイルを読めない（`grep` が 2 以上で終わる）ときは、
+# `grep` が行を出していても、何も出さずに 2 を返す。
 #
 # $1 ファイルのパス
 last_statement() {
-  grep -vE '^[[:space:]]*(#|$)' "$1" | tail -n 1
+  local statements status
+  statements="$(grep -vE '^[[:space:]]*(#|$)' "$1")"
+  status=$?
+  [ "$status" -ge 2 ] && return 2
+  printf '%s\n' "${statements##*$'\n'}"
 }
 
 # 判定表の最後の文が `exit "$cases_failed"` と完全に一致するかを 1 行で出す。違えば `cases_failed` を
-# 立てる。
+# 立てる。最後の文を読めなければ（`last_statement` が 0 以外を返せば）、読めない旨の NG の行を出して `cases_failed` を立てる。
 #
 # スクリプトの終了コードは最後の文の終了コードなので、この文が無い・後ろに文がある・`exit 0` なら、
 # NG を出しても 0 で終わりうる。pre-push(`harness/githooks/lib/check-tally.sh` の `run_check`)は行頭が NG の行を
@@ -373,7 +378,11 @@ last_statement() {
 # $2 報告に出す名前
 report_exits_with_cases_failed() {
   local table="$1" label="$2" last
-  last="$(last_statement "$table")"
+  if ! last="$(last_statement "$table")"; then
+    printf 'NG   %s の最後の文を読めない\n' "$label"
+    cases_failed=1
+    return 0
+  fi
   if [ "$last" = 'exit "$cases_failed"' ]; then
     printf 'ok   %s の最後の文が exit "$cases_failed" になっている\n' "$label"
     return 0

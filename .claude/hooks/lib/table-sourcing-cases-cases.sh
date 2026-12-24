@@ -4,7 +4,7 @@
 # `chained-conditions-cases.sh` が出す ok の行がパイプの容量を超えても、`table-sourcing-cases.sh` が本物のルートで集めた
 # 判定表の照合(C2)と、`chained-conditions-cases.sh` の走らせ方の判定(A1・A5)を取り違えないか、崩した写しで C2・A1 が ok に
 # ならず、崩した形のとおりの判定で落ちるかを確かめる。判定表の一覧を出す `find`・守られている行を除く `grep` が落ちたときに、写しの
-# 照合の表(B1・B2)が ok と照らさないかも確かめる。
+# 照合の表(B1・B2)が ok と照らさないかも確かめる。`target/` の下まで歩くと落ちる `find` でも、写しが判定表を一覧にできるかも確かめる。
 #
 # 使い方: bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -33,11 +33,14 @@
 # `一覧を出せなかった`)になること。期待を書いていない番号の行は、照らした判定によらず `NG` にする。写しの組み方が表に無い行は、
 # `該当 0 行` と照らされて `NG` になる。
 #
-# 表の後の 2 件(F2・G1)は、F1 の写しを、写しに置いた偽の find の代わりに別の偽物の置き場を PATH の先頭に足して走らせ直し、
-# `reported_decision_of_case` で読んだ、対象のケースの照らした判定が `NG` になるかを見る。F2 の偽物は、どの引数でも本物の一覧を
-# 出してから 2 で終わる find(`cases-fixtures.sh` の `listed_then_failing_find_path_prefix_of`)で、対象は写しの B1。G1 の偽物は、
+# 表の後の 3 件(F2・G1・T1)は、F1 の写しを、写しに置いた偽の find の代わりに別の偽物の置き場を PATH の先頭に足して走らせ直し、
+# `reported_decision_of_case` で読んだ、対象のケースの照らした判定が、F2・G1 は `NG`、T1 は `範囲にある` になるかを見る。
+# F2 の偽物は、どの引数でも本物の一覧を出してから 2 で終わる find(`cases-fixtures.sh` の
+# `listed_then_failing_find_path_prefix_of`)で、対象は写しの B1。G1 の偽物は、
 # 1 つ目の引数が `-vE` のときだけ何も出さずに 2 で終わり、それ以外は本物に渡す grep(`cases-fixtures.sh` の
-# `intercepting_program_path_prefix_in`)で、対象は写しの B2。
+# `intercepting_program_path_prefix_in`)で、対象は写しの B2。T1 は、写しの根に `.github/scripts/check-pr-closing-issue-cases.sh` の
+# スタブとディレクトリ `target/cases.x/` を置いてから走らせる。偽物は、渡された式の後ろに、`target/cases.x/` に着いたら 0 以外で終わる
+# 式を足して本物に渡す find(同じ `intercepting_program_path_prefix_in`)で、対象は写しの C2。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -95,7 +98,7 @@ run_copy() {
 # $1 集める根
 table_list_against_pipe_capacity_of() {
   local bytes
-  if ! bytes="$(find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*-cases.sh' -print | sort | wc -c)"; then
+  if ! bytes="$(find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort | wc -c)"; then
     echo 一覧を出せなかった
     return 0
   fi
@@ -176,5 +179,15 @@ if failing_grep_prefix="$(intercepting_program_path_prefix_in "$work/failing-gre
   failing_grep_decision="$(reported_decision_of_case "$failing_grep_output" 'B2 共有の lib を読む行が「または exit」で終わらなければ NG')"
 fi
 report NG "$failing_grep_decision" "G1 守られている行を除く grep が 2 で終われば、写しの B2 は、守られていない行のある判定表を ok とせず、行の位置の無い NG と照らされる"
+
+target_dir_decision="相手の判定表・target の下のディレクトリ・落ちる find のどれかを置けなかった"
+if place_file_under "$work/failing-find" .github/scripts/check-pr-closing-issue-cases.sh <<<'#!/usr/bin/env bash' &&
+  mkdir -p "$work/failing-find/target/cases.x" &&
+  target_dir_find_prefix="$(printf 'set -- "$@" -o -samefile %q -exec false {} +\n' "$work/failing-find/target/cases.x" |
+    intercepting_program_path_prefix_in "$work/target-find-bin" find)"; then
+  target_dir_output="$(run_copy "$work/failing-find" "$target_dir_find_prefix")"
+  target_dir_decision="$(reported_decision_of_case "$target_dir_output" 'C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている')"
+fi
+report 範囲にある "$target_dir_decision" "T1 target の下まで歩くと 0 以外で終わる find でも、写しの C2 は、判定表を一覧にして 範囲にある と照らされる"
 
 exit "$cases_failed"
