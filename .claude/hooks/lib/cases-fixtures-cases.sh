@@ -121,6 +121,8 @@
 # - H19・H20: `case_scripts_of` は、`*-cases.sh`・`*-test.sh` だけを昇順に並べ(H19)、一覧を出してから落ちる `find` の下では 0 以外を返す(H20)
 # - H21〜H23: `shell_script_range_answer_of` は、渡したパスがすべて一覧にあれば `範囲にある`(H21)、在るパスに無いパスを混ぜる・在るパスの途中
 #   までを渡す・在るパスに正規表現で当たる綴りを渡すなら `範囲に無い`(H22)、一覧を出してから落ちる `find` の下では `一覧を出せなかった`(H23)
+# - H24〜H26: `shell_scripts_of` は、根の名前が `target`(H24)・`node_modules`(H25)・`.git`(H26)でも、`a.sh`・`.x/e.sh`・
+#   `target/b.sh`・`node_modules/c.sh`・`.git/d.sh` を置いた根の下から `.x/e.sh`・`a.sh` だけを並べて 0 で終わる(`named_root_listing_of`)
 # - A7・A8: `report_placed_script_cases` に、`a.sh` の `echo 2` の行を拾う照合(`report_two_lines`)と `numbered_line_of` を渡す。行ごとに別の根へ
 #   置き、判定を期待と照らした行だけを出す。照合には表に書いたままのケース名を渡し、報告には `@<英字>@` を戻して出す。ケース名の
 #   無い行は飛ばし、知らない行の名前は `表に知らない綴りがある` と照らし、期待と判定がどちらも `NG` でも行番号が違えば食い違いと読む。
@@ -825,6 +827,31 @@ report '範囲に無い 範囲に無い 範囲に無い' \
   "H22 shell_script_range_answer_of は、在るパスに無いパスを混ぜても、在るパスの途中まででも、正規表現で当たるだけの綴りでも、範囲に無いと答える"
 report 一覧を出せなかった "$(PATH="$ranged_find_prefix$PATH" shell_script_range_answer_of "$ranged" b-test.sh)" \
   "H23 shell_script_range_answer_of は、find が一覧を出してから落ちれば、渡したパスが一覧に出ていても、一覧を出せなかったと答える"
+
+# 根に `a.sh`・`.x/e.sh`・`target/b.sh`・`node_modules/c.sh`・`.git/d.sh` を置いて `shell_scripts_of` を呼び、`<終了コード>・<並べた
+# パスの根を `<根>` に直して `|` でつないだもの>` を出す。置けなければ `置けなかった` を出す。
+#
+# $1 根(無ければ作る)
+named_root_listing_of() {
+  local root="$1" entry listed status
+  for entry in a.sh .x/e.sh target/b.sh node_modules/c.sh .git/d.sh; do
+    place_program "$root/$entry" <<<'exit 0' || {
+      echo 置けなかった
+      return 0
+    }
+  done
+  listed="$(shell_scripts_of "$root")"
+  status=$?
+  listed="${listed//$'\n'/|}"
+  echo "$status・${listed//"$root"/<根>}"
+}
+
+report '0・<根>/.x/e.sh|<根>/a.sh' "$(named_root_listing_of "$work/named-root/target")" \
+  "H24 shell_scripts_of は、根の名前が target でも、根の下の .sh を根の直下の隠しディレクトリの下も含めて並べ、根の下の target・node_modules・.git の下は並べない"
+report '0・<根>/.x/e.sh|<根>/a.sh' "$(named_root_listing_of "$work/named-root/node_modules")" \
+  "H25 shell_scripts_of は、根の名前が node_modules でも、根の下の .sh を根の直下の隠しディレクトリの下も含めて並べ、根の下の target・node_modules・.git の下は並べない"
+report '0・<根>/.x/e.sh|<根>/a.sh' "$(named_root_listing_of "$work/named-root/.git")" \
+  "H26 shell_scripts_of は、根の名前が .git でも、根の下の .sh を根の直下の隠しディレクトリの下も含めて並べ、根の下の target・node_modules・.git の下は並べない"
 
 
 # 表に行の名前で書いた置くものを、スクリプトとして置く

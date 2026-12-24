@@ -5,6 +5,7 @@
 # 判定表の照合(C2)と、`chained-conditions-cases.sh` の走らせ方の判定(A1・A5)を取り違えないか、崩した写しで C2・A1 が ok に
 # ならず、崩した形のとおりの判定で落ちるかを確かめる。判定表の一覧を出す `find`・守られている行を除く `grep` が落ちたときに、写しの
 # 照合の表(B1・B2)が ok と照らさないかも確かめる。`target/` の下まで歩くと落ちる `find` でも、写しが判定表を一覧にできるかも確かめる。
+# 写しの根の名前が `target`・`node_modules`・`.git` でも、写しが根の下の判定表を一覧にできるかも確かめる。
 #
 # 使い方: bash .claude/hooks/lib/table-sourcing-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -19,9 +20,11 @@
 # 1 で終わる。`一覧を出す find が相手を出してから 2 で終わる` なら偽物も判定表もスタブも置かず、写しの根を引数に取るときだけ
 # `.github/scripts/check-pr-closing-issue-cases.sh` の絶対パスを 1 行出してから 2 で終わり、それ以外は本物の find に渡す偽の
 # find(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を写しの下に置いて、PATH の先頭にその置き場を足して走らせる。
+# `相手だけを置く` なら `.github/scripts/check-pr-closing-issue-cases.sh` のスタブだけを置く。
 #
-# 表の前の 1 件(P1)は、写しを走らせる前提として、`大きな一覧・大きな ok の出力で 0 で終わる` の写しの根から写しの
-# `tables_of` と同じ条件で集めた判定表の一覧が、パイプの容量(`cases-fixtures.sh` の `pipe_capacity_bytes`)を超えるかを見る。
+# 表の前の 2 件(P1・P2)は、写しを走らせる前提として、写しの `tables_of` と同じ条件で集めた判定表の一覧が、パイプの容量
+# (`cases-fixtures.sh` の `pipe_capacity_bytes`)を超えるかを見る。P1 は `大きな一覧・大きな ok の出力で 0 で終わる` の写しの根から、
+# P2 は名前が `target` のディレクトリに `place_tables_past_pipe_capacity` の判定表だけを置いた根から集める。
 #
 # 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `table-sourcing-cases.sh` の出力から
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ、対象のケースの判定。写しのほかのケースと写しの終了コードは見ない
@@ -41,6 +44,11 @@
 # `intercepting_program_path_prefix_in`)で、対象は写しの B2。T1 は、写しの根に `.github/scripts/check-pr-closing-issue-cases.sh` の
 # スタブとディレクトリ `target/cases.x/` を置いてから走らせる。偽物は、渡された式の後ろに、`target/cases.x/` に着いたら 0 以外で終わる
 # 式を足して本物に渡す find(同じ `intercepting_program_path_prefix_in`)で、対象は写しの C2。
+#
+# 最後の 3 件(R1〜R3。`ケース名|根の名前` の表で回す)は、名前が `target`・`node_modules`・`.git` のディレクトリを写しの根にして
+# `相手だけを置く` で写し、写しの根の下に根と同じ名前のディレクトリと、その下の判定表 `x-cases.sh` を置いて走らせる。
+# `reported_decision_of_case` で写しの出力から読んだ、C2 の照らした判定と、`x-cases.sh` を照らした行の答え(行が無ければ
+# `該当 0 行`)を、`・` でつないで `範囲にある・該当 0 行` になるかを見る。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -57,7 +65,7 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`大きな一覧・大きな ok の出力で 0 で終わる` / `大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる` /
-#    `一覧を出す find が相手を出してから 2 で終わる`。それ以外なら 1 を返す)
+#    `一覧を出す find が相手を出してから 2 で終わる` / `相手だけを置く`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" root file
   mkdir -p "$tree/.claude/hooks/lib" || return 1
@@ -79,6 +87,9 @@ place_copy() {
       failing_program_path_prefix_in "$tree/failing-find-bin" "$root/.github/scripts/check-pr-closing-issue-cases.sh" \
         find "$root"
       ;;
+    相手だけを置く)
+      printf '#!/usr/bin/env bash\n' | place_file_under "$tree" .github/scripts/check-pr-closing-issue-cases.sh
+      ;;
     *) return 1 ;;
   esac
 }
@@ -98,7 +109,7 @@ run_copy() {
 # $1 集める根
 table_list_against_pipe_capacity_of() {
   local bytes
-  if ! bytes="$(find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort | wc -c)"; then
+  if ! bytes="$(find "$1" -mindepth 1 \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort | wc -c)"; then
     echo 一覧を出せなかった
     return 0
   fi
@@ -112,6 +123,12 @@ if place_copy "$work/ok-0" '大きな一覧・大きな ok の出力で 0 で終
   large_ok_output="$(run_copy "$work/ok-0")"
 fi
 report 容量を超える "$large_list_decision" "P1 写しの tables_of と同じ条件で置いた木から集めた判定表の一覧は、パイプの容量を超える"
+named_large_list_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$work/named-large/target"; then
+  named_large_list_decision="$(table_list_against_pipe_capacity_of "$work/named-large/target")"
+fi
+report 容量を超える "$named_large_list_decision" \
+  "P2 根の名前が target でも、写しの tables_of と同じ条件で置いた木から集めた判定表の一覧は、パイプの容量を超える"
 no_partner_output=""
 if place_copy "$work/no-partner-1" '大きな一覧で相手を置かない・大きな ok の出力で 1 で終わる' >/dev/null; then
   no_partner_output="$(run_copy "$work/no-partner-1")"
@@ -189,5 +206,23 @@ if place_file_under "$work/failing-find" .github/scripts/check-pr-closing-issue-
   target_dir_decision="$(reported_decision_of_case "$target_dir_output" 'C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている')"
 fi
 report 範囲にある "$target_dir_decision" "T1 target の下まで歩くと 0 以外で終わる find でも、写しの C2 は、判定表を一覧にして 範囲にある と照らされる"
+
+cases_before=$cases_reported
+while IFS='|' read -r label root_name; do
+  named_root="$work/named-root/$root_name"
+  decision="写しか根と同じ名前のディレクトリの判定表を置けなかった"
+  if place_copy "$named_root" 相手だけを置く >/dev/null &&
+    place_file_under "$named_root" "$root_name/x-cases.sh" <<<'#!/usr/bin/env bash'; then
+    output="$(run_copy "$named_root")"
+    decision="$(reported_decision_of_case "$output" 'C2 本物のルートで集めた判定表に .github/scripts/check-pr-closing-issue-cases.sh が入っている')"
+    decision+="・$(reported_decision_of_case "$output" "$root_name/x-cases.sh は共有の lib を読み込めなければ 0 以外で終える")"
+  fi
+  report '範囲にある・該当 0 行' "$decision" "$label"
+done <<'NAMED_ROOT_CASES'
+R1 写しの根の名前が target でも、写しの C2 は 範囲にある と照らされ、写しの根の下の target/ の判定表は照らされない|target
+R2 写しの根の名前が node_modules でも、写しの C2 は 範囲にある と照らされ、写しの根の下の node_modules/ の判定表は照らされない|node_modules
+R3 写しの根の名前が .git でも、写しの C2 は 範囲にある と照らされ、写しの根の下の .git/ の判定表は照らされない|.git
+NAMED_ROOT_CASES
+report_cases_ran NAMED_ROOT_CASES "$cases_before"
 
 exit "$cases_failed"
