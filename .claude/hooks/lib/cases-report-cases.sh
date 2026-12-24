@@ -516,13 +516,15 @@ NG|回す前の件数が数値でない（空）なら NG になり cases_failed
 RAN_CASES
 report_cases_ran RAN_CASES "$cases_before"
 
-# `cases-report.sh` を source している `*.sh` を、`<root>` の下から 1 行 1 本で出す。`node_modules/`・
-# `.git/`・`target/` の下は見ない。1 本も無ければ何も出さずに 1 を返す。一覧にできなければ、途中まで出していても 2 以上を返す。
+# `cases-report.sh` を source している `*.sh` を、`<root>` の下から 1 行 1 本で出す。`<root>` の下の `node_modules/`・
+# `.git/`・`target/` の下は見ない(`<root>` の名前は問わない)。1 本も無ければ何も出さずに 1 を返す。一覧にできなければ、途中まで
+# 出していても 2 以上を返す。`<root>` が空なら、一覧にできないとして何も探さずに 2 を返す。
 #
 # $1 探すルート
 tables_sourcing_cases_report() {
+  [ -n "$1" ] || return 2
   grep -rlE --include='*.sh' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=target \
-    '^[[:space:]]*(source|\.)[[:space:]].*cases-report\.sh' "$1" | sort
+    '^[[:space:]]*(source|\.)[[:space:]].*cases-report\.sh' "$1/" | sort
 }
 
 # `<root>` の下で `cases-report.sh` を source している判定表ごとに、最後の文が `exit "$cases_failed"` かを
@@ -693,7 +695,7 @@ if place_file_under "$work/comment-only" a-cases.sh <<<'# コメントだけ'; t
 fi
 report 'NG   a-cases.sh の最後の文が exit "$cases_failed" ではない（最後の文: 空）' "$comment_only_answer" "コメントだけの判定表は、最後の文を読めないとは言わず、最後の文が空の行だけを出す"
 
-repo_root="$(cd "$lib_dir/../../.." && pwd)"
+repo_root="$(cd "$lib_dir/../../.." && pwd)" || exit 1
 report_tables_exit_with_cases_failed "$repo_root"
 
 # `repo_root` がずれると集める範囲が縮み、相手役の判定表が照合から外れても緑のまま残る。2 本が互いに

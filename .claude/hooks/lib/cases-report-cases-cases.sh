@@ -5,7 +5,8 @@
 # `harness/githooks/lib/check-tally-cases.sh` が入っているかの照合を取り違えないか、崩した写しでその照合が ok にならず、崩した形の
 # とおりの判定で落ちるかを確かめる。判定表の一覧を出す `grep`・判定表の最後の文を読む `grep` が行を出してから落ちたときに、写しの
 # 最後の文の照合が ok と照らさないかも確かめる。`target/` の下の判定表を読むと落ちる `grep` でも、写しが判定表を一覧にできるかも
-# 確かめる。
+# 確かめる。写しの根の名前が `target`・`node_modules`・`.git` でも、写しが根の下の判定表を一覧にできるかも確かめる。
+# `tables_sourcing_cases_report` が、空の根では grep を起こさずに失敗するかも確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -16,13 +17,14 @@
 # 判定表(並べた一覧がパイプの容量を何倍も超える)を置く。`大きな一覧で相手役を置く` なら
 # `harness/githooks/lib/check-tally-cases.sh` に、`cases-fixtures.sh` の `cases_report_table_body_of` を中身にしたスタブを置く。
 # `大きな一覧で相手役を置かない` ならスタブを置かない。`一覧を出す grep が相手役を出してから 2 で終わる` なら判定表もスタブも
-# 置かず、写しの根を引数に取るときだけ `harness/githooks/lib/check-tally-cases.sh` の絶対パスを 1 行出してから 2 で終わり、
-# それ以外は本物の grep に渡す偽の grep(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を写しの下に置いて、PATH の
-# 先頭にその置き場を足して走らせる。
+# 置かず、引数に `-rlE` を含むとき(判定表の一覧を出す grep)だけ `harness/githooks/lib/check-tally-cases.sh` の絶対パスを 1 行出して
+# から 2 で終わり、それ以外は本物の grep に渡す偽の grep(`cases-fixtures.sh` の `failing_program_path_prefix_in`)を写しの下に
+# 置いて、PATH の先頭にその置き場を足して走らせる。`相手役だけを置く` なら `harness/githooks/lib/check-tally-cases.sh` の
+# スタブだけを置く。
 #
-# 表の前の 1 件(P1)は、写しを走らせる前提として、`大きな一覧で相手役を置く` の写しの根から写しの
-# `tables_sourcing_cases_report` と同じ条件で集めた判定表の一覧が、パイプの容量(`cases-fixtures.sh` の
-# `pipe_capacity_bytes`)を超えるかを見る。
+# 表の前の 2 件(P1・P2)は、写しを走らせる前提として、写しの `tables_sourcing_cases_report` と同じ条件で集めた判定表の一覧が、
+# パイプの容量(`cases-fixtures.sh` の `pipe_capacity_bytes`)を超えるかを見る。P1 は `大きな一覧で相手役を置く` の写しの根から、
+# P2 は名前が `target` のディレクトリに `place_tables_past_pipe_capacity` の判定表だけを置いた根から集める。
 #
 # 表(`期待|ケース名|写しの組み方|対象のケース名`)の判定は、写しの `cases-report-cases.sh` の出力から
 # `cases-fixtures.sh` の `verdict_of_case` で読んだ、対象のケースの判定。写しのほかのケースと写しの終了コードは見ない。
@@ -41,6 +43,17 @@
 # `harness/githooks/lib/check-tally-cases.sh` と `target/cases.x/a-cases.sh` に、`cases_report_table_body_of` を中身にしたスタブを
 # 置いてから走らせる。偽物は、1 つ目の引数が `-rlE` で、本物の出す一覧に写しの根の `target/` の下のパスがあるときだけ、何も出さずに
 # 2 で終わる。対象は写しの相手役の照合。
+#
+# 最後の 3 件(R1〜R3。`ケース名|根の名前` の表で回す)は、名前が `target`・`node_modules`・`.git` のディレクトリを写しの根にして
+# `相手役だけを置く` で写し、写しの根の下に、根と同じ名前のディレクトリの下の `x-cases.sh` と、根の直下の隠しディレクトリの下の
+# `.h/y-cases.sh` の 2 本の判定表(中身はどちらも `cases_report_table_body_of`)を置いて走らせる。`reported_decision_of_case` で
+# 写しの出力から読んだ、相手役の照合の照らした判定と、`x-cases.sh`・`.h/y-cases.sh` の最後の文を照らした行の答え(行が無ければ
+# `該当 0 行`)を、`・` でつないで `範囲にある・該当 0 行・ok` になるかを見る。
+#
+# 最後の 1 件(E1)は写しを走らせず、`cases-report-cases.sh` から `tables_sourcing_cases_report` の定義(`tables_sourcing_cases_report() {`
+# の行から、次の `}` だけの行まで)を読んでサブシェルで定義し、受け取った引数を一時ディレクトリのファイルに書いて何も出さずに 0 で
+# 終わる偽の grep(`intercepting_program_path_prefix_in` で置く)の置き場を PATH の先頭に足して、空の根で呼ぶ。終了コードと、偽の
+# grep が引数を書いたかを `・` でつないで、`終了コード 2・grep を起こさなかった` になるかを見る。
 set -uo pipefail
 
 lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
@@ -57,7 +70,7 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 #
 # $1 写す先のツリー
 # $2 写しの組み方(`大きな一覧で相手役を置く` / `大きな一覧で相手役を置かない` /
-#    `一覧を出す grep が相手役を出してから 2 で終わる`。それ以外なら 1 を返す)
+#    `一覧を出す grep が相手役を出してから 2 で終わる` / `相手役だけを置く`。それ以外なら 1 を返す)
 place_copy() {
   local tree="$1" kind="$2" root file
   mkdir -p "$tree/.claude/hooks/lib" || return 1
@@ -72,8 +85,9 @@ place_copy() {
       ;;
     大きな一覧で相手役を置かない) place_tables_past_pipe_capacity "$tree" ;;
     '一覧を出す grep が相手役を出してから 2 で終わる')
-      failing_program_path_prefix_in "$tree/failing-grep-bin" "$root/harness/githooks/lib/check-tally-cases.sh" grep "$root"
+      failing_program_path_prefix_in "$tree/failing-grep-bin" "$root/harness/githooks/lib/check-tally-cases.sh" grep -rlE
       ;;
+    相手役だけを置く) cases_report_table_body_of | place_file_under "$tree" harness/githooks/lib/check-tally-cases.sh ;;
     *) return 1 ;;
   esac
 }
@@ -94,7 +108,7 @@ run_copy() {
 table_list_against_pipe_capacity_of() {
   local bytes
   if ! bytes="$(grep -rlE --include='*.sh' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=target \
-    '^[[:space:]]*(source|\.)[[:space:]].*cases-report\.sh' "$1" | sort | wc -c)"; then
+    '^[[:space:]]*(source|\.)[[:space:]].*cases-report\.sh' "$1/" | sort | wc -c)"; then
     echo 一覧を出せなかった
     return 0
   fi
@@ -108,6 +122,12 @@ if place_copy "$work/with-partner" 大きな一覧で相手役を置く >/dev/nu
   with_partner_output="$(run_copy "$work/with-partner")"
 fi
 report 容量を超える "$large_list_decision" "P1 写しの tables_sourcing_cases_report と同じ条件で置いた木から集めた判定表の一覧は、パイプの容量を超える"
+named_large_list_decision="判定表を置けなかった"
+if place_tables_past_pipe_capacity "$work/named-large/target"; then
+  named_large_list_decision="$(table_list_against_pipe_capacity_of "$work/named-large/target")"
+fi
+report 容量を超える "$named_large_list_decision" \
+  "P2 根の名前が target でも、写しの tables_sourcing_cases_report と同じ条件で置いた木から集めた判定表の一覧は、パイプの容量を超える"
 no_partner_output=""
 if place_copy "$work/no-partner" 大きな一覧で相手役を置かない >/dev/null; then
   no_partner_output="$(run_copy "$work/no-partner")"
@@ -195,5 +215,45 @@ if real_grep="$(type -P grep)" &&
   target_dir_decision="$(reported_decision_of_case "$target_dir_output" '本物のルートで集めた判定表に harness/githooks/lib/check-tally-cases.sh が入っている')"
 fi
 report 範囲にある "$target_dir_decision" "T1 target の下を読むと 2 で終わる grep でも、写しの相手役の照合は、判定表を一覧にして 範囲にある と照らされる"
+
+cases_before=$cases_reported
+while IFS='|' read -r label root_name; do
+  named_root="$work/named-root/$root_name"
+  decision="写しか根の下の判定表を置けなかった"
+  if place_copy "$named_root" 相手役だけを置く >/dev/null &&
+    cases_report_table_body_of | place_file_under "$named_root" "$root_name/x-cases.sh" &&
+    cases_report_table_body_of | place_file_under "$named_root" .h/y-cases.sh; then
+    output="$(run_copy "$named_root")"
+    decision="$(reported_decision_of_case "$output" '本物のルートで集めた判定表に harness/githooks/lib/check-tally-cases.sh が入っている')"
+    decision+="・$(reported_decision_of_case "$output" "$root_name/x-cases.sh の最後の文が exit \"\$cases_failed\" になっている")"
+    decision+="・$(reported_decision_of_case "$output" '.h/y-cases.sh の最後の文が exit "$cases_failed" になっている')"
+  fi
+  report '範囲にある・該当 0 行・ok' "$decision" "$label"
+done <<'NAMED_ROOT_CASES'
+R1 写しの根の名前が target でも、写しの相手役の照合は 範囲にある と照らされ、写しの根の下の target/ の判定表は照らされず、根の直下の隠しディレクトリの判定表は照らされる|target
+R2 写しの根の名前が node_modules でも、写しの相手役の照合は 範囲にある と照らされ、写しの根の下の node_modules/ の判定表は照らされず、根の直下の隠しディレクトリの判定表は照らされる|node_modules
+R3 写しの根の名前が .git でも、写しの相手役の照合は 範囲にある と照らされ、写しの根の下の .git/ の判定表は照らされず、根の直下の隠しディレクトリの判定表は照らされる|.git
+NAMED_ROOT_CASES
+report_cases_ran NAMED_ROOT_CASES "$cases_before"
+
+empty_root_decision="関数か偽の grep を置けなかった"
+empty_root_grep_record="$work/empty-root-grep-arguments"
+if listing_function="$(awk '$0 == "tables_sourcing_cases_report() {" { inside = 1 } inside { print } inside && $0 == "}" { exit }' \
+  "$lib_dir/cases-report-cases.sh")" &&
+  [ -n "$listing_function" ] &&
+  recording_grep_prefix="$(printf 'printf "%%s\\n" "$@" >>%q\nexit 0\n' "$empty_root_grep_record" |
+    intercepting_program_path_prefix_in "$work/recording-grep-bin" grep)"; then
+  empty_root_decision="$(
+    eval "$listing_function"
+    PATH="$recording_grep_prefix$PATH" tables_sourcing_cases_report "" >/dev/null 2>&1
+    printf '終了コード %s' "$?"
+  )"
+  if [ -e "$empty_root_grep_record" ]; then
+    empty_root_decision+="・grep を起こした"
+  else
+    empty_root_decision+="・grep を起こさなかった"
+  fi
+fi
+report '終了コード 2・grep を起こさなかった' "$empty_root_decision" "E1 根が空なら、tables_sourcing_cases_report は grep を起こさずに 2 を返す"
 
 exit "$cases_failed"
