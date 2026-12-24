@@ -52,11 +52,12 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
-# `<root>` の下の判定表(`*-cases.sh`)を、1 行 1 本で並べて出す。`node_modules/`・`.git/`・`target/` の下は見ない。
+# `<root>` の下の判定表(`*-cases.sh`)を、1 行 1 本で並べて出す。`<root>` の下の `node_modules/`・`.git/`・`target/` の下は見ない
+# (`<root>` の名前は問わない)。
 #
 # $1 探すルート
 tables_of() {
-  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort
+  find "$1" -mindepth 1 \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort
 }
 
 # 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`source` / `.` から `;`・`&`・`|`・`#` の文字を
