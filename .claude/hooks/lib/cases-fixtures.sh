@@ -51,7 +51,8 @@
 # 一時ディレクトリの直下を消すときに SIGINT を送る偽の `rm` の下でスクリプトを走らせ、終了コードと一時ディレクトリに残ったものの数を出すものと、
 # その前に置き場を用意するものと、その後に答えを組み立てるもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
-# SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの。
+# SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの、
+# 同じスクリプトが続けて自分を起こし続けると止める印(`BASH_ENV` に渡すファイル)を置くものと、その印が記録した名前を並べて出すもの。
 #
 # 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
 # 続けて `require_usable_tmpdir` を呼び、受け継いだ `TMPDIR` が一時ファイルの置き場に使えることを確かめる。
@@ -1814,4 +1815,37 @@ remove_ignoring_interrupts() {
 # 起こす子の bash が `trap -p INT` で `trap -- '' SIGINT` を出すかで見るので、呼ぶ側が自分で SIGINT を無視にした後に呼んでも 0 を返す。
 is_started_ignoring_interrupts() {
   [ "$(bash -c 'trap -p INT')" = "trap -- '' SIGINT" ]
+}
+
+# 同じスクリプトが続けて自分を起こし続けると止める印を、`BASH_ENV` に渡すファイルとして置く(置き場のディレクトリが無ければ作る)。
+# 印は 4 行で、読んだ bash で、`BASH_ENV` を readonly にし、
+# `SELF_CALL_PROGRAM` が `$0` と同じなら `SELF_CALL_DEPTH` に 1 を足し、違えば 0 にし、`SELF_CALL_PROGRAM` に `$0` を入れて 2 つを
+# export し、`SELF_CALL_DEPTH` が 25 以上なら記録に `${0##*/}` を 1 行足して 97 で終わる。読んだスクリプトが `BASH_ENV` を unset
+# しても、印は子へ渡る。同じ `$0` のスクリプトが 25 段続けて自分を起こすと、25 段目に起こされたものが 97 で終わる。間に別の `$0` の
+# bash を挟めば 0 から数え直す。置くパスの名前は `.sh` で終えない。置けなければ 1 を返す。
+#
+# $1 置くパス
+# $2 記録のファイル
+place_self_call_stopper() {
+  mkdir -p "$(dirname -- "$1")" || return 1
+  cat >"$1" <<SH
+readonly BASH_ENV
+if [ "\${SELF_CALL_PROGRAM-}" = "\$0" ]; then SELF_CALL_DEPTH=\$((SELF_CALL_DEPTH + 1)); else SELF_CALL_DEPTH=0; fi
+export SELF_CALL_PROGRAM="\$0" SELF_CALL_DEPTH
+[ "\$SELF_CALL_DEPTH" -lt 25 ] || { printf '%s\n' "\${0##*/}" >>$(printf '%q' "$2"); exit 97; }
+SH
+}
+
+# `place_self_call_stopper` の記録に足された名前を、重複を除いて並べ替え(`sorted_unique_lines_of`)、空白でつないで 1 行で出す。
+# 記録が無い・空なら `無し` を出す。
+#
+# $1 記録のファイル
+self_called_programs_of() {
+  local names=""
+  [ ! -s "$1" ] || names="$(sorted_unique_lines_of "$(<"$1")")"
+  if [ -z "$names" ]; then
+    echo 無し
+    return 0
+  fi
+  echo "${names//$'\n'/ }"
 }

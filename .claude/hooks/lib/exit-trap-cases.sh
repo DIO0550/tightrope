@@ -294,11 +294,11 @@ done
 SH
 }
 
-# SIGINT を待つ偽物(`place_interrupt_waiting_program`)と、置いた時点の PATH で見つかる本物の `sleep` で 0.3 秒待ち、自分を起こした
-# プロセスへ SIGINT を送り、置き場に `interrupted` の印を置いてから 0 で終わる偽の `sleep` を置き、偽の `sleep` を PATH の先頭に足して
-# 偽物を直に走らせ、`終了コード=<n> SIGINT の後も走った=<置き場に after の印があれば はい、無ければ いいえ>` を出す。SIGINT を
-# 送るのは偽の `sleep` だけで、この関数は送らない。偽物か偽の `sleep` を置けなければそのことを、置いた時点の PATH に `sleep` が
-# 無ければ `本物の sleep が無い` を、走らせずに出す。
+# SIGINT を待つ偽物(`place_interrupt_waiting_program`)と、置いた時点の PATH で見つかる本物の `sleep`(同じ名前の関数・組み込みは
+# 見ない)で 0.3 秒待ち、自分を起こしたプロセスへ SIGINT を送り、置き場に `interrupted` の印を置いてから 0 で終わる偽の `sleep` を置き、
+# 偽の `sleep` を PATH の先頭に足して偽物を直に走らせ、`終了コード=<n> SIGINT の後も走った=<置き場に after の印があれば はい、
+# 無ければ いいえ>` を出す。SIGINT を送るのは偽の `sleep` だけで、この関数は送らない。偽物か偽の `sleep` を置けなければそのことを、
+# 置いた時点の PATH に `sleep` が無ければ `本物の sleep が無い` を、走らせずに出す。
 #
 # $1 置き場(無ければ作る)
 sleep_overlapping_interrupt_answer_of() {
@@ -307,7 +307,7 @@ sleep_overlapping_interrupt_answer_of() {
     echo "SIGINT を待つ偽物を置けなかった"
     return 0
   }
-  real_sleep="$(command -v sleep)" || {
+  real_sleep="$(type -P sleep)" || {
     echo "本物の sleep が無い"
     return 0
   }
@@ -382,9 +382,9 @@ first_interrupt_answer_with_waiting_program_of() {
   PATH="$place/bin:$PATH" first_interrupt_answer_of "$script" "$place/interrupted" "$@"
 }
 
-# `git worktree remove` の 1 回目だけを 1 で終わらせ、ほかは置いた時点の PATH で見つかる本物の `git` へ受け取った引数のまま渡す
-# 偽の `git` を、`<置き場>/worktree-remove-failing-git-bin/` に置き、PATH の先頭に足す値を出す。2 回目からの
-# `git worktree remove` は、`割り込む` を渡せば置き場に `worktree-remove-interrupted` の印を置き、置けたら
+# `git worktree remove` の 1 回目だけを 1 で終わらせ、ほかは置いた時点の PATH で見つかる本物の `git`(同じ名前の関数・組み込みは
+# 見ない)へ受け取った引数のまま渡す偽の `git` を、`<置き場>/worktree-remove-failing-git-bin/` に置き、PATH の先頭に足す値を出す。
+# 2 回目からの `git worktree remove` は、`割り込む` を渡せば置き場に `worktree-remove-interrupted` の印を置き、置けたら
 # `kill -INT "$PPID" "$$"` で自分を起こしたプロセスと自分へ SIGINT を送ってから本物へ渡す。1 回目かは置き場の
 # `worktree-removed-once` の印で見る。置いた時点の PATH に `git` が無い・置けなければ 1 を返す。
 #
@@ -392,7 +392,7 @@ first_interrupt_answer_with_waiting_program_of() {
 # $2 2 回目からの `git worktree remove` で SIGINT を送るなら `割り込む`、送らないなら `割り込まない`
 worktree_remove_failing_git_path_prefix_of() {
   local directory="$1/worktree-remove-failing-git-bin" real_git interrupt=:
-  real_git="$(command -v git)" || return 1
+  real_git="$(type -P git)" || return 1
   [ "$2" = 割り込む ] && interrupt=": >$(printf '%q' "$1/worktree-remove-interrupted") && kill -INT \"\$PPID\" \"\$\$\""
   place_program "$directory/git" <<SH || return 1
 case "\${1-} \${2-}" in

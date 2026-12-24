@@ -41,7 +41,9 @@
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
 # `intercepting_program_path_prefix_in` と、書けるファイルの大きさを限ってコマンドを走らせる `run_with_file_size_limit` と、
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
-# EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` の
+# EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` と、
+# 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper` と、その印が記録した名前を並べて出す
+# `self_called_programs_of` の
 # 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
@@ -306,6 +308,14 @@
 #   だけを並べたディレクトリ(`place_program_links`)を PATH にして、ファイル `a` だけを置いた木で `-type f` を渡すと、関数ではなく本物の
 #   `find` で木の下の `a` のパスを出してから 2 で終わる(U10)
 # - U11: `intercepting_program_path_prefix_in` に、ファイルの無い組み込み `shopt` を渡すと、何も置かず何も出さずに 1 を返す
+# - U12〜U16: `place_self_call_stopper` で置いた印を `BASH_ENV` に渡してスクリプトを走らせ、終了コードと、記録を
+#   `self_called_programs_of` で読んだものを照らす(`self_call_answer_of`)。U12〜U15 のスクリプトは、自分の引数で数えた段が 50 に
+#   届けば 98 で終わる。自分を起こし続けるスクリプトは 97 で終わり、名前が記録に残る(U12)。24 段だけ自分を
+#   起こすなら止まらずに 0 で、25 段なら 97 で終わる(U13)。自分を起こす前に `BASH_ENV` を unset するスクリプトも 97 で終わる(U14)。
+#   2 つのスクリプトが互いを起こし合うだけなら止まらずに 98 で終わり(U15)、24 段自分を起こしてから、1 回だけ自分を起こす別の
+#   スクリプトを起こせば、そちらは 0 から数えて止まらずに 0 で終わる(U16)。止まらなかったときの記録は `無し`
+# - U17・U18: `self_called_programs_of` は、記録が無い・空なら `無し` を出し(U17)、記録の名前を重複を除いて並べ替え、空白で
+#   つないで出す(U18)
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -2251,6 +2261,72 @@ report "終了コード 2・標準出力 $faked/listed-tree/a|・標準エラー
 builtin_output="$(intercepting_program_path_prefix_in "$faked/builtin" shopt <<<: 2>&1)"
 report '終了コード 1・・無い' "終了コード $?・$builtin_output・$(entry_of "$faked/builtin")" \
   "U11 intercepting_program_path_prefix_in は、渡した名前がファイルの無い組み込みだけなら、何も置かず何も出さずに 1 を返す"
+
+
+# 自分を起こし続けるスクリプトを止める印を置く
+
+# `place_self_call_stopper` の印と記録を置き場に置き、印を `BASH_ENV` に渡してスクリプトを渡した引数で走らせ(標準入力は /dev/null、
+# 出力は捨てる)、`終了コード <n>・記録 <記録を self_called_programs_of で読んだもの>` を出す。印を置けなければ、走らせずに
+# `印を置けなかった` を出す。
+#
+# $1   置き場(無ければ作る)
+# $2   スクリプト
+# $3.. スクリプトに渡す引数
+self_call_answer_of() {
+  local place="$1" script="$2" status=0
+  shift 2
+  place_self_call_stopper "$place/stopper" "$place/record" || {
+    echo 印を置けなかった
+    return 0
+  }
+  BASH_ENV="$place/stopper" "$script" "$@" </dev/null >/dev/null 2>&1 || status=$?
+  echo "終了コード $status・記録 $(self_called_programs_of "$place/record")"
+}
+
+self_calls="$work/self-calls"
+place_program "$self_calls/bin/self-calling" <<'SH' || exit 1
+[ "$1" -lt 50 ] || exit 98
+[ "$1" -lt "$2" ] || exit 0
+exec "$0" "$(($1 + 1))" "$2"
+SH
+place_program "$self_calls/bin/unsetting" <<'SH' || exit 1
+unset BASH_ENV 2>/dev/null
+[ "$1" -lt 50 ] || exit 98
+exec "$0" "$(($1 + 1))"
+SH
+for partner in ping:pong pong:ping; do
+  place_program "$self_calls/bin/${partner%%:*}" <<SH || exit 1
+[ "\$1" -lt 50 ] || exit 98
+exec $(printf '%q' "$self_calls/bin/${partner#*:}") "\$((\$1 + 1))"
+SH
+done
+place_program "$self_calls/bin/switching" <<SH || exit 1
+[ "\$1" -lt 24 ] || exec $(printf '%q' "$self_calls/bin/other")
+exec "\$0" "\$((\$1 + 1))"
+SH
+place_program "$self_calls/bin/other" <<'SH' || exit 1
+[ "${1-0}" -lt 1 ] || exit 0
+exec "$0" 1
+SH
+
+report '終了コード 97・記録 self-calling' "$(self_call_answer_of "$self_calls/endless" "$self_calls/bin/self-calling" 0 1000)" \
+  "U12 place_self_call_stopper の印を BASH_ENV に渡すと、自分を起こし続けるスクリプトは 97 で終わり、名前が記録に残る"
+report '24 段 終了コード 0・記録 無し・25 段 終了コード 97・記録 self-calling' \
+  "24 段 $(self_call_answer_of "$self_calls/24" "$self_calls/bin/self-calling" 0 24)・25 段 $(self_call_answer_of "$self_calls/25" "$self_calls/bin/self-calling" 0 25)" \
+  "U13 place_self_call_stopper の印の下で、24 段だけ自分を起こすスクリプトは止まらずに 0 で、25 段自分を起こすスクリプトは 97 で終わる"
+report '終了コード 97・記録 unsetting' "$(self_call_answer_of "$self_calls/unsetting" "$self_calls/bin/unsetting" 0)" \
+  "U14 place_self_call_stopper の印の下で、自分を起こす前に BASH_ENV を unset するスクリプトも 97 で終わる"
+report '終了コード 98・記録 無し' "$(self_call_answer_of "$self_calls/ping-pong" "$self_calls/bin/ping" 0)" \
+  "U15 place_self_call_stopper の印の下で、互いを起こし合うだけの 2 つのスクリプトは止まらず、自分の数えた段で 98 で終わる"
+report '終了コード 0・記録 無し' "$(self_call_answer_of "$self_calls/switching" "$self_calls/bin/switching" 0)" \
+  "U16 place_self_call_stopper の印の下で、24 段自分を起こしてから、1 回だけ自分を起こす別のスクリプトを起こせば、そちらは 0 から数えて止まらずに 0 で終わる"
+: >"$self_calls/empty-record" || exit 1
+report '無い 無し・空 無し' \
+  "無い $(self_called_programs_of "$self_calls/no-record")・空 $(self_called_programs_of "$self_calls/empty-record")" \
+  "U17 self_called_programs_of は、記録が無い・空なら 無し を出す"
+printf '%s\n' sleep git sleep >"$self_calls/repeated-record" || exit 1
+report 'git sleep' "$(self_called_programs_of "$self_calls/repeated-record")" \
+  "U18 self_called_programs_of は、記録の名前を重複を除いて並べ替え、空白でつないで出す"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す
