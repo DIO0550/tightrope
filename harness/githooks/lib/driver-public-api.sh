@@ -68,8 +68,8 @@
 #     項目の並びが終わるときも出さない(`mod m {` の次の行に `//! d`、その次の行に `}` を置いたもの)
 #     項目の並び(下の「照らす範囲」の冒頭)の外と項目の見出しの中(属性・可視性・修飾子を飛ばした後ろの項目のキーワードより
 #     後ろ)の内側の属性・内側の doc コメントも、項目でない字句の <字句> を空にして出す。行は内側の属性なら `#` の行、内側の doc
-#     コメントならその始まりの行(同じ位置に 2 つ以上あれば最後のもの)で、同じ位置に両方あれば内側の doc コメントの行
-#     (下の決まりで内側の doc コメントが外側の doc コメントより前の並びに入るときは、両方の行)。
+#     コメントならその始まりの行(同じ位置に外側の doc コメントを挟まずに続くものが 2 つ以上あれば最後のもの)で、同じ位置に
+#     両方あれば内側の doc コメントの行(下の決まりで内側の doc コメントと内側の属性の間に外側の doc コメントを挟むときは、両方の行)。
 #     項目の並びの終わりの位置のもの(上の項目の並びの終わりの決まり)と、属性・可視性・修飾子を飛ばす前の位置から項目のキーワードの
 #     位置までのもの(`pub(…)` の括弧の中を含む。上の、項目ごとに最初のもの 1 つの行に出す 2 つの段落)は、ここでは出さない。項目の並びでもフィールドの並び(項目として
 #     読む struct / union / enum の本体の `{` と、項目として読む enum の本体の直下で直前が識別子かキーワードの `{`)でもない `{` の
@@ -80,9 +80,12 @@
 #     読まない)struct / union のフィールドの並びと enum のバリアントの並び・use の `{` の先頭(rustc が受け付けない形)にも当たる。
 #     `(`・`[` の中と、項目として読む struct / union / enum のフィールドの並びには区間を置かない。マクロの呼び出しの括弧(`rust-tokens.sh` の `opens_macro_call` に当たる
 #     もの)と、`macro_rules` `!` 名前の直後の括弧の中は読まない。間に外側の属性・外側の doc コメント・属性でない字句を挟まずに
-#     続く内側の属性・内側の doc コメントの並び 1 つにつき、最初のもの 1 つの行に出す(外側の属性か外側の doc コメントを挟めば 2 つの
-#     並び)。同じ位置の内側の doc コメントは、どれも同じ位置の外側の doc コメントより前なら前の並びに入り、どれかが
-#     外側の doc コメントより後ろなら、どれも同じ位置のどの外側の doc コメントよりも後ろと読む。
+#     続く内側の属性・内側の doc コメントの並び 1 つにつき 1 件だけ出す(外側の属性か外側の doc コメントを挟めば 2 つの並び)。
+#     行は並びの最初のものの、上の行の決まりの行(並びが内側の doc コメントで始まれば、同じ位置でそれに外側の doc コメントを
+#     挟まずに続く内側の doc コメントのうち最後のものの始まりの行)。同じ位置の doc コメントは読んだ順に並べ、その位置の内側の
+#     属性より前と読み、外側の doc コメントで並びを切る(`fn f() {` の次の行に `let _x = 1;`、その次の行に `//! i`、その次の行に `/// o`、その次の行に `//! j`、その次の行に
+#     `#![a]`、その次の行に `}` を置いたものは、`//! i` を前の並び、`//! j` と `#![a]` を後ろの並びと読み、`//! i` の行と
+#     `//! j` の行に出す)。
 #     たとえば、`pub struct S {` の次の行に `//! d`、その次の行に `a: u8,`、その次の行に `}` を置いたもの・`fn f() #![a] {}`・
 #     `fn f() {` の次の行に `let _x = 1;`、その次の行に `#![a]`、その次の行に `#![b]`、その次の行に `}` を置いたもの(`#![a]` の
 #     1 行)・`fn f() {` の次の行に `let _x = 1;`、その次の行に `//! d`、その次の行に `/// a`、その次の行に `#![a]`、その次の行に
@@ -271,6 +274,7 @@
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 # 外側の doc コメントは字句でなく、その位置と行を `rust-tokens.sh` の `outer_doc_line` で受け取る。内側の doc コメントも字句でなく、
 # その位置と行を `inner_doc_line` で、同じ位置の外側の doc コメントより後ろで読んだかを `inner_doc_after_outer` で受け取る。
+# 同じ位置の doc コメントの読んだ順の並び(内側か外側かと始まりの行)は `doc_count`・`doc_is_inner`・`doc_start_line` で受け取る。
 #
 # 落とす側へ倒した代償と、避け方
 # - impl の中の pub でない fn・引数のパターン(`(a, b): (T, U)` の `a`)・`pub use` の葉・境界の trait の名前(`T: Read`)・
@@ -506,7 +510,7 @@ done <<<"$exposable_spellings"
 # - `report_doc_at_list_end(k)`: 項目の並びを読み終えた位置 k が `item_list_end` のときだけ、
 #   `list_end_doc_line(k)` が 0 でなければ、その行に「項目でない字句 」を出す
 # - `is_item_list_head_at(k)`: 字句の列の k が項目の並びの先頭(ファイルの最初の字句か、`item_list` の印の次)か
-# - `inner_doc_out_of_place_line(k, leading)`: 字句の列の k の直前に内側の doc コメントがあり、それが項目の並びか `{` の先頭の
+# - `inner_doc_out_of_place_line(k, leading)`: 字句の列の k の直前に内側の doc コメントがあり、それが項目の並びの先頭の
 #   区間(冒頭の違反の行の決まり)より後ろなら、その行(`inner_doc_line`)。leading は、k の手前までが区間の中か。leading でも、同じ位置の
 #   外側の doc コメントより後ろ(`inner_doc_after_outer`)なら区間より後ろと読む。k に内側の doc コメントが無いか、区間の中なら 0
 # - `first_doc_line_between(a, k)`: 字句の列の a の次から k までの位置を順に見て、最初に `doc_line_at` が 0 でない位置の
@@ -555,13 +559,17 @@ done <<<"$exposable_spellings"
 # - `in_run_after_reporting(ln, in_run)`: ln(場違いな内側の属性・内側の doc コメントの行。無ければ 0)が 0 でなく、in_run(内側の
 #   属性・内側の doc コメントの並びの中か)が偽なら、その行に「項目でない字句 」を出す。出した後に並びの中か(in_run が真か、ln が
 #   0 でなければ 1)を返す
+# - `in_run_after_docs_at(k, leading, in_run)`: 字句の列の k の直前の doc コメント(`rust-tokens.sh` の `doc_count`・`doc_is_inner`・
+#   `doc_start_line`)を読んだ順に見て、外側の doc コメントで並びを切り(in_run を偽にし、それより後ろを `{` の先頭の区間より
+#   後ろと読む)、外側の doc コメントを挟まずに続く内側の doc コメントのまとまりごとに、最後のものの始まりの行を
+#   `in_run_after_reporting` へ渡す。leading(k の手前までが `{` の先頭の区間の中か)が真で、まだ外側の doc コメントを見て
+#   いなければ、まとまりは場違いでなく、行の代わりに 0 を渡す。見終えた後の in_run を返す。k に doc コメントが無ければ in_run を返す
 # - `report_inner_outside_item_lists()`: 字句の列を先頭から括弧の段を数えて読み、場違いな内側の doc コメント
-#   (`inner_doc_out_of_place_line`)と内側の属性(`inner_attribute_out_of_place_line`)の行に、内側の属性・内側の doc コメントの
-#   並び 1 つにつき最初のものだけ「項目でない字句 」を出す(`in_run_after_reporting`)。位置ごとに、外側の doc コメントで並びを
-#   切る(`inner_doc_after_outer` があるとき)→ 内側の doc コメントを見る → 外側の doc コメントで並びを切る(外側の doc コメント
-#   があり、`inner_doc_after_outer` が無いとき)→ 内側の属性を見る、の順に読む。`item_head_end` の範囲と、項目の並びの閉じ括弧の
-#   位置は見ない。属性は丸ごと飛ばし、`opens_macro_body` の括弧は中を飛ばす。`check_tokens` が `report_nested_impls` の後ろに
-#   呼ぶ
+#   (`in_run_after_docs_at`)と内側の属性(`inner_attribute_out_of_place_line`)の行に、内側の属性・内側の doc コメントの
+#   並び 1 つにつき 1 件だけ「項目でない字句 」を出す(`in_run_after_reporting`。行は冒頭の決まりのとおり)。位置ごとに、
+#   doc コメントを読んだ順に見る(`in_run_after_docs_at`)→ 内側の属性を見る、の順に読む。`item_head_end` の範囲と、項目の
+#   並びの閉じ括弧の位置は見ない。属性は丸ごと飛ばし、`opens_macro_body` の括弧は中を飛ばす。`check_tokens` が
+#   `report_nested_impls` の後ろに呼ぶ
 violations_awk='
 BEGIN {
   row_count = split(ENVIRON["DRIVER_PUBLIC_API_EXPOSABLE"], rows, "\n")
@@ -1124,7 +1132,16 @@ function in_run_after_reporting(ln, in_run,   reports_line, stays_in_run) {
   stays_in_run = in_run || ln != 0
   return stays_in_run
 }
-function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip_end, at_list, ends_list, checks_position, cuts_before_doc, cuts_after_doc, ends_run, pops_bracket) {
+function in_run_after_docs_at(k, leading, in_run,   j, ends_inner_docs) {
+  if (!(k in doc_count)) return in_run
+  for (j = 1; j <= doc_count[k]; j++) {
+    if (!doc_is_inner[k, j]) { leading = 0; in_run = 0; continue }
+    ends_inner_docs = j == doc_count[k] || !doc_is_inner[k, j + 1]
+    if (ends_inner_docs) in_run = in_run_after_reporting(leading ? 0 : doc_start_line[k, j], in_run)
+  }
+  return in_run
+}
+function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip_end, at_list, ends_list, checks_position, ends_run, pops_bracket) {
   sp = 0
   opener[0] = 0
   leading = 0
@@ -1134,12 +1151,8 @@ function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip
     if (k in item_head_end) skip_end = item_head_end[k]
     at_list = sp == 0 || (opener[sp] in item_list)
     ends_list = at_list && sp > 0 && is_closer(tok[k])
-    cuts_before_doc = (k in inner_doc_after_outer)
-    cuts_after_doc = (k in outer_doc_line) && !(k in inner_doc_after_outer)
     checks_position = k > skip_end && !ends_list
-    if (cuts_before_doc) in_run = 0
-    if (checks_position) in_run = in_run_after_reporting(inner_doc_out_of_place_line(k, leading), in_run)
-    if (cuts_after_doc) in_run = 0
+    if (checks_position) in_run = in_run_after_docs_at(k, leading, in_run)
     if (checks_position) in_run = in_run_after_reporting(inner_attribute_out_of_place_line(k, leading), in_run)
     ends_run = !opens_inner_attribute(k)
     if (ends_run) { leading = 0; in_run = 0 }
