@@ -3029,6 +3029,108 @@ run_case deny "$r1:1: self"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
   'D216 as の後ろで項目の並びが終わる self(pub use std::path::Path::{self as)で終わるファイルは、self を前の段の名前 Path に結んだ名前で照らさず、葉の self と 読めない形(閉じない括弧)を出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f() {
+pub trait I { use super::*; }
+pub struct P(pub std::fs::File);
+pub union N { pub a: std::fs::File }
+pub enum E { A(std::fs::File) }
+type T = std::fs::File;
+pub const C: std::fs::File = loop {};
+pub static S: std::fs::File = loop {};
+pub fn h() -> std::fs::File { loop {} }
+unsafe extern "C" { pub fn x() -> std::fs::File; }
+use super::*;
+mod tests {}
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:14: std::fs::File" \
+  'D217 pub な fn の本体の中の文の先頭に置いた、項目と同じ形の 11 行(pub fn f() {<改行>pub trait I { use super::*; }<改行>pub struct P(pub std::fs::File);<改行>pub union N { pub a: std::fs::File }<改行>pub enum E { A(std::fs::File) }<改行>type T = std::fs::File;<改行>pub const C: std::fs::File = loop {};<改行>pub static S: std::fs::File = loop {};<改行>pub fn h() -> std::fs::File { loop {} }<改行>unsafe extern "C" { pub fn x() -> std::fs::File; }<改行>use super::*;<改行>mod tests {}<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は、項目の並びでないので項目として読まず、11 行のどれも出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn f() {
+pub trait I { use super::*; }
+pub struct P(pub std::fs::File);
+pub union N { pub a: std::fs::File }
+pub enum E { A(std::fs::File) }
+type T = std::fs::File;
+pub const C: std::fs::File = loop {};
+pub static S: std::fs::File = loop {};
+pub fn h() -> std::fs::File { loop {} }
+unsafe extern "C" { pub fn x() -> std::fs::File; }
+use super::*;
+mod tests {}
+}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:14: std::fs::File" \
+  'D218 pub でない fn の本体の中の文の先頭に置いた、D217 と同じ 11 行(fn f() {<改行><11 行><改行>}<改行>pub fn g() -> std::fs::File { loop {} })は、項目の並びでないので項目として読まず、11 行のどれも出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub const A: String = { use super::*; pub struct P(pub std::fs::File); 1 };
+const B: String = { use super::*; pub struct P(pub std::fs::File); 1 };
+pub static C: String = { use super::*; pub struct P(pub std::fs::File); 1 };
+static D: String = { use super::*; pub struct P(pub std::fs::File); 1 };
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:5: std::fs::File" \
+  'D219 型を String と書いた pub / pub でない const・static の初期化式のブロックの文の先頭に置いた、glob の use と pub なフィールドに std::fs::File を持つ pub な tuple struct(pub const A: String = { use super::*; pub struct P(pub std::fs::File); 1 };<改行>const B: String = { … };<改行>pub static C: String = { … };<改行>static D: String = { … };<改行>pub fn g() -> std::fs::File { loop {} })は、照らす範囲(型)の外なので項目として読まず、* も std::fs::File も出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub enum E { A = { use super::*; pub struct P(pub std::fs::File); 1 } }
+enum F { A = { use super::*; pub struct P(pub std::fs::File); 1 } }
+pub struct S { a: [u8; { use super::*; pub struct P(pub std::fs::File); 1 }] }
+struct T { a: [u8; { use super::*; pub struct P(pub std::fs::File); 1 }] }
+#[cfg_attr(any(), a { use super::*; pub struct P(pub std::fs::File); })] pub fn h() {}
+struct U<T = [u8; { use super::*; pub struct P(pub std::fs::File); 1 }]>(T);
+struct Q([u8; { use super::*; pub struct P(pub std::fs::File); 1 }]);
+struct W where [u8; { use super::*; pub struct P(pub std::fs::File); 1 }]: Sized;
+struct W2(u8) where [u8; { use super::*; pub struct P(pub std::fs::File); 1 }]: Sized;
+fn f(_: [u8; { use super::*; pub struct P(pub std::fs::File); 1 }]) {}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:11: std::fs::File" \
+  'D220 照らす範囲の外の括弧の中のブロックの文の先頭に置いた、glob の use と pub なフィールドに std::fs::File を持つ pub な tuple struct(pub な enum と pub でない enum のバリアントの判別式、pub な struct の pub でないフィールドの型と pub でない struct のフィールドの型の配列の長さ、pub な fn の述語が偽の cfg_attr に入れた属性の波括弧、pub でない struct の型引数の既定値の配列の長さ、pub でない tuple struct のフィールドの型の配列の長さ、pub でない unit struct の where 節の配列の長さ、pub でない tuple struct のフィールドの閉じ括弧の後ろの where 節の配列の長さ、pub でない fn の引数の型の配列の長さ。pub enum E { A = { use super::*; pub struct P(pub std::fs::File); 1 } }<改行>enum F { A = { … } }<改行>pub struct S { a: [u8; { … }] }<改行>struct T { a: [u8; { … }] }<改行>#[cfg_attr(any(), a { use super::*; pub struct P(pub std::fs::File); })] pub fn h() {}<改行>struct U<T = [u8; { … }]>(T);<改行>struct Q([u8; { … }]);<改行>struct W where [u8; { … }]: Sized;<改行>struct W2(u8) where [u8; { … }]: Sized;<改行>fn f(_: [u8; { … }]) {}<改行>pub fn g() -> std::fs::File { loop {} })は、項目として読まず、* も std::fs::File も出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct S(pub [u8; { use super::*; 1 }]);
+pub struct T(pub [u8; { struct Q(std::fs::File); 1 }]);
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: super"$'\n'"$r1:1: u8"$'\n'"$r1:2: Q"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:2: u8"$'\n'"$r1:3: std::fs::File" \
+  'D221 照らす範囲(pub な tuple struct の pub なフィールドの型)の中の配列の長さのブロックの文の先頭に置いた、glob の use と pub でない tuple struct(pub struct S(pub [u8; { use super::*; 1 }]);<改行>pub struct T(pub [u8; { struct Q(std::fs::File); 1 }]);<改行>pub fn g() -> std::fs::File { loop {} })は、項目として読まず範囲の一部として読み、1 行目は u8 と super を、2 行目は u8 と Q と std::fs::File を出し(* は出さない)、最後の行の pub な fn の戻り値の std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+m! { use super::*; pub struct P(pub std::fs::File); }
+m!( use super::*; pub struct P(pub std::fs::File); );
+m![ use super::*; pub struct P(pub std::fs::File); ];
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: std::fs::File" \
+  'D222 項目の位置のマクロの波括弧・丸括弧・角括弧の中の先頭に置いた、glob の use と pub なフィールドに std::fs::File を持つ pub な tuple struct(m! { use super::*; pub struct P(pub std::fs::File); }<改行>m!( use super::*; pub struct P(pub std::fs::File); );<改行>m![ use super::*; pub struct P(pub std::fs::File); ];<改行>pub fn g() -> std::fs::File { loop {} })は、項目として読まず、それぞれの行に 読めない形(項目の位置のマクロ)だけを出して * も std::fs::File も出さず、最後の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f() -> m!( use super::*; pub struct P(pub std::fs::File); ) { loop {} }
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(型の位置のマクロ)"$'\n'"$r1:2: std::fs::File" \
+  'D223 pub な fn の戻り値の型の位置のマクロの丸括弧の中の先頭に置いた、glob の use と pub なフィールドに std::fs::File を持つ pub な tuple struct(pub fn f() -> m!( use super::*; pub struct P(pub std::fs::File); ) { loop {} }<改行>pub fn g() -> std::fs::File { loop {} })は、項目として読まず、読めない形(型の位置のマクロ)だけを出して * も std::fs::File も出さず、次の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
+
 # 読めない形
 
 place_tree || exit 1
@@ -5466,6 +5568,15 @@ printf 'pub struct S(\n' | place_file_under "$infrastructure/src/driver" r2.rs |
 PATH="$sorted_find_prefix$PATH" run_case deny "$r1:1: i8"$'\n'"$r1:1: u16"$'\n'"$r1:1: u32"$'\n'"$r1:1: u8"$'\n'"$r1:2: std::fs::File"$'\n'"$r2:1: 読めない形(閉じない括弧)" \
   'R421 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、前のファイルの丸括弧の対のうち、閉じが次のファイルの字句の数より後ろにあるものを次のファイルへ持ち越さず、r1 の閉じた pub な tuple struct(pub struct S(pub u8, pub u16, pub u32, pub i8);<改行>pub fn g() -> std::fs::File { loop {} })は pub なフィールドの u8・u16・u32・i8 と次の行の -> std::fs::File を出し、それより字句の少ない r2 の、開き括弧で終わる閉じない pub な tuple struct の 1 行(pub struct S( だけ)も、プロセスごとの CPU 時間 5 秒のうちに読み終えて、r2 の字句の列の外を項目として読まず、読めない形(閉じない括弧)を 1 行だけ出す' \
   run_with_root_within_cpu_seconds 5 "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+fn f() { impl X { async fn g() {} } }
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r1:2: std::fs::File" \
+  'R422 fn の本体の中の impl の本体に置いた async fn(fn f() { impl X { async fn g() {} } }<改行>pub fn g() -> std::fs::File { loop {} })は、読めない形(項目の並びの外の impl)だけを出して impl Future も X も出さず、次の行の pub な fn の戻り値の std::fs::File は出す' \
+  run_with_root "$tree"
 
 place_tree || exit 1
 place_case <<'RS' || exit 1
