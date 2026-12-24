@@ -52,11 +52,11 @@ source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1
 work="$(mktemp -d)" || exit 1
 trap 'remove_ignoring_interrupts "$work"' EXIT
 
-# `<root>` の下の判定表(`*-cases.sh`)を、1 行 1 本で並べて出す。`node_modules/` と `.git/` の下は見ない。
+# `<root>` の下の判定表(`*-cases.sh`)を、1 行 1 本で並べて出す。`node_modules/`・`.git/`・`target/` の下は見ない。
 #
 # $1 探すルート
 tables_of() {
-  find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*-cases.sh' -print | sort
+  find "$1" \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -name '*-cases.sh' -print | sort
 }
 
 # 判定表のうち、共有の lib(`cases-*.sh`)を `source` / `.` で読む行で、`source` / `.` から `;`・`&`・`|`・`#` の文字を
@@ -199,6 +199,7 @@ NG a-cases.sh:2|B22 共有の lib を読む行が「または exit 256」で終�
 NG a-cases.sh:3|B23 共有の lib を読む行が「または exit 255」で終われば報告しない|a-cases.sh=exit-255,bare
 NG d#&1/a-cases.sh:2|B24 ディレクトリ名に # と & を含む判定表の守られていない行を、元のパスと行番号で報告する|d#&1/a-cases.sh=bare
 表に知らない綴りがある|B25 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-cases.sh=unlisted-spelling,guarded b-cases.sh=guarded
+NG a-cases.sh:2|B26 target の下の判定表は見ない|a-cases.sh=bare target/cases.x/b-cases.sh=bare
 SOURCING_CASES
 report_cases_ran SOURCING_CASES "$cases_before"
 

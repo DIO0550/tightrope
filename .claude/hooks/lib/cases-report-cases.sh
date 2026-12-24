@@ -17,6 +17,9 @@
 # `cases-report.sh` を source するどの判定表も最後の文が `exit "$cases_failed"` かを確かめる。
 # 本物のルートで集めた判定表に、相手役の `harness/githooks/lib/check-tally-cases.sh` が入っているかも確かめる(判定表の
 # 一覧を出せなければ `一覧を出せなかった`)。
+# 判定表の一覧を出す `grep`・最後の文を読む `grep` が落ちたとき・判定表が 1 本も無いとき・判定表がコメントだけのときの報告は、行を
+# `/` でつないで全文で照らす。最後の文を読む `grep` が行を出してから落ちたときに、`last_statement` が何も出さずに 2 を返すかも、
+# 出した行と終了コードの行を `/` でつないで照らす。
 # 判定の取り出しの表は、表に書いた行を出して `cases_failed` へ表に書いた値を入れる偽の照合
 # （`fake_reporting`）を `reporting_verdict_of` に渡し、返る綴り（NG と、NG に続く `<パス>:<行番号>` /
 # ok / broken）を確かめる。`verdict_requiring_line_of` は表にせず、同じ偽の照合の出力を渡して、求める行があるときと
@@ -41,8 +44,8 @@
 # 実物の検出器を呼ぶ判定表は検出器が退行しない限りそこへ届かない。
 #
 # ケースとして呼ぶ関数のうち `cases_failed` を立てうるものは、`reporting_verdict_of` でサブシェルに閉じて呼び
-# （`走った` の行と `report_no_picked_lines_per_file` のケースだけは、サブシェルで呼んだ出力だけを見る。そのうち
-# `cases_reported` を見る 1 件は、出力の代わりに、同じサブシェルの中で取った前後の件数の差を見る）、
+# （`走った` の行と `report_no_picked_lines_per_file` のケースと、最後の文の照合の報告を全文で照らすケースだけは、
+# サブシェルで呼んだ出力だけを見る。そのうち `cases_reported` を見る 1 件は、出力の代わりに、同じサブシェルの中で取った前後の件数の差を見る）、
 # そこでの `cases_failed` と出力の行を組にして判定を決める。求める行が出力にあるかも見るケースだけは、`reporting_output_of` の出力を `verdict_requiring_line_of` に渡す。
 # そのうち、判定表の一覧がパイプの容量を超える根（`place_tables_past_pipe_capacity`）を
 # `report_tables_exit_with_cases_failed` に渡すケースは、here-string の一時ファイルを `reporting_output_of` の間だけ
@@ -82,9 +85,10 @@
 # 表の行にせず単独の `report` で置いたケースは、表の列では言えない呼び方をするもの（here-string の一時ファイルを
 # 書けなくして呼ぶ・呼ぶ前に `cases_failed` を立てる・無い関数を呼ぶ・パイプの容量を超える値を渡す・
 # `decide_row` が固定したのと違う見出しの正規表現を渡す・grep を差し替えて、決めた件数と終了コードを返させて呼ぶ・
+# 落ちる偽の grep を PATH の先頭に足して呼ぶ・報告を全文で照らす・
 # PATH から jq を外して呼ぶ・空白とタブだけの出力を渡す・pipefail を外して呼ぶ・NUL を含む出力を `bash` 以外の
 # コマンドで出す・ロケールを変えて呼ぶ）と、
-# 表を持たない `all_in_category` と `selected_line_count_of` と `verdict_requiring_line_of` と `report_no_picked_lines_per_file` の
+# 表を持たない `all_in_category` と `selected_line_count_of` と `last_statement` と `verdict_requiring_line_of` と `report_no_picked_lines_per_file` の
 # ケースと、最後に本物のルートで呼ぶ照合。
 set -uo pipefail
 
@@ -512,24 +516,31 @@ NG|回す前の件数が数値でない（空）なら NG になり cases_failed
 RAN_CASES
 report_cases_ran RAN_CASES "$cases_before"
 
-# `cases-report.sh` を source している `*.sh` を、`<root>` の下から 1 行 1 本で出す。`node_modules/` と
-# `.git/` の下は見ない。
+# `cases-report.sh` を source している `*.sh` を、`<root>` の下から 1 行 1 本で出す。`node_modules/`・
+# `.git/`・`target/` の下は見ない。1 本も無ければ何も出さずに 1 を返す。一覧にできなければ、途中まで出していても 2 以上を返す。
 #
 # $1 探すルート
 tables_sourcing_cases_report() {
-  grep -rlE --include='*.sh' --exclude-dir=node_modules --exclude-dir=.git \
+  grep -rlE --include='*.sh' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=target \
     '^[[:space:]]*(source|\.)[[:space:]].*cases-report\.sh' "$1" | sort
 }
 
 # `<root>` の下で `cases-report.sh` を source している判定表ごとに、最後の文が `exit "$cases_failed"` かを
 # 1 行で出す。1 本も見つからなければ、集め方が壊れているので NG にする。
+# 判定表を一覧にできないときは、一覧に出た判定表も照らさず、NG の行だけを出して `cases_failed` を立てる。
 # 判定表の一覧を 1 行も読めないときも、NG の行を出して `cases_failed` を立てる。
 #
 # $1 探すルート
 report_tables_exit_with_cases_failed() {
-  local root="$1" tables table
+  local root="$1" tables table status
   local scanned=0
   tables="$(tables_sourcing_cases_report "$root")"
+  status=$?
+  if [ "$status" -ge 2 ]; then
+    printf 'NG   %s の下の cases-report.sh を source する判定表を一覧にできない\n' "$root"
+    cases_failed=1
+    return 0
+  fi
   if [ -z "$tables" ]; then
     printf 'NG   %s の下に cases-report.sh を source する判定表が見つからない\n' "$root"
     cases_failed=1
@@ -609,6 +620,7 @@ NG|字下げした source で読む判定表が exit 0 なら NG|a-cases.sh=sour
 ok|コメントで cases-report.sh に触れるだけのファイルは見ない|a-cases.sh=source:exit b.sh=mention:no-exit
 ok|node_modules の下の判定表は見ない|a-cases.sh=source:exit node_modules/pkg/b-cases.sh=source:exit-0
 ok|.git の下の判定表は見ない|a-cases.sh=source:exit .git/hooks/b-cases.sh=source:exit-0
+ok|target の下の判定表は見ない|a-cases.sh=source:exit target/cases.x/b-cases.sh=source:exit-0
 NG|cases-report.sh を source する判定表が 1 本も無ければ NG|-
 NG|正しい判定表と exit 0 の判定表が並んでいれば NG|a-cases.sh=source:exit lib/b-cases.sh=source:exit-0
 NG|exit 0 の判定表が正しい判定表より先に並んでいても NG|a-cases.sh=source:exit-0 lib/b-cases.sh=source:exit
@@ -622,6 +634,64 @@ if place_tables_past_pipe_capacity "$past_root"; then
   past_decision="$(verdict_requiring_line_of "$past_output" 'の下の cases-report.sh を source する判定表の一覧を読めない')"
 fi
 report NG "$past_decision" "判定表の一覧を渡す here-string を読めず、1 本も照らせないと NG にする"
+
+# 1 つ目の引数が渡した綴りのときだけ、渡した行を走らせてから 137 で終わり、それ以外は本物に渡す偽の grep を置き、PATH の先頭に足す値を
+# 出す。置けなければ 1 を返す。
+#
+# $1 落ちる 1 つ目の引数の綴り
+# $2 落ちる前に走らせる行
+failing_grep_path_prefix_of() {
+  printf '[ "${1:-}" != %q ] || { %s; exit 137; }\n' "$1" "$2" | intercepting_program_path_prefix_in "$work/failing-grep-bin" grep
+}
+
+# `failing_grep_path_prefix_of` の偽の grep の下で `report_tables_exit_with_cases_failed` を呼んだ報告を、行を `/` でつないで
+# 出す。偽の grep を置けなければ `落ちる grep を置けなかった` を出す。
+#
+# $1 落ちる 1 つ目の引数の綴り
+# $2 落ちる前に走らせる行
+# $3 照らす根
+exit_report_under_failing_grep_of() {
+  local prefix
+  prefix="$(failing_grep_path_prefix_of "$1" "$2")" || {
+    echo "落ちる grep を置けなかった"
+    return 0
+  }
+  (PATH="$prefix$PATH" && report_tables_exit_with_cases_failed "$3" 2>/dev/null) | paste -sd '/' -
+}
+
+unreadable_root="$work/unreadable"
+listed_answer="判定表を置けなかった"
+silent_answer="判定表を置けなかった"
+unread_answer="判定表を置けなかった"
+statement_answer="判定表か、落ちる grep を置けなかった"
+if place_scripts_from_line_names placed_table_lines_of "a-cases.sh=source:exit b-cases.sh=source:exit-0" "$unreadable_root"; then
+  printing_line="$(printf '%q "$@"' "$(type -P grep)")"
+  listed_answer="$(exit_report_under_failing_grep_of -rlE "$printing_line" "$unreadable_root")"
+  silent_answer="$(exit_report_under_failing_grep_of -rlE : "$unreadable_root")"
+  unread_answer="$(exit_report_under_failing_grep_of -vE : "$unreadable_root")"
+  if statement_grep_prefix="$(failing_grep_path_prefix_of -vE "$printing_line")"; then
+    statement_answer="$( (PATH="$statement_grep_prefix$PATH" && last_statement "$unreadable_root/a-cases.sh"; echo "終了コード $?") | paste -sd '/' -)"
+  fi
+fi
+unlisted_expected="NG   $unreadable_root の下の cases-report.sh を source する判定表を一覧にできない"
+report "$unlisted_expected" "$listed_answer" "判定表の一覧を出してから grep が落ちれば、一覧に出た判定表を照らさず、根を付けた、一覧にできない行だけを出す"
+report "$unlisted_expected" "$silent_answer" "判定表の一覧を出す grep が何も出さずに落ちれば、判定表が「見つからない」とは言わず、根を付けた、一覧にできない行だけを出す"
+unread_expected="$(printf 'NG   %s の最後の文を読めない\n' a-cases.sh b-cases.sh | paste -sd '/' -)"
+report "$unread_expected" "$unread_answer" "最後の文を読む grep が何も出さずに落ちれば、exit \"\$cases_failed\" で終わる判定表も exit 0 で終わる判定表も、最後の文が空とは言わず、読めない行だけを出す"
+report '終了コード 2' "$statement_answer" "最後の文を読む grep が行を出してから落ちれば、last_statement は何も出さずに 2 を返す"
+
+no_table_root="$work/no-table"
+no_table_answer="根を置けなかった"
+if mkdir "$no_table_root"; then
+  no_table_answer="$(report_tables_exit_with_cases_failed "$no_table_root" 2>/dev/null | paste -sd '/' -)"
+fi
+report "NG   $no_table_root の下に cases-report.sh を source する判定表が見つからない" "$no_table_answer" "判定表が 1 本も無ければ、一覧にできないとは言わず、根を付けた、見つからない行だけを出す"
+
+comment_only_answer="判定表を置けなかった"
+if place_file_under "$work/comment-only" a-cases.sh <<<'# コメントだけ'; then
+  comment_only_answer="$(report_exits_with_cases_failed "$work/comment-only/a-cases.sh" a-cases.sh 2>/dev/null | paste -sd '/' -)"
+fi
+report 'NG   a-cases.sh の最後の文が exit "$cases_failed" ではない（最後の文: 空）' "$comment_only_answer" "コメントだけの判定表は、最後の文を読めないとは言わず、最後の文が空の行だけを出す"
 
 repo_root="$(cd "$lib_dir/../../.." && pwd)"
 report_tables_exit_with_cases_failed "$repo_root"
