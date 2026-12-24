@@ -6188,6 +6188,90 @@ run_case deny "$r1:1: std::fs::File"$'\n'"$r1:4: 読めない形(項目でない
   'R460 ファイルの最後の字句(fn の本体の閉じ括弧)の直前の内側の doc コメント(pub fn g() -> std::fs::File { loop {} }<改行>fn f() {<改行>let _x = 1;<改行>//! d<改行>})は 読めない形(項目でない字句 )を出し、前の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n//! i\n/// o\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:8: std::fs::File" \
+  'R461 fn の本体の文の後ろの内側の属性に続く内側の doc コメントが、同じ位置の外側の doc コメントより前にあるもの(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>//! i<改行>/// o<改行>let _y = 2;<改行>})は、内側の doc コメントを内側の属性と同じ並びと読み、内側の属性の行にだけ 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n//! i\n/// o\n#![allow(unused)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:8: std::fs::File" \
+  'R462 fn の本体の文の後ろの、外側の doc コメントを挟んだ内側の doc コメントと内側の属性(fn f() {<改行>let _x = 1;<改行>//! i<改行>/// o<改行>#![allow(unused)]<改行>let _y = 2;<改行>})は、外側の doc コメントで並びが切れるので、それぞれの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n//! i\n//! j\n/// o\n#![allow(dead_code)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:7: 読めない形(項目でない字句 )"$'\n'"$r1:10: std::fs::File" \
+  'R463 fn の本体の文の後ろの内側の属性に続く 2 つの内側の doc コメントの後ろの、外側の doc コメントを挟んだ内側の属性(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>//! i<改行>//! j<改行>/// o<改行>#![allow(dead_code)]<改行>let _y = 2;<改行>})は、2 つの内側の doc コメントを前の並びと読み、2 つの内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n//! i\n//! j\n/// o\n#![allow(unused)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: std::fs::File" \
+  'R464 fn の本体の文の後ろの 2 つの内側の doc コメントと、外側の doc コメントを挟んだ内側の属性(fn f() {<改行>let _x = 1;<改行>//! i<改行>//! j<改行>/// o<改行>#![allow(unused)]<改行>let _y = 2;<改行>})は、最後の内側の doc コメントの行と内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n/*!\ni\n*/\n/// o\n#![allow(dead_code)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:8: 読めない形(項目でない字句 )"$'\n'"$r1:11: std::fs::File" \
+  'R465 fn の本体の文の後ろの内側の属性に続く複数行の内側のブロックの doc コメントの後ろの、外側の doc コメントを挟んだ内側の属性(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>/*!<改行>i<改行>*/<改行>/// o<改行>#![allow(dead_code)]<改行>let _y = 2;<改行>})は、内側のブロックの doc コメントを前の並びと読み、2 つの内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n/*! i */ /** o */\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R466 fn の本体の文の後ろの内側の属性に続く、1 行に内側と外側の順に並べたブロックの doc コメント(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>/*! i */ /** o */<改行>let _y = 2;<改行>})は、内側のブロックの doc コメントを内側の属性と同じ並びと読み、内側の属性の行にだけ 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n//! i\n/// o\n/// p\n#![allow(dead_code)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:7: 読めない形(項目でない字句 )"$'\n'"$r1:10: std::fs::File" \
+  'R467 fn の本体の文の後ろの内側の属性に続く内側の doc コメントの後ろの、2 つの外側の doc コメントを挟んだ内側の属性(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>//! i<改行>/// o<改行>/// p<改行>#![allow(dead_code)]<改行>let _y = 2;<改行>})は、内側の doc コメントを前の並びと読み、2 つの内側の属性の行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n/// o\n//! i\n#![allow(unused)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:8: std::fs::File" \
+  'R468 fn の本体の文の後ろの外側の doc コメントの後ろに続けて置いた内側の doc コメントと内側の属性(fn f() {<改行>let _x = 1;<改行>/// o<改行>//! i<改行>#![allow(unused)]<改行>let _y = 2;<改行>})は、内側の doc コメントの行にだけ 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n/// o\n//! i\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:8: std::fs::File" \
+  'R469 fn の本体の文の後ろの、外側の doc コメントを挟んだ内側の属性と内側の doc コメント(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>/// o<改行>//! i<改行>let _y = 2;<改行>})は、外側の doc コメントで並びが切れるので、それぞれの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n//! i\n/// o\n//! j\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: std::fs::File" \
+  'R470 fn の本体の文の後ろの内側の属性と内側の doc コメントの後ろの、外側の doc コメントを挟んだ内側の doc コメント(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>//! i<改行>/// o<改行>//! j<改行>let _y = 2;<改行>})は、内側の属性の行と外側の doc コメントの後ろの内側の doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n#![allow(unused)]\n/** o */ /*! i */\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R471 fn の本体の文の後ろの内側の属性に続く、1 行に外側と内側の順に並べたブロックの doc コメント(fn f() {<改行>let _x = 1;<改行>#![allow(unused)]<改行>/** o */ /*! i */<改行>let _y = 2;<改行>})は、外側の doc コメントで並びが切れるので、内側の属性の行とブロックの doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\n//! i\n/// o\n#![allow(unused)]\nlet _x = 1;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R472 fn の本体の先頭の内側の doc コメントの後ろの、外側の doc コメントを挟んだ内側の属性(fn f() {<改行>//! i<改行>/// o<改行>#![allow(unused)]<改行>let _x = 1;<改行>})は、内側の doc コメントを先頭の区間と読んで出さず、内側の属性の行にだけ 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\n#![allow(unused)]\n//! i\n/// o\n#![allow(dead_code)]\nlet _x = 1;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:8: std::fs::File" \
+  'R473 fn の本体の先頭の内側の属性と内側の doc コメントの後ろの、外側の doc コメントを挟んだ内側の属性(fn f() {<改行>#![allow(unused)]<改行>//! i<改行>/// o<改行>#![allow(dead_code)]<改行>let _x = 1;<改行>})は、内側の属性と内側の doc コメントを先頭の区間と読んで出さず、後ろの内側の属性の行にだけ 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _x = 1;\n/*! i */ /** o */ #![allow(unused)]\nlet _y = 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: std::fs::File" \
+  'R474 fn の本体の文の後ろの 1 行に、内側と外側の順に並べたブロックの doc コメントと内側の属性を置いたもの(fn f() {<改行>let _x = 1;<改行>/*! i */ /** o */ #![allow(unused)]<改行>let _y = 2;<改行>})は、外側の doc コメントで並びが切れるので、内側のブロックの doc コメントと内側の属性のそれぞれに 読めない形(項目でない字句 )を出し、同じ行が 2 件並ぶ。次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
