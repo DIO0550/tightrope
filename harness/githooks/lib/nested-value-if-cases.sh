@@ -688,6 +688,12 @@ run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: 値として使う i
   'K2 1 行目の shebang は 読めない形(shebang)を出し、その中の " を文字列の開きと読まずに次の行の値として使う if の中の if も出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf '\357\273\277fn r() -> u8 { if a { if b { 1 } else { 2 } } else { 3 } }\n' | place_case || exit 1
+run_case deny "$r1:1: 値として使う if の中の if" \
+  'K3 ファイルの先頭の BOM(\357\273\277)は外して読み、BOM の直後の fn を語にくっつけずに、戻り値の型を書いた関数の本体の末尾の値として使う if の中の if を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 run_pair_brackets_unavailable_cases || exit 1

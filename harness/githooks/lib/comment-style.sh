@@ -18,11 +18,15 @@
 # - 読めない形。コメントを見分けられないので落とす
 #   - 文字と読めない `'`
 #   - ファイルの終わりまで閉じない文字列かコメント
-#   - 1 行目の shebang
+#   - shebang(1 行目の `#!` の後ろが内側の属性でないもの。決め方は隣の `rust-tokens.sh` の冒頭の「読み方」)
 #
 # 見ない形・ずれ
 # - 行頭の `-`・`#`・`**` の後ろの Why(`/// - Why:`・`/// **Why:**`)と、`#[doc = "Why: …"]`
 # - ブロックの doc。`rules/coding.md` は行の形(`///` / `//!`)を求めるが、この検査はブロックの doc であることでは落とさない
+# - 1 行目の `#!` の後ろの通常のコメントを、shebang と決めた後も通常のコメントとして読むことがある(隣の `rust-tokens.sh` の
+#   冒頭の「読み方」のずれ (a)(b))。どちらも shebang を読めない形として出すので、落とす側へ倒れる
+# - 出す行はファイルの中で行の順に並べ替えない。shebang をファイルの終わり(`rust-tokens.sh` の `finish_lexing()`)で決めたときの
+#   1 行目の 読めない形(shebang) は、それより後ろの行の報告の後に出る。並びが違うだけで、終了コードには効かない
 # - `.rs` 以外のファイルと、<根> の下のシンボリックリンク(<根> 自身がリンクなら、リンク先を見る)
 # - <根> の下の `fixtures/`(解析対象のサンプル)。<根> 自身の名前が `fixtures` でも、<根> の下は見る
 #
@@ -79,6 +83,7 @@ function begin_file(   relative_path) {
   reset_lexing()
 }
 function end_file() {
+  finish_lexing()
   if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
 }
 FNR == 1 { if (in_scope) end_file(); begin_file() }
