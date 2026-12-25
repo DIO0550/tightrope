@@ -21,8 +21,10 @@
 # - `without_bom(line)`: ファイルの 1 行目 line から、先頭の BOM を 1 つ外したもの。1 行目かは使う側が見る(rustc が外すのは
 #   ファイルの先頭の 1 つだけ)
 # - `has_shebang_spelling(line)`: ファイルの 1 行目 line が shebang(BOM を外して `#!` で始まり、その後ろの ASCII の空白を飛ばした
-#   字が `[` でない行)か。`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と読む)も当たる。1 行目かは使う側が
-#   見る。ASCII 以外の空白を空白と読ませる使う側は、空白 1 つに置き換えてから渡す
+#   字が `[` でない行)か。1 行だけで決める近似で、`#!` と `[` の間に改行かコメントを挟んだもの(rustc は内側の属性と読む)も
+#   当たる。呼ぶ使う側は下の一覧の 1 つだけ(その項)で、`rust-tokens.sh` の `rust_tokens_awk` はこれを呼ばず、後ろの行まで見て
+#   rustc と同じに決める(その冒頭の読み方)。1 行目かは使う側が見る。ASCII 以外の空白を空白と読ませる使う側は、空白 1 つに
+#   置き換えてから渡す
 #
 # 使う側(どれも source する。awk は、使う側の awk のプログラムの前に連結して渡す)
 # - folder-deps.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。`rust_keyword` は、その語の後ろの段をパスの途中の段と
@@ -30,7 +32,9 @@
 #   自分で `raw_ident_token` を呼んで読む。自前の関数 `emit(t, ln)` を定義するので、`rust-tokens.sh` の `rust_tokens_awk` を
 #   連結しない(awk は同じ名前の関数を 2 度定義したプログラムを読まない)。`rustc_whitespace_pattern` に当たる字は、自前の字句分けと
 #   `has_shebang_spelling` に渡す前に空白 1 つに置き換える。自前の字句の列で `opens_attribute` を呼び、属性の中の `path =` を探す。
-#   1 行目は `without_bom` に通してから読み、`has_shebang_spelling` で照らして、shebang を読めない参照の形として落とす
+#   1 行目は `without_bom` に通してから読み、`has_shebang_spelling` で照らして、shebang を読めない参照の形として落とす。
+#   `rust-tokens.sh` の字句分けを使う検査と違い、`#!` と `[` の間に改行かコメントを挟んだ内側の属性(`#!<改行>[…]`)のファイルも
+#   shebang と読んで落とす。1 行目を丸ごと飛ばすが、読めない参照の形を出してそのファイルを落とすので、見逃しへは倒れない
 # - driver-public-api.sh: `rust_lexical_awk` と `rustc_whitespace_pattern`。自分で呼ぶのは `is_keyword`(名前として照らさない
 #   語。一覧から漏れた語を名前として照らし、誤検知へ倒れる。漏れた語の後ろに `!` と開き括弧が続けば、型の位置のマクロと出して
 #   括弧の中の名前を照らさず、出す行は残り、落とす側へ倒れる。一覧から `if` が漏れたとすれば、配列の長さの

@@ -306,14 +306,24 @@ place_files "$work/shebang-with-bracket" a.rs $'#!/x [ "\n// 理由 "\nfn f() {}
 run_case deny "$(expected_lines_of "$work/shebang-with-bracket" 'a.rs:1: 読めない形(shebang)' 'a.rs:2: // 理由 "')" \
   "1 行目の shebang の途中に [ があっても、内側の属性と読まない" \
   run_with_root "$work/shebang-with-bracket"
-place_files "$work/newline-before-bracket" a.rs $'#!\n[allow(dead_code)]\nfn f() {}\n' || exit 1
-run_case deny "$(expected_lines_of "$work/newline-before-bracket" 'a.rs:1: 読めない形(shebang)')" \
-  "1 行目の #! と [ の間に改行を挟んだものも shebang と読む" \
-  run_with_root "$work/newline-before-bracket"
+report pass "$(verdict_of newline-before-bracket a.rs $'#!\n[allow(dead_code)]\nfn f() {}\n')" \
+  "1 行目の #! と [ の間に改行を挟んだ内側の属性を shebang と読まない"
 place_files "$work/comment-before-bracket" a.rs $'#!/* c */[allow(dead_code)]\nfn f() {}\n' || exit 1
-run_case deny "$(expected_lines_of "$work/comment-before-bracket" 'a.rs:1: 読めない形(shebang)')" \
-  "1 行目の #! と [ の間にコメントを挟んだものも shebang と読む" \
+run_case deny "$(expected_lines_of "$work/comment-before-bracket" 'a.rs:1: #!/* c */[allow(dead_code)]')" \
+  "1 行目の #! と [ の間に通常のコメントを挟んだ内側の属性は、shebang と読まずに通常のコメントの行として落とす" \
   run_with_root "$work/comment-before-bracket"
+place_files "$work/comment-before-word" a.rs $'#!/* c */ x\nfn f() {}\n' || exit 1
+run_case deny "$(expected_lines_of "$work/comment-before-word" 'a.rs:1: 読めない形(shebang)')" \
+  "1 行目の #! の後ろの通常のコメントに [ でない字句が続くものは shebang と読み、その行のコメントを通常のコメントの行として出さない" \
+  run_with_root "$work/comment-before-word"
+place_files "$work/bang-only" a.rs $'#!\n' || exit 1
+run_case deny "$(expected_lines_of "$work/bang-only" 'a.rs:1: 読めない形(shebang)')" \
+  "#! だけのファイルは、後ろに字句が無いまま終わっても shebang と読んで落とす" \
+  run_with_root "$work/bang-only"
+place_files "$work/word-after-blank-line" a.rs $'#!\n\nx // c\n' || exit 1
+run_case deny "$(expected_lines_of "$work/word-after-blank-line" 'a.rs:1: 読めない形(shebang)' 'a.rs:3: x // c')" \
+  "1 行目の #! の後ろに空の行を挟んで 3 行目で [ でない字句が続くものは、3 行目で shebang と決め、3 行目を捨てずにその行のコメントも出す" \
+  run_with_root "$work/word-after-blank-line"
 report deny "$(verdict_of dir-ending-with-fixtures myfixtures/a.rs $'// 理由\n')" \
   "名前が fixtures で終わるだけのディレクトリの下は見る"
 report deny "$(verdict_of file-named-fixtures src/fixtures.rs $'// 理由\n')" \

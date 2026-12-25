@@ -29,6 +29,7 @@
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # R376・R418〜R421・R450・R454・R483 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`cases-fixtures.sh` の `sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
+# R506 も同じ偽の find を PATH の先頭に置いて呼ぶ。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -6404,6 +6405,87 @@ place_tree || exit 1
 printf '\357\273\277\357\273\277pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 $(printf '\357\273\277')pub)" \
   'R496 ファイルの先頭に BOM が 2 つ並ぶもの(rustc は受け付けない)は先頭の 1 つだけを外し、残る BOM をくっつけた語を 読めない形(項目でない字句 \357\273\277pub)で出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '\357\273\277#!/x "\npub fn g() -> std::fs::File { loop {} }\n// "\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R497 ファイルの先頭の BOM を外した後ろの 1 行目の shebang(\357\273\277#!/x ")は 読めない形(shebang)だけを出し、その中の " を文字列の開きと読まずに次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/usr/bin/env x\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)" \
+  'R498 shebang の行(#!/usr/bin/env x)だけのファイルは、1 行目に 読めない形(shebang)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)" \
+  'R499 #! だけで改行も無いファイルは、後ろに字句が無いまま終わっても 1 行目に 読めない形(shebang)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R500 1 行目の #! の後ろに改行を挟んで [ でない字句が続くもの(#!<改行>pub fn g() -> std::fs::File { loop {} })は 1 行目を shebang と読み、1 行目に 読めない形(shebang)を出して、2 行目を捨てずに -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/// d\n[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: 読めない形(項目でない字句 [)"$'\n'"$r1:3: std::fs::File" \
+  'R501 1 行目の #! の直後の外側の行の doc コメント(#!/// d<改行>[allow(unused)])は rustc と同じく 1 行目を shebang と読ませ、1 行目に 読めない形(shebang)を、次の行の [ に 読めない形(項目でない字句 [)を出し、その次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!//! d\n[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: 読めない形(項目でない字句 [)"$'\n'"$r1:3: std::fs::File" \
+  'R502 1 行目の #! の直後の内側の行の doc コメント(#!//! d<改行>[allow(unused)])は rustc と同じく 1 行目を shebang と読ませ、1 行目に 読めない形(shebang)を、次の行の [ に 読めない形(項目でない字句 [)を出し、その次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/** d */[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R503 1 行目の #! と [ の間の外側のブロックの doc コメント(#!/** d */[allow(unused)])は rustc と同じく 1 行目を shebang と読ませ、1 行目に 読めない形(shebang)だけを出して行の残りを読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/*! d */[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:2: std::fs::File" \
+  'R504 1 行目の #! と [ の間の内側のブロックの doc コメント(#!/*! d */[allow(unused)])は rustc と同じく 1 行目を shebang と読ませ、1 行目に 読めない形(shebang)だけを出して行の残りを読まず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() {}\n\357\273\277pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 $(printf '\357\273\277')pub)" \
+  'R505 2 行目の先頭の BOM(rustc は受け付けない)は外さず、BOM をくっつけた語を 読めない形(項目でない字句 \357\273\277pub)で出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'pub fn g() -> std::fs::File { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r2:1: std::fs::File" \
+  'R506 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、#! だけの r1 で shebang かを決めずに終わった状態を r2 へ持ち越さず、r1 の 1 行目に 読めない形(shebang)を出し、r2 の 1 行目の -> std::fs::File を出す' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+printf '#!\n// c\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)" \
+  'R507 1 行目の #! の後ろに改行と通常の行コメントだけが続いて終わるファイル(#!<改行>// c)は、ファイルの終わりで 1 行目を shebang と決め、読めない形(shebang)を最後の行でなく 1 行目に出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!\n\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(shebang)"$'\n'"$r1:3: std::fs::File" \
+  'R508 1 行目の #! の後ろに空の行を挟んで 3 行目で [ でない字句が続くもの(#!<改行><改行>pub fn g() -> std::fs::File { loop {} })は 3 行目で 1 行目を shebang と決め、1 行目に 読めない形(shebang)を出して、3 行目を捨てずに -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub \357\273\277fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ->)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 ::)"$'\n'"$r1:1: 読めない形(項目でない字句 File)"$'\n'\
+"$r1:1: 読めない形(項目でない字句 fs)"$'\n'"$r1:1: 読めない形(項目でない字句 g)"$'\n'"$r1:1: 読めない形(項目でない字句 std)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:1: 読めない形(項目でない字句 $(printf '\357\273\277')fn)" \
+  'R509 1 行目の途中の BOM(pub \357\273\277fn g() -> std::fs::File { loop {} })は外さず、BOM をくっつけた語(\357\273\277fn)と、その後ろの字句(対の取れた括弧は開きだけで、中は読まない)を 読めない形(項目でない字句 )で出し、-> std::fs::File を出さない' \
   run_with_root "$tree"
 
 # 検査できない

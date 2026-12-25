@@ -5,10 +5,13 @@
 #
 # 使える関数
 # - `lex_line(line)`: ファイルの 1 行 line を字句に分け、字句の列の後ろへ足す。行をまたぐ文字列・raw 文字列・ブロック
-#   コメントは、開いたまま次の `lex_line` へ持ち越す。1 行目の shebang(下の読み方)なら、`report_unreadable` を呼び、字句を
-#   足さない
+#   コメントは、開いたまま次の `lex_line` へ持ち越す。1 行目は先頭の BOM を 1 つ外して読む。1 行目が `#!` で始まれば、shebang か
+#   内側の属性かを後ろの字句で決める(下の読み方)。shebang と決めたら `report_unreadable` を行 1 で呼び、`#!` を字句にしない
+# - `finish_lexing()`: ファイルの最後の行を `lex_line` へ渡した後に呼ぶ。1 行目の `#!` の後ろに空白と通常のコメントしか無いまま
+#   終わったなら、shebang と決めて `report_unreadable` を行 1 で呼ぶ
 # - `reset_lexing()`: 字句の列と `outer_doc_line`・`inner_doc_line`・`inner_doc_after_outer`・`doc_count`・`doc_is_inner`・
-#   `doc_start_line` を空にし、持ち越していた文字列・raw 文字列・ブロックコメントを閉じた状態に戻す
+#   `doc_start_line` を空にし、持ち越していた文字列・raw 文字列・ブロックコメントを閉じた状態に戻し、shebang かを決める待ちを
+#   下ろす
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
 # - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
 # - `is_callable_name(k)`: 字句の列の k の字句が、呼べる名前(識別子のうち `rust-lexical.sh` の `rust_keyword` に無い語。`Self`
@@ -29,7 +32,7 @@
 #   (`STR`・`BSTR`・`CSTR`・`CHAR`・`r#STR`)やライフタイム(`'STR`・`'BSTR`・`'CSTR`・`'CHAR`)にも出るので、文字列・文字かは
 #   種類 S と合わせて見る。接尾辞(下の種類 S)は綴りに出ない
 # - `tkind[k]`: 字句の種類(下)
-# - `tline[k]`: 字句が始まった行(`FNR`)
+# - `tline[k]`: 字句が始まった行(`FNR`)。1 行目の `#!` の後ろを 2 行目以降まで読んで内側の属性と決めた `#` `!` も 1
 # - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
 #   doc コメントは k を `ntok + 1` にして入れる。同じ k に外側の doc コメントが 2 つ以上あれば、最後のものの行。外側の doc
 #   コメントの無い k は表に無い
@@ -46,7 +49,9 @@
 # - `doc_start_line[k, j]`: k の字句の直前の doc コメントのうち、読んだ順で j 番目のものの始まりの行(`FNR`)
 #
 # 結果(直前に `lex_line` へ渡した行のコメント。添字 c は 1 から `comment_count` まで、読んだ順。`lex_line` を呼ぶたびに作り直す)
-# - `comment_count`: その行にあるコメントの数。複数行のブロックコメントは、かかる行のどれでも 1 つに数える
+# - `comment_count`: その行にあるコメントの数。複数行のブロックコメントは、かかる行のどれでも 1 つに数える。1 行目で shebang と
+#   決めたら 0(`#!` の後ろの通常のコメントも数えない)。2 行目以降か、ファイルの終わり(`finish_lexing()`)で決めたときの 1 行目の
+#   数は、下の読み方のずれ (a)
 # - `comment_is_doc[c]`: 外側か内側の doc コメント(下の読み方)なら 1、通常のコメントなら 0。ブロックコメントの続きの行も、開きの
 #   綴りで決めた値
 # - `comment_text[c]`: doc コメントの中身のうち、その行にある部分(開きの 3 字の後ろか行頭から、閉じの `*/` まで(`*/` を
@@ -71,40 +76,51 @@
 # 行だけを `inner_doc_line` に入れる。内側の doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` の
 # もの(`/*!*/` を含む)。ブロックコメントの中の `/*!` は数えない。外側と内側の doc コメントは、どちらも同じ位置の読んだ順の
 # 並び(上の結果の `doc_count`・`doc_is_inner`・`doc_start_line`)にも入れる。文字にもライフタイムにも読めない `'` は読めない形として、
-# その行の残りを読まない。1 行目(`FNR` が 1)が shebang(空白を置き換えた後の行が `rust-lexical.sh` の
-# `has_shebang_spelling` に当たる。rustc が内側の属性と読むのに当たるものは、その説明)なら、読めない形として、その行を
-# 字句に分けない。
+# その行の残りを読まない。
+# 1 行目(`FNR` が 1)は、空白を置き換えた後に先頭の BOM を 1 つ外して(`rust-lexical.sh` の `without_bom`)読む。その行が `#!` で
+# 始まれば、rustc と同じく、後ろの空白と通常のコメント(doc コメントでないもの。行をまたいでよい)を飛ばした次で決める。次が `[`
+# なら内側の属性と読み、`#` `!` を 1 行目の字句として出す。`[` でない字句か doc コメントが来るか、そのままファイルが終われば
+# shebang と読み、読めない形として行 1 で報告し、`#!` を字句にしない。1 行目で決めたら、その行の残りを字句に分けない。2 行目
+# 以降で決めたら、決めた字句から読み続ける(rustc が捨てるのは 1 行目だけ)。rustc とのずれは 2 つで、どちらも shebang を
+# 読めない形として出すので、落とす側へ倒れる。
+# - (a) 1 行目の `#!` の後ろに通常のコメントがあり、shebang と決めたのが 2 行目以降か、ファイルの終わり(`finish_lexing()`)なら、
+#   1 行目の `comment_count` はそのコメントを数えたまま(1 行目を渡し終えた時点では決まっていない)
+# - (b) 1 行目の `#!` の後ろで開いた通常のブロックコメントは、shebang と決めた後も閉じるまでコメントとして読む(rustc は 1 行目を
+#   捨て、2 行目からコードとして読み直す)。閉じないなら閉じない文字列かコメントも出し、後ろの行の違反は shebang の行を消すまで
+#   出ない
 #
 # 使う側との約束
 # - `rust-lexical.sh` の `rust_lexical_awk` を、この awk の前に連結する。この awk はその `is_ident_char`・`ident_end`・
-#   `opens_raw_ident`・`raw_ident_token`・`has_shebang_spelling` を呼び、`rust_keyword` を読む
+#   `opens_raw_ident`・`raw_ident_token`・`without_bom` を呼び、`rust_keyword` を読む
 # - 関数 `report_unreadable(ln, form)` を定義する。
 #   この awk は読めない形を見つけると、その行 ln と形の名前 form(上の読み方の読めない `'` なら `文字`、1 行目の shebang なら
 #   `shebang`)を渡して呼ぶ
 # - awk を `RUST_TOKENS_WHITESPACE="$rustc_whitespace_pattern"`(`rust-lexical.sh`)と `LC_ALL=C` を付けて走らせる
 #   (式を `-v` で渡すと awk がエスケープを読み替える)
 # - ファイルの 1 行目を `lex_line` へ渡す前に `reset_lexing()` を呼ぶ
-# - 照らすファイルの行を、その行を読んでいる主規則の中で順に `lex_line` へ渡す(`tline` と読めない形の行は `FNR`)
+# - 照らすファイルの行を、その行を読んでいる主規則の中で順に `lex_line` へ渡す(`tline` と読めない形の行は `FNR`。ただし
+#   shebang の読めない形は後ろの行で決めても行 1 で、`tline` の例外は上の結果の `tline`)
+# - ファイルの最後の行を `lex_line` へ渡した後、次のファイルの `reset_lexing()` の前に `finish_lexing()` を呼ぶ
 # - `rust_token_check_awk` を連結するなら、`report_unreadable` の定義・`reset_lexing()` の呼び出し・主規則で `lex_line` へ渡す
-#   ことの 3 つはそれが受け持つ(使う側は `report_unreadable` を定義しない)
+#   こと・`finish_lexing()` の呼び出しの 4 つはそれが受け持つ(使う側は `report_unreadable` を定義しない)
 #
 # 大域の名前
 # - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `outer_doc_line` `inner_doc_line` `inner_doc_after_outer`
 #   `doc_count` `doc_is_inner` `doc_start_line` `comment_count` `comment_is_doc` `comment_text`
 # - 使う側が使わないもの(読む途中の状態): `lex_in_string` `lex_in_raw` `lex_block_depth` `lex_block_is_doc` `lex_raw_closer`
-#   `lex_whitespace_pattern`
+#   `lex_whitespace_pattern` `lex_in_shebang_wait`
 # - 使う側が定義しない関数名: 上の「使える関数」と、内部の関数 `emit` `string_end` `string_token_end` `raw_closer_of`
 #   `raw_end` `block_comment_end` `block_comment_token_end` `escaped_char_end` `quoted_word_end` `quote_end` `hashes_end`
 #   `opens_raw_string` `string_spelling_of` `raw_string_end` `raw_ident_end` `opens_prefixed_string` `opens_byte_char`
 #   `word_end` `token_end` `resume_at` `opens_outer_line_doc` `opens_outer_block_doc` `mark_outer_doc` `opens_inner_doc`
 #   `mark_inner_doc` `append_doc` `line_comment_token_end` `remember_comment` `block_comment_line_end`
-#   `suffix_end` `closed_char_end`
+#   `suffix_end` `closed_char_end` `keeps_shebang_wait` `emit_on_first_line` `shebang_wait_end`
 #
 # 照らす骨組み `rust_token_check_awk`
 # - 主規則: 照らすファイル(`is_checked_file` が真のファイル)の行を順に `lex_line` へ渡し、次のファイルの 1 行目を読む前と
-#   最後に、読み終えたファイルの文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない文字列かコメント」(行はその
-#   ファイルの最後の行)を報告し、`pair_brackets()` と `pair_angles()` を呼んでから `check_tokens()` を呼ぶ。照らさないファイルの
-#   行は読まない。どのファイルも、1 行目を読む前に `unreadable_reported` を戻す
+#   最後に、読み終えたファイルで `finish_lexing()` を呼び、文字列・raw 文字列・ブロックコメントが開いたままなら「閉じない
+#   文字列かコメント」(行はそのファイルの最後の行)を報告し、`pair_brackets()` と `pair_angles()` を呼んでから `check_tokens()`
+#   を呼ぶ。照らさないファイルの行は読まない。どのファイルも、1 行目を読む前に `unreadable_reported` を戻す
 # - `report(ln, message)`: 違反の行 `<path>:<ln>: <message>` を 1 行出す
 # - `report_unreadable(ln, form)`: `<path>:<ln>: 読めない形(<form>)` を出し、`unreadable_reported` を立てる
 # - `unreadable_reported`: 読んでいるファイルで `report_unreadable` を呼んだか(字句分け・`pair_brackets`・使う側のどれが
@@ -138,8 +154,8 @@
 #   `group_end` で引く)と `angle_partner`(`pair_angles` の表。対は `angle_end` で引く)は使わない
 #
 # 使う側(source し、上の約束のとおりに連結して渡す。項に断りの無いものは `rust_token_check_awk` も連結する)
-# - comment-style.sh: `rust_token_check_awk` を連結せず、`report_unreadable` の定義・`reset_lexing()` の呼び出し・主規則を自分で
-#   持つ。字句の列は読まず、1 行ごとに `comment_is_doc` と `comment_text` を読む
+# - comment-style.sh: `rust_token_check_awk` を連結せず、`report_unreadable` の定義・`reset_lexing()` と `finish_lexing()` の
+#   呼び出し・主規則を自分で持つ。字句の列は読まず、1 行ごとに `comment_is_doc` と `comment_text` を読む
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
 #   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
 #   `angle_end` で `<` から対の `>` までを飛ばす。`opens_macro_call` は、照らす範囲の終わりを探す走査(当たる括弧は終わりの
@@ -354,7 +370,25 @@ function word_end(line, i,   j, w) {
   emit(w, "I")
   return j
 }
-function token_end(line, i,   c, two, joined_punctuation, j) {
+function keeps_shebang_wait(line, i,   two) {
+  if (substr(line, i, 1) == " ") return 1
+  two = substr(line, i, 2)
+  if (two == "//") return !opens_outer_line_doc(line, i) && !opens_inner_doc(line, i)
+  if (two == "/*") return !opens_outer_block_doc(line, i) && !opens_inner_doc(line, i)
+  return 0
+}
+function emit_on_first_line(t, kind) { emit(t, kind); tline[ntok] = 1 }
+function shebang_wait_end(line, i) {
+  lex_in_shebang_wait = 0
+  if (substr(line, i, 1) == "[") { emit_on_first_line("#", "P"); emit_on_first_line("!", "P"); return i }
+  report_unreadable(1, "shebang")
+  if (FNR > 1) return i
+  comment_count = 0
+  return length(line) + 1
+}
+function token_end(line, i,   c, two, joined_punctuation, j, ends_shebang_wait) {
+  ends_shebang_wait = lex_in_shebang_wait && !keeps_shebang_wait(line, i)
+  if (ends_shebang_wait) return shebang_wait_end(line, i)
   c = substr(line, i, 1)
   two = substr(line, i, 2)
   if (two == "//") return line_comment_token_end(line, i)
@@ -375,16 +409,18 @@ function resume_at(line,   i) {
   if (lex_in_raw) { i = raw_end(line, 1); if (i) lex_in_raw = 0; return i }
   return 1
 }
-function lex_line(line,   n, i, is_shebang) {
+function lex_line(line,   n, i, opens_shebang_wait) {
   comment_count = 0
   gsub(lex_whitespace_pattern, " ", line)
-  is_shebang = FNR == 1 && has_shebang_spelling(line)
-  if (is_shebang) { report_unreadable(FNR, "shebang"); return }
+  if (FNR == 1) line = without_bom(line)
   n = length(line)
   i = resume_at(line)
   if (!i) return
+  opens_shebang_wait = FNR == 1 && substr(line, 1, 2) == "#!"
+  if (opens_shebang_wait) { lex_in_shebang_wait = 1; i = 3 }
   while (i <= n) i = token_end(line, i)
 }
+function finish_lexing() { if (lex_in_shebang_wait) report_unreadable(1, "shebang") }
 function is_opener(t) { return t == "(" || t == "[" || t == "{" }
 function is_closer(t) { return t == ")" || t == "]" || t == "}" }
 function is_callable_name(k) {
@@ -406,7 +442,7 @@ function reset_lexing() {
   split("", tok); split("", tkind); split("", tline); split("", outer_doc_line)
   split("", inner_doc_line); split("", inner_doc_after_outer)
   split("", doc_count); split("", doc_is_inner); split("", doc_start_line)
-  lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0
+  lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0; lex_in_shebang_wait = 0
 }
 function has_unclosed_string_or_comment() { return lex_in_string || lex_in_raw || lex_block_depth > 0 }
 '
@@ -458,6 +494,7 @@ function begin_file() {
   reset_lexing()
 }
 function end_file() {
+  finish_lexing()
   if (has_unclosed_string_or_comment()) report_unreadable(last_line, "閉じない文字列かコメント")
   pair_brackets()
   pair_angles()
