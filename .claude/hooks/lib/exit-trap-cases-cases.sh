@@ -16,9 +16,10 @@
 # - K11 の TMPDIR の直下を消すとき: 何も消さずに 0 で終わる
 # - それ以外のとき: 本物の `rm` に渡す
 #
-# 2 回目は、偽の `rm` を使わずに、`command` で素通しする関数 `sleep` と `git` を export したサブシェルから、自分を起こし続けるスクリプトを
-# 止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を `BASH_ENV` に渡して走らせる(標準エラーは捨てる)。同じ下で bash を
-# 起こし、関数 `sleep` と `git` が見えるかも見る。
+# 2 回目は、偽の `rm` を使わずに、`command` で素通しする関数 `sleep` と `git` を受け継がせる環境の綴り(`cases-fixtures.sh` の
+# `passing_function_entry_of`)を `env` で足し、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を
+# `run_with_self_call_stopper` で `BASH_ENV` に渡して走らせる(標準エラーは捨てる)。同じ下で bash を起こし、関数 `sleep` と `git` が
+# 見えるかも見る。
 #
 # ケース
 # - R1: K7 の行が照らした答えは、残ったものが `数えられない` で、ほかは片付けられたときと同じ
@@ -83,24 +84,13 @@ report '終了コード=0 残り=2 片付けの rm=1 差分の残り=1' \
 
 report '終了コード 1・NG 3 行' "$(finished_table_run_answer_of "$output" "$status")" "$r4_label"
 
-# `command` で素通しする関数 `sleep` と `git` を export したサブシェルで、`$work/self-call-stopper` の印を `BASH_ENV` に渡して
-# 渡したコマンドを渡した引数のまま走らせる(標準エラーは捨てる)。終了コードはそのコマンドのもの。
-#
-# $1   コマンド
-# $2.. コマンドに渡す引数
-run_under_exported_functions() {
-  (
-    sleep() { command sleep "$@"; }
-    git() { command git "$@"; }
-    export -f sleep git
-    BASH_ENV="$work/self-call-stopper" "$@" 2>/dev/null
-  )
-}
-
 place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" || exit 1
-exported_output="$(run_under_exported_functions bash "$lib_dir/exit-trap-cases.sh")"
+exported_output="$(run_with_self_call_stopper "$work/self-call-stopper" \
+  env "$(passing_function_entry_of sleep)" "$(passing_function_entry_of git)" bash "$lib_dir/exit-trap-cases.sh" 2>/dev/null)"
 report ok "$(verdict_of_case "$exported_output" "$k5_label")" "$r5_label"
 report 無し "$(self_called_programs_of "$work/self-called-programs")" "$r6_label"
-report 'sleep git' "$(run_under_exported_functions bash -c 'echo "$(declare -F sleep) $(declare -F git)"')" "$r7_label"
+report 'sleep git' "$(run_with_self_call_stopper "$work/self-call-stopper" \
+  env "$(passing_function_entry_of sleep)" "$(passing_function_entry_of git)" bash -c 'echo "$(declare -F sleep) $(declare -F git)"' 2>/dev/null)" \
+  "$r7_label"
 
 exit "$cases_failed"

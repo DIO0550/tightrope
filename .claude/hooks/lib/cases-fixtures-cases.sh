@@ -24,7 +24,8 @@
 # 本物の `find` で一覧を出してから 2 で終わる偽の `find` を置く `listed_then_failing_find_path_prefix_of` と、
 # 決まった値を返す関数を受け継がせる環境の綴りを出す `returning_function_entry_of` と、何もしない関数のそれを出す
 # `silent_function_entry_of` と、素通しする関数 `command` のそれを出す
-# `passing_command_entry` と、Bash の呼び出しの入力を組む `bash_command_input_of` と、
+# `passing_command_entry` と、引数を同じ名前のプログラムへ渡す関数のそれを出す `passing_function_entry_of` と、
+# Bash の呼び出しの入力を組む `bash_command_input_of` と、
 # 表の 1 列目が値と一致する最初の行の残りの列を出す `row_rest_of` と、照合の表の置くものを置いた根の判定を期待と照らす
 # `report_placed_script_cases` と、渡した名前のプログラムだけを並べたディレクトリを置く `place_program_links` と、根の下の判定表・
 # テストのスクリプトを並べる `case_scripts_of` と、渡したパスが `*.sh` の一覧にあるかを見る `shell_script_range_answer_of` と、
@@ -43,7 +44,8 @@
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` と、
 # 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper` と、その印が記録した名前を並べて出す
-# `self_called_programs_of` の
+# `self_called_programs_of` と、印を `BASH_ENV` に export する行を出す `self_call_stopper_export_line_of` と、印を `BASH_ENV` に
+# export したサブシェルでコマンドを走らせる `run_with_self_call_stopper` の
 # 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
 # (`entry_of`)。`case_line_of` は組んだ出力を直に渡し、出したものと終了コードを照らす(`case_line_result_of`)。`verdict_of_case`・
@@ -152,6 +154,9 @@
 #   そのまま返す(X5)
 # - X6・X7: `silent_function_entry_of` の綴りを受け継いだ bash では、その関数は何も(改行だけも)出さずに 0 を返し(X6)、名前に
 #   パターンの字のある `a*` もその名前の関数になる(X7)
+# - X8: `passing_function_entry_of` の綴りを受け継いだ bash では、その名前は関数で、空白を含む引数と空の引数を、分けず・落とさずに
+#   同じ名前のプログラムへ渡し、関数へ渡した標準入力をそのプログラムに読ませ、そのプログラムが標準エラーへ出した行を関数の
+#   標準エラーへ出し、5 で終わるプログラムの終了コードをそのまま返して、呼んだ後の行へ進む
 # - I1: `bash_command_input_of` は、渡したコマンドを、書いた `\"` と 2 文字の `\n` も含めてそのまま入れた JSON を、末尾の改行無しで出す
 # - O1: `raised_set_options_of` に環境を空にして起こした bash の `set +o` の出力を渡すと、出した並びは keyword・noglob・errexit・
 #   allexport・xtrace を持ち、emacs・posix・noexec・onecmd と、渡した出力で既定で立っている(`set -o` の行の)オプションを持たない
@@ -311,14 +316,19 @@
 #   だけを並べたディレクトリ(`place_program_links`)を PATH にして、ファイル `a` だけを置いた木で `-type f` を渡すと、関数ではなく本物の
 #   `find` で木の下の `a` のパスを出してから 2 で終わる(U10)
 # - U11: `intercepting_program_path_prefix_in` に、ファイルの無い組み込み `shopt` を渡すと、何も置かず何も出さずに 1 を返す
-# - U12〜U16: `place_self_call_stopper` で置いた印を `BASH_ENV` に渡してスクリプトを走らせ、終了コードと、記録を
-#   `self_called_programs_of` で読んだものを照らす(`self_call_answer_of`)。U12〜U15 のスクリプトは、自分の引数で数えた段が 50 に
-#   届けば 98 で終わる。自分を起こし続けるスクリプトは 97 で終わり、名前が記録に残る(U12)。24 段だけ自分を
+# - U12〜U16: `place_self_call_stopper` で置いた印を `run_with_self_call_stopper` で `BASH_ENV` に渡してスクリプトを走らせ、
+#   終了コードと、記録を `self_called_programs_of` で読んだものを照らす(`self_call_answer_of`)。U12〜U15 のスクリプトは、
+#   自分の引数で数えた段が 50 に届けば 98 で終わる。自分を起こし続けるスクリプトは 97 で終わり、名前が記録に残る(U12)。24 段だけ自分を
 #   起こすなら止まらずに 0 で、25 段なら 97 で終わる(U13)。自分を起こす前に `BASH_ENV` を unset するスクリプトも 97 で終わる(U14)。
 #   2 つのスクリプトが互いを起こし合うだけなら止まらずに 98 で終わり(U15)、24 段自分を起こしてから、1 回だけ自分を起こす別の
 #   スクリプトを起こせば、そちらは 0 から数えて止まらずに 0 で終わる(U16)。止まらなかったときの記録は `無し`
 # - U17・U18: `self_called_programs_of` は、記録が無い・空なら `無し` を出し(U17)、記録の名前を重複を除いて並べ替え、空白で
 #   つないで出す(U18)
+# - U19: `run_with_self_call_stopper` に、U12 のスクリプトを起こす関数を渡すと、そのスクリプトは 97 で終わり、名前が記録に残る
+#   (`self_call_answer_of`)
+# - U20: `run_with_self_call_stopper` を呼んだ後も、呼んだシェルの `BASH_ENV` は呼ぶ前のまま
+# - U21: `self_call_stopper_export_line_of` に空白・`'`・`"`・`\` を含むパスを渡して出した行をシェバンの次に置き、U12 のスクリプトを起こす
+#   スクリプトを、印を渡さずに走らせると、97 で終わり、名前がそのパスの印の記録に残る
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -1132,6 +1142,17 @@ report 'function・|0' "$(env "$(silent_function_entry_of git)" "$BASH" -c 'prin
   "X6 silent_function_entry_of の綴りを受け継いだ bash では、その関数が何も出さずに 0 を返す"
 report 'declare -fx a*' "$(env "$(silent_function_entry_of 'a*')" "$BASH" -c 'declare -Fx' | grep -F 'a*')" \
   "X7 silent_function_entry_of は、a* を渡せば、その字のままの名前の関数を受け継がせる"
+place_program "$work/passing-function/bin/tool" <<'SH' || exit 1
+printf 'tool %s:' "$#"
+printf '%s|' "$@"
+IFS= read -r line
+printf '入力 %s' "$line"
+echo 'tool の標準エラー' >&2
+exit 5
+SH
+report 'function・tool 3:a|b c||入力 行・終了コード 5・標準エラー tool の標準エラー・後' \
+  "$(PATH="$work/passing-function/bin:$PATH" env "$(passing_function_entry_of tool)" "$BASH" -c 'printf "%s・" "$(type -t tool)"; tool a "b c" "" <<<行 2>"$1"; status=$?; echo "・終了コード $status・標準エラー $(<"$1")・後"' _ "$work/passing-function/errors")" \
+  "X8 passing_function_entry_of の綴りを受け継いだ bash では、その名前は関数で、引数・標準入力・標準エラーをそのまま同じ名前のプログラムとつなぎ、その終了コードを返して、呼んだ後の行へ進む"
 
 report '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"%s\n\""}}|' "$(bash_command_input_of 'git commit -m \"%s\n\"'; echo '|')" \
   'I1 bash_command_input_of は、渡したコマンドを、\" と 2 文字の \n も書いたまま入れた JSON を、末尾の改行無しで出す'
@@ -2292,21 +2313,21 @@ report '終了コード 1・・無い' "終了コード $?・$builtin_output・$
 
 # 自分を起こし続けるスクリプトを止める印を置く
 
-# `place_self_call_stopper` の印と記録を置き場に置き、印を `BASH_ENV` に渡してスクリプトを渡した引数で走らせ(標準入力は /dev/null、
-# 出力は捨てる)、`終了コード <n>・記録 <記録を self_called_programs_of で読んだもの>` を出す。印を置けなければ、走らせずに
-# `印を置けなかった` を出す。
+# `place_self_call_stopper` の印と記録を置き場に置き、`run_with_self_call_stopper` で印を `BASH_ENV` に渡してコマンドを渡した引数で
+# 走らせ(標準入力は /dev/null、出力は捨てる)、`終了コード <n>・記録 <記録を self_called_programs_of で読んだもの>` を出す。印を
+# 置けなければ、走らせずに `印を置けなかった` を出す。
 #
 # $1   置き場(無ければ作る)
-# $2   スクリプト
-# $3.. スクリプトに渡す引数
+# $2   コマンド(スクリプトか関数)
+# $3.. コマンドに渡す引数
 self_call_answer_of() {
-  local place="$1" script="$2" status=0
+  local place="$1" runnable="$2" status=0
   shift 2
   place_self_call_stopper "$place/stopper" "$place/record" || {
     echo 印を置けなかった
     return 0
   }
-  BASH_ENV="$place/stopper" "$script" "$@" </dev/null >/dev/null 2>&1 || status=$?
+  run_with_self_call_stopper "$place/stopper" "$runnable" "$@" </dev/null >/dev/null 2>&1 || status=$?
   echo "終了コード $status・記録 $(self_called_programs_of "$place/record")"
 }
 
@@ -2354,6 +2375,28 @@ report '無い 無し・空 無し' \
 printf '%s\n' sleep git sleep >"$self_calls/repeated-record" || exit 1
 report 'git sleep' "$(self_called_programs_of "$self_calls/repeated-record")" \
   "U18 self_called_programs_of は、記録の名前を重複を除いて並べ替え、空白でつないで出す"
+
+starting_self_calling() {
+  "$self_calls/bin/self-calling" 0 1000
+}
+report '終了コード 97・記録 self-calling' "$(self_call_answer_of "$self_calls/function" starting_self_calling)" \
+  "U19 run_with_self_call_stopper は、渡したコマンドが関数でも、その中で起こした自分を起こし続けるスクリプトを 97 で止める"
+place_self_call_stopper "$self_calls/kept/stopper" "$self_calls/kept/record" || exit 1
+bash_env_before="${BASH_ENV-無い}"
+run_with_self_call_stopper "$self_calls/kept/stopper" true
+report "BASH_ENV $bash_env_before" "BASH_ENV ${BASH_ENV-無い}" \
+  "U20 run_with_self_call_stopper は、呼んだシェルの BASH_ENV を変えない"
+quoted_stopper_place="$self_calls/quoted dir' \"a\\b\""
+place_self_call_stopper "$quoted_stopper_place/stopper" "$quoted_stopper_place/record" || exit 1
+{
+  self_call_stopper_export_line_of "$quoted_stopper_place/stopper"
+  printf 'exec %q 0 1000\n' "$self_calls/bin/self-calling"
+} | place_program "$self_calls/bin/exporting" || exit 1
+"$self_calls/bin/exporting" </dev/null >/dev/null 2>&1
+exporting_status=$?
+report '終了コード 97・記録 self-calling' \
+  "終了コード $exporting_status・記録 $(self_called_programs_of "$quoted_stopper_place/record")" \
+  "U21 self_call_stopper_export_line_of の行をシェバンの次に置いたスクリプトが起こした、自分を起こし続けるスクリプトは、空白・引用符・\ を含むパスの印で 97 で終わる"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す

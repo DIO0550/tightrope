@@ -6,10 +6,11 @@
 # 使い方: bash harness/githooks/lib/crate-deps-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 写しは作らず、本物の `crate-deps-cases.sh` を、`command` で素通しする関数 `cargo` を export したサブシェルから、自分を起こし続ける
-# スクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を `BASH_ENV` に渡して 1 回走らせる(標準エラーは捨てる)。
-# 同じ下で bash を起こし、関数 `cargo` が見えるかも見る。印が `BASH_ENV` を readonly にする下では `crate-deps-cases.sh` の P1・P2・D22 と
-# 標準エラーを照らすケースが `NG` になるので、D17 の行だけを読む。
+# 写しは作らず、本物の `crate-deps-cases.sh` を、`command` で素通しする関数 `cargo` を受け継がせる環境の綴り(`cases-fixtures.sh` の
+# `passing_function_entry_of`)を `env` で足し、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を
+# `run_with_self_call_stopper` で `BASH_ENV` に渡して 1 回走らせる(標準エラーは捨てる)。同じ下で bash を起こし、関数 `cargo` が見えるかも
+# 見る。印が `BASH_ENV` を readonly にする下では `crate-deps-cases.sh` の P1・P2・D22 と標準エラーを照らすケースが `NG` になるので、
+# D17 の行だけを読む。
 #
 # ケース
 # - R1: D17 の行が照らした答えは `deny`
@@ -33,23 +34,12 @@ r2_label='R2 cargo の関数を export した下で走らせても、crate-deps-
 r3_label='R3 cargo の関数を export した下で起こした bash には、関数 cargo が見える'
 d17_label='D17 知らない kind は綴りをそのまま節にして出す'
 
-# `command` で素通しする関数 `cargo` を export したサブシェルで、`$work/self-call-stopper` の印を `BASH_ENV` に渡して、渡したコマンドを
-# 渡した引数のまま走らせる(標準エラーは捨てる)。終了コードはそのコマンドのもの。
-#
-# $1   コマンド
-# $2.. コマンドに渡す引数
-run_under_exported_functions() {
-  (
-    cargo() { command cargo "$@"; }
-    export -f cargo
-    BASH_ENV="$work/self-call-stopper" "$@" 2>/dev/null
-  )
-}
-
 place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" || exit 1
-exported_output="$(run_under_exported_functions bash "$here/crate-deps-cases.sh")"
+exported_output="$(run_with_self_call_stopper "$work/self-call-stopper" \
+  env "$(passing_function_entry_of cargo)" bash "$here/crate-deps-cases.sh" 2>/dev/null)"
 report deny "$(reported_decision_of_case "$exported_output" "$d17_label")" "$r1_label"
 report 無し "$(self_called_programs_of "$work/self-called-programs")" "$r2_label"
-report cargo "$(run_under_exported_functions bash -c 'declare -F cargo')" "$r3_label"
+report cargo "$(run_with_self_call_stopper "$work/self-call-stopper" env "$(passing_function_entry_of cargo)" bash -c 'declare -F cargo' 2>/dev/null)" \
+  "$r3_label"
 
 exit "$cases_failed"
