@@ -661,14 +661,14 @@ report crates/a/src "$(test_file_length_arguments_of "$tiny_timeout_git" "$tiny_
 readonly_timeout_git="$work/readonly-timeout-git"
 readonly_timeout_file="$(readonly_timeout_bash_env_file_of "$readonly_timeout_git")" || exit 1
 readonly_timeout_git_status="$(
-  hook_status_of "$readonly_timeout_git" harness/githooks/pre-push BASH_ENV="$readonly_timeout_file" "$other_root_git"
+  hook_status_of "$readonly_timeout_git" harness/githooks/pre-push BASH_ENV="$(bash_env_value_of "$readonly_timeout_file")" "$other_root_git"
 )"
 report crates/a/src "$(test_file_length_arguments_of "$readonly_timeout_git" "$readonly_timeout_git_status")" \
   "P36 readonly TMOUT=$tiny_timeout を置く BASH_ENV と別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
 
 readonly_ifs_git="$work/readonly-ifs-git"
 readonly_ifs_file="$(readonly_ifs_bash_env_file_of "$readonly_ifs_git")" || exit 1
-readonly_ifs_git_status="$(hook_status_of "$readonly_ifs_git" harness/githooks/pre-push BASH_ENV="$readonly_ifs_file" "$other_root_git")"
+readonly_ifs_git_status="$(hook_status_of "$readonly_ifs_git" harness/githooks/pre-push BASH_ENV="$(bash_env_value_of "$readonly_ifs_file")" "$other_root_git")"
 report crates/a/src "$(test_file_length_arguments_of "$readonly_ifs_git" "$readonly_ifs_git_status")" \
   "P37 既定の値のまま readonly IFS とする BASH_ENV と別の根を出す git の export された関数を受け継いで起こされても、pre-push は根へ移ってテストのファイルの行数の検査へ crates/*/src を展開して渡す"
 
@@ -720,14 +720,14 @@ report '1 個(posix) / 1' \
 
 bash_env="$work/bash-env"
 bash_env_file="$(bash_env_file_of "$bash_env")" || exit 1
-bash_env_status="$(hook_status_of "$bash_env" harness/githooks/pre-push BASH_ENV="$bash_env_file")"
+bash_env_status="$(hook_status_of "$bash_env" harness/githooks/pre-push BASH_ENV="$(bash_env_value_of "$bash_env_file")")"
 report '1 回' "$(bash_env_reads_answer_of "$bash_env" "$bash_env_status")" \
   "P14 BASH_ENV を受け継いで起こされても、それが読まれるのは pre-push 自身が読む 1 回だけで、pre-push が起こす子・孫の bash は読まない"
 report 無し "$(observed_answer_of "$bash_env" own-functions "$bash_env_status" bash_env_function_answer_of)" \
   "P22 BASH_ENV を受け継いで起こされても、pre-push 自身は、そのファイルが定義した export しない関数を持たない"
 bash_env_plain="$work/bash-env-plain"
 bash_env_plain_file="$(bash_env_file_of "$bash_env_plain")" || exit 1
-bash_env_plain_status="$(hook_status_of "$bash_env_plain" harness/githooks/plain-hook BASH_ENV="$bash_env_plain_file")"
+bash_env_plain_status="$(hook_status_of "$bash_env_plain" harness/githooks/plain-hook BASH_ENV="$(bash_env_value_of "$bash_env_plain_file")")"
 report '2 回以上 / 有り' \
   "$(bash_env_reads_answer_of "$bash_env_plain" "$bash_env_plain_status") / $(observed_answer_of "$bash_env_plain" own-functions "$bash_env_plain_status" bash_env_function_answer_of)" \
   "Q5 戻す処理を持たないフックを BASH_ENV を付けて流すと、フック自身のほかに子・孫の bash もそれを読み、フック自身はそのファイルが定義した関数を持つ(P14・P22 の対照)"
@@ -767,7 +767,7 @@ report '残った関数 無し' "$(remaining_functions_answer_of "$unset_inherit
 narrowed_ifs="$work/narrowed-ifs"
 narrowed_ifs_file="$(ifs_narrowing_bash_env_file_of "$narrowed_ifs")" || exit 1
 narrowed_ifs_status="$(
-  time_limited_hook_status_of "$narrowed_ifs" harness/githooks/pre-push BASH_ENV="$narrowed_ifs_file" "$exported_function"
+  time_limited_hook_status_of "$narrowed_ifs" harness/githooks/pre-push BASH_ENV="$(bash_env_value_of "$narrowed_ifs_file")" "$exported_function"
 )"
 report '残った関数 無し' "$(remaining_functions_answer_of "$narrowed_ifs" "$narrowed_ifs_status" function_from_environment)" \
   "P33 IFS を改行とタブに絞る BASH_ENV と export された関数を受け継いで起こされても、pre-push は時間内に終わって検査を走らせ、自身はその関数を持たない"

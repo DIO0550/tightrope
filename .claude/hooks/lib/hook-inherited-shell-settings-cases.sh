@@ -208,7 +208,7 @@ new_case_dir() {
 place_check_project() {
   git init -q "$1/project" || return 1
   place_program "$1/project/harness/githooks/pre-push" <<CHECK
-: >"$1/tmp/check-called"
+: >$(printf '%q' "$1/tmp/check-called")
 exit $2
 CHECK
 }
@@ -832,12 +832,12 @@ done
 
 case_dir="$(new_case_dir b1)" || exit 1
 report "$(acting_expected_of "$push_hook")" \
-  "$(acting_answer_of "$real_root" "$push_hook" "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+  "$(acting_answer_of "$real_root" "$push_hook" "$case_dir" BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")")" \
   "B1 \$0 が .sh で終わらない bash でだけ exit 0 する BASH_ENV を受け継いでも、$push_hook は検査を走らせて 2 で止める"
 
 case_dir="$(new_case_dir bf)" || exit 1
 report "$(acting_expected_of "$track_hook")" \
-  "$(acting_answer_of "$real_root" "$track_hook" "$case_dir" BASH_ENV="$own_cat_bash_env")" \
+  "$(acting_answer_of "$real_root" "$track_hook" "$case_dir" BASH_ENV="$(bash_env_value_of "$own_cat_bash_env")")" \
   "BF 自身が読む BASH_ENV が export しない関数 cat を定義しても、$track_hook は印を作る"
 
 index=0
@@ -939,7 +939,7 @@ report 時間切れ "$(bare_script_answer_of "$bare_root" slow-read.sh "$case_di
   "QT 対照: TMOUT=$tiny_timeout を受け継いだ素のスクリプトでは、1 秒待ってから書くプロセス置換の read が時間切れになる"
 
 case_dir="$(new_case_dir qb)" || exit 1
-report 親 "$(bare_script_answer_of "$bare_root" child-bash.sh "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+report 親 "$(bare_script_answer_of "$bare_root" child-bash.sh "$case_dir" BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")")" \
   'QB 対照: B1 の BASH_ENV を受け継いだ素のスクリプトでは、子の bash が出力しない'
 
 case_dir="$(new_case_dir qx)" || exit 1
@@ -963,7 +963,7 @@ report "$unrestorable_expected" "$(acting_answer_of "$fake_root" "$push_hook" "$
 
 case_dir="$(new_case_dir qb1)" || exit 1
 report "$unrestorable_expected" \
-  "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" BASH_ENV="$child_exit_bash_env")" \
+  "$(acting_answer_of "$fake_root" "$push_hook" "$case_dir" BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")")" \
   "QB1 対照: 何もしない偽の lib では、B1 の BASH_ENV を受け継いだ $push_hook は検査を走らせずに 0 で終わる(B1 の対照)"
 
 

@@ -53,7 +53,8 @@
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
 # SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの、
 # 同じスクリプトが続けて自分を起こし続けると止める印(`BASH_ENV` に渡すファイル)を置くものと、その印が記録した名前を並べて出すものと、
-# 印を `BASH_ENV` に export する行を出すものと、印を `BASH_ENV` に export したサブシェルでコマンドを走らせるもの。
+# 印を `BASH_ENV` に export する行を出すものと、`BASH_ENV` に渡すパスを bash が展開して元のパスへ戻る値にして出すものと、
+# 印を `BASH_ENV` に export したサブシェルでコマンドを走らせるもの。
 #
 # 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
 # 続けて `require_usable_tmpdir` を呼び、受け継いだ `TMPDIR` が一時ファイルの置き場に使えることを確かめる。
@@ -1830,8 +1831,9 @@ is_started_ignoring_interrupts() {
 # 印は 4 行で、読んだ bash で、`BASH_ENV` を readonly にし、
 # `SELF_CALL_PROGRAM` が `$0` と同じなら `SELF_CALL_DEPTH` に 1 を足し、違えば 0 にし、`SELF_CALL_PROGRAM` に `$0` を入れて 2 つを
 # export し、`SELF_CALL_DEPTH` が 25 以上なら記録に `${0##*/}` を 1 行足して 97 で終わる。読んだスクリプトが `BASH_ENV` を unset
-# しても、印は子へ渡る。同じ `$0` のスクリプトが 25 段続けて自分を起こすと、25 段目に起こされたものが 97 で終わる。間に別の `$0` の
-# bash を挟めば 0 から数え直す。置くパスの名前は `.sh` で終えない。置けなければ 1 を返す。
+# しても、export で `BASH_ENV` を別の値にしようとしても、印は子へ渡る(印の下では先の印が勝ち、後から export した印は読まれない)。
+# 同じ `$0` のスクリプトが 25 段続けて自分を起こすと、25 段目に起こされたものが 97 で終わる。間に別の `$0` の bash を挟めば 0 から
+# 数え直す。置くパスの名前は `.sh` で終えない。置けなければ 1 を返す。
 #
 # $1 置くパス
 # $2 記録のファイル
@@ -1859,18 +1861,34 @@ self_called_programs_of() {
   echo "${names//$'\n'/ }"
 }
 
-# `place_self_call_stopper` の印を `BASH_ENV` に export する行 `export BASH_ENV=<印のパス>` を出す(パスは `%q` で逃がす)。スクリプトの
-# シェバンの次に置けば、そのスクリプトが起こす bash が印を読む。
+# `place_self_call_stopper` の印を `BASH_ENV` に export する行 `export BASH_ENV=<値>` を出す(値は印のパスを `bash_env_value_of` に
+# 通したもので、行では `%q` で逃がす)。スクリプトのシェバンの次に置けば、そのスクリプトが起こす bash が印を読む。
 #
-# $1 印のパス
+# $1 印の絶対パス
 self_call_stopper_export_line_of() {
-  printf 'export BASH_ENV=%q\n' "$1"
+  printf 'export BASH_ENV=%q\n' "$(bash_env_value_of "$1")"
 }
 
-# `place_self_call_stopper` の印を、`self_call_stopper_export_line_of` の行で `BASH_ENV` に export したサブシェルで、渡したコマンドを
-# 渡した引数のまま走らせる。コマンドは関数でもよい。呼んだシェルの `BASH_ENV` は変えない。終了コードはそのコマンドのもの。
+# `BASH_ENV` に渡すパスを、bash が読むときに元のパスへ戻る値にして出す(改行は付けない)。bash は `BASH_ENV` の値を展開してから読む
+# ファイルの名前に使い、そのとき `\` の後ろの `$`・`` ` ``・`"`・`\` からは `\` を除くので、パスの `\`・`$`・`` ` `` の前に `\` を足す。
+# `"` は、それだけなら文字どおり読まれ、前に `\` があってもその `\` を先に二重にするので元へ戻るため、逃がさない。
+# 出した値は、env に渡す `BASH_ENV=<値>` にも、`BASH_ENV="$(bash_env_value_of <パス>)"` の代入にも使える。値が `~` で始まると
+# チルダも展開されるので、絶対パスを渡す。
 #
-# $1   印のパス
+# $1 `BASH_ENV` に読ませるファイルの絶対パス
+bash_env_value_of() {
+  local value="$1"
+  value="${value//\\/\\\\}"
+  value="${value//\$/\\\$}"
+  value="${value//\`/\\\`}"
+  printf '%s' "$value"
+}
+
+# `place_self_call_stopper` の印を、`self_call_stopper_export_line_of` の行で `BASH_ENV` に export しようとしたサブシェルで、渡した
+# コマンドを渡した引数のまま走らせる。呼んだシェルが別の印の下で起こされていれば、export は効かず、コマンドは先の印の下で走る。
+# コマンドは関数でもよい。呼んだシェルの `BASH_ENV` は変えない。終了コードはそのコマンドのもの。
+#
+# $1   印の絶対パス
 # $2   コマンド
 # $3.. コマンドに渡す引数
 run_with_self_call_stopper() (

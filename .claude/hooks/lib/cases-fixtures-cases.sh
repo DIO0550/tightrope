@@ -44,7 +44,8 @@
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` と、
 # 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper` と、その印が記録した名前を並べて出す
-# `self_called_programs_of` と、印を `BASH_ENV` に export する行を出す `self_call_stopper_export_line_of` と、印を `BASH_ENV` に
+# `self_called_programs_of` と、印を `BASH_ENV` に export する行を出す `self_call_stopper_export_line_of`(U21・U22 は、それを通して
+# `BASH_ENV` に渡すパスを bash が展開して元のパスへ戻る値にして出す `bash_env_value_of` も照らす)と、印を `BASH_ENV` に
 # export したサブシェルでコマンドを走らせる `run_with_self_call_stopper` の
 # 判定表。写す 3 つは一時ディレクトリに置いた元を直に写させ、終了コードと、
 # 写し先のパスに何があるかを照らす。写し先のパスの答えは `通常のファイル:<中身>`・`リンク`・`ディレクトリ`・`無い` のどれか
@@ -327,8 +328,13 @@
 # - U19: `run_with_self_call_stopper` に、U12 のスクリプトを起こす関数を渡すと、そのスクリプトは 97 で終わり、名前が記録に残る
 #   (`self_call_answer_of`)
 # - U20: `run_with_self_call_stopper` を呼んだ後も、呼んだシェルの `BASH_ENV` は呼ぶ前のまま
-# - U21: `self_call_stopper_export_line_of` に空白・`'`・`"`・`\` を含むパスを渡して出した行をシェバンの次に置き、U12 のスクリプトを起こす
-#   スクリプトを、印を渡さずに走らせると、97 で終わり、名前がそのパスの印の記録に残る
+# - U21: `self_call_stopper_export_line_of` に空白・`'`・`"`・`\`・`$HOME`・`\\`・`\"` を含むパスを渡して出した行をシェバンの次に置き、U12 の
+#   スクリプトを起こすスクリプトを、印を渡さずに走らせると、97 で終わり、名前がそのパスの印の記録に残る
+# - U22: `run_with_self_call_stopper` は、印のパスが `$HOME`・`\"`・`\\`・`` ` `` を含んでも、U12 のスクリプトを 97 で止め、名前がそのパスの
+#   印の記録に残る(`self_call_answer_of`)
+# - U23: 印の下で起こしたスクリプトが、`self_call_stopper_export_line_of` の行で別の印を `BASH_ENV` に export してから U12 のスクリプトを
+#   起こしても、先の印で 97 で終わり、名前は先の印の記録にだけ残る(`self_call_answer_of` と、別の印の記録を `self_called_programs_of` で
+#   読んだもの)
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -2386,7 +2392,7 @@ bash_env_before="${BASH_ENV-無い}"
 run_with_self_call_stopper "$self_calls/kept/stopper" true
 report "BASH_ENV $bash_env_before" "BASH_ENV ${BASH_ENV-無い}" \
   "U20 run_with_self_call_stopper は、呼んだシェルの BASH_ENV を変えない"
-quoted_stopper_place="$self_calls/quoted dir' \"a\\b\""
+quoted_stopper_place="$self_calls/quoted dir' \"a\\b\""' $HOME c\\d e\"f'
 place_self_call_stopper "$quoted_stopper_place/stopper" "$quoted_stopper_place/record" || exit 1
 {
   self_call_stopper_export_line_of "$quoted_stopper_place/stopper"
@@ -2396,7 +2402,19 @@ place_self_call_stopper "$quoted_stopper_place/stopper" "$quoted_stopper_place/r
 exporting_status=$?
 report '終了コード 97・記録 self-calling' \
   "終了コード $exporting_status・記録 $(self_called_programs_of "$quoted_stopper_place/record")" \
-  "U21 self_call_stopper_export_line_of の行をシェバンの次に置いたスクリプトが起こした、自分を起こし続けるスクリプトは、空白・引用符・\ を含むパスの印で 97 で終わる"
+  "U21 self_call_stopper_export_line_of の行をシェバンの次に置いたスクリプトが起こした、自分を起こし続けるスクリプトは、空白・引用符・\・\$ を含むパスの印で 97 で終わる"
+expanding_stopper_place="$self_calls/"'expanded $HOME a\"b c\\d e`f'
+report '終了コード 97・記録 self-calling' \
+  "$(self_call_answer_of "$expanding_stopper_place" "$self_calls/bin/self-calling" 0 1000)" \
+  'U22 run_with_self_call_stopper は、印のパスが $・\"・\\・` を含んでも、自分を起こし続けるスクリプトを 97 で止める'
+place_self_call_stopper "$self_calls/nested-inner/stopper" "$self_calls/nested-inner/record" || exit 1
+{
+  self_call_stopper_export_line_of "$self_calls/nested-inner/stopper"
+  printf 'exec %q 0 1000\n' "$self_calls/bin/self-calling"
+} | place_program "$self_calls/bin/nesting" || exit 1
+report '終了コード 97・記録 self-calling・内側の記録 無し' \
+  "$(self_call_answer_of "$self_calls/nested-outer" "$self_calls/bin/nesting")・内側の記録 $(self_called_programs_of "$self_calls/nested-inner/record")" \
+  "U23 印の下で起こしたスクリプトが別の印を BASH_ENV に export してから自分を起こし続けるスクリプトを起こしても、先の印で 97 で終わり、名前は先の印の記録にだけ残る"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す

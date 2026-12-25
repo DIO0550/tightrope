@@ -185,10 +185,10 @@ printf '%s\n' 'case "$0" in *post-edit-rust.sh) ;; *) exit 3 ;; esac' > "$child_
 printf '%s\n' 'exit 0' > "$all_exit_bash_env"
 
 expect_result "子の bash を 0 で終える BASH_ENV を受け継いでも、clippy の警告があれば 2 で終わる" \
-  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$child_exit_bash_env"
+  2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")"
 
 expect_result "子の bash を 3 で終える BASH_ENV を受け継いでも、警告の無いクレートでは 0 で終わる" \
-  0 "" "post-edit-rust: cargo clippy" "$(payload_of "${outer}/src/lib.rs")" BASH_ENV="$child_fail_bash_env"
+  0 "" "post-edit-rust: cargo clippy" "$(payload_of "${outer}/src/lib.rs")" BASH_ENV="$(bash_env_value_of "$child_fail_bash_env")"
 
 expect_result "0 を返す関数 jq を受け継いでも、clippy の警告があれば 2 で終わる" \
   2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" "$(returning_function_entry_of jq)"
@@ -213,15 +213,15 @@ expect_result "errexit を受け継いでも、clippy の警告があれば 2 �
   2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" SHELLOPTS=errexit
 
 expect_result "対照: すべての bash を 0 で終える BASH_ENV を受け継いだフックは、clippy の警告があっても 0 で終わる" \
-  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$all_exit_bash_env"
+  0 "" "needless_return" "$(payload_of "${warned}/src/lib.rs")" BASH_ENV="$(bash_env_value_of "$all_exit_bash_env")"
 
-plain_output="$(BASH_ENV="$child_exit_bash_env" bash -c 'echo 子' 2>&1)" || :
+plain_output="$(BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")" bash -c 'echo 子' 2>&1)" || :
 plain_reason=""
 [ -z "$plain_output" ] || plain_reason="出力が「${plain_output}」"
 report "対照: 子の bash を 0 で終える BASH_ENV は、素の bash を何も出さずに終える" "$plain_reason"
 
 plain_status=0
-BASH_ENV="$child_fail_bash_env" bash -c : >/dev/null 2>&1 || plain_status=$?
+BASH_ENV="$(bash_env_value_of "$child_fail_bash_env")" bash -c : >/dev/null 2>&1 || plain_status=$?
 plain_reason=""
 [ "$plain_status" -eq 3 ] || plain_reason="終了コードが 3 ではなく ${plain_status}"
 report "対照: 子の bash を 3 で終える BASH_ENV は、素の bash を 3 で終える" "$plain_reason"

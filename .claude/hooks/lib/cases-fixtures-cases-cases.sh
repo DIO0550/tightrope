@@ -9,11 +9,11 @@
 # 写しは作らず、本物の `cases-fixtures-cases.sh` を、`command` で素通しする関数 `cp` を受け継がせる環境の綴り(`cases-fixtures.sh` の
 # `passing_function_entry_of`)を `env` で足し、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を
 # `run_with_self_call_stopper` で `BASH_ENV` に渡して 1 回走らせる(標準エラーは捨てる)。同じ下で bash を起こし、関数 `cp` が見えるかも
-# 見る。印が `BASH_ENV` を readonly にする下では `cases-fixtures-cases.sh` の U12〜U14・U19・U21 が `NG` になるので、S7 の行だけを読む。
+# 見る。印が `BASH_ENV` を readonly にする下では `cases-fixtures-cases.sh` の U12〜U14・U19・U21〜U23 が `NG` になるので、S7 の行だけを読む。
 #
 # ケース
 # - R1: S7 の行が照らした答えは、終了コード 0・写し 3 件・`cp` 1 回
-# - R2: 印の記録に `cp` が無く、偽の `cp` は自分を起こし続けない。記録には U12〜U14・U19・U21 が起こすもの(自分を起こし続けるもの・
+# - R2: 印の記録に `cp` が無く、偽の `cp` は自分を起こし続けない。記録には U12〜U14・U19・U21〜U23 が起こすもの(自分を起こし続けるもの・
 #   `BASH_ENV` を unset するもの)も入るので、`無し` とは照らさず、記録の名前に `cp` があれば `はい`、無ければ `いいえ` として `いいえ` と照らす。
 #   R1 と同じ壊し方で `はい` になって落ちる。中の表を走らせられなかったときも、記録に `cp` が無いまま `ok` と出る(そのときは R1 が
 #   S7 の行を読めずに `NG` になる)
