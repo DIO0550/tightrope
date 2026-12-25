@@ -6346,6 +6346,66 @@ run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読�
   'R486 fn の本体の文の後ろの、次の行まで続く内側のブロックの doc コメントと、その閉じの後ろに外側・内側の順に並べた、次の行まで続くブロックの doc コメントと内側の属性(fn f() {<改行>let _x = 1;<改行>/*! i<改行>*/ /** o */ /*! j<改行>k */<改行>#![allow(unused)]<改行>let _y = 2;<改行>})は、外側の doc コメントで並びが切れるので、2 つの内側のブロックの doc コメントのそれぞれの閉じの行でなく始まりの行に 読めない形(項目でない字句 )を出し(内側の属性は後ろの内側のブロックの doc コメントと同じ並び)、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf '\357\273\277pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File" \
+  'R487 ファイルの先頭の BOM(\357\273\277)は外して読み、BOM を語にくっつけた 読めない形(項目でない字句 \357\273\277pub)を出さずに、その後ろの pub fn g() -> std::fs::File { loop {} } の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!\n[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R488 1 行目の #! の後ろに改行を挟んで [ が続くもの(#!<改行>[allow(unused)])は rustc と同じく内側の属性と読み、読めない形(shebang)も 読めない形(項目でない字句 [)も出さずに、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!\r\n[allow(unused)]\r\npub fn g() -> std::fs::File { loop {} }\r\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R489 改行が CRLF でも、1 行目の #! の後ろに改行を挟んで [ が続くもの(#!<CRLF>[allow(unused)])は内側の属性と読み、読めない形(shebang)も 読めない形(項目でない字句 [)も出さずに、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/* c */[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'R490 1 行目の #! と [ の間に通常のブロックコメントを挟んだもの(#!/* c */[allow(unused)])は rustc と同じく内側の属性と読み、読めない形(shebang)を出さずに次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/**/[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'R491 1 行目の #! と [ の間に中身の無いブロックコメント(#!/**/[allow(unused)]。doc コメントでない)を挟んだものは内側の属性と読み、読めない形(shebang)を出さずに次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!// c\n[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R492 1 行目の #! の後ろの通常の行コメントと改行を挟んで [ が続くもの(#!// c<改行>[allow(unused)])は内側の属性と読み、読めない形(shebang)も 読めない形(項目でない字句 [)も出さずに、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!//// c\n[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R493 1 行目の #! の後ろの 4 本の / の行コメント(doc コメントでない)と改行を挟んで [ が続くもの(#!//// c<改行>[allow(unused)])は内側の属性と読み、読めない形(shebang)も 読めない形(項目でない字句 [)も出さずに、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/*\n*/[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R494 1 行目の #! の後ろで開いて次の行で閉じる通常のブロックコメントを挟んで [ が続くもの(#!/*<改行>*/[allow(unused)])は内側の属性と読み、コメントの閉じの * と / を字句と読まず、読めない形(shebang)も 読めない形(項目でない字句 *)なども出さずに、次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#!/***/[allow(unused)]\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'R495 1 行目の #! と [ の間に * が 3 つのブロックコメント(#!/***/[allow(unused)]。doc コメントでない)を挟んだものは内側の属性と読み、読めない形(shebang)を出さずに次の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '\357\273\277\357\273\277pub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 $(printf '\357\273\277')pub)" \
+  'R496 ファイルの先頭に BOM が 2 つ並ぶもの(rustc は受け付けない)は先頭の 1 つだけを外し、残る BOM をくっつけた語を 読めない形(項目でない字句 \357\273\277pub)で出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
