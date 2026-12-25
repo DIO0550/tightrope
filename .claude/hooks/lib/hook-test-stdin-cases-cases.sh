@@ -46,7 +46,7 @@ BUILTIN
 #
 # $@ 走らせるコマンドと引数
 with_subshell_writers_past_pipe_capacity() {
-  env TMPDIR="$work/tmp" BASH_ENV="$work/bash-env.sh" SUBSHELL_WRITER_NEWLINES="$work/newlines" "$@"
+  env TMPDIR="$work/tmp" BASH_ENV="$(bash_env_value_of "$work/bash-env.sh")" SUBSHELL_WRITER_NEWLINES="$work/newlines" "$@"
 }
 
 # スクリプトを `with_subshell_writers_past_pipe_capacity` の下で走らせ(標準入力は /dev/null、出力は捨てる)、終了コードが 141 か 1 なら

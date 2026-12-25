@@ -61,7 +61,7 @@ unwired='終了コード 0・core.hooksPath 無し'
 report "$wired" "$(hooks_path_answer_of)" \
   "対照: 何も受け継がなければ、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
-report "$wired" "$(hooks_path_answer_of BASH_ENV="$child_exit_bash_env")" \
+report "$wired" "$(hooks_path_answer_of BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")")" \
   "子の bash を 0 で終える BASH_ENV を受け継いでも、core.hooksPath を harness/githooks へ向けて 0 で終わる"
 
 report "$wired" "$(hooks_path_answer_of "$(returning_function_entry_of git)")" \
@@ -77,13 +77,13 @@ for function_name in cd dirname pwd command; do
   done
 done
 
-report "$unwired" "$(hooks_path_answer_of BASH_ENV="$all_exit_bash_env")" \
+report "$unwired" "$(hooks_path_answer_of BASH_ENV="$(bash_env_value_of "$all_exit_bash_env")")" \
   "対照: すべての bash を 0 で終える BASH_ENV を受け継いだフックは、core.hooksPath を向けずに 0 で終わる"
 
-plain_output="$(env -i PATH="$PATH" HOME="$workspace" BASH_ENV="$all_exit_bash_env" bash -c 'echo 素' </dev/null 2>&1)" || :
+plain_output="$(env -i PATH="$PATH" HOME="$workspace" BASH_ENV="$(bash_env_value_of "$all_exit_bash_env")" bash -c 'echo 素' </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: すべての bash を 0 で終える BASH_ENV は、素の bash を何も出さずに終える"
 
-plain_output="$(env -i PATH="$PATH" HOME="$workspace" BASH_ENV="$child_exit_bash_env" bash -c 'echo 子' </dev/null 2>&1)" || :
+plain_output="$(env -i PATH="$PATH" HOME="$workspace" BASH_ENV="$(bash_env_value_of "$child_exit_bash_env")" bash -c 'echo 子' </dev/null 2>&1)" || :
 report "" "$plain_output" "対照: 子の bash を 0 で終える BASH_ENV は、素の bash を何も出さずに終える"
 
 plain_output="$(env -i PATH="$PATH" HOME="$workspace" "$(returning_function_entry_of git)" \

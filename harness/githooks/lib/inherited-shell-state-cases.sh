@@ -563,7 +563,7 @@ while IFS= read -r user; do
   report '自身 無し / 子 無し' "$(function_presence_answer_of "$observed/exported-function" function_from_environment)" \
     "FX:$user export された関数とそれと同じ名前の変数を受け継いでも、頭の後の自分のシェルも子の bash もその関数を持たない"
 
-  run_head_copy "$real_root" "$user" "$observed/bash-env" BASH_ENV="$bash_env_file"
+  run_head_copy "$real_root" "$user" "$observed/bash-env" BASH_ENV="$(bash_env_value_of "$bash_env_file")"
   report '自身の関数 無し・子の BASH_ENV 未設定' "$(bash_env_answer_of "$observed/bash-env")" \
     "BE:$user BASH_ENV を受け継いでも、頭の後の自分のシェルはそれが定義した関数を持たず、子の bash の環境に BASH_ENV は無い"
 
@@ -575,7 +575,7 @@ while IFS= read -r user; do
   report '自身 有り / 子 有り' "$(function_presence_answer_of "$observed/fake-exported-function" function_from_environment)" \
     "QFX:$user 何もしない偽の lib では、受け継いだ export された関数が頭の後の自分のシェルにも子の bash にも届く(FX の対照)"
 
-  run_head_copy "$fake_root" "$user" "$observed/fake-bash-env" BASH_ENV="$bash_env_file"
+  run_head_copy "$fake_root" "$user" "$observed/fake-bash-env" BASH_ENV="$(bash_env_value_of "$bash_env_file")"
   report '自身の関数 有り・子の BASH_ENV 有り' "$(bash_env_answer_of "$observed/fake-bash-env")" \
     "QBE:$user 何もしない偽の lib では、BASH_ENV が定義した関数が頭の後の自分のシェルに残り、子の bash の環境に BASH_ENV がある(BE の対照)"
 done <<<"$users"
@@ -593,7 +593,7 @@ builtin_named_label="FX:$first_user:unset・declare・local・set 何もしな�
 fake_builtin_named_label="QFX:$first_user:unset・declare・local・set 何もしない偽の lib では、FX:$first_user:unset・declare・local・set と同じものと一緒に受け継いだ function_from_environment・a* が頭の後の自分のシェルにも子の bash にも届く(FX:$first_user:unset・declare・local・set の対照)"
 fake_builtin_named_expected="自身 $glob_named_function_name,function_from_environment / 子 $glob_named_function_name,function_from_environment"
 builtin_named_inherited=(
-  BASHOPTS=nullglob BASH_ENV="$underscore_ifs_bash_env_file" "$silent_unset" "$silent_declare" "$silent_local" "$silent_set"
+  BASHOPTS=nullglob BASH_ENV="$(bash_env_value_of "$underscore_ifs_bash_env_file")" "$silent_unset" "$silent_declare" "$silent_local" "$silent_set"
   "$glob_named_function" "$exported_function" "$exported_function_namesake"
 )
 if [ -n "$first_user" ]; then
