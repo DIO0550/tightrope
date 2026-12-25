@@ -17,6 +17,10 @@
 # 区切りが 1 つも無い・session_id が無いなら外として通す(区切りが見えないまま止めると、フローの外の
 # 編集まで止まる)。
 #
+# file_path は lib/hook-input.sh の extract が JSON の逃がしを戻した値で、リポジトリのルートとの前方一致を見る。戻せない逃がし
+# (lib/hook-input.sh の冒頭)は字のまま残るので、それがルートの部分にあってルートの実際の綴りと違えば前方一致から外れ、リポジトリの外として通す
+# (判定できないときは通す、下の共有部品を読めないときと同じ向き)。
+#
 # planner / implementer を呼ぶのは implementation-flow だけ(planner はフェーズ 3・4、implementer は 5〜7)なので、
 # 起動されていれば flow の中と言える。Skill ツールを通らない起動(手順を読んで進める回・打ったスラッシュコマンド)は、
 # スキルの起動がログに残らない(.claude/hooks/README.md「カバー範囲と残る穴」)。
@@ -53,7 +57,10 @@ in_subagent_pattern='"agent_id"[[:space:]]*:'
 file_path="$(extract file_path)"
 [[ "$file_path" == "$repo_root"/* ]] || exit 0
 
-session_id="$(extract session_id)"
+# session_id はコマンド置換で受けず、record-firings.sh と同じく `extracted_value_of` の変数で受ける(末尾の改行を落とすと、末尾だけが
+# 違う別のセッションの発火ログを読む)。
+extracted_value_of session_id
+session_id="$extracted_value"
 [ -n "$session_id" ] || exit 0
 log_file="$(firings_log_path "$session_id")"
 [ -f "$log_file" ] || exit 0
