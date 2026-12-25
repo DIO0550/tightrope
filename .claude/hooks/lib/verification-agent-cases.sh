@@ -6,11 +6,19 @@
 # 含む)が期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash .claude/hooks/lib/verification-agent-cases.sh
-# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では、前提ごとに 2 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
+# 出力に `NG` が無ければ期待どおり(前提が成り立たない bash では、前提ごとに 2 件、VA13 の前提では 1 件が `skip`)。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 2 本を通しで流すのは、守りたいのが片方の判定ではなく「印が残っている間だけ git 操作が
 # 止まる」という 2 本の間の約束だから。ケースごとに一時の TMPDIR と session_id を分け、
 # 前のケースの印を持ち越さない。
+#
+# VA1〜VA12 は、command・session_id を JSON の逃がし(`\"`・`\n`・`\t`・`\r`・`\b`・`\u0001`・`\u001f`、戻せない `\q`・`\uzzzz`・
+# `\u009 `・`\u0000`・対にならないサロゲート・値の末尾の `\u`)の綴りで書き、2 本が逃がしを戻した値で判定し、戻した session_id を埋めた
+# 拒否文も JSON として読めるかを見る。VA12 は、値の `*` に当たるファイルを TMPDIR の下に置き、そこをカレントにして流す。VA13 は、
+# `LC_ALL=C.UTF-8` の下で多バイトの字と逃がしを多く含む値を `timeout` を付けて流し、決めた秒数のうちに拒否が返るかを見る。
+# `LC_ALL=C.UTF-8` を付けた bash が多バイトの字を 1 字と数えない・`timeout` が無いなら、飛ばしたことを `skip` の行で出す。
+# VA14〜VA18 は、session_id・subagent_type・tool_name・hook_event_name の値の末尾を `\n` と逃がした改行にし、2 本が末尾の改行を
+# 落とさずに判定するかを、同じ入力で末尾の改行が無いときの判定と対にして見る。
 #
 # 判定は `cases-report.sh` の `hook_verdict_by_permission`(一時ファイルを書けなくして走らせる 2 件は `verdict_by_permission_of`)。
 # カレントディレクトリのファイルを消さないかを見る 1 件だけは、そのファイルが残ったか(`kept` / `removed`)を判定にする。
@@ -309,5 +317,67 @@ report pass "$(agent_verdict s21 PreToolUse '"subagent_type":"planner","prompt":
 report pass "$(agent_verdict s11 PreToolUse '"subagent_type":"Explore","prompt":"x","run_in_background":true')" "対象外のエージェントは背景で起動しても拒否されない"
 report pass "$(agent_verdict s12 PreToolUse '"subagent_type":"test-reviewer","prompt":"x","run_in_background":false')" "run_in_background が false なら拒否されない"
 report pass "$(agent_verdict s13 PreToolUse '"subagent_type":"test-reviewer","prompt":"\"run_in_background\":true と書いてある"')" "prompt の本文に run_in_background: true と書いてあっても、前面起動なら拒否されない"
+
+agent_verdict s36 PreToolUse "$foreground_test_reviewer" >/dev/null
+report deny "$(git_verdict s36 'cd \"src\" && git add .')" 'VA1 コマンドが逃がした \" を git add の前に含んでも、test-reviewer の実行中は git add が拒否される'
+report deny "$(git_verdict s36 'git add\nREADME.md')" 'VA2 git add と引数の間を \n と逃がした改行で区切っても、test-reviewer の実行中は git add が拒否される'
+report deny "$(git_verdict s36 'git\tadd src')" 'VA3 git と add の間を \t と逃がしたタブで区切っても、test-reviewer の実行中は git add が拒否される'
+report pass "$(git_verdict s36 'echo git\\tadd src')" 'VA4 \\t と逃がした \ と t の 2 字は空白に戻らず、test-reviewer の実行中でも git add ではないコマンドとして通る'
+report deny "$(git_verdict s36 'echo \q; git add src')" 'VA6 JSON の文法の外の \q が git add の前にあっても、test-reviewer の実行中は git add が拒否される'
+report deny "$(git_verdict s36 'echo \uzzzz; git add .')" 'VA7 \u の後ろが 16 進でない \uzzzz が git add の前にあっても、test-reviewer の実行中は git add が拒否される'
+report pass "$(git_verdict s36 'git\u009 add src')" 'VA8 \u の後ろが 16 進 3 桁と空白の \u009 はタブに戻らず、test-reviewer の実行中でも git add ではないコマンドとして通る'
+report pass "$(git_verdict s36 'git\u0000 add src')" 'VA9 \u0000 は消えずに字のまま残り、test-reviewer の実行中でも git add ではないコマンドとして通る'
+report deny "$(git_verdict s36 'echo \ud83d; git add \udc00')" 'VA10 高サロゲートの \ud83d と低サロゲートの \udc00 の間に字があると対にならず、間の git add が残って、test-reviewer の実行中は拒否される'
+report pass "$(git_verdict s36 'echo git add\u')" 'VA11 値の末尾の \u は消えずに字のまま残り、test-reviewer の実行中でも add\u は git add ではないコマンドとして通る'
+
+glob_cwd="$TMPDIR/va12"
+mkdir -p "$glob_cwd" && : >"$glob_cwd/echo git add src"
+glob_verdict="$(
+  cd "$glob_cwd" || exit 1
+  git_verdict s36 'echo gi*'
+)"
+report pass "$glob_verdict" 'VA12 値の * は、カレントに当たるファイル(echo git add src)があっても展開されず、test-reviewer の実行中でも git add ではないコマンドとして通る'
+
+wide_value_label='VA13 LC_ALL=C.UTF-8 の下で、あ と \n を 20000 回ずつ並べた値を git add の後ろに持つコマンドでも、決めた秒数のうちに拒否が返る'
+wide_value_timeout_seconds=5
+utf8_locale_effective=no
+[ "$(LC_ALL=C.UTF-8 bash -c 'printf %s "${#1}"' _ 'あ' 2>/dev/null)" = 1 ] && utf8_locale_effective=yes
+if [ "$utf8_locale_effective" != yes ]; then
+  report_skipped_cases 'LC_ALL=C.UTF-8 を付けた bash が あ を 1 字と数えない' "$wide_value_label"
+elif ! command -v timeout >/dev/null 2>&1; then
+  report_skipped_cases 'timeout が無い' "$wide_value_label"
+else
+  wide_value="$(printf 'あ\\n%.0s' {1..20000})"
+  report deny "$(git_input s36 "git add src $wide_value" |
+    verdict_by_permission_of env LC_ALL=C.UTF-8 timeout "$wide_value_timeout_seconds" bash "$block_hook")" "$wide_value_label"
+fi
+
+escaped_session='s37\nv\tw\u0001x\ry\bz\u001f'
+agent_verdict "$escaped_session" PreToolUse "$foreground_test_reviewer" >/dev/null
+report deny "$(git_verdict "$escaped_session")" \
+  'VA5 session_id が \n・\t・\u0001・\r・\b・\u001f を含むセッションでも、test-reviewer の実行中は git add が拒否され、拒否文は JSON として読める'
+
+agent_verdict 't4\n' PreToolUse "$foreground_test_reviewer" >/dev/null
+report 'pass deny' "$(git_verdict t4) $(git_verdict 't4\n')" \
+  'VA14 session_id が末尾に \n を持つセッション t4\n で test-reviewer を起動すると、別のセッション t4 の git add は通り、同じセッション t4\n の git add は拒否される'
+
+agent_verdict t5 PreToolUse "$foreground_test_reviewer" >/dev/null
+report 'pass deny' "$(git_verdict 't5\n') $(git_verdict t5)" \
+  'VA15 セッション t5 で test-reviewer を起動すると、session_id が末尾に \n を持つ別のセッション t5\n の git add は通り、同じセッション t5 の git add は拒否される'
+
+agent_verdict t6 PreToolUse '"subagent_type":"implementer\n","prompt":"x"' >/dev/null
+agent_verdict t7 PreToolUse "$foreground_implementer" >/dev/null
+report 'pass deny' "$(git_verdict t6) $(git_verdict t7)" \
+  'VA16 subagent_type が implementer\n の起動は印を作らず git add が通り、改行の無い implementer の起動の後は git add が拒否される'
+
+TOOL_NAME='Agent\n' agent_verdict t8 PreToolUse "$foreground_test_reviewer" >/dev/null
+TOOL_NAME=Agent agent_verdict t9 PreToolUse "$foreground_test_reviewer" >/dev/null
+report 'pass deny' "$(git_verdict t8) $(git_verdict t9)" \
+  'VA17 tool_name が Agent\n の呼び出しは印を作らず git add が通り、改行の無い Agent の呼び出しの後は git add が拒否される'
+
+agent_verdict t10 'PreToolUse\n' "$foreground_test_reviewer" >/dev/null
+agent_verdict t11 PreToolUse "$foreground_test_reviewer" >/dev/null
+report 'pass deny' "$(git_verdict t10) $(git_verdict t11)" \
+  'VA18 hook_event_name が PreToolUse\n の呼び出しは印を作らず git add が通り、改行の無い PreToolUse の呼び出しの後は git add が拒否される'
 
 exit "$cases_failed"
