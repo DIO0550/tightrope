@@ -21,6 +21,11 @@
 # 素通りになる。jq があるだけで精度が変わる状態を作らないため、判定は bash の組み込み
 # だけで完結させる(session-url-notice.sh と同じ理由)。
 #
+# **タブか改行を含む名前の発火と、タブか改行を含む session_id の見出しは書かない。** `extracted_value_of` は値の逃がしを戻すので、
+# 名前・session_id にタブ・改行が入りうる。そのまま書くと、ログの行がタブ区切りの 3 列の形を崩す(harness-record が読む形で、
+# 外へ出る区切りの行を差し込めば block-parent-session-edit.sh が親の編集を通す)。区切りになる名前はどれもタブも改行も
+# 含まないので、捨てても block-parent-session-edit.sh の判定は変わらない。
+#
 # リポジトリ内へログを置かないのは、作業ツリーが汚れて git status・pre-push 検査の
 # ノイズになる。ログはセッションと同じ寿命でよい(別セッションからの復元は
 # harness-record が「不明」と書く既存の扱いのまま)ので tmp に置く。
@@ -37,27 +42,36 @@ set -uo pipefail
 
 input="$(cat)"
 
-# `extract` は最初の一致を採る。PostToolUse の tool_input は tool_response より前に来るので、
-# 応答本文に同名のキー文字列が含まれていても取り違えない。
-session_id="$(extract session_id)"
+# `extracted_value_of` は最初の一致を採る。PostToolUse の tool_input は tool_response より前に来るので、
+# 応答本文に同名のキー文字列が含まれていても取り違えない。値はコマンド置換で受けず `extracted_value_of` の変数で受ける
+# (コマンド置換は末尾の改行を落とし、末尾だけが `\n` の名前・session_id が、改行の無い別の名前・セッションに化ける)。
+extracted_value_of session_id
+session_id="$extracted_value"
 log_file="$(firings_log_path "$session_id")"
 timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
 
-event_name="$(extract hook_event_name)"
+log_row_separator_pattern=$'[\t\n]'
+
+extracted_value_of hook_event_name
+event_name="$extracted_value"
 if [ "$event_name" = "SessionStart" ]; then
+  [[ "$session_id" =~ $log_row_separator_pattern ]] && exit 0
   printf '%s\tsession\t%s\n' "$timestamp" "${session_id:-unknown}" >> "$log_file" 2>/dev/null || true
   exit 0
 fi
 
-tool_name="$(extract tool_name)"
+extracted_value_of tool_name
+tool_name="$extracted_value"
 case "$tool_name" in
   Skill)
-    fired="$(extract skill)"
+    extracted_value_of skill
+    fired="$extracted_value"
     kind="skill"
     ;;
   Task | Agent)
     # サブエージェントの起動。ツール名は CLI では Task、リモート実行環境では Agent
-    fired="$(extract subagent_type)"
+    extracted_value_of subagent_type
+    fired="$extracted_value"
     kind="agent"
     ;;
   *)
@@ -66,5 +80,6 @@ case "$tool_name" in
 esac
 
 [ -n "$fired" ] || exit 0
+[[ "$fired" =~ $log_row_separator_pattern ]] && exit 0
 printf '%s\t%s\t%s\n' "$timestamp" "$kind" "$fired" >> "$log_file" 2>/dev/null || true
 exit 0

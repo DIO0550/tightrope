@@ -39,7 +39,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/command-segments.sh` | `lib/git-push-command.sh` / `lib/gh-pr-merge-command.sh` | 引用符の中身を落とし、`&&` / `||` / `;` / `|` / `&` / 括弧 / 改行でコマンドを区切る |
 | `lib/git-push-command.sh` | `pre-push-check.sh` | 区切った 1 つずつの先頭が `git push` かを見る。読み損ねた形は「push ではない」側へ倒す |
 | `lib/gh-pr-merge-command.sh` | `post-merge-review.sh` | 区切った 1 つずつの先頭が `gh pr merge` か（`--auto` / `--disable-auto` は除く）を見る |
-| `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`。jq を使わず bash の組み込みだけで読む |
+| `lib/hook-input.sh` | `record-firings.sh` / `track-verification-agent-activity.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` | 標準入力の JSON から文字列の値を取り出す `extract`（出す）と `extracted_value_of`（変数に入れる。コマンド置換で受けると落ちる末尾の改行も残る）。jq を使わず bash の組み込みだけで読む。値の中の逃がしは JSON の規則どおりに戻し、戻せない綴りは字のまま残す（戻す綴りと残す綴りは lib の冒頭） |
 | `lib/firings-log.sh` | `record-firings.sh` / `block-parent-session-edit.sh` | 発火ログのパスを組み立てる `firings_log_path <session_id>` |
 | `lib/inherited-shell-settings.sh` | `record-firings.sh` / `block-git-during-verification-agent.sh` / `block-parent-session-edit.sh` / `track-verification-agent-activity.sh` / `pre-push-check.sh` / `post-merge-review.sh` / `wire-githooks.sh` / `post-edit-rust.sh` / `hook-canary.sh` / `session-url-notice.sh` | 受け継いだシェルの設定を消して既定へ戻す `reset_inherited_shell_settings`（消すもの・戻すものは lib の冒頭。「受け継いだシェルの設定を戻す」） |
 | `lib/cases-report.sh` | これを source する判定表と、判定表がこれの後に source する lib（引き方は `lib/cases-report.sh` の冒頭） | 判定表が共有する、判定の読み取りと報告と照合と、照合を 1 回呼んだときの判定の取り出しと、ファイルの一覧を 1 ファイルずつ照らした結果の報告（何をするときにどの関数を呼ぶかは `lib/cases-report.sh` の冒頭） |
@@ -59,7 +59,7 @@ tightrope の記録にまだ根拠が無いものは持ってきていない（`
 | `lib/cases-fixtures-cases.sh` | `harness/githooks/pre-push` | `lib/cases-fixtures.sh` の補助の判定表（何を見るかは `lib/cases-fixtures-cases.sh` の冒頭） |
 | `lib/cases-fixtures-cases-cases.sh` | `harness/githooks/pre-push` | `cases-fixtures-cases.sh` の判定表。`cp` の関数を export した下で 1 回走らせ、S7 が `cp` を 1 回だけ起動して 3 つ写したと照らすかと、S7 の偽の `cp` が自分を起こし続けないかを見る（ケースは冒頭） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push` | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかと、印を消すときに印の外のファイルを消さないかを報告する |
-| `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する |
+| `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push` | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write を流し、親の編集の拒否と素通りが期待どおりかを報告する。file_path を JSON の逃がしの綴りで書くケースのうち、ルートの名前に特別な字が要るものは、その字を名前に含む根へ `.claude/hooks` を写し、写しのフックへ流す（組み方は冒頭） |
 | `lib/hook-inherited-shell-settings-cases.sh` | `harness/githooks/pre-push` | `lib/inherited-shell-settings.sh` を読むフックのうち 6 本(どの 6 本かと、残りを何が見るかは冒頭)を、受け継いだ `SHELLOPTS`・`POSIXLY_CORRECT`・関数・`FUNCNEST`・`TMOUT`・`BASH_ENV` の下で写しで動かし、判定・終了コード・置くものが受け継がないときと同じかと、戻せないときに何もせず 0 で終わるかを報告し、`.claude/hooks` の直下のフックが頭の 6 行の形を持つかを字句で照らす（何を見るかは冒頭。「受け継いだシェルの設定を戻す」） |
 | `lib/hook-inherited-shell-settings-cases-cases.sh` | `harness/githooks/pre-push` | `hook-inherited-shell-settings-cases.sh` の判定表。フックを走らせる前か後の TMPDIR の中身を読めなかったケースが、読めなかったと答えて `NG` になるかを、選んだケースでだけ落ちる `cksum` を PATH に足して走らせて見る（ケースは冒頭） |
 | `lib/hook-unchanged-answers-cases.sh` | `harness/githooks/pre-push` | `hook-canary.sh`・`session-url-notice.sh` が、受け継いだ関数・`TMOUT` などの下でも、`lib/inherited-shell-settings.sh` を読めない・戻せないときも、決まった答えを返すかを見る（ケースは冒頭） |
@@ -143,6 +143,10 @@ git hooks へ移せるのは **push 前に痕跡が残る検査だけ**。CI の
 | `record-firings.sh`(発火ログ) | **無し**。セッション見出しが無いログは `harness-record` が「計測対象外」と書くので、誤ったゼロにはならない。ただし同じログを読む `block-parent-session-edit.sh` は、区切りが無ければ素通りする |
 | `session-url-notice.sh`(セッション URL の提示) | **無し**。落ちても情報が 1 つ足りないだけでガードは破れない |
 
+`record-firings.sh` は、タブか改行を含むスキル名・エージェント名の発火と、タブか改行を含む session_id の見出しを書かない
+（ログの行をタブ区切りの 3 列に保つため。理由は `record-firings.sh` の冒頭）。区切りになる名前はどれもタブも改行も含まないので、
+`block-parent-session-edit.sh` の判定は変わらない。
+
 `block-parent-session-edit.sh` が発火する環境でも残る穴。
 
 | 残る穴 | 内容 |
@@ -151,6 +155,7 @@ git hooks へ移せるのは **push 前に痕跡が残る検査だけ**。CI の
 | matcher の外の道具 | `NotebookEdit` / `MultiEdit` は matcher(`Edit\|Write`)に入っていない |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない。コマンド文字列から書き換え先のパスを確定できない |
 | 正規化しないパス | `..` を挟んだ絶対パスや symlink 越しのパスは、綴りがルートと前方一致しないとリポジトリの外として通る |
+| ルートの部分の戻せない逃がし | file_path のルートの部分に戻せない逃がし(`lib/hook-input.sh` の冒頭)があり、字のまま残った綴りがルートの実際の綴りと違うと、前方一致しないのでリポジトリの外として通る |
 | 発火ログを書けない | ディスクが一杯などで `record-firings.sh` が発火ログを書けないと、区切りが無いので親の編集を止めない |
 
 **不発がカナリアで確定したら、「記録のみ」で終わらせず手で肩代わりする。**

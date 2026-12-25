@@ -32,7 +32,10 @@ input="$(cat)"
 command_text="$(extract command)"
 [[ "$command_text" =~ git[[:space:]]+(add|commit|push)([[:space:]]|$) ]] || exit 0
 
-session_id="$(extract session_id)"
+# session_id はコマンド置換で受けず、track-verification-agent-activity.sh と同じく `extracted_value_of` の変数で受ける(末尾の改行を
+# 落とすと、末尾だけが違う別のセッションの印を見る)。
+extracted_value_of session_id
+session_id="$extracted_value"
 lock_dir="${TMPDIR:-/tmp}/tightrope-verification-agents-${session_id:-unknown}"
 [ -d "$lock_dir" ] || exit 0
 
@@ -64,9 +67,26 @@ done
 
 [ "$active" -gt 0 ] || exit 0
 
-# 中断で残った印を利用者が探せるよう、拒否文に印の場所を出す。session_id は extract() が `"` の
-# 手前で切るが `\` は残りうり、TMPDIR は制約されないので、JSON の文字列として `\` と `"` をエスケープする。
-lock_dir_json="${lock_dir//\\/\\\\}"
-lock_dir_json="${lock_dir_json//\"/\\\"}"
+# 文字列を JSON の文字列の中身へ逃がして出す。`\` と `"` を `\\` と `\"` に、U+0001〜U+001F と U+007F を `\u00XX` に逃がす
+# (U+007F は JSON が逃がしを求めない字だが、逃がしても同じ字に読まれる)。U+0000 は bash の変数に入らないので扱わない。
+#
+# $1 逃がす文字列
+# 出力: 逃がした文字列(前後の `"` は付けない)
+json_string_body_of() {
+  local body="$1" code control escaped
+  body="${body//\\/\\\\}"
+  body="${body//\"/\\\"}"
+  for code in {1..31} 127; do
+    printf -v control '\\x%02x' "$code"
+    printf -v control "$control"
+    printf -v escaped '\\u%04x' "$code"
+    body="${body//"$control"/"$escaped"}"
+  done
+  printf '%s' "$body"
+}
+
+# 中断で残った印を利用者が探せるよう、拒否文に印の場所を出す。session_id は extract が逃がしを戻した値で `\`・`"`・改行・
+# タブなどの制御文字を含みうり、TMPDIR は制約されないので、JSON の文字列の中身へ逃がしてから埋める。
+lock_dir_json="$(json_string_body_of "$lock_dir")"
 reason="作業ツリーを書き換えるサブエージェントが実行中です(分類: harness。移植元の design-composer で同じ形が CI を落としています)。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが取り込まれます。サブエージェントの完了を待ってから git add / commit / push を実行してください。実行中の印は ${lock_dir_json}/active.* にあります。該当するサブエージェントが動いていないなら、中断で残った印です。消すかどうかは利用者に確認してください。"
 printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PreToolUse",\n    "permissionDecision": "deny",\n    "permissionDecisionReason": "%s"\n  }\n}\n' "$reason"

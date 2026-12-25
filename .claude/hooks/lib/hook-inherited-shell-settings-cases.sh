@@ -308,14 +308,25 @@ bash_call_input() {
   printf '{"session_id":"%s","hook_event_name":"%s","tool_name":"Bash","tool_input":{"command":"%s"}}' "$1" "$2" "$3"
 }
 
+# 文字列を JSON の文字列の中身へ逃がして出す。逃がすのは `\` と `"` だけで、制御文字は逃がさない(制御文字まで逃がす同じ名前の関数は
+# `block-git-during-verification-agent.sh` が持つ)。根のパスが受け継いだ TMPDIR の `\`・`"` を含んでも、入力が JSON として正しい
+# 綴りになるように使う。
+#
+# $1 逃がす文字列
+# 出力: 逃がした文字列(前後の `"` は付けない)
+json_string_body_of() {
+  local body="${1//\\/\\\\}"
+  printf '%s' "${body//\"/\\\"}"
+}
+
 # 親の Write の PreToolUse の入力を出す。
 #
 # $1 セッション
-# $2 file_path
+# $2 file_path(`json_string_body_of` で逃がして入れる)
 # $3 content
 parent_write_input() {
   printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"%s","content":"%s"}}' \
-    "$1" "$2" "$3"
+    "$1" "$(json_string_body_of "$2")" "$3"
 }
 
 # SessionStart の入力を出す。
@@ -684,7 +695,7 @@ report 'session:s3 skill:implementation-flow' "$(tmp_rows_answer_of "$case_dir")
 case_dir="$(new_case_dir s4)" || exit 1
 write_flow_log "$case_dir" s4
 report deny "$(hook_verdict_of "$real_root" "$parent_edit_hook" "$case_dir" \
-  "{\"session_id\":\"s4\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$real_root/src/probe.ts\",\"old_string\":\"a\",\"new_string\":\"b\"}}" \
+  "{\"session_id\":\"s4\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$(json_string_body_of "$real_root/src/probe.ts")\",\"old_string\":\"a\",\"new_string\":\"b\"}}" \
   SHELLOPTS="$raised_set_options")" \
   'S4 受け継いだ set -o の下でも、flow の中の親の Edit は拒否される'
 

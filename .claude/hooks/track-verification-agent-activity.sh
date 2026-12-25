@@ -37,14 +37,19 @@ set -uo pipefail
 
 input="$(cat)"
 
-tool_name="$(extract tool_name)"
-event_name="$(extract hook_event_name)"
+# 値はコマンド置換で受けず `extracted_value_of` の変数で受ける(コマンド置換は末尾の改行を落とし、末尾だけが `\n` の名前・session_id が、
+# 改行の無い別の名前・セッションに化ける)。
+extracted_value_of tool_name
+tool_name="$extracted_value"
+extracted_value_of hook_event_name
+event_name="$extracted_value"
 case "$tool_name" in
   Task | Agent) ;;
   *) exit 0 ;;
 esac
 
-subagent_type="$(extract subagent_type)"
+extracted_value_of subagent_type
+subagent_type="$extracted_value"
 # 作業ツリーを書き換えるサブエージェント。plan-reviewer / test-reviewer は実測のために一時的に
 # 書き換えうる。implementer は実装を書く。
 case "$subagent_type" in
@@ -73,7 +78,8 @@ if [ "$launching_in_background" = true ]; then
   exit 0
 fi
 
-session_id="$(extract session_id)"
+extracted_value_of session_id
+session_id="$extracted_value"
 lock_dir="${TMPDIR:-/tmp}/tightrope-verification-agents-${session_id:-unknown}"
 mkdir -p "$lock_dir" 2>/dev/null || exit 0
 
