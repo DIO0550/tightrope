@@ -25,6 +25,18 @@
 #     名前の無い型引数
 #     閉じない括弧・余分な閉じ括弧・閉じない文字列かコメント・文字・shebang をどの行に出すかは `rust-tokens.sh` の冒頭の
 #     `rust_tokens_awk` と `rust_token_check_awk`。項目の位置の閉じ括弧は、項目でない字句として重ねて出さない
+#     項目の位置の `;`(属性・可視性・修飾子を飛ばした後ろの `;`。項目の終わりとして読む `;` は含まない)は、`;` ごとに
+#     項目でない字句 `;` として出す(`;`・`pub ;`・`fn f() {};`・`struct S {};`・`struct S;;`・`extern "C";` は `;` の 1 行、
+#     `m! {};`・`m!();;` は項目の位置のマクロと `;` の 2 行、`fn f() {};;` は同じ行の `;` の 2 行を出し、`struct S;`・
+#     `const X: u8 = 0;`・`m!();`・`m![];` は `;` を出さない)
+#     名前の位置(項目のキーワードの次の字句。`extern crate` は `crate` の次。属性を飛ばし、static では続く `mut` とその後ろの
+#     属性も飛ばす)に識別子(キーワードを含む)の無い fn・struct・enum・trait・type・mod・const・static・`extern crate` と、
+#     名前の位置が識別子・`::`・`{` でない use と、名前の位置が識別子・`<`・`!`・`(`・`[`・`&`・`&&`・`*`・`::` でない impl は、
+#     項目と読まず、キーワード(`extern crate` は `extern`)を項目でない字句として出し、その次の字句から次の項目として読む。
+#     名前の位置で項目の並びが終わるものは、下の終わらない項目と読む。たとえば、`fn ;`・`impl ;`・`use ;` はキーワードと `;` の
+#     2 行、`static mut ;` は static・`mut`・`;` の 3 行、`extern crate ;` は extern・`crate`・`;` の 3 行、`fn () {}` は fn・`(`・
+#     `{` の 3 行、`fn #[a] ;` は fn と `;` の 2 行(属性の行には出さない)を出す。名前の位置の字句を名前・use の木の始まり・
+#     impl の型の始まりと読んで出さない形は、下の「見ない形」
 #     項目でない字句 <字句>(<字句> が空でないもの)を出した後は、その次の字句から次の項目として読む。<字句> の前の属性・
 #     可視性・修飾子は、次の項目に付かない(`pub x fn f() -> File {}` は x の 1 行)。<字句> が開き括弧(`(`・`[`・`{`)なら、
 #     対の閉じ括弧(`rust-tokens.sh` の冒頭の `pair_brackets` の読み方。閉じない括弧なら字句の列の終わり)までの中を項目として
@@ -131,7 +143,8 @@
 #     ものも数える)。そこより後ろで出す読めない形(後ろの項目の項目でない字句、項目を読み終えた後に出す項目の並びの外の impl と、
 #     上の項目の並びの外と項目の見出しの中の内側の属性・内側の doc コメントと、見出しの中と可視性の直後と括弧の中の外側の doc
 #     コメント・外側の属性など)は縛らず重ねて出すので、どの終わらない項目を出すかは読む順に依存する(同じファイルの 2 つ目の
-#     並びの終わらない項目は、1 つ目を出していれば出さない)
+#     並びの終わらない項目は、1 つ目を出していれば出さない)。項目でない字句も前に出した読めない形に数えるので、`mod m { ; }` の
+#     次の行に `pub struct S` を置いたものは `;` の 1 行だけを出し、struct の終わらない項目は出さない
 # 検査できないときは、理由を `driver-public-api: <理由>` で標準エラーへ出して exit 2。理由は次のとおり。
 #   隣の `root-directory.sh` / `test-file-path.sh` / `io-places.sh` / `listed-place.sh` / `rust-lexical.sh` / `rust-tokens.sh` を読み込めない /
 #   根を 2 つ以上受け取った / 根が空 / 根に移れない / `io_places` の行が根の下に無い(`/` で終わる行はディレクトリ、それ以外は
@@ -190,7 +203,8 @@
 #   が無く、それを直に囲む項目の並びが impl の本体か、pub か照らす項目の中にある trait・extern のブロックの本体でもなければ、
 #   シグネチャ(型引数・引数・`where`・戻り値と、`async` の `impl Future`)を照らさない。読み方の例(rustc は受けない形を含む):
 #   `extern 'C' fn f() {}` は CHAR と extern の 2 行、`pub extern unsafe fn f() {}` は `unsafe` を次の項目の修飾子として
-#   飛ばすので extern の 1 行、`extern pub fn f() -> std::fs::File {}` は extern と `std::fs::File` を出す
+#   飛ばすので extern の 1 行、`extern pub fn f() -> std::fs::File {}` は extern と `std::fs::File` を出し、`extern "C";` は ABI
+#   ごと修飾子として飛ばすので `;` の 1 行
 # - 照らす範囲の終わりは、`<…>`(`<` から、あいだの括弧の中を飛ばして数えた対の `>` まで。`rust-tokens.sh` の `angle_end`)と、
 #   終わりの字句でない括弧(`(…)`・`[…]`・`{…}`)の中を飛ばして最初に出る終わりの字句。終わりの字句は、fn のシグネチャは
 #   `{`・`;`、struct / union の見出しは `{`・`(`・`;`・`where`、その `where` の後ろは `{`・`;`、enum・trait の見出しと impl は
@@ -232,10 +246,11 @@
 # - `async`: 後ろによらず飛ばす(`async::m!();` は `::m` をパスと読む)
 # - `unsafe`・`default`・`safe`: 後ろに `::` が続かなければ飛ばし、続けばパスの最初の段と読む(`default::x! {}` は `default` を
 #   最初の段にしたパス)
-# - `const`: 後ろが `fn`・`unsafe`・`async`・`extern` のときだけ飛ばし、ほかは const の項目と読む(`const extern!();` は下の
-#   「項目の位置のマクロ」を出し、`const!();`・`const::m!();` は出さない)
+# - `const`: 後ろが `fn`・`unsafe`・`async`・`extern` のときだけ飛ばし、ほかは const の項目のキーワードと読む(`const extern!();` は
+#   下の「項目の位置のマクロ」を出し、`const!();` は冒頭の違反の行の名前の位置の決まりで const・`!`・`(`・`;` の 4 行、
+#   `const::m!();` は const と項目の位置のマクロの 2 行を出す)
 # - `extern`: 上の項目の位置の `extern` の項で、修飾子として飛ばすもの
-# `unsafe!();`・`async!();` は、修飾子を飛ばした後ろの `!` と `(` を項目でない字句として出す。
+# `unsafe!();`・`async!();` は、修飾子を飛ばした後ろの `!` と `(` と、括弧の後ろの `;` を項目でない字句として出す。
 #
 # 型の位置のマクロ: 照らす範囲で、後ろに `!` と開き括弧(`(`・`[`・`{`)が続く上の「パス」(`ret! { … }`・`ret!(…)`・
 # `ret![…]`・`m::ret! { … }`・`Self::ret! { … }`)は、最後の段がキーワードでも(`m::let!(…)`・`m::crate!(…)`・
@@ -250,13 +265,14 @@
 # 位置のマクロと読む。パスの最後の段がキーワードでも読む(`m::fn!();`・`crate!();`・`let!();`)。上の「型の位置のマクロ」と
 # 違い、`!` の後ろが括弧かどうかは見ず(`macro_rules! m { … }` も項目の位置のマクロ)、1 段のキーワードのパスでも読む(型の
 # 位置の `-> crate!()` は何も出さない)。ただし、飛ばした後ろの最初の字句が項目のキーワード(`fn`・`struct`・`enum`・`trait`・
-# `type`・`const`・`static`・`use`・`mod`・`impl` と、後ろが識別子かキーワードか項目の並びの終わりの `union`)なら、`!` が
-# 続いてもその項目と読む(`fn!();`・`mod::m!();` は項目の位置のマクロを出さず、`union!();` と、最初の字句が `::` の `::fn!();`
-# は出す)。このとき `enum`・`trait`・`impl` は見出しを上の「照らす範囲」の終わりの `{` まで読むので、そのあいだの後ろの項目を
-# 項目として読まない(`trait!();`・`enum::m!();` の次の行に `pub fn x() -> File {}` を置いたものは何も出さない)。`extern` は
-# 上の項目の位置の `extern` の項。先頭の `::` を飛ばした、パスの最初の段の行(`Self::m!();` も `Self` の行)に「項目の位置の
-# マクロ」を 1 回出し、パスから `(…)`・`[…]` の中を飛ばして最初に出る `;` まで(その前に `{` が出ればその対の `}` まで)を
-# 読まずに、後ろの項目を読む。
+# `type`・`const`・`static`・`use`・`mod`・`impl` と、後ろが識別子かキーワードか項目の並びの終わりの `union`)なら、`!`・`::` が
+# 続いてもパスと読まず、冒頭の違反の行の名前の位置の決まりで読む(`fn!();` は fn・`!`・`(`・`;` の 4 行、`mod::m!();` は mod と
+# 項目の位置のマクロの 2 行を出し、`union!();` と、最初の字句が `::` の `::fn!();` は項目の位置のマクロを出す)。`impl` は後ろの
+# `!` を型の始まりと読み、見出しを上の「照らす範囲」の終わりの `{` まで読むので、そのあいだの後ろの項目を項目として読まない
+# (`impl!();` の次の行に `pub fn x() -> std::fs::File {}` を置いたものは、その行の `fn`・`x`・`std::fs::File` を impl の見出しと
+# して出す)。`extern` は上の項目の位置の `extern` の項。先頭の `::` を飛ばした、パスの最初の段の行(`Self::m!();` も `Self` の
+# 行)に「項目の位置のマクロ」を 1 回出し、パスから `(…)`・`[…]` の中を飛ばして最初に出る `;` まで(その前に `{` が出ればその
+# 対の `}` まで)を読まずに、後ろの項目を読む。
 #
 # 最初の段を結ぶもの: 照らすファイルのすべての項目の並び(上の「照らす範囲」の冒頭。`#[cfg(test)]` の mod を含む)で、可視性によらず
 # 次を出す。名前は `r#` を外して比べる。照らす名前は、許可表の綴りの最初の段と、結ぶものに書いたパスの最初の段(`std` など)。
@@ -386,6 +402,10 @@
 # - 可視性の `pub(…)` の括弧の中の、doc コメントでも属性でもない字句(`pub(in crate x) fn f() {}`。rustc が受け付けない形)
 # - 接尾辞の付いた ABI の文字列(`extern "C"x fn f() {}`。rustc が受け付けない形)。`rust-tokens.sh` が `"C"x` を綴り `STR` の
 #   1 字句と読むので、ABI の文字列として飛ばし、`x` を出さない
+# - 名前の位置(冒頭の違反の行の名前の位置の決まり)の字句を、名前・use の木の始まり・impl の型の始まりと読む次の形(rustc が受け付け
+#   ない形)。名前の位置のキーワード(`fn pub fn x() -> File {}` は `pub` を fn の名前と読み、後ろを fn の見出しとして読んで何も
+#   出さない)・const 以外の項目の名前の位置の `_`(`struct _;`・`fn _() {}`・`static _: u8 = 0;`・`extern crate _;` など。名前と
+#   読むので、項目は正しく区切る)・`::` の後ろに名前の無い use(`use ::;`・`use::m!();`)・`&&` の後ろに型の無い impl(`impl && {}`)
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -537,10 +557,10 @@ done <<<"$exposable_spellings"
 #
 # 項目を読む関数
 # - `parse_keyword_item(k, checked)`: 属性・可視性・修飾子を飛ばした後ろの k の字句(項目のキーワード。項目の位置のマクロの
-#   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。項目の終わり(本体の閉じか `;`)が
-#   無いまま項目の並びが終われば `item_list_end` 以降。checked は、項目が pub か、照らす項目の中にあるか。checked が 0 でも、
-#   impl・trait の中を除き、結ぶものが `driver` の名前の struct / union / enum は `report_definition` が `all_fields` を立てて
-#   照らす(上の「最初の段を結ぶもの」)
+#   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。名前の無い項目(`lacks_item_name`)
+#   のキーワードは、項目でない字句として読む。項目の終わり(本体の閉じか `;`)が無いまま項目の並びが終われば `item_list_end`
+#   以降。checked は、項目が pub か、照らす項目の中にあるか。checked が 0 でも、impl・trait の中を除き、結ぶものが `driver` の
+#   名前の struct / union / enum は `report_definition` が `all_fields` を立てて照らす(上の「最初の段を結ぶもの」)
 # - `item_list_end`: 読んでいる項目を囲む項目の並びの終わりの位置。ファイルなら `ntok + 1`(ファイルごとに `check_tokens` が
 #   置く)、inline の mod・impl・trait・extern のブロックの本体ならその閉じ括弧の位置(`parse_items_in` が置き、本体を読み
 #   終えたら戻す)。項目の終わりの字句を探す走査(`stop_at`)はここで止まり、見つからなければこの位置を返す
@@ -617,6 +637,17 @@ done <<<"$exposable_spellings"
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
 # - `is_abi_string(k)`: 字句の列の k の字句が、冒頭の ABI の文字列か。`extern_block_body_at`・`is_extern_qualifier`・
 #   `skip_qualifiers` が `extern` の次の字句を ABI と読むかに使う
+# - `lacks_item_name(k)`: k(項目のキーワード)の項目が、冒頭の違反の行の名前の位置の決まりで名前の無い項目か。名前の位置
+#   (`item_name_position(k)`)で項目の並びが終われば偽。use は名前の位置の字句が `starts_use_tree_at` に、impl は
+#   `starts_impl_type_at` に当たらなければ真。それ以外は、名前を持つ種類(`is_named_item_keyword(k)`)で名前の位置の字句が
+#   識別子でなければ真、ほかの種類は偽。`parse_keyword_item` が真のとき、k を `unreadable_token_end(k)` で項目でない字句として読む
+# - `starts_use_tree_at(n)` / `starts_impl_type_at(n)`: 字句の列の n の字句が、use の木の始まり / impl の型の始まりと読む字句(冒頭の
+#   違反の行の名前の位置の決まり)か。どちらも許可リストで、一覧から漏れた字句は名前の欠けと読み、キーワードと後ろの字句に
+#   読めない形を出す(落とす側へ倒れる)
+# - `item_name_position(k)`: k の項目の名前の位置。k の次(`extern crate` は `crate` の次)から属性を飛ばし
+#   (`position_after_attributes`。`has_cfg_test` を立てない)、static では続く `mut` とその後ろの属性も飛ばした位置
+# - `unreadable_token_end(k)`: k の行に「項目でない字句 <k の字句>」を出し、k の字句が開き括弧なら対の閉じ括弧の位置、そうで
+#   なければ k を返す
 #
 # 項目の並びの外と項目の見出しの中の内側の属性・内側の doc コメントと、見出しの中と可視性の直後と括弧の中の外側の doc コメント・
 # 外側の属性(冒頭の違反の行の決まり)を探す関数と表
@@ -1092,9 +1123,47 @@ function report_unended_item(k) {
   if (unreadable_reported) return
   report_unreadable(tline[k], "終わらない項目")
 }
+function starts_use_tree_at(n) {
+  if (tkind[n] == "I") return 1
+  return index(" :: { ", " " tok[n] " ") > 0
+}
+function starts_impl_type_at(n) {
+  if (tkind[n] == "I") return 1
+  return index(" < ! ( [ & && * :: ", " " tok[n] " ") > 0
+}
+function position_after_attributes(n) {
+  while (opens_attribute(n)) n = attribute_end(n) + 1
+  return n
+}
+function item_name_position(k,   n, follows_static_with_mut) {
+  n = k + 1
+  if (starts_extern_crate(k)) n++
+  n = position_after_attributes(n)
+  follows_static_with_mut = tok[k] == "static" && tok[n] == "mut"
+  if (follows_static_with_mut) n = position_after_attributes(n + 1)
+  return n
+}
+function is_named_item_keyword(k) {
+  if (index(" fn struct enum trait type mod const static ", " " tok[k] " ")) return 1
+  return starts_extern_crate(k)
+}
+function lacks_item_name(k,   n) {
+  n = item_name_position(k)
+  if (n >= item_list_end) return 0
+  if (tok[k] == "use") return !starts_use_tree_at(n)
+  if (tok[k] == "impl") return !starts_impl_type_at(n)
+  if (!is_named_item_keyword(k)) return 0
+  return tkind[n] != "I"
+}
+function unreadable_token_end(k,   t) {
+  t = tok[k]
+  report_unreadable(tline[k], "項目でない字句 " t)
+  if (is_opener(t)) return group_end(k)
+  return k
+}
 function parse_keyword_item(k, checked,   t) {
   t = tok[k]
-  if (t == ";") return k
+  if (lacks_item_name(k)) return unreadable_token_end(k)
   if (t == "fn") return parse_fn(k, checked)
   if (starts_struct(k)) { report_definition(k); return parse_struct(k, checked || all_fields) }
   if (t == "enum") { report_definition(k); return parse_enum(k, checked || all_fields) }
@@ -1109,9 +1178,7 @@ function parse_keyword_item(k, checked,   t) {
   if (extern_block_body_at(k)) return parse_extern_block(k, checked)
   if (starts_item_macro(k)) return item_macro_end(k)
   if (is_closer(t)) return k
-  report_unreadable(tline[k], "項目でない字句 " t)
-  if (is_opener(t)) return group_end(k)
-  return k
+  return unreadable_token_end(k)
 }
 function opens_inner_attribute(k) { return opens_attribute(k) && tok[k + 1] == "!" }
 function is_item_list_head_at(k) { return k == 1 || ((k - 1) in item_list) }
