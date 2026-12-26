@@ -40,12 +40,14 @@
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D104・D105・D107・D108・D109・R139・R142・R145・R147・R151・R152・R421 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
+# D233 は、検査と検査が起こすプロセスに仮想メモリの上限を掛けて呼ぶ(`run_with_root_within_virtual_memory_kib`)。`ulimit -v` で
+# 上限を掛けられなければ飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
 # ケースに置く ASCII 以外の字は `printf` の 8 進のエスケープで書く。
 #
-# D135・D136・D224〜D226 は inline の pub mod を入れ子にした中身(`nested_pub_mods_of`)を置き、mawk を awk の名前で PATH の先頭に置いて呼ぶ。
+# D135・D136・D224〜D227・D232 は inline の mod・trait・impl・extern のブロックを入れ子にした中身(`nested_blocks_of`)を置き、mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
 # 使い方: bash harness/githooks/lib/driver-public-api-cases.sh
@@ -163,16 +165,18 @@ place_case() {
   printf 'pub mod r1;\n' >>"$infrastructure/src/driver.rs"
 }
 
-# inline の pub mod を入れ子にした中身(`pub mod m {` を $1 行、$2 が空でなければその 1 行、`}` を $1 行)を出す。
+# ブロックを入れ子にした中身(開く行の並び $2 を $1 回、$3 が空でなければその行の並び、`}` を開いた行の数だけ)を出す。
 #
-# $1 入れ子の段の数
-# $2 最も内側に置く行。空なら何も置かない
-nested_pub_mods_of() {
-  repeated_lines_of "$1" 'pub mod m {' || return 1
-  if [ -n "$2" ]; then
-    printf '%s\n' "$2" || return 1
+# $1 開く行の並びを繰り返す回数
+# $2 開く行の並び。1 行ごとにブロックを 1 段開く
+# $3 最も内側に置く行の並び(改行で区切って何行でもよい)。空なら何も置かない
+nested_blocks_of() {
+  local newlines="${2//[!$'\n']/}"
+  repeated_lines_of "$1" "$2" || return 1
+  if [ -n "$3" ]; then
+    printf '%s\n' "$3" || return 1
   fi
-  repeated_lines_of "$1" '}'
+  repeated_lines_of "$(($1 * (${#newlines} + 1)))" '}'
 }
 
 # `driver/r1.rs` と `driver/r2.rs` に、1 行目が `std::fs::ReadDir` を返す pub な fn、2 行目が開いたままの字句で終わる
@@ -263,6 +267,19 @@ unused_exposable_spellings_of() {
 run_with_root_within_cpu_seconds() (
   if ! ulimit -t "$1"; then
     printf 'CPU 時間の上限(%s 秒)を掛けられない\n' "$1" >&2
+    exit 3
+  fi
+  bash "$script" "$2"
+)
+
+# 根を渡し、検査と検査が起こすプロセスのそれぞれに仮想メモリの上限を掛けて走らせる。上限を超えて確保しようとした awk は
+# 止まり、検査は unavailable(exit 2)になる。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
+#
+# $1 仮想メモリの上限(KiB)
+# $2 workspace の根
+run_with_root_within_virtual_memory_kib() (
+  if ! ulimit -v "$1"; then
+    printf '仮想メモリの上限(%s KiB)を掛けられない\n' "$1" >&2
     exit 3
   fi
   bash "$script" "$2"
@@ -1693,11 +1710,13 @@ run_case deny "$r1:1: std::fs::File" \
   run_with_root "$tree"
 
 deep_nesting_labels=(
-  'D135 空の inline の pub mod を 33 段に入れ子にしたファイルも、mawk で走らせて検査できなくならずに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
-  'D136 inline の pub mod を 32 段に入れ子にした最も内側の pub な fn も、mawk で走らせて検査できなくならずに読み、その std::fs::File を出す'
-  'D224 inline の pub mod を 33 段に入れ子にした最も内側の、項目の無いまま可視性と 2 行続く内側の doc コメントと doc コメントで終わる並び(pub<改行>//! a<改行>//! b<改行>/// c)も、mawk で走らせて検査できなくならずに読み、最後の doc コメントの行ではなく、最初の場違いなまとまり(2 行続く内側の doc コメント)の最後の行に 読めない形(項目でない字句 )を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
-  'D225 inline の pub mod を 33 段に入れ子にした最も内側の項目の位置の ;(;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
-  'D226 inline の pub mod を 33 段に入れ子にした最も内側の名前の無い fn(fn ;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 fn)・(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D135 空の inline の pub mod を 1000 段に入れ子にしたファイルも、mawk で走らせて検査できなくならずに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
+  'D136 inline の pub mod を 1000 段に入れ子にした最も内側の pub な fn も、mawk で走らせて検査できなくならずに読み、その std::fs::File を出す'
+  'D224 inline の pub mod を 1000 段に入れ子にした最も内側の、項目の無いまま可視性と 2 行続く内側の doc コメントと doc コメントで終わる並び(pub<改行>//! a<改行>//! b<改行>/// c)も、mawk で走らせて検査できなくならずに読み、最後の doc コメントの行ではなく、最初の場違いなまとまり(2 行続く内側の doc コメント)の最後の行に 読めない形(項目でない字句 )を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D225 inline の pub mod を 1000 段に入れ子にした最も内側の項目の位置の ;(;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D226 inline の pub mod を 1000 段に入れ子にした最も内側の名前の無い fn(fn ;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 fn)・(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D227 inline の mod・trait・impl・extern のブロック(mod m {<改行>trait T {<改行>impl String {<改行>extern "C" {)を順に 250 回(1000 段)入れ子にした最も内側の extern のブロックの pub な fn(pub fn g() -> std::fs::File;)も、mawk で走らせて検査できなくならずに読み、その std::fs::File を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D232 extern のブロック(extern "C" {)だけを 10 万段に入れ子にしたファイルも、mawk で走らせて検査できなくならずに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
 )
 mawk_path="$(command -v mawk)"
 if [ -z "$mawk_path" ]; then
@@ -1711,29 +1730,74 @@ else
   [ -x "$work/mawk-as-awk-bin/awk" ] || exit 1
 
   place_tree || exit 1
-  { nested_pub_mods_of 33 '' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
-  run_case deny "$r1:67: std::fs::File" "${deep_nesting_labels[0]}" \
+  { nested_blocks_of 1000 'pub mod m {' '' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:2001: std::fs::File" "${deep_nesting_labels[0]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 
   place_tree || exit 1
-  nested_pub_mods_of 32 'pub fn g() -> std::fs::File { loop {} }' | place_case || exit 1
-  run_case deny "$r1:33: std::fs::File" "${deep_nesting_labels[1]}" \
+  nested_blocks_of 1000 'pub mod m {' 'pub fn g() -> std::fs::File { loop {} }' | place_case || exit 1
+  run_case deny "$r1:1001: std::fs::File" "${deep_nesting_labels[1]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 
   place_tree || exit 1
-  { nested_pub_mods_of 33 $'pub\n//! a\n//! b\n/// c' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
-  run_case deny "$r1:36: 読めない形(項目でない字句 )"$'\n'"$r1:71: std::fs::File" "${deep_nesting_labels[2]}" \
+  { nested_blocks_of 1000 'pub mod m {' $'pub\n//! a\n//! b\n/// c' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:1003: 読めない形(項目でない字句 )"$'\n'"$r1:2005: std::fs::File" "${deep_nesting_labels[2]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 
   place_tree || exit 1
-  { nested_pub_mods_of 33 ';' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
-  run_case deny "$r1:34: 読めない形(項目でない字句 ;)"$'\n'"$r1:68: std::fs::File" "${deep_nesting_labels[3]}" \
+  { nested_blocks_of 1000 'pub mod m {' ';' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:1001: 読めない形(項目でない字句 ;)"$'\n'"$r1:2002: std::fs::File" "${deep_nesting_labels[3]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 
   place_tree || exit 1
-  { nested_pub_mods_of 33 'fn ;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
-  run_case deny "$r1:34: 読めない形(項目でない字句 fn)"$'\n'"$r1:34: 読めない形(項目でない字句 ;)"$'\n'"$r1:68: std::fs::File" "${deep_nesting_labels[4]}" \
+  { nested_blocks_of 1000 'pub mod m {' 'fn ;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:1001: 読めない形(項目でない字句 fn)"$'\n'"$r1:1001: 読めない形(項目でない字句 ;)"$'\n'"$r1:2002: std::fs::File" "${deep_nesting_labels[4]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  place_tree || exit 1
+  { nested_blocks_of 250 $'mod m {\ntrait T {\nimpl String {\nextern "C" {' 'pub fn g() -> std::fs::File;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:1001: std::fs::File"$'\n'"$r1:2002: std::fs::File" "${deep_nesting_labels[5]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  place_tree || exit 1
+  { nested_blocks_of 100000 'extern "C" {' '' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:200001: std::fs::File" "${deep_nesting_labels[6]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+fi
+
+place_tree || exit 1
+printf '#[cfg(test)]\nmod tests {}\nmod x {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:4: std::fs::File" \
+  'D228 #[cfg(test)] の付いた inline の mod tests を閉じた後ろの inline の mod x(#[cfg(test)]<改行>mod tests {}<改行>mod x {}<改行>pub fn g() -> std::fs::File { loop {} })は、パスに tests の段を含めずテストのパスに当たる mod と読まず(cfg(test) の無い、テストのパスに当たる mod を出さず)、最後の行の pub な fn の戻り値の std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'mod m { impl<T> String { extern "C" {} pub fn f(x: T) {} } }' || exit 1
+run_case deny "$r1:1: 型引数 T" \
+  'D229 inline の mod の中の impl の本体で、extern のブロックを閉じた後ろの pub な fn の引数の型(mod m { impl<T> String { extern "C" {} pub fn f(x: T) {} } })も impl の型引数と読み、型引数 T だけを出して T を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod tests {\nmod a {}\nmod b {}\n}\n' | place_case || exit 1
+run_case deny "$r1:1: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:2: cfg(test) の無い、テストのパスに当たる mod"$'\n'"$r1:3: cfg(test) の無い、テストのパスに当たる mod" \
+  'D230 cfg(test) の無い inline の mod tests の中の 2 つの inline の mod(mod tests {<改行>mod a {}<改行>mod b {}<改行>})は、閉じた mod a の後ろの mod b のパスにも tests の段を含め、3 つの mod の行それぞれに cfg(test) の無い、テストのパスに当たる mod を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\n#[cfg(test)]\nmod n {\nmod a {}\nmod tests {}\n}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:8: std::fs::File" \
+  'D231 inline の mod の中の #[cfg(test)] の付いた inline の mod の中で、inline の mod を閉じた後ろの mod tests(mod m {<改行>#[cfg(test)]<改行>mod n {<改行>mod a {}<改行>mod tests {}<改行>}<改行>}<改行>pub fn g() -> std::fs::File { loop {} })は、cfg(test) の中と読んで cfg(test) の無い、テストのパスに当たる mod を出さず、最後の行の pub な fn の戻り値の std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+d233_label='D233 16 文字の同じ名前の inline の mod(mod abcdefghijklmnop {)を 4000 段に入れ子にしたファイルも、仮想メモリ 256 MiB の上限のうちに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
+d233_virtual_memory_kib=262144
+if (ulimit -v "$d233_virtual_memory_kib") 2>/dev/null; then
+  place_tree || exit 1
+  { nested_blocks_of 4000 'mod abcdefghijklmnop {' '' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:8001: std::fs::File" "$d233_label" \
+    run_with_root_within_virtual_memory_kib "$d233_virtual_memory_kib" "$tree"
+else
+  report_skipped_cases "ulimit -v で仮想メモリの上限($d233_virtual_memory_kib KiB)を掛けられない" "$d233_label"
 fi
 
 place_tree || exit 1
