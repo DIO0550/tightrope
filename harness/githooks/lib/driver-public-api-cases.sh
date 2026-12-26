@@ -13,7 +13,7 @@
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
-# P58〜P66・P70・P75〜P100 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# P58〜P66・P70・P75・P80〜P102 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P72・P73 も対照に加えて、`driver/r1.rs` の最後の行の項目の `std::fs::File` の行も報告されるかで照らす。
@@ -45,7 +45,7 @@
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
 # ケースに置く ASCII 以外の字は `printf` の 8 進のエスケープで書く。
 #
-# D135・D136・D224 は inline の pub mod を入れ子にした中身(`nested_pub_mods_of`)を置き、mawk を awk の名前で PATH の先頭に置いて呼ぶ。
+# D135・D136・D224〜D226 は inline の pub mod を入れ子にした中身(`nested_pub_mods_of`)を置き、mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
 # 使い方: bash harness/githooks/lib/driver-public-api-cases.sh
@@ -735,30 +735,6 @@ run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-printf 'fn!();\nmod::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
-  'P76 項目のキーワードの後ろに ! か :: の続く形(fn!();<改行>mod::m!();)は、! か :: が続いてもその項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf 'const!();\nconst::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
-  'P77 後ろに ! か :: の続く const(const!();<改行>const::m!();)は、! か :: が続いても const の項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf 'trait!();\npub fn x() -> std::fs::File {}\nenum::m!();\npub fn y() -> std::fs::File {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
-  'P78 trait・enum の後ろに ! か :: の続く形(trait!();<改行>pub fn x() -> std::fs::File {}<改行>enum::m!();<改行>pub fn y() -> std::fs::File {})は、その項目と読んで見出しを次の行の { まで読み、次の行の pub fn を項目として読まないので、読めない形(項目の位置のマクロ)も 2 行目・4 行目の -> std::fs::File も出さず、最後の行の -> std::fs::File は出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
-printf 'struct!();\ntype!();\nstatic!();\nuse!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:5: std::fs::File" \
-  'P79 struct・type・static・use の後ろに ! の続く形(struct!();<改行>type!();<改行>static!();<改行>use!();)は、! が続いてもその項目と読み、読めない形(項目の位置のマクロ)を出さず、次の行の -> std::fs::File は出す' \
-  run_with_root "$tree"
-
-place_tree && place_control || exit 1
 printf 'pub fn f() -> crate!() {}\npub fn h() -> Self!() {}\npub fn i() -> let!() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
   'P80 型の位置の、1 段のキーワードのパスの後ろの !()(pub fn f() -> crate!() {}<改行>pub fn h() -> Self!() {}<改行>pub fn i() -> let!() {})は、型の位置のマクロと読まず、キーワードを名前として照らさないので何も出さず、次の行の -> std::fs::File は出す' \
@@ -882,6 +858,18 @@ place_tree && place_control || exit 1
 printf 'const F: fn(u8, u8) = |x, #[allow(unused)] y| { let _ = (x, y); };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:2: std::fs::File" \
   'P100 const の = より後ろのクロージャの 2 つ目の引数の外側の属性(const F: fn(u8, u8) = |x, #[allow(unused)] y| { let _ = (x, y); };)は出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'struct S;\nstruct T(u8);\nconst X: u8 = 0;\nstatic Y: u8 = 0;\ntype A = String;\nuse std::fs;\nextern crate core;\ntrait Tr { fn h(); }\nunsafe extern "C" { fn e(); static Z: u8; }\nfn f() { let _x = 0; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:11: std::fs::File" \
+  'P101 項目の終わりとして読む ;(struct S;<改行>struct T(u8);<改行>const X: u8 = 0;<改行>static Y: u8 = 0;<改行>type A = String;<改行>use std::fs;<改行>extern crate core;<改行>trait Tr { fn h(); }<改行>unsafe extern "C" { fn e(); static Z: u8; })と、fn の本体の文の ;(fn f() { let _x = 0; })は、読めない形(項目でない字句 ;)を出さず、次の行の -> std::fs::File は出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf "fn r#fn() {}\nconst _: u8 = 0;\nstatic mut X: u8 = 0;\nextern crate self as s;\nuse {};\nuse ::{};\nuse crate::x;\nstruct union;\nfn default() {}\nunion U { a: u8 }\nimpl<'a> Send for &'a String {}\nimpl !Send for String {}\nimpl (String,) {}\nimpl [String] {}\nimpl &String {}\nimpl &&String {}\nimpl *const String {}\nimpl ::core::marker::Send for String {}\nimpl String {}\npub fn g() -> std::fs::File { loop {} }\n" | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:20: std::fs::File" \
+  "P102 名前の位置の識別子(r#fn・_・mut の後ろの名前・extern crate の self・struct の union・fn の default)・use の木の始まりの { と ::・impl の型の始まりの字句(<・!・(・[・&・&&・*・::・識別子)を持つ項目(fn r#fn() {}<改行>const _: u8 = 0;<改行>static mut X: u8 = 0;<改行>extern crate self as s;<改行>use {};<改行>use ::{};<改行>use crate::x;<改行>struct union;<改行>fn default() {}<改行>union U { a: u8 }<改行>impl<'a> Send for &'a String {}<改行>impl !Send for String {}<改行>impl (String,) {}<改行>impl [String] {}<改行>impl &String {}<改行>impl &&String {}<改行>impl *const String {}<改行>impl ::core::marker::Send for String {}<改行>impl String {})は、名前の無い項目と読まず、読めない形を出さず、次の行の -> std::fs::File は出す" \
   run_with_root "$tree"
 
 # 落とす
@@ -1708,6 +1696,8 @@ deep_nesting_labels=(
   'D135 空の inline の pub mod を 33 段に入れ子にしたファイルも、mawk で走らせて検査できなくならずに読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File を出す'
   'D136 inline の pub mod を 32 段に入れ子にした最も内側の pub な fn も、mawk で走らせて検査できなくならずに読み、その std::fs::File を出す'
   'D224 inline の pub mod を 33 段に入れ子にした最も内側の、項目の無いまま可視性と 2 行続く内側の doc コメントと doc コメントで終わる並び(pub<改行>//! a<改行>//! b<改行>/// c)も、mawk で走らせて検査できなくならずに読み、最後の doc コメントの行ではなく、最初の場違いなまとまり(2 行続く内側の doc コメント)の最後の行に 読めない形(項目でない字句 )を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D225 inline の pub mod を 33 段に入れ子にした最も内側の項目の位置の ;(;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D226 inline の pub mod を 33 段に入れ子にした最も内側の名前の無い fn(fn ;)も、mawk で走らせて検査できなくならずに読み、その行に 読めない形(項目でない字句 fn)・(項目でない字句 ;)を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
 )
 mawk_path="$(command -v mawk)"
 if [ -z "$mawk_path" ]; then
@@ -1733,6 +1723,16 @@ else
   place_tree || exit 1
   { nested_pub_mods_of 33 $'pub\n//! a\n//! b\n/// c' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:36: 読めない形(項目でない字句 )"$'\n'"$r1:71: std::fs::File" "${deep_nesting_labels[2]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  place_tree || exit 1
+  { nested_pub_mods_of 33 ';' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:34: 読めない形(項目でない字句 ;)"$'\n'"$r1:68: std::fs::File" "${deep_nesting_labels[3]}" \
+    env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  place_tree || exit 1
+  { nested_pub_mods_of 33 'fn ;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:34: 読めない形(項目でない字句 fn)"$'\n'"$r1:34: 読めない形(項目でない字句 ;)"$'\n'"$r1:68: std::fs::File" "${deep_nesting_labels[4]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
 fi
 
@@ -3356,7 +3356,7 @@ run_case deny "$r1:1: std::fs::ReadDir"$'\n'"$r1:2: 読めない形(閉じない
 
 place_tree || exit 1
 place_case <<<'fn a() { impl X {} } mod m {}' || exit 1
-place_file_under "$infrastructure/src/driver" r2.rs <<<'; ; mod m {} ; ; fn b() { impl X {} }' || exit 1
+place_file_under "$infrastructure/src/driver" r2.rs <<<'mod m {} mod n {} fn b() { impl X {} }' || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
 run_case deny "$r1:1: 読めない形(項目の並びの外の impl)"$'\n'"$r2:1: 読めない形(項目の並びの外の impl)" \
   'R15 前のファイルの項目の並びの波括弧の位置を次のファイルへ持ち越さず、どちらのファイルの fn の本体の中の impl も 読めない形(項目の並びの外の impl)を出す' \
@@ -5314,8 +5314,8 @@ run_case deny "$r1:1: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:1: �
 
 place_tree || exit 1
 printf 'b"x";\nc"x";\nbr"x";\ncr#"x"#;\nbr##"x"#"##;\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:4: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 BSTR)" \
-  'R298 項目の位置のバイト文字列・C 文字列(b"x";<改行>c"x";<改行>br"x";<改行>cr#"x"#;<改行>br##"x"#"##;)は、バイト文字列の行に 読めない形(項目でない字句 BSTR)を、C 文字列の行に 読めない形(項目でない字句 CSTR)を出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 CSTR)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 BSTR)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)" \
+  'R298 項目の位置のバイト文字列・C 文字列(b"x";<改行>c"x";<改行>br"x";<改行>cr#"x"#;<改行>br##"x"#"##;)は、バイト文字列の行に 読めない形(項目でない字句 BSTR)を、C 文字列の行に 読めない形(項目でない字句 CSTR)を出し、それぞれの行の後ろの ; にも 読めない形(項目でない字句 ;)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -5593,8 +5593,8 @@ run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: 
 
 place_tree || exit 1
 printf 'unsafe!();\nsafe!();\ndefault!();\nasync!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 !)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 !)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:5: std::fs::File" \
-  'R342 後ろに ! の続く unsafe・safe・default・async(unsafe!();<改行>safe!();<改行>default!();<改行>async!();)は修飾子として飛ばし、項目の位置のマクロと読まず、それぞれの行に 読めない形(項目でない字句 !)・(項目でない字句 ()を出し、次の行の -> std::fs::File も出す' \
+run_case deny "$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 !)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 !)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: std::fs::File" \
+  'R342 後ろに ! の続く unsafe・safe・default・async(unsafe!();<改行>safe!();<改行>default!();<改行>async!();)は修飾子として飛ばし、項目の位置のマクロと読まず、それぞれの行に 読めない形(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -5637,8 +5637,8 @@ run_case deny "$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読�
 
 place_tree || exit 1
 printf 'mod m {\nunsafe\n::x! {}\nasync\n::m!();\nfn!();\nm::fn!();\nunion!();\ncrate!();\n(\npub fn x() -> std::fs::File {}\n)\n::fn!();\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:7: 読めない形(項目の位置のマクロ)"$'\n'"$r1:8: 読めない形(項目の位置のマクロ)"$'\n'"$r1:9: 読めない形(項目の位置のマクロ)"$'\n'"$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:13: 読めない形(項目の位置のマクロ)"$'\n'"$r1:15: std::fs::File" \
-  'R349 inline の mod の本体の項目の並びでも、ファイルの項目の並びと同じに修飾子・パス・項目のキーワード・項目でない字句を読み(mod m {<改行>unsafe<改行>::x! {}<改行>async<改行>::m!();<改行>fn!();<改行>m::fn!();<改行>union!();<改行>crate!();<改行>(<改行>pub fn x() -> std::fs::File {}<改行>)<改行>::fn!();<改行>})、unsafe の行・::m の行・m::fn の行・union の行・crate の行・::fn の行に 読めない形(項目の位置のマクロ)を、( の行に 読めない形(項目でない字句 ()を 1 行ずつ出し、fn!(); の行にも ( の中の -> std::fs::File にも出さず、mod の外の次の行の -> std::fs::File も出す' \
+run_case deny "$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:6: 読めない形(項目でない字句 fn)"$'\n'"$r1:6: 読めない形(項目でない字句 !)"$'\n'"$r1:6: 読めない形(項目でない字句 ()"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: 読めない形(項目の位置のマクロ)"$'\n'"$r1:8: 読めない形(項目の位置のマクロ)"$'\n'"$r1:9: 読めない形(項目の位置のマクロ)"$'\n'"$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:13: 読めない形(項目の位置のマクロ)"$'\n'"$r1:15: std::fs::File" \
+  'R349 inline の mod の本体の項目の並びでも、ファイルの項目の並びと同じに修飾子・パス・項目のキーワード・項目でない字句を読み(mod m {<改行>unsafe<改行>::x! {}<改行>async<改行>::m!();<改行>fn!();<改行>m::fn!();<改行>union!();<改行>crate!();<改行>(<改行>pub fn x() -> std::fs::File {}<改行>)<改行>::fn!();<改行>})、unsafe の行・::m の行・m::fn の行・union の行・crate の行・::fn の行に 読めない形(項目の位置のマクロ)を、( の行に 読めない形(項目でない字句 ()を 1 行ずつ出し、fn!(); の行に 読めない形(項目でない字句 fn)・(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を出し、( の中の -> std::fs::File には出さず、mod の外の次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -7091,6 +7091,174 @@ run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:5: std::
   'R595 const の = より後ろの式の位置の、外側の doc コメントの後ろの外側の属性(const X: u8 =<改行>/// d<改行>#[allow(unused)]<改行>0;。rustc 1.97.0 は feature gate(E0658)で拒む)は、= より後ろの外側の属性でまとまりを延ばさず、# の行ではなく doc コメントの行に 読めない形(項目でない字句 )を出し、次の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf ';\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: std::fs::File" \
+  'R596 ファイルの項目の並びの先頭の、項目の位置の ;(;)は項目と読まず、その行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {}\n;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: std::fs::File" \
+  'R597 項目の後ろの、並びの先頭でない項目の位置の ;(fn f() {}<改行>;)も、; の行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {};\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: std::fs::File" \
+  'R598 fn の本体の閉じの後ろの ;(fn f() {};)は fn の終わりと読まず、その行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub ;\npub\n;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: std::fs::File" \
+  'R599 可視性の後ろの ;(pub ;<改行>pub<改行>;)は、pub の行ではなく ; の行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m {\n;\nfn f() {}\n;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: std::fs::File" \
+  'R600 inline の mod の本体の項目の並びの、先頭と先頭でない位置の ;(mod m {<改行>;<改行>fn f() {}<改行>;<改行>})も、それぞれの ; の行に 読めない形(項目でない字句 ;)を出し、mod の外の次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {};;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: std::fs::File" \
+  'R601 1 行に続く 2 つの ;(fn f() {};;)は 1 件にまとめず、その行に 読めない形(項目でない字句 ;)を 2 回出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'extern "C";\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: std::fs::File" \
+  'R602 ABI の文字列の後ろの ;(extern "C";)は、extern を ABI の文字列ごと修飾子として飛ばした後ろの ; と読み、その行に 読めない形(項目でない字句 ;)を 1 行だけ出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'impl String {\n;\n;\nfn f() {}\n}\ntrait T {\n;\nfn g();\n}\nunsafe extern "C" { ;\nfn h();\n;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: 読めない形(項目でない字句 ;)"$'\n'"$r1:10: 読めない形(項目でない字句 ;)"$'\n'"$r1:12: 読めない形(項目でない字句 ;)"$'\n'"$r1:14: std::fs::File" \
+  'R603 impl・trait・extern のブロックの本体の項目の並びの ;(impl String {<改行>;<改行>;<改行>fn f() {}<改行>}<改行>trait T {<改行>;<改行>fn g();<改行>}<改行>unsafe extern "C" { ;<改行>fn h();<改行>;<改行>})も、並びの最初の 1 つだけでなく、それぞれの ; の行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[allow(unused)]\n;\n/// d\n;\nunsafe ;\nasync ;\ndefault ;\nsafe ;\nconst unsafe ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: 読めない形(項目でない字句 ;)"$'\n'"$r1:8: 読めない形(項目でない字句 ;)"$'\n'"$r1:9: 読めない形(項目でない字句 ;)"$'\n'"$r1:10: std::fs::File" \
+  'R604 外側の属性・外側の doc コメント・修飾子の後ろの ;(#[allow(unused)]<改行>;<改行>/// d<改行>;<改行>unsafe ;<改行>async ;<改行>default ;<改行>safe ;<改行>const unsafe ;)は、属性・doc コメントの行ではなく ; の行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'struct S;;\nstruct T(u8);;\nconst X: u8 = 0;;\nstatic Y: u8 = 0;;\ntype A = String;;\nuse std::fs;;\nextern crate core;;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: 読めない形(項目でない字句 ;)"$'\n'"$r1:8: std::fs::File" \
+  'R605 ; で終わる項目の後ろの 2 つ目の ;(struct S;;<改行>struct T(u8);;<改行>const X: u8 = 0;;<改行>static Y: u8 = 0;;<改行>type A = String;;<改行>use std::fs;;<改行>extern crate core;;)は、1 つ目だけを項目の終わりと読み、それぞれの行に 読めない形(項目でない字句 ;)を 1 行出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'struct S {};\nunion U { a: u8 };\nenum E {};\ntrait T {};\nmod m {};\nimpl String {};\nunsafe extern "C" {};\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: 読めない形(項目でない字句 ;)"$'\n'"$r1:8: std::fs::File" \
+  'R606 本体の閉じの後ろの ;(struct S {};<改行>union U { a: u8 };<改行>enum E {};<改行>trait T {};<改行>mod m {};<改行>impl String {};<改行>unsafe extern "C" {};)は項目の終わりと読まず、それぞれの行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'm! {};\nm!();;\nmacro_rules! n { () => {} };\nm!();\nm![];\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目の位置のマクロ)"$'\n'"$r1:5: 読めない形(項目の位置のマクロ)"$'\n'"$r1:6: std::fs::File" \
+  'R607 項目の位置のマクロの後ろの、マクロの終わりと読まない ;(m! {};<改行>m!();;<改行>macro_rules! n { () => {} };)は、それぞれの行に 読めない形(項目の位置のマクロ)と 読めない形(項目でない字句 ;)を出し、マクロの終わりと読む ;(m!();<改行>m![];)の行には 読めない形(項目の位置のマクロ)だけを出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn ;\nenum ;\nstruct ;\ntype ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 enum)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 struct)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 type)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: std::fs::File" \
+  'R608 名前の位置に識別子の無い fn・enum・struct・type(fn ;<改行>enum ;<改行>struct ;<改行>type ;)は、キーワードを項目と読まずに次の字句から読み直し、それぞれの行に、キーワードの 読めない形(項目でない字句 fn など)と 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait ;\nimpl ;\nunsafe impl ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 trait)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 impl)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 impl)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: std::fs::File" \
+  'R609 名前の位置に識別子の無い trait と、型の無い impl(trait ;<改行>impl ;<改行>unsafe impl ;)は、; を名前・型と読まずに次の字句から読み直し、それぞれの行に 読めない形(項目でない字句 trait)か (項目でない字句 impl)と、(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'const ;\nstatic ;\nstatic mut ;\nuse ;\nmod ;\nextern crate ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 const)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 static)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 static)"$'\n'"$r1:3: 読めない形(項目でない字句 mut)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 use)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 mod)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 extern)"$'\n'"$r1:6: 読めない形(項目でない字句 crate)"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:7: std::fs::File" \
+  'R610 名前の位置に識別子の無い const・static・static mut・use・mod・extern crate(const ;<改行>static ;<改行>static mut ;<改行>use ;<改行>mod ;<改行>extern crate ;)は、キーワードを項目と読まずに次の字句から読み直し、それぞれの行に、キーワードの 読めない形(項目でない字句 const など。static mut は static と mut、extern crate は extern と crate)と 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn () {}\nstruct {}\nenum <T> {}\nimpl {}\nuse ,;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 struct)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 enum)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 T)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 impl)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 use)"$'\n'"$r1:5: 読めない形(項目でない字句 ,)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: std::fs::File" \
+  'R611 名前の位置に識別子でない字句が続く項目(fn () {}<改行>struct {}<改行>enum <T> {}<改行>impl {}<改行>use ,;)は、キーワードを項目と読まずに次の字句から読み直し、キーワードと、その後ろの字句(開き括弧は対の閉じまでの中を読まずに 1 つ)をそれぞれ 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn #[a] ;\nstatic mut #[a] ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 static)"$'\n'"$r1:2: 読めない形(項目でない字句 mut)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: std::fs::File" \
+  'R612 名前の位置の属性の後ろに識別子の無い fn・static mut(fn #[a] ;<改行>static mut #[a] ;)は、属性を飛ばした後ろの ; を名前と読まず、属性の行の 読めない形(項目でない字句 )ではなく、キーワードの 読めない形(項目でない字句 fn)・(項目でない字句 static)・(項目でない字句 mut)と 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub(crate) unsafe fn ;\nconst fn ;\nextern "C" fn ;\nasync fn ;\n#[a] pub extern crate ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 extern)"$'\n'"$r1:5: 読めない形(項目でない字句 crate)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: std::fs::File" \
+  'R613 可視性・修飾子・属性の後ろの名前の無い fn・extern crate(pub(crate) unsafe fn ;<改行>const fn ;<改行>extern "C" fn ;<改行>async fn ;<改行>#[a] pub extern crate ;)も、それぞれの行に 読めない形(項目でない字句 fn)か (項目でない字句 extern)・(項目でない字句 crate)と、(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub trait T {\nfn ;\ntype ;\n}\nimpl String {\nconst ;\n}\nunsafe extern "C" {\nstatic ;\n}\nmod m {\nstruct ;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 type)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 const)"$'\n'"$r1:6: 読めない形(項目でない字句 ;)"$'\n'"$r1:9: 読めない形(項目でない字句 static)"$'\n'"$r1:9: 読めない形(項目でない字句 ;)"$'\n'"$r1:12: 読めない形(項目でない字句 struct)"$'\n'"$r1:12: 読めない形(項目でない字句 ;)"$'\n'"$r1:14: std::fs::File" \
+  'R614 trait・impl・extern のブロック・inline の mod の本体の、名前の位置に識別子の無い項目(pub trait T {<改行>fn ;<改行>type ;<改行>}<改行>impl String {<改行>const ;<改行>}<改行>unsafe extern "C" {<改行>static ;<改行>}<改行>mod m {<改行>struct ;<改行>})も、それぞれの行に、キーワードの 読めない形(項目でない字句 fn など)と 読めない形(項目でない字句 ;)を出し、読めない形(終わらない項目)は出さず、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { ; }\npub struct S\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ;)" \
+  'R615 inline の mod の本体の ; に 読めない形(項目でない字句 ;)を出したファイル(mod m { ; }<改行>pub struct S)は、その後ろの、本体も ; も無いまま字句の列が終わる struct に 読めない形(終わらない項目)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub\n/// d\n;\npub(in #[a] crate) ;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: std::fs::File" \
+  'R616 可視性の後ろの外側の doc コメントの後ろの ;(pub<改行>/// d<改行>;)と、可視性の括弧の中の属性の後ろの ;(pub(in #[a] crate) ;)は、doc コメントの行と属性の行に 読めない形(項目でない字句 )を、それぞれの ; の行に 読めない形(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn!();\nmod::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 mod)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R617 項目のキーワードの後ろに名前の無いまま ! か :: の続く形(fn!();<改行>mod::m!();)は、キーワードを項目と読まずに次の字句から読み直し、1 行目に 読めない形(項目でない字句 fn)・(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を、2 行目に 読めない形(項目でない字句 mod)・(項目の位置のマクロ)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'const!();\nconst::m!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 const)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 const)"$'\n'"$r1:2: 読めない形(項目の位置のマクロ)"$'\n'"$r1:3: std::fs::File" \
+  'R618 後ろに名前の無いまま ! か :: の続く const(const!();<改行>const::m!();)は、const の項目と読まずに次の字句から読み直し、1 行目に 読めない形(項目でない字句 const)・(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を、2 行目に 読めない形(項目でない字句 const)・(項目の位置のマクロ)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'trait!();\npub fn x() -> std::fs::File {}\nenum::m!();\npub fn y() -> std::fs::File {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 trait)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: std::fs::File"$'\n'"$r1:3: 読めない形(項目でない字句 enum)"$'\n'"$r1:3: 読めない形(項目の位置のマクロ)"$'\n'"$r1:4: std::fs::File"$'\n'"$r1:5: std::fs::File" \
+  'R619 trait・enum の後ろに名前の無いまま ! か :: の続く形(trait!();<改行>pub fn x() -> std::fs::File {}<改行>enum::m!();<改行>pub fn y() -> std::fs::File {})は、その項目と読まずに見出しを次の行まで読まず、1 行目に 読めない形(項目でない字句 trait)・(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を、3 行目に 読めない形(項目でない字句 enum)・(項目の位置のマクロ)を出し、次の行の pub fn を項目として読んで 2 行目・4 行目の -> std::fs::File も、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'struct!();\ntype!();\nstatic!();\nuse!();\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 struct)"$'\n'"$r1:1: 読めない形(項目でない字句 !)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 type)"$'\n'"$r1:2: 読めない形(項目でない字句 !)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 static)"$'\n'"$r1:3: 読めない形(項目でない字句 !)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 use)"$'\n'"$r1:4: 読めない形(項目でない字句 !)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: std::fs::File" \
+  'R620 struct・type・static・use の後ろに名前の無いまま ! の続く形(struct!();<改行>type!();<改行>static!();<改行>use!();)は、その項目と読まずに次の字句から読み直し、それぞれの行に、キーワードの 読めない形(項目でない字句 struct など)と 読めない形(項目でない字句 !)・(項目でない字句 ()・(項目でない字句 ;)を出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf "fn 1() {}\nstruct \"s\";\nconst 'a: u8 = 0;\nuse \"x\";\nuse 1;\nimpl 1 {}\nimpl \"x\" {}\nimpl 'a {}\npub fn g() -> std::fs::File { loop {} }\n" | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 1)"$'\n'"$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 struct)"$'\n'"$r1:2: 読めない形(項目でない字句 STR)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 const)"$'\n'"$r1:3: 読めない形(項目でない字句 a)"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 u8)"$'\n'"$r1:3: 読めない形(項目でない字句 =)"$'\n'"$r1:3: 読めない形(項目でない字句 0)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 use)"$'\n'"$r1:4: 読めない形(項目でない字句 STR)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 use)"$'\n'"$r1:5: 読めない形(項目でない字句 1)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:6: 読めない形(項目でない字句 impl)"$'\n'"$r1:6: 読めない形(項目でない字句 1)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: 読めない形(項目でない字句 impl)"$'\n'"$r1:7: 読めない形(項目でない字句 STR)"$'\n'"$r1:7: 読めない形(項目でない字句 {)"$'\n'"$r1:8: 読めない形(項目でない字句 impl)"$'\n'"$r1:8: 読めない形(項目でない字句 a)"$'\n'"$r1:8: 読めない形(項目でない字句 {)"$'\n'"$r1:9: std::fs::File" \
+  "R621 名前の位置に識別子でも記号でもない字句(数・文字列・ライフタイム)が続く項目(fn 1() {}<改行>struct \"s\";<改行>const 'a: u8 = 0;<改行>use \"x\";<改行>use 1;<改行>impl 1 {}<改行>impl \"x\" {}<改行>impl 'a {})は、その字句を名前・use の木の始まり・impl の型の始まりと読まず、キーワードを項目と読まずに次の字句から読み直し、キーワードと、その後ろの字句(文字列は STR、ライフタイムは ' を除いた名前、開き括弧は対の閉じまでの中を読まずに 1 つ)をそれぞれ 読めない形(項目でない字句 …)で出し、次の行の -> std::fs::File も出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'static mut #[a] X: u8 = 0;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: std::fs::File" \
+  'R622 mut の後ろの属性の後ろに名前のある static(static mut #[a] X: u8 = 0;)は、mut の後ろの属性を飛ばした X を名前と読んで名前の無い項目と読まず、キーワード・mut・後ろの字句を項目でない字句として出さずに、見出しの中の外側の属性の 読めない形(項目でない字句 )の 1 行だけを出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn\n;\nextern crate\n;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 extern)"$'\n'"$r1:3: 読めない形(項目でない字句 crate)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: std::fs::File" \
+  'R623 キーワードと名前の位置が別の行にある名前の無い fn・extern crate(fn<改行>;<改行>extern crate<改行>;)は、読めない形(項目でない字句 fn)・(項目でない字句 extern)・(項目でない字句 crate)を名前の位置の行ではなくキーワードの行に、読めない形(項目でない字句 ;)を ; の行に出し、次の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
@@ -7279,6 +7447,22 @@ run_case miss '' 'M22 pub の直後でない、可視性の括弧と同じ綴り
 place_tree || exit 1
 place_case <<<'pub(in crate x) fn f() {}' || exit 1
 run_case miss '' 'M23 可視性の括弧の中の、doc コメントでも属性でもない字句(pub(in crate x) fn f() {})は見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nmod m {\n;\n}\n}\n' | place_case || exit 1
+run_case miss '' 'M24 fn の本体の中の inline の mod の本体の ;(fn f() {<改行>mod m {<改行>;<改行>}<改行>})は、fn の本体の中を項目として読まないので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() {\nfn ;\nstruct ;\n}\n' | place_case || exit 1
+run_case miss '' 'M25 fn の本体の中の、名前の位置に識別子の無い項目(pub fn f() {<改行>fn ;<改行>struct ;<改行>})は、fn の本体の中を項目として読まないので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn pub fn x() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case miss '' 'M26 名前の位置のキーワード(fn pub fn x() -> std::fs::File { loop {} })は名前と読んで、後ろの項目を fn の見出しとして読むので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'use ::;' || exit 1
+run_case miss '' 'M27 名前の位置の :: の後ろに名前の無い use(use ::;)は、:: を use の木の始まりと読むので見ない' run_with_root "$tree"
 
 # 許可表の照合
 
