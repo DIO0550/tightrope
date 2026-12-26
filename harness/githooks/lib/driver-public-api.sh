@@ -557,25 +557,52 @@ done <<<"$exposable_spellings"
 #
 # 項目を読む関数
 # - `parse_keyword_item(k, checked)`: 属性・可視性・修飾子を飛ばした後ろの k の字句(項目のキーワード。項目の位置のマクロの
-#   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。名前の無い項目(`lacks_item_name`)
-#   のキーワードは、項目でない字句として読む。項目の終わり(本体の閉じか `;`)が無いまま項目の並びが終われば `item_list_end`
-#   以降。checked は、項目が pub か、照らす項目の中にあるか。checked が 0 でも、impl・trait の中を除き、結ぶものが `driver` の
+#   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。inline の mod・impl・trait・extern の
+#   ブロックは、本体の項目の並びに入り(`enter_item_list`)、本体の開き括弧の位置を返す(本体の項目は `parse_item_lists` が続けて
+#   読む)。名前の無い項目(`lacks_item_name`)のキーワードは、項目でない字句として読む。項目の終わり(本体の閉じか `;`)が無いまま
+#   項目の並びが終われば `item_list_end` 以降。checked は、項目が pub か、照らす項目の中にあるか。checked が 0 でも、impl・trait の中を除き、結ぶものが `driver` の
 #   名前の struct / union / enum は `report_definition` が `all_fields` を立てて照らす(上の「最初の段を結ぶもの」)
 # - `item_list_end`: 読んでいる項目を囲む項目の並びの終わりの位置。ファイルなら `ntok + 1`(ファイルごとに `check_tokens` が
-#   置く)、inline の mod・impl・trait・extern のブロックの本体ならその閉じ括弧の位置(`parse_items_in` が置き、本体を読み
-#   終えたら戻す)。項目の終わりの字句を探す走査(`stop_at`)はここで止まり、見つからなければこの位置を返す
-# - `item_list`: inline の mod・impl・trait・extern のブロックの本体の開き括弧の位置を印にした表(`parse_items_in` が立て、
+#   置く)、inline の mod・impl・trait・extern のブロックの本体ならその閉じ括弧の位置(`enter_item_list` が置き、`leave_item_list`
+#   が戻す)。項目の終わりの字句を探す走査(`stop_at`)はここで止まり、見つからなければこの位置を返す
+# - `item_list`: inline の mod・impl・trait・extern のブロックの本体の開き括弧の位置を印にした表(`enter_item_list` が立て、
 #   ファイルごとに `check_tokens` が消す)
-# - `item_start`: 読んでいる項目の、属性・可視性・修飾子を飛ばす前の位置(`parse_item_body` が置く)。読んでいる項目の位置を
-#   指すのは、`parse_item_body` がそれを置いてから項目のキーワードを読みに進む(`parse_keyword_item`)までのあいだだけ。
-#   その後は、`parse_keyword_item` が読む mod・impl・trait・extern のブロックの本体の項目を `parse_items_in` から入れ子の
-#   `parse_item_body` が読むたびに、その項目の位置へ置き直される
-# - `parse_items_in(k, checked, scope)`: 字句の列の k(inline の mod・impl・trait・extern のブロックの本体の開き括弧)の次から
-#   その閉じ括弧の手前までを項目の並びとして順に読み、読み終えた位置で `report_doc_at_list_end` を呼び、閉じ括弧の位置を返す。checked は、
-#   並びを本体に持つ項目が pub か、照らす項目の中にあるかで、並びの各項目を読む `parse_item` に、その項目が照らす項目の中にあるかとして渡す。
-#   scope は、並びを読むあいだの `definition_scope`。ファイルの並びは `check_tokens` が、checked を 0 にして同じ順に読む
-# Why not(`parse_items_in` の並びを読むループを関数にまとめる・`parse_items_in` から `parse_item` を経て戻る再帰の経路の関数に引数か
-# ローカル変数を足す): mawk は入れ子 1 段ごとにそのぶん eval stack を多く使い、深い inline の入れ子で検査できなくなる(判定表の D135・D136)。
+# - `item_start`: 読んでいる項目の、属性・可視性・修飾子を飛ばす前の位置(`parse_item_body` が項目ごとに置く)。本体の項目の
+#   並びに入った項目では、本体の項目を読むたびにその項目の位置へ置き直され、並びから出た後も戻さない
+# - `list_depth`: 読んでいる項目の並びの入れ子の段。ファイルの並びは 0(ファイルごとに `check_tokens` が置く)で、
+#   `enter_item_list` が 1 つ増やし、`leave_item_list` が 1 つ減らす
+# - `list_items_checked`: 読んでいる項目の並びの各項目が、照らす項目の中にあるか。ファイルの並びは 0(ファイルごとに
+#   `check_tokens` が置く)
+# - `generic_count_before_item`: 読んでいる項目を読み始める前の `generic_count`(`parse_item` が置く)
+# - `entered_item_list`: 読んでいる項目が本体の項目の並びに入ったか(`parse_item` が下ろし、`enter_item_list` が立てる)。
+#   入った項目の型引数は、`parse_item` ではなく並びから出る `leave_item_list` が忘れる
+# - `under_test_path`: 読んでいる項目の並びの段(ファイルの並びならこのファイルの段、inline の mod の並びならその mod のパス。
+#   上の「mod」の項)に `/` を足したもの(段が空なら空)が `is_test_file_path` に当たるか。ファイルの並びの値は、ファイルごとに
+#   `check_tokens` が置く。inline の mod の並びの値は、外側の並びの値か、mod の名前に `/` を足したものが当たるか(`parse_mod` が
+#   置く)
+# Why(段のパスを持たずに `under_test_path` の真偽だけを持つ): `is_test_file_path` は先頭か `/` の直後から始まる綴り
+# (`tests.rs` で終わる・`tests/` を含む)にだけ当たり、段に `/` を足したもの(段が空なら空)は空か `/` で終わるので、
+# その後ろに続きをつないだものが当たるのは、段に `/` を足したものか続きが当たるときだけ。`is_test_file_path` をこの形で
+# なくしたら、ここも直す。
+# Why not(段のパスを文字列で持ち、並びに入るたびに退避する): 入れ子 d 段で長さが d に比例する文字列を d 個残し、使う
+# メモリが深さの 2 乗で増える(16 字の名前の mod 4000 段で 256 MiB を超える。判定表の D233)。
+# - `saved_list_end`・`saved_scope`・`saved_list_items_checked`・`saved_under_test_path`・`saved_cfg_test_depth`・`saved_generic_count`:
+#   段の番号 → その段の項目の並びに入る前の `item_list_end`・`definition_scope`・`list_items_checked`・`under_test_path`・
+#   `cfg_test_depth` と、並びを本体に持つ項目の `generic_count_before_item` の表(`enter_item_list` が段 `list_depth` に置き、
+#   `leave_item_list` がそこから戻す)
+# - `enter_item_list(k, checked, scope)`: 字句の列の k(inline の mod・impl・trait・extern のブロックの本体の開き括弧)の項目の
+#   並びに入る。`item_list` に k の印を立て、`list_depth` を 1 つ増やして `saved_list_end` などの表へ退避し、`item_list_end` を
+#   k と対の閉じ括弧の位置に、`definition_scope` を scope に、`list_items_checked` を checked にして、`entered_item_list` を立て、
+#   k を返す。checked は、並びを本体に持つ項目が pub か、照らす項目の中にあるか。scope は、並びを読むあいだの `definition_scope`
+# - `leave_item_list()`: 読み終えた項目の並びから出る。段 `list_depth` の `saved_list_end` などの表から戻し、並びを本体に持つ
+#   項目の型引数を忘れ、`list_depth` を 1 つ減らして、並びの閉じ括弧の位置(出る前の `item_list_end`)を返す
+# - `parse_item_lists()`: ファイルの項目の並びを先頭から順に `parse_item` で読み、項目が本体の項目の並びに入れば、その本体の
+#   項目を続けて読む。並びの終わり(`item_list_end`)に着いたら `report_doc_at_list_end` を呼び、入れ子の並び(`list_depth` が
+#   0 でない)なら `leave_item_list` で出て、閉じ括弧の次から外側の並びの続きを読む。ファイルの並びの終わりなら終える
+# Why not(項目の並びを、並びを本体に持つ項目を読む関数から再帰で読む): mawk 1.3.4 20240123 では入れ子 1 段ごとに eval stack を
+# 使い、空の inline の mod の入れ子は 35 段、内側に fn を置くと 33 段で検査できない。深い再帰を許す mawk 1.3.4 20260129 でも、
+# extern のブロックの入れ子 10 万段では検査できない。再帰させなければ、読める深さは入力の大きさだけで決まる(判定表の D135・
+# D136・D224〜D227・D232。20260129 の mawk の上で再帰の再導入を見張るのは D232)。
 # - `line_before_list_end()`: 項目の並びの終わりの手前の最後のもの(最後の字句か、並びの終わりの直前の外側の doc コメント)の
 #   行。`item_list_end` の位置に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)、無ければ `item_list_end`
 #   の 1 つ前の字句の行
@@ -631,8 +658,6 @@ done <<<"$exposable_spellings"
 #   `ntok + 1`(`rust-tokens.sh` の `group_end`)
 # - `is_inner_attribute_run(a, b)`: 字句の列の a から b の手前までが、閉じた内側の属性(`opens_inner_attribute`)だけで
 #   ちょうど埋まり、どの属性の前にも b の位置にも外側の doc コメント(`outer_doc_line`)が無いか
-# - `enclosing_list_end`: 項目の並びの閉じ括弧の位置 → その並びを読み始める前の `item_list_end`(`parse_items_in` が退避し、
-#   読み終えたら引いて戻し、戻すときに消す表)
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
 # - `is_abi_string(k)`: 字句の列の k の字句が、冒頭の ABI の文字列か。`extern_block_body_at`・`is_extern_qualifier`・
@@ -982,24 +1007,45 @@ function parse_enum(k, checked,   e, b, v, ve, has_fields) {
   }
   return b
 }
-function parse_items_in(k, checked, scope,   b, saved_scope) {
+function enter_item_list(k, checked, scope,   b) {
   item_list[k] = 1
-  saved_scope = definition_scope
-  definition_scope = scope
   b = group_end(k)
-  enclosing_list_end[b] = item_list_end
+  list_depth++
+  saved_list_end[list_depth] = item_list_end
+  saved_scope[list_depth] = definition_scope
+  saved_list_items_checked[list_depth] = list_items_checked
+  saved_under_test_path[list_depth] = under_test_path
+  saved_cfg_test_depth[list_depth] = cfg_test_depth
+  saved_generic_count[list_depth] = generic_count_before_item
+  definition_scope = scope
+  list_items_checked = checked
   item_list_end = b
-  for (k = k + 1; k < b; k++) k = parse_item(k, checked)
-  report_doc_at_list_end(k)
-  item_list_end = enclosing_list_end[b]
-  delete enclosing_list_end[b]
-  definition_scope = saved_scope
+  entered_item_list = 1
+  return k
+}
+function leave_item_list(   b) {
+  b = item_list_end
+  item_list_end = saved_list_end[list_depth]
+  definition_scope = saved_scope[list_depth]
+  list_items_checked = saved_list_items_checked[list_depth]
+  under_test_path = saved_under_test_path[list_depth]
+  cfg_test_depth = saved_cfg_test_depth[list_depth]
+  forget_generics_down_to(saved_generic_count[list_depth])
+  list_depth--
   return b
+}
+function parse_item_lists(   k) {
+  for (k = 1; ; k++) {
+    if (k < item_list_end) { k = parse_item(k, list_items_checked); continue }
+    report_doc_at_list_end(k)
+    if (list_depth == 0) return
+    k = leave_item_list()
+  }
 }
 function parse_trait(k, checked,   e) {
   e = parse_header(k, checked, " { ")
   if (e >= item_list_end) return e
-  return parse_items_in(e, checked, 0)
+  return enter_item_list(e, checked, 0)
 }
 function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_impl) {
   g = declare_generics(k + 1, 1)
@@ -1015,7 +1061,7 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   if (is_trait_impl) { check_region(path_end, trait_path_end); check_region(trait_path_end + 1, e) }
   if (!is_trait_impl) check_region(g + 1, e)
   if (e >= item_list_end) return e
-  return parse_items_in(e, 1, 0)
+  return enter_item_list(e, 1, 0)
 }
 function joined_path(prefix, name) {
   if (prefix == "") return name
@@ -1065,23 +1111,19 @@ function parse_const(k, checked,   e, colon) {
   return e
 }
 function parse_type_alias(k) { return parse_header(k, 1, " ; ") }
-function parse_mod(k,   name, mod_path, guarded, names_test_path, unguarded_test_mod, saved_prefix, saved_depth, b) {
+function parse_mod(k,   name, guarded, names_test_dir, names_test_path, unguarded_test_mod, e) {
   if (k + 1 >= item_list_end) return item_list_end
   name = bare_name_of(tok[k + 1])
-  mod_path = mod_prefix name
   guarded = has_cfg_test || cfg_test_depth > 0
-  names_test_path = is_test_file_path(mod_path ".rs") || is_test_file_path(mod_path "/")
+  names_test_dir = under_test_path || is_test_file_path(name "/")
+  names_test_path = names_test_dir || is_test_file_path(name ".rs")
   unguarded_test_mod = !guarded && names_test_path
   if (unguarded_test_mod) report(tline[k], "cfg(test) の無い、テストのパスに当たる mod")
   if (tok[k + 2] != "{") return stop_at(k, " ; ")
-  saved_prefix = mod_prefix
-  saved_depth = cfg_test_depth
-  mod_prefix = mod_path "/"
+  e = enter_item_list(k + 2, 0, 1)
+  under_test_path = names_test_dir
   if (has_cfg_test) cfg_test_depth++
-  b = parse_items_in(k + 2, 0, 1)
-  mod_prefix = saved_prefix
-  cfg_test_depth = saved_depth
-  return b
+  return e
 }
 function report_definition(k,   name) {
   if (!definition_scope) return
@@ -1098,7 +1140,7 @@ function starts_struct(k,   names_union, ends_at_union) {
   return names_union || ends_at_union
 }
 function starts_extern_crate(k) { return tok[k] == "extern" && tok[k + 1] == "crate" }
-function parse_extern_block(k, checked) { return parse_items_in(extern_block_body_at(k), checked, definition_scope) }
+function parse_extern_block(k, checked) { return enter_item_list(extern_block_body_at(k), checked, definition_scope) }
 function is_inside_bangless_path(k) {
   if (k < bangless_path_first) return 0
   return k <= bangless_path_last
@@ -1286,10 +1328,14 @@ function parse_item_body(k, inside_checked,   checked, last) {
   if (last >= item_list_end) report_unended_item(k)
   return last
 }
-function parse_item(k, inside_checked,   saved, last) {
-  saved = generic_count
+function forget_generics_down_to(n) {
+  for (; generic_count > n; generic_count--) forget_generic(generic_stack[generic_count])
+}
+function parse_item(k, inside_checked,   last) {
+  generic_count_before_item = generic_count
+  entered_item_list = 0
   last = parse_item_body(k, inside_checked)
-  for (; generic_count > saved; generic_count--) forget_generic(generic_stack[generic_count])
+  if (!entered_item_list) forget_generics_down_to(generic_count_before_item)
   return last
 }
 function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) {
@@ -1403,20 +1449,22 @@ function report_inner_outside_item_lists(   k, sp, opener, leading, in_run, skip
   in_run_after_outer_run_ends(in_run)
 }
 function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
-function check_tokens(   k) {
+function check_tokens(   mod_dir) {
   split("", item_list); split("", generic); split("", item_head_end); split("", field_list); split("", enum_body)
   generic_count = 0
   unpaired_angle_reported = 0
   cfg_test_depth = 0
   bangless_path_first = 1
   bangless_path_last = 0
-  mod_prefix = path
-  sub(/\.rs$/, "/", mod_prefix)
-  if (mod_prefix ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_prefix)
+  mod_dir = path
+  sub(/\.rs$/, "/", mod_dir)
+  if (mod_dir ~ /(^|\/)(mod|lib|main)\/$/) sub(/[^\/]+\/$/, "", mod_dir)
+  under_test_path = is_test_file_path(mod_dir)
   definition_scope = 1
   item_list_end = ntok + 1
-  for (k = 1; k < item_list_end; k++) k = parse_item(k, 0)
-  report_doc_at_list_end(k)
+  list_depth = 0
+  list_items_checked = 0
+  parse_item_lists()
   report_nested_impls()
   report_inner_outside_item_lists()
 }
