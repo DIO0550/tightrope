@@ -421,8 +421,8 @@
 # `Self::` の次の名前(前が `::` でも照らさない。`impl` / `dyn` の直後のパス(`impl Self::X`)を除く)・項目名とバリアント名・
 # マクロの呼び出しのパスと括弧の中(上の「型の位置のマクロ」)。前が `::` の名前(先頭の `::`・上の「パス」で段に数えない
 # キーワードの後ろの `::`・`<u8 as Tr>::` の後ろ)は(`Self::` の次の名前と、`impl` / `dyn` の直後のパスを除く)、1 段でも
-# 上の「綴りで照らす」のとおり `::` から綴って照らす(`where ::X: Sized`・`where let::X: Sized`・`where <u8 as Tr>::X: Sized`・
-# `-> Foo<::X = u8>` は `::X`、型引数 T を宣言した項目の `-> ::T` は `::T`)。
+# 上の「綴りで照らす」のとおり `::` から綴って照らす(`where ::X: Sized`・`where let::X: Sized`・`where <u8 as Tr>::X: Sized`
+# は `::X`、型引数 T を宣言した項目の `-> ::T` は `::T`)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
 # 外側の doc コメントは字句でなく、その位置と行を `rust-tokens.sh` の `outer_doc_line` で受け取る。内側の doc コメントも字句でない。
@@ -482,7 +482,6 @@
 #   テストからも使える)
 # - 外部 crate の名前と同じ最初の段(`io` という crate を依存に足すと、`io::ErrorKind` がその crate を指す。依存は
 #   `crate-deps.sh` の許可表が縛る)
-# - 型引数の並びの名前の位置(上の「型引数」)の後ろの、名前でない字句の並び(`<'a 'b>`・`<'a 1>`)。中の識別子は名前として照らす
 # - 括弧の種類の食い違い(`(` を `]` で閉じる。括弧の読み方は `rust-tokens.sh` の冒頭の `rust_token_check_awk`)
 # - 項目の並び(上の「照らす範囲」の冒頭)の途中の、本体を持たない項目のうち、見出しが冒頭の違反の行の名前の後ろの字句の決まりで
 #   照らさない位置(一覧で照らす位置と構成を読む位置の属性の始まり)で続くもの(`pub struct S #[a]`・`fn f() -> u8 #[a]`・
@@ -527,10 +526,26 @@
 #   1 字句と読むので、ABI の文字列として飛ばし、`x` を出さない
 # - 名前の位置の字句を名前と読み、後ろの字句が名前の後ろの一覧に当たる形(rustc が受け付けない形): 名前の位置のキーワード
 #   (`fn match() {}`)・型の無い const(`const X = 0;`・`const Y;`)
-# - 括弧・`<…>` の中の余分な字句(rustc が受け付けない形。`fn a() -> Option<u8 pub fn h() …>`・`fn b() -> (u8 pub fn h() …)`・引数・
-#   フィールド)。冒頭の違反の行の構成を読むとき、括弧と `<…>` は対の閉じまで中を読まないので、中の項目を見出しとして読み飲む
-# - 構成を読むときに中を読まない括弧・パイプの中のパターンの余分な字句(rustc が受け付けない形。match の腕・ブロックの中の let と
-#   let else・クロージャの引数の `const { 1 }`・`box x`・`|` で始まるパターン)
+# - 冒頭の違反の行の構成を読むときの次の形(どれも rustc が受け付けない形。rustc 1.97.0 が feature gate(E0658)で拒む形も、
+#   受け付けない形に数える)
+#   - 括弧・`<…>` の中の、属性が待たない位置の属性と、並びの終わりまで続く属性から後ろ(`fn f(x: (u8 #[a] pub fn h() {})) {}`)。
+#     属性の始まりで何も出さずに読むのをやめ、属性は冒頭の違反の行の外側の doc コメント・外側の属性の決まりに任せる
+#   - 括弧・`<…>` の中の、必須の構成が欠けたまま閉じ括弧に着く形(`(&)`・`[u8; ]`・`Vec<&>`・`(1 +)`・`{ if x }`・
+#     `{ if return {} }`・`match x { 0 => }`)。読む関数は閉じ括弧で止まり、欠けを出さない
+#   - 照らさない項目の型引数の並びの、名前の無い要素(`fn f<X = u8,,>()`・`fn b6<,>()`・`fn f<1>()`・`fn f<(u8)>()`)。名前の無い
+#     要素は 1 字句・空・括弧 1 組を受け(括弧の中は型の並びとして読む)、照らす項目なら上の読めない形(名前の無い型引数)で出す
+#   - 括弧の中の、`<` と `>` のあいだの `;`(`fn f(x: impl Tr<A; u8>) {}`)。`rust-tokens.sh` の `pair_angles` が `;` で対を
+#     やめるので、`<` を対の `>` が無いものと読み、括弧の閉じまで読むのをやめる(括弧の外なら上の読めない形(閉じない <)で出す)
+#   - const 引数の数の後ろの `.` と、離れて続く数(`S<1. 0>`)。数の字句は `rust-tokens.sh` の `tadjoins` を持たないので、`1.0` と
+#     見分けない
+#   - 比較の演算子を連ねた式(`1 < 2 > 3`・`{ async {} <S as T>::f(); }`)。二項演算子を続けて読み、連ねてよいかを見ない
+#   - `as` の後ろの `+` の境界を持つ型(`x as dyn A + Send`)。`as` の後ろの型を `+` の前で終え、`+` を二項の演算子と読む
+#   - rustc 1.97.0 が feature gate(E0658)で拒む、括弧の中の never 型(`(!, u8)`)。型の `!` は戻り値の位置(`-> !`)で受けるので、
+#     型を読む関数は位置を分けずに `!` を型と読む
+#   - extern のブロックの外の fn の `...` の引数(`fn f(x: u8, ...) {}`)。引数を読む関数は、fn が extern のブロックの中にあるかを
+#     知らずに `...` を受ける
+# - ブロックの中の項目の見出しと本体の中の余分な字句(`const C: () = { fn g(x: u8 pub fn h() -> std::fs::File {}) {} };`。rustc が
+#   受け付けない形)。ブロックの中の項目は見出しの終わり(`block_item_header_end`)まで飛ばし、本体は対の閉じまで飛ばす
 #
 # 隣の lib の一覧と awk を使い回す理由は、それぞれの冒頭の Why(`io_places` は `io-places.sh`、`rust_keyword`・`opens_attribute`・
 # `rustc_whitespace_pattern` は `rust-lexical.sh`、`rust_tokens_awk` と `rust_token_check_awk` は `rust-tokens.sh`、
@@ -829,25 +844,39 @@ done <<<"$exposable_spellings"
 # - `has_extra_token_after_name(k)`: k の項目の名前の後ろ(use は木、impl は型)に、冒頭の違反の行の決まりで余分な字句があるか。use は
 #   `has_extra_token_in_use`、impl は `has_extra_token_in_impl` で、ほかは名前(`item_name_position(k)` の字句が識別子のときだけ見る)の
 #   次の字句から `has_extra_token_from` で照らす。鍵が表に無い項目は偽。`parse_keyword_item` が真のとき、k を `unreadable_token_end(k)` で
-#   項目でない字句として読む
+#   項目でない字句として読む。照らす前に、下の待ち行列を空にする(`deferred_count` を 0 にする)
 # - `has_extra_token_from(kind, n, followers)`: n の字句を一覧 followers で照らし、一覧の字句なら、その字句が始める構成の終わりまで
 #   `construct_end` で読んで、その後ろを `followers_after` の一覧で続けて照らす。`{`・`;` で照らすのをやめ、`as` の後ろは
-#   `has_extra_token_after_as` で照らす。余分な字句があるか、読む関数が `reader_extra` を立てれば真
-# - `construct_end(kind, t, n)`: n の字句 t が始める構成(`<…>`・`(…)`・where 句・型・境界・初期化式)の後ろの位置
+#   `has_extra_token_after_as` で照らす。余分な字句があるか、読む関数が `reader_extra` を立てれば真。`as` の後ろのほかで、余分な字句を
+#   見つけないまま照らすのをやめたときは、待ち行列を読み(`deferred_groups_have_extra`)、その答えを返す。`{` が struct・union・enum の
+#   本体なら、先に本体を積む(`defer_body`)
+# - `construct_end(kind, t, n)`: n の字句 t が始める構成(`<…>`・`(…)`・where 句・型・境界・初期化式)の後ろの位置。`<…>` は
+#   generic_params、`(…)` は fn なら fn_params、ほかは tuple_fields として積む
 # - `followers_after(kind, t, followers)`: kind の項目で、t が始めた構成の後ろに待つ字句の一覧。`<`・`(` は `angle_followers`・
 #   `paren_followers`、where 句はその前の一覧 followers から `{`・`;`・`=` だけを残したもの、ほかは `followers_after_construct`
 # - `has_extra_token_in_use(k)`: k の use の木の中か、木の後ろ(`;` を待つ)に余分な字句があるか
 # - `has_extra_token_in_impl(k)`: k の impl の型・for の後ろの型・where 句の中か、それぞれの後ろに余分な字句があるか。型の前の `!` は、
-#   後ろがパスの始まりのときだけ飛ばす
+#   後ろがパスの始まりのときだけ飛ばす。名前の位置が `<` なら、その型引数の並びを generic_params として積む。それぞれの後ろに
+#   余分な字句が無いまま終われば(型の前で項目の並びが終わったときを含む)、待ち行列を読み(`deferred_groups_have_extra`)、その答えを返す
 # 読む関数(`type_end`・`bound_end`・`type_path_end`・`where_clause_end`・`use_tree_end`・`pattern_end`・`expression_end`)は、n から読んだ
 # 構成の後ろの位置を返す。必須の構成が欠けたか、その位置に待たない字句が来れば、大域の `reader_extra` を立ててその字句の位置を返す
-# (`extra_token_at`)。項目の並びの終わり・閉じ括弧・属性の始まりでは止まって、立てない(`stops_reading_at`)。括弧と `<…>` は対の閉じ
-# まで中を読まない。どれも再帰せず、入れ子は数と状態で読む(mawk の評価の深さに上限があるため)。語は種類 I の字句だけを語と読み、
-# 綴りが同じライフタイムは語と読まない(`is_word_at`)。`reader_stopped_at(n)` は立てたか止まる位置か、`reading_ended_at(n)` は
-# 立てたか項目の並びの終わりか
+# (`extra_token_at`)。項目の並びの終わり・閉じ括弧・属性の始まりでは止まって、立てない(`stops_reading_at`)。括弧と `<…>` は、
+# 読んでいる場では対の閉じまで飛ばし、開き・閉じの位置と中の種類を待ち行列に積む(`defer_group`)。見出しを読み終えた後で、
+# 待ち行列を先頭から順に、`item_list_end` を閉じの位置に置いて、その種類の並びとして読む(`deferred_groups_have_extra`)。中で
+# 見つけた括弧はさらに積むので、待ち行列は読みながら伸びる。どれも再帰せず、入れ子は数と状態と待ち行列で読む(mawk の評価の
+# 深さに上限があるため。判定表の D245〜D249・R783〜R786)。語は種類 I の字句だけを語と読み、綴りが同じライフタイムは語と読まない
+# (`is_word_at`)。`reader_stopped_at(n)` は立てたか止まる位置か、`reading_ended_at(n)` は立てたか項目の並びの終わりか
 # Why(構成を許可リストで読む): 読めない形はすべて余分な字句になり、漏れは誤検知へ倒れる。拒否リスト(型の後ろの `pub` など、字句の
 # 2 つ組)では、漏れた形が後ろの項目を見出しとして読み飲み、見逃しへ倒れる(`rules/coding.md`「列挙で判定を組むときは、漏れの倒れる
-# 向きを選ぶ」)
+# 向きを選ぶ」)。例外として、次の 3 つは見逃しへ倒す(上の「見ない形」)
+# - 型引数の並びの名前の無い要素は、1 字句・空・括弧 1 組を受ける(`nameless_parameter_end`)。照らす項目の名前の無い要素は、
+#   冒頭の「型引数」の決まりで名前の無い型引数の行を出すので、余分な字句として見出しを読み直さない(厳しく読むと、判定表の P30・
+#   P31・R155〜R175 などで出す行が変わる)
+# - 括弧の中の属性の始まりでは、何も出さずに読むのをやめる(`extra_token_unless_attribute_at`・`ends_with_attributes_at`・
+#   `deferred_groups_have_extra`)。属性は冒頭の違反の行の外側の doc コメント・外側の属性の決まりが出すので、余分な字句として
+#   出す行を重ねない(余分な字句として出すと、判定表の R571・R582・R583・R675 などで出す行が変わる)
+# - 括弧の中で、必須の構成が欠けたまま閉じ括弧に着けば、欠けを出さずに止まる(`stops_reading_at`)。読む関数は閉じ括弧を、
+#   外側の構成の終わりと括弧の中の並びの終わりとで同じに読み、どちらで止まったかを持たない
 # - 読む関数が字句の並びを見る述語: `is_literal_at`(文字列・文字・数)・`starts_type_path_at`(識別子か `::`)・`ends_path_segment_at`
 #   (識別子か `>`)・`starts_for_binder_at`(`for` と `<`)・`continues_fn_type_at`(`)` の後ろの `->`)・`opens_range_at`(`..`)・
 #   `is_operator_at`(記号の字句で `is_operator_token` の綴り)・`starts_fn_pointer_at`(後ろが `::` でない `unsafe`・`extern`・`fn`)・
@@ -855,20 +884,32 @@ done <<<"$exposable_spellings"
 #   キーワード(`true`・`false`、パターンは `ref`・`mut` も、と `is_path_keyword` の語)
 # - `type_end(n, allow_plus, in_bounds)`: 型(in_bounds なら境界の並び)の後ろ。allow_plus なら `+` で境界を続ける。`)` の後ろの `->` は
 #   型を続ける(`Fn() -> u8`)
-# - `bound_end(n)`: 境界 1 つ(ライフタイム・`?`・`(…)`・`for<…>`・パス)の後ろ。`where` は境界の始まりと読まない
-# - `type_path_end(n)`: パスの後ろ。段は識別子の字句だけで、段の後ろの `<…>`・`::<…>`・`(…)` を読む
+# - `bound_end(n)`: 境界 1 つ(ライフタイム・`?`・`(…)`・`for<…>`・パス)の後ろ。`where` は境界の始まりと読まない。`(…)` は
+#   bound、`for<…>` は generic_params として積む
+# - `type_path_end(n)`: パスの後ろ。段は識別子の字句だけで、段の後ろの `<…>`・`::<…>` を generic_args、`(…)` を types として積む
 # - `after_type_macro(n)`: n の後ろが `!` と開き括弧(`is_opener_after_bang`)なら、その対の閉じの次。ほかは n
 # - `where_clause_end(n)`: where 句の述語の並びの後ろ。述語はライフタイムか型の後ろに `:` を待ち、`,` で続く
 # - `use_tree_end(n)`: use の木の後ろ。`as` の後ろは識別子 1 つで、名前の無いまま木を閉じる `}`・`;` と、`::` の直後の閉じ括弧は余分な字句
-# - `pattern_end(n)`: パターンの後ろ。並んだ 2 つの語(`ref`・`mut` の後ろを除く)と、パターンを始めないキーワード
+# - `pattern_end(n, stops_at_pipe)`: パターンの後ろ。並んだ 2 つの語(`ref`・`mut` の後ろを除く)と、パターンを始めないキーワード
 #   (`is_keyword` にあって `is_pattern_keyword` に無いもの)で止まる。`..` の後ろの `=` は、`..` にじかに続く(`closes_inclusive_range_at`)
-#   なら範囲の続き(`..=`)と読み、離れていれば(`1.. = x`)止まる
-# - `expression_end(n)`: 初期化式の後ろ。被演算子の位置の、式を始めないキーワード(`is_keyword` にあって `is_expression_keyword` に無く、
+#   なら範囲の続き(`..=`)と読み、離れていれば(`1.. = x`)止まる。stops_at_pipe(let の文・クロージャの引数)なら `|` で止まる。
+#   リテラルは `literal_end` で読み、数にじかに続く `.`(`1.`・`1.0`)をつなぐ字句と読まない。語・括弧・マクロの呼び出し・パスの `<…>`・
+#   リテラルの後ろに、つなぐ字句を挟まずにリテラルが続けば(`x 123`)、そのリテラルを余分な字句と読む。
+#   つなぐ字句(`|`・`@`・`&`・`&&`・`.`・`::`・`-`)の後ろに次のパターンが無いまま閉じ括弧のほかの字句で止まれば(`a | =>`)、その
+#   字句を余分な字句と読む。
+#   括弧は `pattern_group_end` で、パスの `<…>` は `path_angle_kind_at` の種類で積む
+# - `expression_end(n, context)`: 式の後ろ。被演算子の位置の、式を始めないキーワード(`is_keyword` にあって `is_expression_keyword` に無く、
 #   上の枝で読まないもの)は余分な字句。被演算子の後ろの二項演算子は 1 つだけ読み、その後ろの前置き(`-`・`!`・`*`・`&`・`&&` と
 #   `mut`・`raw const`・`raw mut`)とクロージャ(`|`・`||`)は被演算子の位置で読む。数の後ろの `.` に `as` が続けば、小数点で終わる
 #   小数の型変換と読む(字句の列は識別子の字句の前の空白を持たず、`1. as u8` と `1.as` を見分けられない)。`..=` の後ろは右辺を待ち(`1..=;`・`..=;` は
-#   余分な字句)、`..` の後ろの右辺は無くてよい。if・while・match・for の条件の後ろのブロックが無いまま初期化式が終われば
-#   (`if true;`)、終わりの字句を余分な字句と読む
+#   余分な字句)、`..` の後ろの右辺は無くてよい。if・while・match・for の条件の後ろのブロックが無いまま、閉じ括弧のほかの字句で
+#   式が終われば(`if true;`)、終わりの字句を余分な字句と読む。ラベルの後ろは `{`・`loop`・`while`・`for` だけを受ける。条件の
+#   中の、被演算子を省いた位置の `{`(`omits_operand_before_block_at`)は条件の後ろのブロックと読む。`=>` の `=`(`opens_fat_arrow_at`)で止まる。被演算子の位置の括弧は `expression_group_kind_of` の種類で、
+#   被演算子の後ろの `[…]` は index(式 1 つ)で、条件の後ろのブロックは match なら match_arms、ほかは block として積み、
+#   クロージャの引数は `closure_parameters_end` で読む。
+#   context は、式がブロックの中の文("statement")か match の腕の体("arm")か、どちらでもない("")か。context が空でなく、式が
+#   ブロックの形で始まれば(`starts_block_like_at`)、そのブロックの形が閉じた後ろ(`ends_block_like_at`)が続き
+#   (`continues_block_statement_at`)でなければそこで式を終える。そこで終えたかを大域の `ended_block_like_expression` に置く
 # - `closes_inclusive_range_at(n)`: n の字句が、`..` にじかに続く(`rust-tokens.sh` の `tadjoins`)`=` か。`range_end(n)`: n の `..` から
 #   読んだ範囲の演算子(`..` か `..=`)の後ろ
 # - `binary_operator_end(n)`: n の演算子の字句から読んだ二項演算子 1 つの後ろ。字句の列は `&&`・`||` のほかの 2 字の演算子を
@@ -886,6 +927,117 @@ done <<<"$exposable_spellings"
 # - `unreadable_token_end(k)`: k の行に「項目でない字句 <k の字句>」を出し、k の字句が開き括弧なら対の閉じ括弧の位置、そうで
 #   なければ k を返す
 #
+# 括弧の中を読む待ち行列と、括弧の中を読む関数(上の「読む関数」の段落の決まりで読み、読んだ後ろの位置を返す)
+# - `deferred_open`・`deferred_close`・`deferred_kind`・`deferred_count`: 待ち行列。番号(1 から)→ 積んだ括弧の開きの位置・対の
+#   閉じの位置・中の種類の表と、積んだ数(`has_extra_token_after_name` が 0 にし、`defer_group` が積み、`deferred_groups_have_extra`
+#   が読み終えて 0 にする)
+# - `defer_group(n, kind)`: n の開き括弧(`<` なら `angle_end`、ほかは `group_end` で対を引く)に対があれば、待ち行列の末尾に
+#   (n, 閉じの位置, kind) を積む。対が無ければ積まない
+# - `deferring_group_end(n, kind)`: n の開き括弧を `defer_group` で積み、対の閉じの位置を返す。対が無ければ `ntok + 1`
+# - `deferred_groups_have_extra()`: 待ち行列の括弧を先頭から順に、`item_list_end` を閉じの位置に置き、`reader_extra` を下ろしてから
+#   `group_contents_end` で読み、どれかの中に余分な字句があれば真。読む関数が `reader_extra` を立てたか、閉じでも属性の始まりでも
+#   ない位置で止まれば(`stops_before_closing`)余分な字句があると読み、最初に見つけた括弧で読むのをやめる。読み終えたら
+#   `item_list_end` を戻し、待ち行列を空にする
+# - `group_contents_end(kind, n)`: 種類 kind の括弧の中を、n(開きの次)から読んだ後ろ。種類と読み方は次のとおり(kind が
+#   どれでもなければ n)
+#   - types: 型の並び / array_type: `array_type_end` / bound: 境界の並び / generic_args: 型の引数の並び / qualified:
+#     `qualified_type_end` / generic_params: 型引数の並び(空の要素を受ける)/ fn_params・fn_pointer_params: 引数の並び /
+#     tuple_fields・fields・variants: フィールド・バリアントの並び / expressions: 式の並び / array_expression:
+#     `array_expression_end` / index: 式 1 つ / struct_expression: struct の式のフィールドの並び / patterns: パターンの並び /
+#     struct_pattern: struct のパターンのフィールドの並び / block: `statements_end` / match_arms: `match_arms_end`
+# - `comma_list_end(element, n, allows_empty)`: n から、element の要素(`element_end`)を `,` で区切った並び(末尾の `,` を含む)を
+#   読んだ後ろ。allows_empty なら空の要素(`,` の前に要素が無いもの)を飛ばす。要素が無い位置(空の要素を受けないとき)と、要素の
+#   後ろの `,` でない字句は余分な字句(`extra_token_unless_attribute_at`)。並びの終わりまで属性だけが続けば、そこで止まる
+# - `element_end(element, n)`: n から、並びの要素 element 1 つを読んだ後ろ。tuple_field は属性と可視性を飛ばした後ろの型、type は
+#   `+` の境界を受ける型、ほかは要素の名前の関数(`generic_argument_end`・`named_field_end` など)
+# - `extra_token_unless_attribute_at(n)`: n の字句を余分な字句と読み(`extra_token_at`)、n を返す。n が属性の始まりなら
+#   `reader_extra` を立てずに n を返す
+# - `stops_inside_at(n)`: n が `item_list_end` より手前で、`reader_extra` が立っているか止まる位置か(`reader_stopped_at`)
+# - `ends_with_attributes_at(n)`: n が属性の始まりで、属性を続けて飛ばした後ろ(`position_after_attributes`)が `item_list_end` 以降か
+# - `body_kind_of(kind)`: 項目の種類 kind の本体の `{` の中の種類。enum は variants、struct・union は fields、ほかは空
+# - `defer_body(kind, n)`: `body_kind_of(kind)` が空でなければ、n の `{` をその種類で積む
+# - `array_type_end(n)`: 配列・スライスの型の `[…]` の中。型と、あれば `;` と長さの式。型が無ければ余分な字句
+# - `qualified_type_end(n)`: 限定パスの `<…>` の中。型と、あれば `as` とパス
+# - `generic_argument_end(n)`: 型の引数 1 つ。ライフタイム、const 引数(`const_argument_end`)、束縛、型のどれか。束縛は左辺
+#   (`binding_name_end`)の後ろに、`:` と境界の並びか、`=` と型が続くもの。`=` の後ろに型が無ければ(関連 const の束縛の
+#   `Tr<N = 3>` を含む)余分な字句
+# - `binding_name_end(n)`: n から束縛の左辺が始まれば、その後ろ(`=`・`:` の位置)。左辺は、識別子 1 つの後ろに `<…>`・`::<…>`・
+#   `(…)` のどれか 1 つ(無くてもよい)が付き、その後ろが `=` か `:` のもの。`<…>`・`::<…>` は generic_args、`(…)` は types として積む。
+#   当たらなければ 0 を返し、何も積まない
+# - `const_argument_end(n)`: n から const 引数(ブロック・リテラル・`-` とリテラル)が始まれば、その後ろ。ブロックは block として積む。
+#   始まらなければ 0
+# - `literal_end(n)`: n のリテラルの後ろ。後ろに `continues_number_at` の `.` があれば、`.` と、その後ろの数(`is_fraction_at`。無くても
+#   よい)までを 1 つの値と読む(`1.0`・`1.`)
+# - `continues_number_at(n)`: n の字句が、数の字句にじかに続く(`rust-tokens.sh` の `tadjoins`)`.` で、後ろにじかに `.` が続かない
+#   (`1..2` の `..` でない)か。離れた `.` が続く `1. ..2` の `1.` は数の続きと読む
+# - `is_fraction_at(n)`: n の字句が数の字句か
+# - `is_negative_literal_at(n)`: n の字句が `-` で、後ろがリテラル(`is_literal_at`)か
+# - `generic_parameter_end(n)`: 型引数 1 つ。属性を飛ばし、ライフタイム(あれば `:` とライフタイムの境界の並び
+#   (`lifetime_bounds_end`))、`const` と名前と `:` と型(あれば
+#   `=` と const 引数かパス)、名前(あれば `:` と境界の並び、`=` と既定の型)のどれか。名前の無い要素は `nameless_parameter_end`
+# - `nameless_parameter_end(n)`: 型引数の並びの、名前の無い要素の後ろ。空の要素(`,` か並びの終わり)と属性の始まりは読まずに n、
+#   開き括弧なら括弧 1 組を `type_group_kind_of` の種類で積んでその後ろ、ほかは 1 字句の後ろ
+# - `type_group_kind_of(t)`: 名前の無い要素の開き括弧 t の中の種類。`(` は types、`[` は array_type、ほかは block
+# - `fn_parameter_end(n)`: fn の引数 1 つ。属性を飛ばし、`...`、self の形(`self_parameter_end`。並びの最初の引数だけ。あれば `:` と
+#   型)、パターンと `:` と型(型の位置の `...` を含む)のどれか。パターンか `:` が無ければ余分な字句
+# - `self_parameter_end(n)`: n から self の形(`&`(あれば。後ろのライフタイムを含む)、`mut`(あれば)、`self`)が始まれば、その後ろ。
+#   始まらないか、`self` の後ろが `::`(`self::S(a)` のパスのパターン)なら 0
+# - `fn_pointer_parameter_end(n)`: fn ポインタの引数 1 つ。属性を飛ばし、`...`、名前と `:`(あれば。名前の前の `&`・`mut` を含む)の
+#   後ろの `...` か型
+# - `names_parameter_at(n)`: n の字句が識別子で、後ろが `:` か
+# - `is_variadic_at(n)`: n から `.` が 3 つ続くか
+# - `named_field_end(n)`: 名前付きのフィールド 1 つ。属性と可視性を飛ばし(可視性の後ろに残った `(` は types として積んで飛ばす)、
+#   名前(識別子)と `:` と型、あれば `=` と既定の値の式
+# - `position_after_visibility(n)`: n の可視性(`pub` と、あれば後ろの可視性の括弧(`opens_visibility_scope`))を飛ばした後ろ。
+#   `skip_visibility` もこれで飛ばす
+# - `opens_misplaced_visibility_at(n)`: n の字句が、`pub` の直後の `(` か(可視性を飛ばした後ろで呼ぶので、可視性の括弧と
+#   読まなかったもの)
+# - `variant_end(n)`: バリアント 1 つ。属性と可視性を飛ばし、名前(識別子)、あれば `(…)`(tuple_fields)か `{…}`(fields)、あれば
+#   `=` と判別値の式
+# - `array_expression_end(n)`: 配列の式の `[…]` の中。空か、式と、あれば `;` と長さの式か、`,` で続く式の並び
+# - `struct_expression_field_end(n)`: struct の式のフィールド 1 つ。属性を飛ばし、`..` と基底の式(無くてもよく、基底の式の後ろに
+#   字句が続けば余分な字句)か、名前(`field_name_end`)と、あれば `:` と式
+# - `struct_pattern_field_end(n)`: struct のパターンのフィールド 1 つ。属性を飛ばし、`..`(後ろに字句が続けば余分な字句)か、`ref`・
+#   `mut` の付いた識別子(後ろに `:` を受けない)か、名前(`field_name_end`)と、あれば `:` とパターン
+# - `field_name_end(n)`: struct の式・パターンのフィールドの名前の後ろ。後ろが `:` なら識別子か数(`names_field_at`)、`:` で
+#   なければ識別子だけを名前と読み(数の名前は省けない)、ほかは余分な字句
+# - `names_field_at(n)`: n の字句が、フィールドの名前と読む字句(識別子か数)か
+# - `path_angle_kind_at(n)`: パターンの n の `<` の中の種類。直前が `::` なら generic_args、ほかは qualified
+# - `pattern_group_end(n)`: パターンの n の開き括弧を積み、対の閉じの位置を返す。`(`・`[` は patterns。`{` は直前がパスの段の
+#   終わり(`ends_path_segment_at`。パスを始めないキーワードの `let` などを除く)なら struct_pattern、そうでなければ余分な字句と読み
+#   (`extra_token_unless_attribute_at`)、`item_list_end` を返す
+# - `expression_group_kind_of(t)`: 式の位置の開き括弧 t の中の種類。`(` は expressions、`[` は array_expression、ほかは block
+# - `closure_parameters_end(n)`: クロージャの引数を開く `|` の次 n から、引数を閉じる `|` の位置。引数は属性を飛ばしたパターン(`|` で
+#   止まる)と、あれば `:` と型(`+` の境界を受ける)で、`,` で続く。引数を閉じる位置(引数の後ろ・`,` の後ろ・引数の無い位置)の `||` は、1 本目で引数を閉じ、残る 1 本で内側の
+#   クロージャの引数を開いたと読んで続け(`|x||y| y`・`|x||| 1`)、いちばん内側のクロージャの引数を閉じる `|` の位置を返す
+# - `starts_block_like_at(n, context)`: context が空でなく、n から始まる文・腕の体がブロックの形で始まるか。ラベル
+#   (`opens_label_at`)を飛ばした後ろが、`{`、後ろが `{` の `unsafe`・`const`・`loop`、`if`・`match`・`while`、クロージャの束縛子で
+#   ない `for`、context が "statement" のときだけ、パスと `!` と `{` が続くマクロの呼び出しなら真
+# - `opens_label_at(n)`: n の字句がライフタイムで、後ろが `:` か。`expression_end` のラベルの読み方にも使う
+# - `ends_block_like_at(n, operand, blocks)`: `expression_end` の被演算子の状態 operand が 1(被演算子を読み終えた)、条件の数 blocks が
+#   0 で、n の直前の字句が `}` か
+# - `continues_block_statement_at(n)`: ブロックの形で終わった文・腕の後ろの n の字句が、その式の続きか。`?` と、範囲の始まり
+#   (`opens_range_at`)でない `.` だけを続きと読む
+# - `omits_operand_before_block_at(n)`: n の `{` の直前が、`..` か、`break`(後ろのラベルを含む)か。`expression_end` は、条件の中の
+#   被演算子を省いてよい位置の `{` のうち、これが真のものを条件の後ろのブロックと読み、ほか(`return` の後ろなど)を被演算子と読む
+# - `opens_fat_arrow_at(n)`: n の `=` と、それにじかに続く(`tadjoins`)`>` が `=>` か
+# - `let_statement_end(n)`: n の `let` の文の後ろ(`;` の次)。パターン(`|` で止まる)、あれば `:` と型、あれば `=` と式、あれば
+#   `else` とブロック(block として積む)、`;`。`else` は `=` の式の後ろで、式が `}` で終わらないときだけ受ける
+# - `defines_macro_at(n)`: n から `macro_rules`・`!`・識別子・開き括弧が続くか。`opens_macro_body` も使う
+# - `macro_definition_end(n)`: n から始まる `macro_rules` の定義の後ろ。本体は読まず、本体が `(…)`・`[…]` なら後ろに `;` を待つ
+# - `lifetime_bounds_end(n)`: n から、ライフタイムを `+` でつないだ境界の並び(空と末尾の `+` を含む)を読んだ後ろ
+# - `block_item_end(kw)`: ブロックの中の、kw(`block_item_keyword_at` の返したキーワードの位置)の項目の後ろ。見出しの終わり
+#   (`block_item_header_end`)の `{` の対の閉じの次か、`;` の次で、見出しと本体の中は読まない。見出しの終わりが `{`・`;` でないか、
+#   見出しの終わりの前で並びが終われば余分な字句
+# - `statements_end(n)`: ブロックの中の文の並び。属性と空の文の `;` を飛ばし、項目(`block_item_end`)、`macro_rules` の定義(本体は
+#   読まない。`macro_definition_end`)、let の文(`let_statement_end`)、式の文(`expression_end(n, "statement")`)を読む。最後の式の文
+#   と、ブロックの形で始まりブロックで終わった式の文(`ended_block_like_expression`)だけが `;` を省ける。`block_item_keyword_at` が書き換える `async_line` を、項目か
+#   を見る前の値に戻す
+# - `match_arms_end(n)`: match の腕の並び。属性を飛ばし、パターン、あれば `if` とガードの式、`=>`、腕の体(`expression_end(n, "arm")`)
+#   を読む。最後の腕と、ブロックの形で始まりブロックで終わった腕(`ended_block_like_expression`)だけが `,` を省ける
+# - `ended_block_like_expression`: `expression_end` が最後に読んだ式を、ブロックの形で終えたか(`expression_end` が置き、`statements_end`・
+#   `match_arms_end` が読む)
+#
 # 項目の並びの外と項目の見出しの中の内側の属性・内側の doc コメントと、見出しの中と可視性の直後と括弧の中と入れ物の中の外側の doc
 # コメント・外側の属性(冒頭の違反の行の決まり)を探す関数と表
 # - `item_head_end`: 項目の、属性・可視性・修飾子を飛ばす前の位置 → 飛ばした後ろの位置(項目のキーワードか、そこで項目の並びが
@@ -894,7 +1046,7 @@ done <<<"$exposable_spellings"
 #   位置を印にした表(どちらも `parse_struct`・`parse_enum` が項目の pub によらず立て、冒頭の違反の行のブロックの中の項目のものは
 #   `begin_block_item` が立て、ファイルごとに `check_tokens` が消す)
 # - `opens_macro_body(k)`: 字句の列の k の開き括弧が、中を読まないマクロの括弧(`rust-tokens.sh` の `opens_macro_call` に当たるか、
-#   `macro_rules` `!` 名前の直後のもの)か。倒れ方は 2 つある。マクロの括弧の見分けが漏れると誤検知へ倒れる(マクロの括弧と
+#   `macro_rules` `!` 名前の直後のもの(`defines_macro_at`))か。倒れ方は 2 つある。マクロの括弧の見分けが漏れると誤検知へ倒れる(マクロの括弧と
 #   読めなかった括弧、たとえば `macro` で定義したマクロの本体の中の内側の属性・内側の doc コメントを出す)。`opens_macro_call` が
 #   読む `rust-lexical.sh` の `rust_keyword` の一覧からキーワードが漏れると見逃しへ倒れる(漏れた語の `!` の後ろの括弧をマクロの
 #   呼び出しの括弧と読み、中を読まない。例は `rust-lexical.sh` の冒頭の使う側の一覧の driver-public-api.sh の項)
@@ -1204,11 +1356,8 @@ function opens_visibility_scope(k,   names_scope) {
   return names_scope && tok[k + 2] == ")"
 }
 function skip_visibility(k) {
-  if (!is_word_at(k, "pub")) return k
-  is_pub = 1
-  k++
-  if (opens_visibility_scope(k)) k = group_end(k) + 1
-  return k
+  if (is_word_at(k, "pub")) is_pub = 1
+  return position_after_visibility(k)
 }
 function is_plain_qualifier(k,   t) {
   if (tok[k + 1] == "::") return 0
@@ -1570,8 +1719,8 @@ function type_path_end(n,   e, turbofish) {
     n++
     turbofish = tok[n] == "::" && tok[n + 1] == "<"
     if (turbofish) n++
-    if (tok[n] == "<") { e = angle_end(n); if (e > ntok) return item_list_end; n = e + 1 }
-    else if (tok[n] == "(") n = group_end(n) + 1
+    if (tok[n] == "<") { e = deferring_group_end(n, "generic_args"); if (e > ntok) return item_list_end; n = e + 1 }
+    else if (tok[n] == "(") n = deferring_group_end(n, "types") + 1
     if (tok[n] != "::") return n
     n++
   }
@@ -1584,8 +1733,8 @@ function bound_end(n,   e, start) {
   if (tkind[n] == "L") return n + 1
   start = n
   if (tok[n] == "?") n++
-  if (tok[n] == "(") return group_end(n) + 1
-  if (starts_for_binder_at(n)) { e = angle_end(n + 1); if (e > ntok) return item_list_end; n = e + 1 }
+  if (tok[n] == "(") return deferring_group_end(n, "bound") + 1
+  if (starts_for_binder_at(n)) { e = deferring_group_end(n + 1, "generic_params"); if (e > ntok) return item_list_end; n = e + 1 }
   if (stops_reading_at(n)) return n
   if (is_word_at(n, "where")) return n
   if (starts_type_path_at(n)) return after_type_macro(type_path_end(n))
@@ -1609,17 +1758,17 @@ function type_end(n, allow_plus, in_bounds,   e, t, start, bounds_ended, adds_bo
     t = tok[n]
     opens_group = t == "(" || t == "["
     starts_trait_object = is_word_at(n, "dyn") || is_word_at(n, "impl")
-    if (opens_group) n = group_end(n) + 1
+    if (opens_group) n = deferring_group_end(n, t == "(" ? "types" : "array_type") + 1
     else if (t == "!") n++
     else if (t == "<") {
-      e = angle_end(n)
+      e = deferring_group_end(n, "qualified")
       if (e > ntok) return item_list_end
       if (tok[e + 1] != "::") return extra_token_at(e + 1)
       n = after_type_macro(type_path_end(e + 1))
     }
     else if (starts_trait_object) { n++; in_bounds = 1; continue }
     else if (starts_for_binder_at(n)) {
-      e = angle_end(n + 1)
+      e = deferring_group_end(n + 1, "generic_params")
       if (e > ntok) return item_list_end
       n = e + 1
       continue
@@ -1630,7 +1779,7 @@ function type_end(n, allow_plus, in_bounds,   e, t, start, bounds_ended, adds_bo
       if (!is_word_at(n, "fn")) return extra_token_at(n)
       n++
       if (tok[n] != "(") return extra_token_at(n)
-      n = group_end(n) + 1
+      n = deferring_group_end(n, "fn_pointer_params") + 1
     }
     else if (starts_type_path_at(n)) n = after_type_macro(type_path_end(n))
     else return extra_token_at(n)
@@ -1702,11 +1851,13 @@ function use_tree_end(n,   depth, state, t, reads_path, starts_from_root, closes
     return extra_token_at(n)
   }
 }
-function pattern_end(n,   after_word, e, follows_word, misplaced_keyword, ends_pattern, invokes_macro, opens_path_arguments, closes_range, joins_pattern) {
+function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_word, e, follows_word, misplaced_keyword, ends_pattern, invokes_macro, opens_path_arguments, closes_range, joins_pattern) {
   after_word = ""
+  joined = 0
+  completed = 0
   while (1) {
     if (stops_reading_at(n)) return n
-    if (is_opener(tok[n])) { n = group_end(n) + 1; after_word = ""; continue }
+    if (is_opener(tok[n])) { n = pattern_group_end(n) + 1; after_word = ""; joined = 0; completed = 1; continue }
     if (tkind[n] == "I") {
       if (is_word_at(n, "in")) return n
       follows_word = after_word != "" && index(" ref mut ", " " after_word " ") == 0
@@ -1714,29 +1865,44 @@ function pattern_end(n,   after_word, e, follows_word, misplaced_keyword, ends_p
       ends_pattern = follows_word || misplaced_keyword
       if (ends_pattern) return n
       after_word = tok[n]
+      joined = 0
+      completed = 1
       n++
       continue
     }
     invokes_macro = tok[n] == "!" && after_word != "" && is_opener_after_bang(n + 1)
     after_word = ""
-    if (invokes_macro) { n = group_end(n + 1) + 1; continue }
+    if (invokes_macro) { n = group_end(n + 1) + 1; joined = 0; completed = 1; continue }
     if (tok[n] == "<") {
       e = angle_end(n)
       if (e > ntok) return item_list_end
       opens_path_arguments = tok[n - 1] == "::" || tok[e + 1] == "::"
       if (!opens_path_arguments) return n
-      n = e + 1
+      n = deferring_group_end(n, path_angle_kind_at(n)) + 1
+      joined = 0
+      completed = 1
       continue
     }
-    if (is_literal_at(n)) { n++; continue }
+    if (is_literal_at(n)) {
+      if (completed) return extra_token_at(n)
+      n = literal_end(n)
+      joined = 0
+      completed = 1
+      continue
+    }
     if (opens_range_at(n)) {
       n += 2
+      joined = 0
+      completed = 0
       closes_range = closes_inclusive_range_at(n)
       if (closes_range) n++
       continue
     }
+    ends_at_pipe = stops_at_pipe && tok[n] == "|"
+    if (ends_at_pipe) return n
     joins_pattern = tkind[n] == "P" && index(" | @ & && . :: - ", " " tok[n] " ")
-    if (joins_pattern) { n++; continue }
+    if (joins_pattern) { n++; joined = 1; completed = 0; continue }
+    if (joined) return extra_token_at(n)
     return n
   }
 }
@@ -1758,12 +1924,20 @@ function binary_operator_end(n,   t, doubles_angle) {
 function is_operator_token(t) { return index(" + - * / % ^ & | && || < > = ", " " t " ") > 0 }
 function is_pattern_keyword(t) { return index(" ref mut true false ", " " t " ") > 0 || is_path_keyword(t) }
 function is_expression_keyword(t) { return index(" true false ", " " t " ") > 0 || is_path_keyword(t) }
-function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, invokes_macro, compares_not_equal, accesses_member, ends_with_point, casts_point_literal, calls_or_indexes, opens_condition_block, has_else, opens_struct_fields, opens_keyword_block, opens_condition, starts_for_loop, takes_optional_operand, misplaced_keyword, prefixes_operand, borrows, borrows_raw, starts_closure, inclusive_range) {
+function expression_end(n, context,   stops_after_block, block_statement_ended, closes_optional_operand, operand, t, e, blocks, block_kind, extends_path, invokes_macro, compares_not_equal, accesses_member, ends_with_point, casts_point_literal, calls_or_indexes, opens_condition_block, has_else, opens_struct_fields, opens_keyword_block, opens_condition, starts_for_loop, takes_optional_operand, misplaced_keyword, prefixes_operand, borrows, borrows_raw, starts_closure, inclusive_range) {
   operand = 0
   blocks = 0
+  stops_after_block = starts_block_like_at(n, context)
+  ended_block_like_expression = 0
   while (1) {
     if (n >= item_list_end) return n
     t = tok[n]
+    block_statement_ended = stops_after_block && ends_block_like_at(n, operand, blocks)
+    if (block_statement_ended) {
+      ended_block_like_expression = !continues_block_statement_at(n)
+      if (ended_block_like_expression) return n
+      stops_after_block = 0
+    }
     if (operand == 1) {
       extends_path = t == "::" && ends_path_segment_at(n - 1)
       invokes_macro = t == "!" && tkind[n - 1] == "I" && is_opener_after_bang(n + 1)
@@ -1776,7 +1950,7 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       opens_struct_fields = t == "{" && ends_path_segment_at(n - 1)
       if (extends_path) {
         n++
-        if (tok[n] == "<") { e = angle_end(n); if (e > ntok) return item_list_end; n = e + 1; continue }
+        if (tok[n] == "<") { e = deferring_group_end(n, "generic_args"); if (e > ntok) return item_list_end; n = e + 1; continue }
         if (tkind[n] == "I") { n++; continue }
         return extra_token_at(n)
       }
@@ -1786,29 +1960,32 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       if (accesses_member) { n += 2; continue }
       if (ends_with_point) { n++; continue }
       if (t == "?") { n++; continue }
-      if (calls_or_indexes) { n = group_end(n) + 1; continue }
+      if (calls_or_indexes) { n = deferring_group_end(n, t == "(" ? "expressions" : "index") + 1; continue }
       if (opens_condition_block) {
-        n = group_end(n) + 1
+        n = deferring_group_end(n, block_kinds[blocks] == "match" ? "match_arms" : "block") + 1
         block_kind = block_kinds[blocks]
         blocks--
         has_else = block_kind == "if" && is_word_at(n, "else")
         if (!has_else) continue
         n++
         if (is_word_at(n, "if")) { block_kinds[++blocks] = "if"; n++; operand = 0; continue }
-        if (tok[n] == "{") { n = group_end(n) + 1; continue }
+        if (tok[n] == "{") { n = deferring_group_end(n, "block") + 1; continue }
         return extra_token_at(n)
       }
-      if (opens_struct_fields) { n = group_end(n) + 1; continue }
+      if (opens_struct_fields) { n = deferring_group_end(n, "struct_expression") + 1; continue }
+      if (opens_fat_arrow_at(n)) return n
       if (is_operator_at(n)) { n = binary_operator_end(n); operand = 0; continue }
       if (is_word_at(n, "as")) { n = type_end(n + 1, 0, 0); if (reader_extra) return n; continue }
       if (opens_attribute(n)) return extra_token_at(n)
       if (blocks > 0) return extra_token_at(n)
       return n
     }
+    closes_optional_operand = operand == 2 && t == "{" && blocks > 0 && omits_operand_before_block_at(n)
+    if (closes_optional_operand) { operand = 1; continue }
     if (opens_attribute(n)) { n = attribute_end(n) + 1; continue }
     if (is_literal_at(n)) { n++; operand = 1; continue }
     if (tkind[n] == "L") {
-      if (tok[n + 1] == ":") { n += 2; continue }
+      if (opens_label_at(n)) { n += 2; if (!is_listed_token_at(n, " { loop while for ")) return extra_token_at(n); continue }
       if (operand == 2) { n++; continue }
       return extra_token_at(n)
     }
@@ -1818,11 +1995,11 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       starts_for_loop = t == "for" && !opens_closure_binder_at(n + 1)
       takes_optional_operand = index(" return break ", " " t " ") > 0
       misplaced_keyword = is_keyword(t) && !is_expression_keyword(t)
-      if (opens_keyword_block) { n = group_end(n + 1) + 1; operand = 1; continue }
+      if (opens_keyword_block) { n = deferring_group_end(n + 1, "block") + 1; operand = 1; continue }
       if (t == "async") {
         n++
         if (is_word_at(n, "move")) n++
-        if (tok[n] == "{") { n = group_end(n) + 1; operand = 1; continue }
+        if (tok[n] == "{") { n = deferring_group_end(n, "block") + 1; operand = 1; continue }
         operand = 0
         continue
       }
@@ -1830,7 +2007,7 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       if (t == "if") { block_kinds[++blocks] = "if"; n++; operand = 0; continue }
       if (opens_condition) { block_kinds[++blocks] = t; n++; operand = 0; continue }
       if (t == "let") {
-        n = pattern_end(n + 1)
+        n = pattern_end(n + 1, 0)
         if (stops_reading_at(n)) return n
         if (tok[n] != "=") return extra_token_at(n)
         n++
@@ -1838,7 +2015,7 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
         continue
       }
       if (starts_for_loop) {
-        n = pattern_end(n + 1)
+        n = pattern_end(n + 1, 0)
         if (stops_reading_at(n)) return n
         if (!is_word_at(n, "in")) return extra_token_at(n)
         block_kinds[++blocks] = "for"
@@ -1865,9 +2042,10 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       operand = 0
       continue
     }
-    if (is_opener(t)) { n = group_end(n) + 1; operand = 1; continue }
+    if (is_opener(t)) { n = deferring_group_end(n, expression_group_kind_of(t)) + 1; operand = 1; continue }
     if (starts_closure) {
-      if (t == "|") n = stop_at(n + 1, " | ")
+      if (t == "|") n = closure_parameters_end(n + 1)
+      if (reader_extra) return n
       if (n >= item_list_end) return n
       n++
       operand = 0
@@ -1875,7 +2053,7 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       n = type_end(n + 1, 0, 0)
       if (reader_stopped_at(n)) return n
       if (tok[n] != "{") return extra_token_at(n)
-      n = group_end(n) + 1
+      n = deferring_group_end(n, "block") + 1
       operand = 1
       continue
     }
@@ -1885,7 +2063,7 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
       e = angle_end(n)
       if (e > ntok) return item_list_end
       if (tok[e + 1] != "::") return extra_token_at(e + 1)
-      n = e + 1
+      n = deferring_group_end(n, "qualified") + 1
       continue
     }
     if (operand == 2) { operand = 1; continue }
@@ -1893,11 +2071,443 @@ function expression_end(n,   operand, t, e, blocks, block_kind, extends_path, in
     return extra_token_at(n)
   }
 }
+function extra_token_unless_attribute_at(n) {
+  if (opens_attribute(n)) return n
+  return extra_token_at(n)
+}
+function stops_inside_at(n) { return reader_stopped_at(n) && n < item_list_end }
+function ends_with_attributes_at(n) { return opens_attribute(n) && position_after_attributes(n) >= item_list_end }
+function defer_group(n, kind,   e) {
+  e = tok[n] == "<" ? angle_end(n) : group_end(n)
+  if (e > ntok) return
+  deferred_count++
+  deferred_open[deferred_count] = n
+  deferred_close[deferred_count] = e
+  deferred_kind[deferred_count] = kind
+}
+function deferring_group_end(n, kind) {
+  defer_group(n, kind)
+  return tok[n] == "<" ? angle_end(n) : group_end(n)
+}
+function deferred_groups_have_extra(   i, saved_end, n, closing, stops_before_closing, has_extra) {
+  saved_end = item_list_end
+  has_extra = 0
+  for (i = 1; i <= deferred_count; i++) {
+    closing = deferred_close[i]
+    item_list_end = closing
+    reader_extra = 0
+    n = group_contents_end(deferred_kind[i], deferred_open[i] + 1)
+    stops_before_closing = n != closing && !opens_attribute(n)
+    has_extra = reader_extra || stops_before_closing
+    if (has_extra) break
+  }
+  item_list_end = saved_end
+  deferred_count = 0
+  return has_extra
+}
+function defer_body(kind, n) {
+  if (body_kind_of(kind) == "") return
+  defer_group(n, body_kind_of(kind))
+}
+function body_kind_of(kind) {
+  if (kind == "enum") return "variants"
+  if (index(" struct union ", " " kind " ")) return "fields"
+  return ""
+}
+function path_angle_kind_at(n) { return tok[n - 1] == "::" ? "generic_args" : "qualified" }
+function pattern_group_end(n,   follows_keyword, after_path) {
+  if (tok[n] != "{") return deferring_group_end(n, "patterns")
+  follows_keyword = tkind[n - 1] == "I" && is_keyword(tok[n - 1]) && !is_path_keyword(tok[n - 1])
+  after_path = ends_path_segment_at(n - 1) && !follows_keyword
+  if (!after_path) { extra_token_unless_attribute_at(n); return item_list_end }
+  return deferring_group_end(n, "struct_pattern")
+}
+function expression_group_kind_of(t) {
+  if (t == "(") return "expressions"
+  if (t == "[") return "array_expression"
+  return "block"
+}
+function starts_block_like_at(n, context,   m) {
+  if (context == "") return 0
+  if (opens_label_at(n)) n += 2
+  if (tok[n] == "{") return 1
+  if (is_listed_token_at(n, " unsafe const loop ")) return tok[n + 1] == "{"
+  if (is_listed_token_at(n, " if match while ")) return 1
+  if (is_word_at(n, "for")) return !opens_closure_binder_at(n + 1)
+  if (context != "statement") return 0
+  m = path_last_at(n)
+  if (!m) return 0
+  return tok[m + 1] == "!" && tok[m + 2] == "{"
+}
+function opens_label_at(n) { return tkind[n] == "L" && tok[n + 1] == ":" }
+function omits_operand_before_block_at(n) {
+  if (opens_range_at(n - 2)) return 1
+  if (tkind[n - 1] == "L") n--
+  return is_word_at(n - 1, "break")
+}
+function continues_block_statement_at(n) { return tok[n] == "?" || (tok[n] == "." && !opens_range_at(n)) }
+function ends_block_like_at(n, operand, blocks) { return operand == 1 && blocks == 0 && tok[n - 1] == "}" }
+function opens_fat_arrow_at(n) { return tok[n] == "=" && tok[n + 1] == ">" && ((n + 1) in tadjoins) }
+function is_variadic_at(n) { return opens_range_at(n) && tok[n + 2] == "." }
+function group_contents_end(kind, n) {
+  if (kind == "types") return comma_list_end("type", n)
+  if (kind == "array_type") return array_type_end(n)
+  if (kind == "bound") return type_end(n, 1, 1)
+  if (kind == "generic_args") return comma_list_end("generic_arg", n)
+  if (kind == "qualified") return qualified_type_end(n)
+  if (kind == "generic_params") return comma_list_end("generic_param", n, 1)
+  if (kind == "fn_params") return comma_list_end("fn_param", n)
+  if (kind == "fn_pointer_params") return comma_list_end("fn_pointer_param", n)
+  if (kind == "tuple_fields") return comma_list_end("tuple_field", n)
+  if (kind == "fields") return comma_list_end("field", n)
+  if (kind == "variants") return comma_list_end("variant", n)
+  if (kind == "expressions") return comma_list_end("expression", n)
+  if (kind == "array_expression") return array_expression_end(n)
+  if (kind == "index") return expression_end(n)
+  if (kind == "struct_expression") return comma_list_end("struct_expression_field", n)
+  if (kind == "patterns") return comma_list_end("pattern", n)
+  if (kind == "struct_pattern") return comma_list_end("struct_pattern_field", n)
+  if (kind == "block") return statements_end(n)
+  if (kind == "match_arms") return match_arms_end(n)
+  return n
+}
+function comma_list_end(element, n, allows_empty,   start, skips_empty) {
+  while (1) {
+    if (n >= item_list_end) return n
+    if (ends_with_attributes_at(n)) return n
+    start = n
+    n = element_end(element, n)
+    if (stops_inside_at(n)) return n
+    skips_empty = n == start && allows_empty && tok[n] == ","
+    if (skips_empty) { n++; continue }
+    if (n == start) return extra_token_unless_attribute_at(n)
+    if (n >= item_list_end) return n
+    if (tok[n] != ",") return extra_token_unless_attribute_at(n)
+    n++
+  }
+}
+function element_end(element, n) {
+  if (element == "type") return type_end(n, 1, 0)
+  if (element == "generic_arg") return generic_argument_end(n)
+  if (element == "generic_param") return generic_parameter_end(n)
+  if (element == "fn_param") return fn_parameter_end(n)
+  if (element == "fn_pointer_param") return fn_pointer_parameter_end(n)
+  if (element == "tuple_field") return type_end(position_after_visibility(position_after_attributes(n)), 1, 0)
+  if (element == "field") return named_field_end(n)
+  if (element == "variant") return variant_end(n)
+  if (element == "expression") return expression_end(n)
+  if (element == "struct_expression_field") return struct_expression_field_end(n)
+  if (element == "pattern") return pattern_end(n, 0)
+  if (element == "struct_pattern_field") return struct_pattern_field_end(n)
+  return n
+}
+function array_type_end(n,   start) {
+  start = n
+  n = type_end(n, 1, 0)
+  if (reader_extra) return n
+  if (n == start) return extra_token_unless_attribute_at(n)
+  if (tok[n] != ";") return n
+  return expression_end(n + 1)
+}
+function qualified_type_end(n) {
+  n = type_end(n, 1, 0)
+  if (reader_extra) return n
+  if (!is_word_at(n, "as")) return n
+  return type_path_end(n + 1)
+}
+function is_negative_literal_at(n) { return tok[n] == "-" && is_literal_at(n + 1) }
+function const_argument_end(n) {
+  if (tok[n] == "{") return deferring_group_end(n, "block") + 1
+  if (is_literal_at(n)) return literal_end(n)
+  if (is_negative_literal_at(n)) return literal_end(n + 1)
+  return 0
+}
+function literal_end(n) {
+  if (!continues_number_at(n + 1)) return n + 1
+  n += 2
+  if (is_fraction_at(n)) n++
+  return n
+}
+function continues_number_at(n,   starts_range) {
+  starts_range = tok[n + 1] == "." && ((n + 1) in tadjoins)
+  return tok[n] == "." && tkind[n - 1] == "N" && (n in tadjoins) && !starts_range
+}
+function is_fraction_at(n) { return tkind[n] == "N" }
+function generic_argument_end(n,   e) {
+  if (tkind[n] == "L") return n + 1
+  e = const_argument_end(n)
+  if (e) return e
+  e = binding_name_end(n)
+  if (!e) return type_end(n, 1, 0)
+  n = e
+  if (tok[n] == ":") return type_end(n + 1, 1, 1)
+  n++
+  e = type_end(n, 1, 0)
+  if (e == n) return extra_token_unless_attribute_at(n)
+  return e
+}
+function binding_name_end(n,   a, e) {
+  if (tkind[n] != "I") return 0
+  a = n + 1
+  if (tok[a] == "::") { a++; if (tok[a] != "<") return 0 }
+  e = a
+  if (tok[a] == "<") e = angle_end(a) + 1
+  else if (tok[a] == "(") e = group_end(a) + 1
+  if (e > ntok) return 0
+  if (!is_listed_token_at(e, " = : ")) return 0
+  if (e > a) defer_group(a, tok[a] == "<" ? "generic_args" : "types")
+  return e
+}
+function generic_parameter_end(n,   e) {
+  n = position_after_attributes(n)
+  if (tkind[n] == "L") {
+    n++
+    if (tok[n] != ":") return n
+    return lifetime_bounds_end(n + 1)
+  }
+  if (is_word_at(n, "const")) {
+    n++
+    if (!is_declarable_name(n)) return nameless_parameter_end(n)
+    n++
+    if (tok[n] != ":") return extra_token_unless_attribute_at(n)
+    n = type_end(n + 1, 0, 0)
+    if (reader_extra) return n
+    if (tok[n] != "=") return n
+    e = const_argument_end(n + 1)
+    if (e) return e
+    return type_path_end(n + 1)
+  }
+  if (!is_declarable_name(n)) return nameless_parameter_end(n)
+  n++
+  if (tok[n] == ":") n = type_end(n + 1, 1, 1)
+  if (reader_extra) return n
+  if (tok[n] != "=") return n
+  return type_end(n + 1, 1, 0)
+}
+function lifetime_bounds_end(n) {
+  while (tkind[n] == "L") {
+    n++
+    if (tok[n] != "+") return n
+    n++
+  }
+  return n
+}
+function nameless_parameter_end(n) {
+  if (n >= item_list_end) return n
+  if (tok[n] == ",") return n
+  if (opens_attribute(n)) return n
+  if (is_opener(tok[n])) return deferring_group_end(n, type_group_kind_of(tok[n])) + 1
+  return n + 1
+}
+function type_group_kind_of(t) {
+  if (t == "(") return "types"
+  if (t == "[") return "array_type"
+  return "block"
+}
+function self_parameter_end(n) {
+  if (tok[n] == "&") { n++; if (tkind[n] == "L") n++ }
+  if (is_word_at(n, "mut")) n++
+  if (!is_word_at(n, "self")) return 0
+  if (tok[n + 1] == "::") return 0
+  return n + 1
+}
+function fn_parameter_end(n,   e, start, heads_list) {
+  heads_list = tok[n - 1] == "("
+  n = position_after_attributes(n)
+  if (is_variadic_at(n)) return n + 3
+  e = self_parameter_end(n)
+  if (e) {
+    if (!heads_list) return extra_token_unless_attribute_at(n)
+    if (tok[e] != ":") return e
+    return type_end(e + 1, 1, 0)
+  }
+  start = n
+  n = pattern_end(n, 0)
+  if (reader_extra) return n
+  if (n == start) return extra_token_unless_attribute_at(n)
+  if (tok[n] != ":") return extra_token_unless_attribute_at(n)
+  n++
+  if (is_variadic_at(n)) return n + 3
+  return type_end(n, 1, 0)
+}
+function names_parameter_at(n) { return tkind[n] == "I" && tok[n + 1] == ":" }
+function fn_pointer_parameter_end(n,   m) {
+  n = position_after_attributes(n)
+  if (is_variadic_at(n)) return n + 3
+  m = n
+  if (tok[m] == "&") m++
+  if (is_word_at(m, "mut")) m++
+  if (names_parameter_at(m)) n = m + 2
+  if (is_variadic_at(n)) return n + 3
+  return type_end(n, 1, 0)
+}
+function position_after_visibility(n) {
+  if (!is_word_at(n, "pub")) return n
+  n++
+  if (opens_visibility_scope(n)) n = group_end(n) + 1
+  return n
+}
+function opens_misplaced_visibility_at(n) { return tok[n] == "(" && is_word_at(n - 1, "pub") }
+function named_field_end(n) {
+  n = position_after_visibility(position_after_attributes(n))
+  if (opens_misplaced_visibility_at(n)) n = deferring_group_end(n, "types") + 1
+  if (tkind[n] != "I") return extra_token_unless_attribute_at(n)
+  n++
+  if (tok[n] != ":") return extra_token_unless_attribute_at(n)
+  n = type_end(n + 1, 1, 0)
+  if (reader_extra) return n
+  if (tok[n] != "=") return n
+  return expression_end(n + 1)
+}
+function variant_end(n) {
+  n = position_after_visibility(position_after_attributes(n))
+  if (tkind[n] != "I") return extra_token_unless_attribute_at(n)
+  n++
+  if (tok[n] == "(") n = deferring_group_end(n, "tuple_fields") + 1
+  else if (tok[n] == "{") n = deferring_group_end(n, "fields") + 1
+  if (tok[n] != "=") return n
+  return expression_end(n + 1)
+}
+function array_expression_end(n) {
+  if (n >= item_list_end) return n
+  n = expression_end(n)
+  if (reader_extra) return n
+  if (tok[n] == ";") return expression_end(n + 1)
+  if (tok[n] != ",") return n
+  return comma_list_end("expression", n + 1)
+}
+function names_field_at(n) { return tkind[n] == "I" || tkind[n] == "N" }
+function struct_expression_field_end(n) {
+  n = position_after_attributes(n)
+  if (opens_range_at(n)) {
+    n += 2
+    if (n >= item_list_end) return n
+    n = expression_end(n)
+    if (reader_stopped_at(n)) return n
+    return extra_token_unless_attribute_at(n)
+  }
+  n = field_name_end(n)
+  if (reader_extra) return n
+  if (tok[n] != ":") return n
+  return expression_end(n + 1)
+}
+function struct_pattern_field_end(n,   start, binds_name) {
+  n = position_after_attributes(n)
+  if (opens_range_at(n)) {
+    n += 2
+    if (n >= item_list_end) return n
+    return extra_token_unless_attribute_at(n)
+  }
+  start = n
+  if (is_word_at(n, "ref")) n++
+  if (is_word_at(n, "mut")) n++
+  binds_name = n > start
+  if (binds_name) return tkind[n] == "I" ? n + 1 : extra_token_unless_attribute_at(n)
+  n = field_name_end(n)
+  if (reader_extra) return n
+  if (tok[n] != ":") return n
+  return pattern_end(n + 1, 0)
+}
+function field_name_end(n) {
+  if (tok[n + 1] == ":") return names_field_at(n) ? n + 1 : extra_token_unless_attribute_at(n)
+  if (tkind[n] != "I") return extra_token_unless_attribute_at(n)
+  return n + 1
+}
+function closure_parameters_end(n,   start) {
+  while (1) {
+    if (tok[n] == "||") { n++; continue }
+    n = position_after_attributes(n)
+    if (n >= item_list_end) return n
+    if (tok[n] == "|") return n
+    start = n
+    n = pattern_end(n, 1)
+    if (n == start) return extra_token_unless_attribute_at(n)
+    if (tok[n] == ":") n = type_end(n + 1, 1, 0)
+    if (reader_extra) return n
+    if (tok[n] == "|") return n
+    if (tok[n] == "||") continue
+    if (tok[n] != ",") return extra_token_unless_attribute_at(n)
+    n++
+  }
+}
+function let_statement_end(n,   start, initializes, ends_with_brace) {
+  start = n + 1
+  n = pattern_end(start, 1)
+  if (n == start) return extra_token_unless_attribute_at(n)
+  if (tok[n] == ":") n = type_end(n + 1, 1, 0)
+  if (reader_extra) return n
+  initializes = tok[n] == "="
+  if (initializes) n = expression_end(n + 1)
+  if (reader_extra) return n
+  if (is_word_at(n, "else")) {
+    ends_with_brace = tok[n - 1] == "}"
+    if (!initializes) return extra_token_at(n)
+    if (ends_with_brace) return extra_token_at(n)
+    if (tok[n + 1] != "{") return extra_token_unless_attribute_at(n + 1)
+    n = deferring_group_end(n + 1, "block") + 1
+  }
+  if (tok[n] != ";") return extra_token_unless_attribute_at(n)
+  return n + 1
+}
+function defines_macro_at(n) { return is_word_at(n, "macro_rules") && tok[n + 1] == "!" && tkind[n + 2] == "I" && is_opener(tok[n + 3]) }
+function macro_definition_end(n,   e) {
+  e = group_end(n + 3) + 1
+  if (tok[n + 3] == "{") return e
+  if (tok[e] != ";") return extra_token_at(e)
+  return e + 1
+}
+function block_item_end(kw,   e) {
+  e = block_item_header_end(kw)
+  if (e >= item_list_end) return extra_token_unless_attribute_at(e)
+  if (tok[e] == "{") return group_end(e) + 1
+  if (tok[e] == ";") return e + 1
+  return extra_token_unless_attribute_at(e)
+}
+function statements_end(n,   kw, ends_with_block, saved_async_line) {
+  while (1) {
+    n = position_after_attributes(n)
+    if (n >= item_list_end) return n
+    if (tok[n] == ";") { n++; continue }
+    saved_async_line = async_line
+    kw = block_item_keyword_at(n)
+    async_line = saved_async_line
+    if (kw) n = block_item_end(kw)
+    else if (defines_macro_at(n)) n = macro_definition_end(n)
+    else if (is_word_at(n, "let")) n = let_statement_end(n)
+    else {
+      n = expression_end(n, "statement")
+      if (reader_extra) return n
+      if (n >= item_list_end) return n
+      ends_with_block = ended_block_like_expression
+      if (tok[n] == ";") n++
+      else if (!ends_with_block) return extra_token_unless_attribute_at(n)
+    }
+    if (reader_extra) return n
+  }
+}
+function match_arms_end(n,   start, ends_with_block) {
+  while (1) {
+    n = position_after_attributes(n)
+    if (n >= item_list_end) return n
+    start = n
+    n = pattern_end(n, 0)
+    if (n == start) return extra_token_unless_attribute_at(n)
+    if (is_word_at(n, "if")) n = expression_end(n + 1)
+    if (reader_extra) return n
+    if (!opens_fat_arrow_at(n)) return extra_token_unless_attribute_at(n)
+    n = expression_end(n + 2, "arm")
+    if (reader_extra) return n
+    if (n >= item_list_end) return n
+    ends_with_block = ended_block_like_expression
+    if (tok[n] == ",") n++
+    else if (!ends_with_block) return extra_token_unless_attribute_at(n)
+  }
+}
 function construct_end(kind, t, n,   bounds_follow, aliases_type) {
   bounds_follow = t == ":" && (kind == "trait" || kind == "type")
   aliases_type = t == "=" && kind == "type"
-  if (t == "<") return angle_end(n) + 1
-  if (t == "(") return group_end(n) + 1
+  if (t == "<") return deferring_group_end(n, "generic_params") + 1
+  if (t == "(") return deferring_group_end(n, kind == "fn" ? "fn_params" : "tuple_fields") + 1
   if (t == "where") return where_clause_end(n + 1)
   if (t == "->") return type_end(n + 1, 1, 0)
   if (bounds_follow) return type_end(n + 1, 1, 1)
@@ -1925,15 +2535,16 @@ function has_extra_token_from(kind, n, followers,   t, follows_listed) {
   while (1) {
     if (has_extra_token_at(n, followers)) return 1
     follows_listed = n < item_list_end && is_listed_token_at(n, followers)
-    if (!follows_listed) return 0
+    if (!follows_listed) return deferred_groups_have_extra()
     t = tok[n]
     if (t == "as") return has_extra_token_after_as(kind, n)
-    if (index(" { ; ", " " t " ")) return 0
+    if (t == "{") defer_body(kind, n)
+    if (index(" { ; ", " " t " ")) return deferred_groups_have_extra()
     followers = followers_after(kind, t, followers)
     reader_extra = 0
     n = construct_end(kind, t, n)
     if (reader_extra) return 1
-    if (n >= item_list_end) return 0
+    if (n >= item_list_end) return deferred_groups_have_extra()
   }
 }
 function has_extra_token_in_use(k,   n) {
@@ -1944,8 +2555,10 @@ function has_extra_token_in_use(k,   n) {
   return has_extra_token_at(n, " ; ")
 }
 function has_extra_token_in_impl(k,   n, negates_trait) {
-  n = impl_type_position(item_name_position(k))
-  if (n >= item_list_end) return 0
+  n = item_name_position(k)
+  if (tok[n] == "<") defer_group(n, "generic_params")
+  n = impl_type_position(n)
+  if (n >= item_list_end) return deferred_groups_have_extra()
   negates_trait = tok[n] == "!" && starts_type_path_at(n + 1)
   if (negates_trait) n++
   reader_extra = 0
@@ -1953,12 +2566,14 @@ function has_extra_token_in_impl(k,   n, negates_trait) {
   if (reader_extra) return 1
   if (is_word_at(n, "for")) { n = type_end(n + 1, 1, 0); if (reader_extra) return 1 }
   if (has_extra_token_at(n, " { where ")) return 1
-  if (!is_word_at(n, "where")) return 0
+  if (!is_word_at(n, "where")) return deferred_groups_have_extra()
   n = where_clause_end(n + 1)
   if (reader_extra) return 1
-  return has_extra_token_at(n, " { ")
+  if (has_extra_token_at(n, " { ")) return 1
+  return deferred_groups_have_extra()
 }
 function has_extra_token_after_name(k,   kind, n) {
+  deferred_count = 0
   if (is_word_at(k, "use")) return has_extra_token_in_use(k)
   if (is_word_at(k, "impl")) return has_extra_token_in_impl(k)
   kind = name_followers_key_of(k)
@@ -2123,7 +2738,7 @@ function report_nested_impls(   k, depth, sp, outside, pops_brace, nested_impl) 
 }
 function opens_macro_body(k,   defines_macro) {
   if (opens_macro_call(k)) return 1
-  defines_macro = k > 3 && tok[k - 3] == "macro_rules" && tok[k - 2] == "!" && tkind[k - 1] == "I"
+  defines_macro = k > 3 && defines_macro_at(k - 3)
   return defines_macro
 }
 function is_field_list_at(o, parent) {
