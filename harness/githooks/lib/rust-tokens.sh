@@ -32,6 +32,9 @@
 #   種類 S と合わせて見る。接尾辞(下の種類 S)は綴りに出ない
 # - `tkind[k]`: 字句の種類(下)
 # - `tline[k]`: 字句が始まった行(`FNR`)。1 行目の `#!` の後ろを 2 行目以降まで読んで内側の属性と決めた `#` `!` も 1
+# - `tadjoins[k]`: 種類 P の字句 k が、同じ行で直前の字句の終わりにじかに続く(あいだに空白もコメントも無い)なら 1(`..=` の `=` は 1、
+#   `.. =` の `=` は表に無い)。それ以外の k(行の頭の字句・行をまたぐ文字列・raw 文字列・ブロックコメントの続きの行の字句と、
+#   1 行目の `#!` から内側の属性と決めた `#` `!` を含む)は表に無い
 # - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
 #   doc コメントは k を `ntok + 1` にして入れる。同じ k に外側の doc コメントが 2 つ以上あれば、最後のものの行。外側の doc
 #   コメントの無い k は表に無い
@@ -151,14 +154,17 @@
 # - comment-style.sh: `rust_token_check_awk` を連結せず、`report_unreadable` の定義・`reset_lexing()` と `finish_lexing()` の
 #   呼び出し・主規則を自分で持つ。字句の列は読まず、1 行ごとに `comment_is_doc` と `comment_text` を読む
 # - driver-public-api.sh: 照らすファイルの字句の列から公開 API を読む。字句 `&` / `|` / `&&` / `||` を名前とも区切りとも
-#   照らさないので、`&&` / `||` を 1 字句にしても出す行は変わらない。`group_end` で開き括弧から対の閉じ括弧までを、
+#   照らさず、型・式・パターンを読む関数も `&&` を `&` 2 つと、`||` を `|` 2 つと同じに読むので、`&&` / `||` を 2 字句に分けても、
+#   出す項目と行は変わらない(変わるのは、項目でない字句として出す字句の綴りと数だけ)。`group_end` で開き括弧から対の閉じ括弧までを、
 #   `angle_end` で `<` から対の `>` までを飛ばす(項目の並びの外と項目の見出しの中の doc コメント・属性を探す走査では、型の文脈の
 #   `<` から対の `>` までを入れ物(型引数の並び・型の引数の並び)と読むのと、式の区間で型の引数を始められる位置に読んだ `<` から
 #   対の `>` までの `,` では式の区間を抜けないと決めるのに使い、対の `>` が無い `<` はどちらにも読まない)。`opens_macro_call` は、照らす
 #   範囲の終わりを探す走査(当たる括弧は終わりの字句でも飛ばす)と、`impl` / `dyn` の後ろのパスの直後(当たれば `impl` / `dyn` を
 #   照らさない)と、項目の並びの外と項目の見出しの中の内側の属性・内側の doc コメントを探す走査(driver-public-api.sh の
 #   `opens_macro_body` を通し、当たる括弧の中を読まない)でだけ使う。照らす範囲で、後ろに `!` を挟んで `is_opener_after_bang` に
-#   当たる括弧が続くパスは、名前として照らさず型の位置のマクロと出す。
+#   当たる括弧が続くパスは、名前として照らさず型の位置のマクロと出す。型・式・パターンを読む関数は、`group_end`・`angle_end` で
+#   括弧・型引数・限定パス・`for<…>` を中を読まずに 1 つとし、`is_opener_after_bang` で型・式・パターンの位置のマクロを見分け、
+#   `tadjoins` で `..` の後ろの `=` が `..=` の綴りか(`.. =` と離れていないか)を見分ける。
 #   `unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
 #   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置・属性の前と
 #   後ろに外側の doc コメントがあるか(並びの終わりの位置なら、その行も)と、項目の並びの外と項目の見出しの中(キーワードより
@@ -405,7 +411,7 @@ function resume_at(line,   i) {
   if (lex_in_raw) { i = raw_end(line, 1); if (i) lex_in_raw = 0; return i }
   return 1
 }
-function lex_line(line,   n, i, opens_shebang_wait) {
+function lex_line(line,   n, i, opens_shebang_wait, emitted_from, next_at, previous_end, adjoins) {
   comment_count = 0
   gsub(lex_whitespace_pattern, " ", line)
   if (FNR == 1) line = without_bom(line)
@@ -414,7 +420,16 @@ function lex_line(line,   n, i, opens_shebang_wait) {
   if (!i) return
   opens_shebang_wait = FNR == 1 && substr(line, 1, 2) == "#!"
   if (opens_shebang_wait) { lex_in_shebang_wait = 1; i = 3 }
-  while (i <= n) i = token_end(line, i)
+  while (i <= n) {
+    emitted_from = ntok
+    next_at = token_end(line, i)
+    if (ntok > emitted_from) {
+      adjoins = i == previous_end && tkind[emitted_from + 1] == "P"
+      if (adjoins) tadjoins[emitted_from + 1] = 1
+      previous_end = next_at
+    }
+    i = next_at
+  }
 }
 function finish_lexing() { if (lex_in_shebang_wait) report_unreadable(1, "shebang") }
 function is_opener(t) { return t == "(" || t == "[" || t == "{" }
@@ -435,7 +450,7 @@ function opens_macro_call(k) {
 }
 function reset_lexing() {
   ntok = 0
-  split("", tok); split("", tkind); split("", tline); split("", outer_doc_line)
+  split("", tok); split("", tkind); split("", tline); split("", tadjoins); split("", outer_doc_line)
   split("", doc_count); split("", doc_is_inner); split("", doc_start_line)
   lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0; lex_in_shebang_wait = 0
 }
