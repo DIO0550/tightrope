@@ -290,8 +290,11 @@ fixtures_entry_pattern="${crate_fixtures_pattern}(main|mod)[.]rs\$"
 # 列の k の字句が、切れ目になりうる字句(冒頭の「拾う参照」)か。
 # `opening_paren[k]` は、字句の列の k の字句が `)` なら対になる `(` の位置で、対が無いか `)` でなければ 0。
 # `record_opening_parens` が、`use` を読む前にファイルごとに書き直す。
-# `path_segment_limit()` は、式・型の中のパスから読む段数の上限。照らすのに要る段(`self` 1 つ・根より上と分かるまでの
-# `super`(`depth` + 1 個)・根の次の 2 段)の数の和で、後ろの段は照らす結果を変えない。
+# `path_segment_limit()` は、式・型の中のパスから読む段数と、use の葉のパスのうち照らす段数の上限で、`self` 1 つ・`super` `depth` + 1 個・
+# 根の次の 2 段の和(`depth` + 4)。照らすのに要る段は先頭から `max(3, depth + 2)` 段(`std::<モジュール>::<項目>` の 3 段と、`self` と
+# `depth` 個の `super` の後ろの 1 段)で、上限はそれ以上なので、上限より後ろの段は照らす結果を変えない(`serde` の段は除く)。
+# `use_segment[i]` は、`parse_use` が読んでいる use の木の、いまの葉の i 段目の字句の位置で、`use_length` はその段の数、
+# `use_first_serde` はそのうち最初の `serde` の段(無ければ 0)。`parse_use` が use ごとに書き直し、波括弧を開いても段を写さない。
 # 同じ行は bash が `sort -u` でまとめる。
 violations_awk='
 function is_ident(t,   head) {
@@ -427,10 +430,6 @@ function check(ref, ln) {
   if (allows(allowed, ref)) return
   report(ln, ref "(" row_label(location) ")")
 }
-function names_serde(s, ns,   q) {
-  for (q = 1; q <= ns; q++) if (is_serde(s[q])) return 1
-  return 0
-}
 function root_end_of(s, ns,   idx, ups) {
   if (s[1] == "std") { path_root = "std"; return 2 }
   if (s[1] in crate_names) { path_root = s[1]; return 2 }
@@ -446,10 +445,8 @@ function root_end_of(s, ns,   idx, ups) {
   if (depth - ups < 0) return -1
   return idx
 }
-function report_path_violations(p, in_use, is_pub, ln,   s, ns, at, reexports_serde) {
+function report_path_violations(p, in_use, is_pub, ln,   s, ns, at) {
   ns = split(p, s, "::")
-  reexports_serde = (is_pub && names_serde(s, ns))
-  if (reexports_serde) report_unreadable(ln, reexport_form)
   at = root_end_of(s, ns)
   if (at == 0) return
   if (at < 0) { report_unreadable(ln, "根より上の super"); return }
@@ -461,28 +458,54 @@ function report_path_violations(p, in_use, is_pub, ln,   s, ns, at, reexports_se
   check("std::" s[at], ln)
   if (is_pub) report_unreadable(ln, reexport_form)
 }
-function parse_use(k, is_pub,   after_use, sp, stack, leaf, leaf_line, t, closes_self, breaks_inside_tree) {
-  after_use = k; sp = 1; stack[1] = ""; leaf = ""
+function push_use_segment(k,   is_first_serde) {
+  use_length++
+  use_segment[use_length] = k
+  is_first_serde = (use_first_serde == 0 && is_serde(tok[k]))
+  if (is_first_serde) use_first_serde = use_length
+}
+function truncate_use_path(n) {
+  use_length = n
+  if (use_first_serde > n) use_first_serde = 0
+}
+function use_path_head_of(n,   p, i) {
+  if (n > path_segment_limit()) n = path_segment_limit()
+  p = ""
+  for (i = 1; i <= n; i++) p = join(p, tok[use_segment[i]])
+  return p
+}
+function report_use_path(n, is_pub, ln,   reexports_serde) {
+  reexports_serde = (is_pub && use_first_serde > 0)
+  if (reexports_serde) report_unreadable(ln, reexport_form)
+  report_path_violations(use_path_head_of(n), 1, is_pub, ln)
+}
+function is_self_leaf(prefix_length,   is_single) {
+  is_single = (use_length == prefix_length + 1)
+  return is_single && tok[use_segment[use_length]] == "self"
+}
+function parse_use(k, is_pub,   after_use, sp, prefix_length_at, leaf_line, t, closes_self, breaks_inside_tree) {
+  after_use = k; sp = 1; prefix_length_at[1] = 0; use_length = 0; use_first_serde = 0
   for (; k <= ntok; k++) {
     t = tok[k]
     breaks_inside_tree = (k > after_use && may_break_after[k - 1])
     if (breaks_inside_tree) break
     if (tok[k - 1] == "as") { if (is_ident(t)) continue; break }
-    if (t == ";") { if (leaf != "") report_path_violations(join(stack[sp], leaf), 1, is_pub, leaf_line); return k }
-    if (t == "::") { if (leaf == "") leaf_line = tline[k]; continue }
-    if (t == "{") { sp++; stack[sp] = join(stack[sp - 1], leaf); leaf = ""; continue }
+    if (t == ";") { if (use_length > prefix_length_at[sp]) report_use_path(use_length, is_pub, leaf_line); return k }
+    if (t == "::") { if (use_length == prefix_length_at[sp]) leaf_line = tline[k]; continue }
+    if (t == "{") { sp++; prefix_length_at[sp] = use_length; continue }
     if (t == "," || t == "}") {
-      closes_self = (leaf == "self" && stack[sp] != "")
-      if (closes_self) report_path_violations(stack[sp], 1, is_pub, leaf_line)
-      else if (leaf != "") report_path_violations(join(stack[sp], leaf), 1, is_pub, leaf_line)
-      leaf = ""
-      if (t == "}") sp--
+      closes_self = (is_self_leaf(prefix_length_at[sp]) && prefix_length_at[sp] > 0)
+      if (closes_self) report_use_path(prefix_length_at[sp], is_pub, leaf_line)
+      else if (use_length > prefix_length_at[sp]) report_use_path(use_length, is_pub, leaf_line)
+      if (t == ",") { truncate_use_path(prefix_length_at[sp]); continue }
+      sp--
       if (sp < 1) break
+      truncate_use_path(prefix_length_at[sp])
       continue
     }
     if (t == "as") continue
-    if (t == "*") { if (leaf == "") leaf_line = tline[k]; leaf = join(leaf, "*"); continue }
-    if (is_ident(t)) { if (leaf == "") leaf_line = tline[k]; leaf = join(leaf, t); continue }
+    if (t == "*") { if (use_length == prefix_length_at[sp]) leaf_line = tline[k]; push_use_segment(k); continue }
+    if (is_ident(t)) { if (use_length == prefix_length_at[sp]) leaf_line = tline[k]; push_use_segment(k); continue }
     break
   }
   report_unreadable(tline[k], "use の木")

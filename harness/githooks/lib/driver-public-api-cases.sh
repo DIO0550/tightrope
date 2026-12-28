@@ -274,19 +274,6 @@ unused_exposable_spellings_of() {
   printf '%s' "$unused" | paste -sd ',' -
 }
 
-# 根を渡し、検査と検査が起こすプロセスのそれぞれに CPU 時間の上限を掛けて走らせる。上限を超えたプロセスは止まり、検査は
-# unavailable(exit 2)になる。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
-#
-# $1 CPU 時間の上限(秒)
-# $2 workspace の根
-run_with_root_within_cpu_seconds() (
-  if ! ulimit -t "$1"; then
-    printf 'CPU 時間の上限(%s 秒)を掛けられない\n' "$1" >&2
-    exit 3
-  fi
-  bash "$script" "$2"
-)
-
 # 根を渡し、mawk を awk の名前で PATH の先頭に置き(`$work/mawk-as-awk-bin`)、検査と検査が起こすプロセスのそれぞれに CPU 時間の
 # 上限を掛けて走らせる。終了コードは `run_with_root_within_cpu_seconds` と同じ。
 #
@@ -304,20 +291,6 @@ run_with_mawk_within_cpu_seconds() (
 # $2 workspace の根
 run_with_root_within_virtual_memory_kib() (
   run_within_virtual_memory_kib "$1" bash "$script" "$2"
-)
-
-# 仮想メモリの上限を掛けて、残りの引数のコマンドを走らせる。上限はそのコマンドと、それが起こすプロセスのそれぞれに掛かる。
-# 終了コードはそのコマンドのもの。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
-#
-# $1 仮想メモリの上限(KiB)
-# $2… 走らせるコマンドと引数
-run_within_virtual_memory_kib() (
-  if ! ulimit -v "$1"; then
-    printf '仮想メモリの上限(%s KiB)を掛けられない\n' "$1" >&2
-    exit 3
-  fi
-  shift
-  "$@"
 )
 
 # `driver/r1.rs` の行 $1 から $2 までのそれぞれに出す「許可表と違うパスへ結んだ名前 Path」の行を、1 行 1 件で出す。
