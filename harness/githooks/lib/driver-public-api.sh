@@ -695,6 +695,23 @@ done <<<"$exposable_spellings"
 # - `report_unpaired_angle(k)`: k の行に「閉じない <」を出す。このファイルで出した後(`unpaired_angle_reported` が立っている)
 #   なら何も出さない。`unpaired_angle_reported` はファイルごとに `check_tokens` が戻す
 #
+# use のパスの表と関数(`parse_use` が、use の木の接頭辞と葉のパスを番号(`prefix_node`・`prefix_nodes`・`use_path_node`)で持つのに使う)
+# - `use_path_parent`・`use_path_segment`・`use_path_length`: 番号 → パスの最後の段を除いたパスの番号・最後の段の名前・段を
+#   `::` でつないだ綴りの字数の表。`joined_use_path` は 1 から番号を振り、段の無いパス(番号 0)の行は置かない。`self` の葉の
+#   名前(`use_path_segment`)と `is_use_binder_path`(`use_path_length`)は段の無いパス(番号 0 と、退避の無い深さから `}` で戻った
+#   ときの空)の要素も読み、名前は空・字数は 0 と読む。1 つの use を読むあいだは、置いた行を書き換えない
+# - `use_path_count`: 表に置いた番号の数。`parse_use` が use ごとに 0 に戻す
+# - `longest_binder_length`: 許可表の結ぶもので最も長いものの字数(`add_exposable_row` が置く)
+# - `joined_use_path(prefix_node, segment)`: 番号 prefix_node のパスの後ろに段 segment を足したパスを表に置き、その番号を返す
+# - `use_path_text(node)`: 番号 node のパスの段を `::` でつないだ綴り。段の無いパスなら空
+# - `is_use_binder_path(bound, node)`: 名前 bound を番号 node のパスへ結ぶ形が、許可表の結ぶもの(`use_binder`)にあるか。パスの
+#   字数が `longest_binder_length` より長ければ、綴りを組み立てずに偽
+# Why(段ごとに足した名前だけを置き、前の段は番号で指す): `{` で退避する接頭辞が番号 1 つで済み、表は `::` の前の段と葉ごとに 1 行
+# 増えるだけなので、1 つの use が使うメモリは字句の数に比例する。置いた行を書き換えないので、`}`・`,` で戻る接頭辞は、退避した
+# ときのパスのまま。
+# Why(綴りを組み立てるのを結ぶものの字数までに限る): 組み立ては段の数だけ文字列をつなぐので、長いパスの葉ごとに組み立てると時間が
+# パスの長さ × 葉の数を超えて伸びる。結ぶものより長いパスは、どの結ぶものとも一致しない(判定表の D255)。
+#
 # 項目を読む関数
 # - `parse_keyword_item(k, checked)`: 属性・可視性・修飾子を飛ばした後ろの k の字句(項目のキーワード。項目の位置のマクロの
 #   パスと項目でない字句を含む)で項目の種類を決めて 1 つ読み、その最後の字句の位置を返す。inline の mod・impl・trait・extern の
@@ -1187,6 +1204,7 @@ function add_exposable_row(row,   fields) {
   binder[fields[3], fields[2]] = 1
   if (fields[4] != "") use_binder[fields[3], fields[2]] = 1
   if (fields[4] != "") watched_name[fields[4]] = 1
+  if (length(fields[2]) > longest_binder_length) longest_binder_length = length(fields[2])
 }
 function bare_name_of(t) { sub(/^r#/, "", t); return t }
 function stop_at(k, stops,   t) {
@@ -1509,43 +1527,57 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   if (e >= item_list_end) return e
   return enter_item_list(e, 1, 0)
 }
-function joined_path(prefix, name) {
-  if (prefix == "") return name
-  return prefix "::" name
+function joined_use_path(prefix_node, segment) {
+  use_path_count++
+  use_path_parent[use_path_count] = prefix_node
+  use_path_segment[use_path_count] = segment
+  use_path_length[use_path_count] = length(segment)
+  if (prefix_node) use_path_length[use_path_count] += use_path_length[prefix_node] + 2
+  return use_path_count
 }
-function last_segment_of(p) { sub(/.*::/, "", p); return p }
-function check_use_leaf(ln, leaf, bound, use_path, checked,   rebinds, reexports_unlisted) {
-  rebinds = (bound in watched_name) && !((bound, use_path) in use_binder)
+function use_path_text(node,   text) {
+  if (!node) return ""
+  text = use_path_segment[node]
+  for (node = use_path_parent[node]; node; node = use_path_parent[node]) text = use_path_segment[node] "::" text
+  return text
+}
+function is_use_binder_path(bound, node) {
+  if (use_path_length[node] > longest_binder_length) return 0
+  return (bound, use_path_text(node)) in use_binder
+}
+function check_use_leaf(ln, leaf, bound, use_path_node, checked,   rebinds, reexports_unlisted) {
+  rebinds = (bound in watched_name) && !is_use_binder_path(bound, use_path_node)
   if (rebinds) report(ln, "許可表と違うパスへ結んだ名前 " bound)
   if (!checked) return
   reexports_unlisted = !(bound in exposable)
   if (reexports_unlisted) report(ln, leaf)
 }
-function parse_use(k, checked,   e, j, t, prefix, depth, prefixes, leaf, use_path, bound, follows_as, ends_after_as, binds_after_as) {
+function parse_use(k, checked,   e, j, t, prefix_node, depth, prefix_nodes, leaf, use_path_node, bound, follows_as, ends_after_as, binds_after_as) {
   e = stop_at(k, " ; ")
-  prefix = ""
+  use_path_count = 0
+  prefix_node = 0
   depth = 0
   j = k + 1
   if (tok[j] == "::") j++
   for (; j < e; j++) {
     t = tok[j]
-    if (t == "{") { depth++; prefixes[depth] = prefix; continue }
-    if (t == "}") { prefix = prefixes[depth]; depth--; continue }
-    if (t == ",") { prefix = (depth > 0) ? prefixes[depth] : ""; continue }
+    if (t == "{") { depth++; prefix_nodes[depth] = prefix_node; continue }
+    if (t == "}") { prefix_node = prefix_nodes[depth]; depth--; continue }
+    if (t == ",") { prefix_node = (depth > 0) ? prefix_nodes[depth] : 0; continue }
     if (t == "*") { report(tline[j], "*"); continue }
     if (tkind[j] != "I") continue
-    if (tok[j + 1] == "::") { prefix = joined_path(prefix, t); continue }
+    if (tok[j + 1] == "::") { prefix_node = joined_use_path(prefix_node, t); continue }
     leaf = t
-    use_path = joined_path(prefix, t)
+    use_path_node = joined_use_path(prefix_node, t)
     bound = t
-    if (t == "self") { use_path = prefix; bound = last_segment_of(prefix) }
+    if (t == "self") { use_path_node = prefix_node; bound = use_path_segment[prefix_node] }
     follows_as = tok[j + 1] == "as"
     ends_after_as = follows_as && j + 2 >= item_list_end
     binds_after_as = follows_as && !ends_after_as
     if (binds_after_as) { bound = tok[j + 2]; j += 2 }
     if (ends_after_as) { bound = ""; j++ }
     if (bound == "_") continue
-    check_use_leaf(tline[j], leaf, bare_name_of(bound), use_path, checked)
+    check_use_leaf(tline[j], leaf, bare_name_of(bound), use_path_node, checked)
   }
   return e
 }
