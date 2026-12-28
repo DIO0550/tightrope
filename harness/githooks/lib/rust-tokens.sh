@@ -169,6 +169,8 @@
 #   中を読む(driver-public-api.sh の `defer_group`・`deferred_groups_have_extra`)。`is_opener_after_bang` で型・式・パターンの位置の
 #   マクロを見分け、`tadjoins` で `..` の後ろの `=` が `..=` の綴りか(`.. =` と離れていないか)と、`=` の後ろの `>` が `=>` の
 #   綴りか(`opens_fat_arrow_at`)と、const 引数の数の後ろの `.` が数にじかに続く小数点か(`continues_number_at`)を見分ける。
+#   冒頭の違反の行の前後の字句の決まりでも、`tadjoins` で `..`・`..=` の綴り(`ends_range_operator_at`。`.` の後ろの `.` も)を見分け、
+#   if の本体を探す走査(`if_condition_end_of`)でも `=>` の綴り(`opens_fat_arrow_at`)を見分ける。
 #   `unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
 #   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置・属性の前と
 #   後ろに外側の doc コメントがあるか(並びの終わりの位置なら、その行も)と、項目の並びの外と項目の見出しの中(キーワードより
@@ -184,7 +186,8 @@
 #   位置の doc コメントは、外側か内側かによらず 1 つの並びに入れ、内側のものを含むかを見て、並びの最後のものの始まりの行を出す
 #   (driver-public-api.sh の冒頭の違反の行の属性の中の決まり)。extern のブロックと extern の修飾子(`extern "C" fn`)を読むときは、
 #   `extern` の後ろの字句のうち ABI の文字列(driver-public-api.sh の `is_abi_string`)だけを飛ばす。`is_callable_name` は、
-#   ブロックの中の union の名前の位置の字句がキーワードでないかを見るのにだけ使い、キーワードなら union を項目と読まない。種類 L の字句の
+#   ブロックの中の union の名前の位置の字句がキーワードでないか(キーワードなら union を項目と読まない)と、前後の字句の決まりで
+#   `!` の直前の字句が呼べる名前か(マクロの呼び出しの `!` の直後の外側の doc コメント・外側の属性を出す)を見るのに使う。種類 L の字句の
 #   綴りで、キーワードの名前のライフタイムを見る(生のライフタイムは綴りが `r#…` のままなので当たらない)
 # - pair-brackets-check.sh: `show_pair_brackets_check_violations` で、`rust_token_check_awk` の後ろに `is_checked_file` と、
 #   その関数を呼ぶ検査が渡した awk を連結する。字句の列を読むのは渡した awk で、検査ごとに次のとおり

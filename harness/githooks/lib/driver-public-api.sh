@@ -146,9 +146,22 @@
 #     下のブロックの中の項目を含む)でもない `{` の
 #     先頭から内側の属性と内側の doc コメントだけが並ぶ区間(最初の外側の属性か、属性でない字句で終わる。同じ位置の外側の doc
 #     コメントより後ろのものは区間より後ろと読む)のものは出さない。この区間は rustc が受け付ける fn の本体・文の位置のブロック・
-#     loop・match の本体・文の位置の async / const / unsafe のブロック・fn の中の fn と mod の本体の先頭のほか、if と else の本体・
+#     loop・match の本体・文の位置の async / const / unsafe のブロック・fn の中の fn と mod の本体の先頭のほか、
 #     struct の式・closure の本体・式の位置の async / const / unsafe のブロック・match のアームのブロック・use の `{` の先頭
-#     (rustc が受け付けない形)にも当たる。
+#     (rustc が受け付けない形)にも当たる。if の本体と、`else` の直後の `{`(let の else を含む)には区間を置かない(rustc 1.97.0 は
+#     `#[cfg(any())]` で外した中でも拒む)。if の本体は、`if` の次から同じ括弧の段を読んで最初に出る `{` のうち、直前の字句が下の
+#     前後の字句の決まりの被演算子の終わりのもの。条件の中の属性は飛ばし、属性の直後の `{` は本体と読まずにそのブロックごと飛ばす
+#     (`if #[a] {` の次の行に `#![a]`、その次の行に `true } {}` を置いたものは rustc 1.97.0 が外した中で受ける)。`{` より先に閉じ括弧・`;`・`=>`(match のガードの if の終わり)・`->`(閉包の
+#     戻り値の型)・`if`・`match`・`while`・`for` が来るか、`{` の直前が被演算子の終わりでなければ、そこで探すのをやめ、本体の
+#     印を立てない。印を立てないのは区間を置いたままにすることなので、見逃しへ倒れる(`if match 1 { _ => true } {`)。印を本体で
+#     ない `{` に立てると、その `{` の先頭の内側の属性・内側の doc コメントを出すので、誤検知へ倒れる。`->`・`;`・閉じ括弧で
+#     やめるのはこれを防ぐためで、`->` でやめなければ `if let _f = || -> u8 {` の閉包の本体へ、`;` でやめなければ本体の無い
+#     `1 if c;` から後ろの `fn h() {`・`mod m {` へ、閉じ括弧でやめなければ本体の無い `(1 if c)` から括弧の外の `{` へ印が進む。
+#     `=>` から先は if の条件でないので、そこでもやめる。やめなくても次の腕で印が立ちうるのは構造体の式・パターンの `{`(rustc は
+#     内側の属性を拒む)で誤検知にはならず、やめることでその `{` の先頭の内側の属性・内側の doc コメントを見逃す側へ倒れる。
+#     やめずに印を立てうる本体でない `{` は、パターンの `{`(if let の構造体のパターンの `if let S { a } = s {` と、閉包の引数の
+#     構造体のパターンの `if let _g = |S { a }: S| a {`)だけで、そこは rustc が内側の属性を拒むので誤検知にならず、本当の本体には
+#     区間を置いたまま見逃しへ倒れる(if の条件は、括弧の外に構造体の式を置けず、ブロックを取るキーワードと閉包の本体の前ではやめる)。
 #     `(`・`[` の中と、項目として読む struct / union / enum のフィールドの並びには区間を置かない。マクロの呼び出しの括弧(`rust-tokens.sh` の `opens_macro_call` に当たる
 #     もの)と、`macro_rules` `!` 名前の直後の括弧の中は読まない。間に外側の属性・外側の doc コメント・属性でない字句を挟まずに
 #     続く内側の属性・内側の doc コメントの並び 1 つにつき 1 件だけ出す(外側の属性か外側の doc コメントを挟めば 2 つの並び)。
@@ -270,6 +283,28 @@
 #     doc コメント・外側の属性(`#[doc = /// d` の次の行に `"x"]`)は、外した中で rustc が受けるので出さない。括弧の外の
 #     `unsafe(…)`(`#[unsafe(no_mangle)]`)の括弧の中も、閉じ括弧を `)` と読んで同じに読む(1 段だけで、その中の `unsafe(` は
 #     読み直さない)
+#     外側の doc コメント・外側の属性は、並びの前の字句(並びの前の属性を飛ばした直前の字句)か後ろの字句(並びの後ろの属性を飛ばした次の字句)が次の一覧に
+#     当たれば、上の閉じ括弧の直前の決まりと同じに、並びの最後のものの行に項目でない字句の <字句> を空にして出す(前後の字句の
+#     決まり。rustc 1.97.0 は `#[cfg(any())]` で外した中でも拒む)。一覧は rustc が拒む字句だけを並べ、一覧に無い字句の前後は
+#     出さずに見逃しへ倒れる。ただし被演算子の終わりの識別子は `rust-lexical.sh` の `is_keyword` に当たらない語と決めるので、
+#     `is_keyword` の一覧から漏れたキーワードは被演算子の終わりと読み、その直後の外側の doc コメント・外側の属性を出し、`{` の
+#     直前に来れば上の if の本体の印を立ててその先頭の内側の属性・内側の doc コメントを出して、誤検知へ倒れる。
+#     - 前の字句(doc コメントと属性): 被演算子の終わり(数・文字列・文字、`rust-lexical.sh` の `is_keyword` に当たらない識別子、
+#       `self`・`Self`・`super`・`crate`・`true`・`false`・`await`、`)`・`]`・`?`)・`..` の一部でない `.`・`::`・`->`・`as`・`let`・
+#       `else`・`loop`・`unsafe`・`async`・`move`・`for`・`ref`・`continue`・直前が `&`・`&&`・`&raw`・`&&raw` でない `mut`・直前が呼べる名前
+#       (`rust-tokens.sh` の `is_callable_name`)の `!`
+#     - 前の字句(doc コメントだけ): ライフタイム(ラベルを含む)・`..`・`..=`(直前が `,`・`{` のものを除く)・`return`・`break`。
+#       値を省ける位置で、属性は後ろの値の式の属性と読まれるので出さない。直前が `,`・`{` の `..` は構造体の式の `..` と見分けず、
+#       doc コメントも出さない(`S { a: 1, ..` の次の行に `/// d`、その次の行に `s }` を置いたものは rustc 1.97.0 が外した中で受ける)。
+#       doc コメントの直前が属性なら(並びの先頭が属性なら)、この一覧は当てず、属性と同じ一覧だけで照らす(`return` の次の行に
+#       `#[a]`、その次の行に `/** d */`、その次の行に `1;` を置いたものは rustc 1.97.0 が外した中で受け、`#[a]` と `/** d */` を
+#       入れ替えたものは拒む)
+#     - 後ろの字句(doc コメントと属性): `..` を始めない `.`・`?`・`=`・`,`・`:`・`as`・`else`・`->`・`+`・`/`・`%`・`^`・`>`
+#     - 後ろの字句(doc コメントだけ): `;`。属性の後ろの `;` は、文の始まりなら上のブロックの中の文の始まりの決まりが出す
+#     たとえば、`let _a = 1` の次の行に `/// d`、その次の行に `- 2;` を置いたもの・`x.` の次の行に `#[a]`、その次の行に `max(1)` を
+#     置いたもの・`{ 1 }` の次の行に `/// d`、その次の行に `.max(2);` を置いたもの・`return` の次の行に `/// d`、その次の行に `5;` を
+#     置いたものは出し、`1 +`・`g(`・`&mut`・`!`(呼べる名前の後ろでないもの)・`return` の後ろの `#[a]` と、match の腕の頭の
+#     `..=5` の前の `/// d` は出さない(rustc 1.97.0 は外した中で受ける)
 #     終わらない項目は、項目(`extern crate` を含む)の終わり(本体の閉じか `;`)が無いまま項目の並びが終わると、属性・
 #     可視性・修飾子を飛ばした後ろの項目のキーワードの行(`pub` と `struct` と `S` を 1 行ずつ置いたなら `struct` の行)に
 #     出す。項目の終わりの字句は、その項目を囲む並びの終わりより先では探さない。
@@ -434,7 +469,7 @@
 # の字句(`<` の直後と、括弧の外の深さ 1 の `,` の直後。並びを閉じる `>` は数えないので、`<>`・`<T,>`・`<'a,>` の `>` は
 # 名前の位置でない)。名前の位置の字句は次のとおり読む。
 # - キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの)でない識別子: 型引数を宣言する
-# - ライフタイム・属性の始まり(`rust-lexical.sh` の `opens_attribute`): 何もしない
+# - ライフタイム(綴りが `const` の `'const` を含む)・属性の始まり(`rust-lexical.sh` の `opens_attribute`): 何もしない
 # - `const`: 後ろの字句がキーワードでない識別子なら const 引数を宣言し、そうでなければ(`<const>`・`<const, T>`・`<const 'a>`・
 #   `<const 1>`・`<const "x">`・`<const const>`・`<const Self>`)、照らす項目なら上の読めない形(名前の無い const 引数)を `const`
 #   の行に出す
@@ -547,19 +582,22 @@
 #   - 属性の中の、属性を始めない `#`(`#[a # b]`・`#[a #]`・`#[a = 1 # 2]`)。属性の中は字句ごとの決まりで読まない
 #   - 括弧の外の `unsafe(…)` の中の `unsafe(…)` の中(`#[unsafe(unsafe(` の次の行に `/// q`、その次の行に `no_mangle))]` を置いたもの)。
 #     `unsafe(…)` の中は 1 段だけ読み、その中の括弧は飛ばす
-# - 冒頭の違反の行の閉じ括弧の直前の決まりが見ない、次の形
-#   - fn の本体などのブロックの文の中の型の `<…>` の閉じの直前(`let _w: Vec<u8,` の次の行に `/// g`、その次の行に
-#     `> = Vec::new();` を置いたもの。rustc 1.97.0 は拒む)。文の中の型の `<…>` を入れ物と読まない
+# - 冒頭の違反の行の前後の字句の決まりが見ない、次の形(どれも rustc 1.97.0 は拒む)
+#   - 前後の字句が式の始まりの前後にも来るもの。型・パターン・ラベルの `:` の後ろと、`<`・`(`・`,`・`&`・型の `*` の後ろ(`let _a:` の
+#     次の行に `/// d`、その次の行に `u8 = 1;` を置いたもの・`let (` の次の行に `#[a]`、その次の行に `_c, _d) = (1, 2);` を置いたもの)
+#   - `..` で始まる範囲の式の前(`let _a =` の次の行に `#[a]`、その次の行に `..1;` を置いたもの)。match の腕の頭のパターンと見分けない
+#   - `break`・`return` の後ろの属性で、後ろが `;` かラベルのものと、`const` の後ろ(`*const` の型・const のブロック)
+#   - パターンの範囲の `..=` の後ろの属性(`0..=` の次の行に `#[a]`、その次の行に `5 => 1,` を置いたもの)。式の `..=` の後ろと見分けない
 # - 項目の並びでもフィールドの並びでもない `{` の先頭の区間(冒頭の違反の行の、項目の並びの外の内側の属性・内側の doc コメントの
-#   決まり)にある内側の属性・内側の doc コメントのうち、rustc が受け付けないもの(`if true {` の次の行に `#![a]`、その次の行に `}` を
-#   置いたもの・`use std::{` の次の行に `//! d`、その次の行に `fs};` を
+#   決まり)にある内側の属性・内側の doc コメントのうち、rustc が受け付けないもの(構造体の式の `S {` の次の行に `#![a]`、その次の
+#   行に `a: 1 }` を置いたもの・条件に match を含む if の本体・条件に構造体のパターンを含む if let の本体・`use std::{` の次の行に `//! d`、その次の行に `fs};` を
 #   置いたものなど)と、マクロの呼び出しの括弧と `macro_rules` の本体の中の内側の属性・内側の doc コメント
 # - 冒頭の違反の行の、見出しの中・可視性の直後・可視性の括弧の中・入れ物の中の外側の doc コメント・外側の属性の決まりで出す
 #   位置に当たらない、次の位置の外側の doc コメント・外側の属性(rustc が受け付けない形を含む)
 #   - fn の本体の中の、`extern` の直後で ABI の文字列か fn の前(`extern #[allow(unused)] "C" fn k() {}`・
 #     `unsafe extern #[allow(unused)] "C" {}`・`extern #[allow(unused)] fn k() {}`。rustc 1.97.0 は拒む)。`extern` の直後の属性を
 #     飛ばさず、冒頭の違反の行のブロックの中の項目と読まない
-#   - 式の位置の括弧の中(閉じ括弧の直前を除く)。const / static の `=` の後ろと、式の区間(判別値・フィールドの既定の値・配列の
+#   - 式の位置の括弧の中(閉じ括弧の直前と、冒頭の違反の行の前後の字句の決まりに当たるものを除く)。const / static の `=` の後ろと、式の区間(判別値・フィールドの既定の値・配列の
 #     長さ)の中の括弧(`const X: u8 = (` の次の行に `/// d`、その次の行に `1);` を置いたもの・`struct S([u8; (` の次の行に `/// d`、その次の行に
 #     `1)]);` を置いたもの)。式の括弧の種類(括弧の式かタプルの式か)を読まず、入れ物と読まない。rustc 1.97.0 は、タプルの式・
 #     配列の式などの要素の頭は受け、括弧の式の中は E0658 で拒む
@@ -1124,6 +1162,8 @@ done <<<"$exposable_spellings"
 #   (`begin_block_item` が立て、ファイルごとに `check_tokens` が消す)
 # - `unreadable_token_at`: 読めない形として出した字句の位置を印にした表(「項目でない字句 <字句>」を出す `unreadable_token_end`・
 #   `report_non_item_token` と、型引数の名前の位置の `#` に「名前の無い型引数」を出す `read_type_generic` が立て、`report_keyword_lifetime_at`・`report_stray_hash_at` が読み、ファイルごとに `check_tokens` が消す)
+# - `if_body`: 冒頭の違反の行の if の本体の `{` の位置を印にした表(`mark_if_body` が立て、`opens_conditional_body_at` が読み、
+#   ファイルごとに `check_tokens` が消す)
 # - `statement_restart`: 冒頭の違反の行のブロックの中の文の始まりの決まりで字句を出した後に、文の始まりとして読み直す位置
 #   (`report_non_item_token` が立て、`report_inner_outside_item_lists` がファイルごとに 0 から始める)
 # - `statement_attributes_end`・`statement_visibility_end`・`statement_keyword`: 最後に `block_item_keyword_at` が読んだ文の始まりの、
@@ -1237,6 +1277,22 @@ done <<<"$exposable_spellings"
 #   n から o までは開きの字句(属性の `!`・`[` か、`unsafe(…)` の `(`)で、開き括弧として飛ばさない。reads_unsafe が真なら、括弧の外の `unsafe(…)` の中を、
 #   reads_unsafe を偽にして同じに読む
 # - `report_out_of_place_in_attribute(k)`: k から始まる属性の `[` と対の `]` を求め、閉じていれば `report_runs_in_attribute` で読む
+# - `ends_operand_at(n)`: n の字句が、冒頭の違反の行の前後の字句の決まりの被演算子の終わりか
+# - `ends_range_operator_at(n)`: n の字句が、`..` の 2 つ目の `.` か、`..` にじかに続く(`rust-tokens.sh` の `tadjoins`)`=` か
+# - `ends_range_operator_outside_struct_base_at(n)`: n の字句が `ends_range_operator_at` に当たり、その `..` の直前の字句が `,`・`{` でないか
+# - `rejects_outer_attribute_after(n)` / `rejects_outer_doc_after(n)`: n の字句の直後に置いた外側の属性 / 外側の doc コメントを、
+#   冒頭の違反の行の前後の字句の決まりの前の字句の一覧で拒むか
+# - `rejects_outer_doc_in_run_after(k, n)`: k の字句の直前の外側の doc コメントを、並びの前の字句 n で拒むか。doc コメントの直前が
+#   属性(`attribute_run_start_at` の印を持つ k - 1)なら `rejects_outer_attribute_after(n)`、そうでなければ `rejects_outer_doc_after(n)`
+# - `rejects_outer_attribute_before(n)` / `rejects_outer_doc_before(n)`: n の字句の直前に置いた外側の属性 / 外側の doc コメントを、
+#   冒頭の違反の行の前後の字句の決まりの後ろの字句の一覧で拒むか
+# - `attributed_block_end_of(k)`: k から始まる属性の閉じの位置。属性の直後が `{` なら、そのブロックの閉じの位置
+# - `if_condition_end_of(k)`: k の `if` の次から同じ括弧の段を読み(括弧は `group_end` で、属性と属性の直後のブロックは
+#   `attributed_block_end_of` で飛ばす)、最初の `{` か、探すのをやめる
+#   字句(閉じ括弧・`;`・`=>`・`->`・`if`・`match`・`while`・`for`)の位置を返す。どちらも無ければ字句の列の終わりより後ろを返す
+# - `mark_if_body(k)`: `if_condition_end_of(k)` が `{` を返し、その直前の字句が被演算子の終わり(`ends_operand_at`)なら、その
+#   `{` を k の `if` の本体(冒頭の違反の行の決まり)と読んで `if_body` の印を立てる
+# - `opens_conditional_body_at(k)`: k の `{` が、`if_body` の印を持つか、直前が `else` か
 # - `report_inner_outside_item_lists()`: 字句の列を先頭から括弧の段を数えて読み、場違いな内側の doc コメント
 #   (`in_run_after_docs_at`)と内側の属性(`inner_attribute_out_of_place_line`)と、冒頭の違反の行の見出しの中・可視性の直後・
 #   可視性の括弧の中・入れ物の中の外側の doc コメント(`in_run_after_docs_at`)と外側の属性(`outer_attribute_line`)の行に、並び
@@ -1259,7 +1315,11 @@ done <<<"$exposable_spellings"
 #   `block_past_equals` を使う。外側の属性がまとまりを始めず、まとまりにも
 #   入らない `=` より後ろかは、見出しの中の `=` を読んでから次の項目(`item_head_end` の印)に着くまでの、見出しの中の位置かで見る。
 #   入れ物の中で出さない位置の外側の属性も、まとまりを始めず、まとまりにも入らない。可視性の直後かは、
-#   直前の字句が `pub` か、直前の字句が最後に読んだ可視性の括弧の閉じ括弧かで見る。字句ごとに `report_keyword_lifetime_at` と
+#   直前の字句が `pub` か、直前の字句が最後に読んだ可視性の括弧の閉じ括弧かで見る。前後の字句の決まり
+#   (`last_token_before` の字句で `rejects_outer_doc_in_run_after`・`rejects_outer_attribute_after`、属性を飛ばした位置の字句で
+#   `rejects_outer_doc_before`・`rejects_outer_attribute_before`。doc コメントのある位置と属性の始まりでだけ求める)に当たる外側の doc コメント・外側の属性も、入れ物の決まりと
+#   `=` より後ろかによらずまとまりに入れて出す。`{` の先頭の区間は、`opens_conditional_body_at` に当たる `{` には置かない。
+#   字句ごとに、`if` なら `mark_if_body` を呼び、`report_keyword_lifetime_at` と
 #   `report_stray_hash_at` を呼ぶ。属性は中を `report_out_of_place_in_attribute` で読んでから丸ごと飛ばし(`attribute_run_start_at` に
 #   属性の列の始まりを残す)、`opens_macro_body` の括弧は中を飛ばす。`check_tokens` が `report_nested_impls` の後ろに呼ぶ
 violations_awk='
@@ -1433,7 +1493,7 @@ function read_type_generic(k, checked,   allowed_without_declaring) {
   if (tok[k] == "#") unreadable_token_at[k] = 1
 }
 function read_generic(k, checked) {
-  if (tok[k] == "const") { read_const_generic(k, checked); return }
+  if (is_word_at(k, "const")) { read_const_generic(k, checked); return }
   read_type_generic(k, checked)
 }
 function declare_generics(k, checked,   last, depth, expects_name, separates_parameter) {
@@ -3173,7 +3233,70 @@ function report_out_of_place_in_attribute(k,   o, e) {
   if (e > ntok) return
   report_runs_in_attribute(k + 1, o, e, 1)
 }
-function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expression, expression_angle_end, ap, angle_open, angle_close_at, angle_level, angle_kind, angle_of_impl, leading, in_run, skip_end, visibility_end, past_equals, at_list, ends_list, checks_position, in_angle, in_header, after_visibility, in_visibility, at_visibility, in_header_after_equals, nested_kind, nested_open, after_attributes, reuses_after_attributes, closes_nested, nested_head, first_of_impl, doc_out_of_place, attribute_out_of_place, reads_type_side, list_type_context, nested_type_context, type_context, reads_header_equals, in_brackets, in_field_list, enters_default_value, enters_array_length, enters_expression, past_expression_angles, leaves_expression, can_open_type_arguments, opens_expression_angle, attribute_line, reads_outer_attribute, attribute_accepted_in_list, extends_with_outer_attribute, ends_run, pushes_angle, child_kind, closes_angle, closes_type_arguments, pops_bracket, closes_visibility, opens_list_paren, list_kind, inside_block_header, seeks_block_item, block_kw, in_block_header, keyword, header_past_equals, reads_list_equals, reads_block_equals, reads_non_item, attribute_in_place, restarts_statement, begins_block_item) {
+function ends_operand_at(n,   names_value) {
+  if (is_literal_at(n)) return 1
+  if (tkind[n] != "I") return is_listed_token_at(n, " ) ] ? ")
+  names_value = !is_keyword(tok[n]) || is_listed_token_at(n, " self Self super crate true false await ")
+  return names_value
+}
+function ends_range_operator_at(n) {
+  if (closes_inclusive_range_at(n)) n--
+  return tok[n] == "." && (n in tadjoins) && tok[n - 1] == "."
+}
+function ends_range_operator_outside_struct_base_at(n) {
+  if (!ends_range_operator_at(n)) return 0
+  if (tok[n] == "=") n--
+  return !is_listed_token_at(n - 2, " , { ")
+}
+function rejects_outer_attribute_after(n,   accesses_member, follows_borrow, binds_mut, invokes_macro, splits_construct) {
+  if (ends_operand_at(n)) return 1
+  accesses_member = tok[n] == "." && !ends_range_operator_at(n)
+  follows_borrow = is_listed_token_at(n - 1, " & && ") || (is_word_at(n - 1, "raw") && is_listed_token_at(n - 2, " & && "))
+  binds_mut = is_word_at(n, "mut") && !follows_borrow
+  invokes_macro = tok[n] == "!" && is_callable_name(n - 1)
+  splits_construct = accesses_member || binds_mut || invokes_macro
+  if (splits_construct) return 1
+  return is_listed_token_at(n, " :: -> as let else loop unsafe async move for ref continue ")
+}
+function rejects_outer_doc_after(n,   precedes_optional_value) {
+  if (rejects_outer_attribute_after(n)) return 1
+  precedes_optional_value = tkind[n] == "L" || ends_range_operator_outside_struct_base_at(n) || is_listed_token_at(n, " return break ")
+  return precedes_optional_value
+}
+function rejects_outer_doc_in_run_after(k, n) {
+  if ((k - 1) in attribute_run_start_at) return rejects_outer_attribute_after(n)
+  return rejects_outer_doc_after(n)
+}
+function rejects_outer_attribute_before(n,   opens_range, accesses_member) {
+  opens_range = opens_range_at(n) && ((n + 1) in tadjoins)
+  accesses_member = tok[n] == "." && !opens_range
+  if (accesses_member) return 1
+  return is_listed_token_at(n, " ? = , : as else -> + / % ^ > ")
+}
+function rejects_outer_doc_before(n) { return rejects_outer_attribute_before(n) || is_listed_token_at(n, " ; ") }
+function attributed_block_end_of(k) {
+  k = attribute_end(k)
+  if (tok[k + 1] == "{") return group_end(k + 1)
+  return k
+}
+function if_condition_end_of(k,   n, t, leaves_condition) {
+  for (n = k + 1; n <= ntok; n++) {
+    if (opens_attribute(n)) { n = attributed_block_end_of(n); continue }
+    t = tok[n]
+    if (t == "{") return n
+    if (is_opener(t)) { n = group_end(n); continue }
+    leaves_condition = is_closer(t) || opens_fat_arrow_at(n) || is_listed_token_at(n, " ; -> if match while for ")
+    if (leaves_condition) return n
+  }
+  return n
+}
+function mark_if_body(k,   n, opens_body) {
+  n = if_condition_end_of(k)
+  opens_body = tok[n] == "{" && ends_operand_at(n - 1)
+  if (opens_body) if_body[n] = 1
+}
+function opens_conditional_body_at(k) { return (k in if_body) || is_word_at(k - 1, "else") }
+function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expression, expression_angle_end, ap, angle_open, angle_close_at, angle_level, angle_kind, angle_of_impl, leading, in_run, skip_end, visibility_end, past_equals, at_list, ends_list, checks_position, in_angle, in_header, after_visibility, in_visibility, at_visibility, in_header_after_equals, nested_kind, nested_open, after_attributes, reuses_after_attributes, closes_nested, nested_head, first_of_impl, doc_out_of_place, attribute_out_of_place, reads_type_side, list_type_context, nested_type_context, type_context, reads_header_equals, in_brackets, in_field_list, enters_default_value, enters_array_length, enters_expression, past_expression_angles, leaves_expression, can_open_type_arguments, opens_expression_angle, attribute_line, reads_outer_attribute, attribute_accepted_in_list, extends_with_outer_attribute, ends_run, pushes_angle, child_kind, closes_angle, closes_type_arguments, pops_bracket, closes_visibility, opens_list_paren, list_kind, inside_block_header, seeks_block_item, block_kw, in_block_header, keyword, header_past_equals, reads_list_equals, reads_block_equals, reads_non_item, attribute_in_place, restarts_statement, begins_block_item, token_before_run, doc_rejected_by_neighbors, attribute_rejected_by_neighbors) {
   sp = 0
   opener[0] = 0
   bracket_kind[0] = ""
@@ -3219,8 +3342,11 @@ function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expr
     closes_nested = in_angle ? after_attributes == angle_close_at[ap] : closes_bracket_at(after_attributes)
     nested_head = is_head_at(k, nested_open, closes_nested)
     first_of_impl = in_angle && angle_of_impl[ap] && k - 1 == nested_open
-    doc_out_of_place = in_header || at_visibility || closes_nested || rejects_outer_doc(nested_kind, nested_head, first_of_impl)
-    attribute_out_of_place = in_header || at_visibility || closes_nested || rejects_outer_attribute(nested_kind, nested_head)
+    token_before_run = last_token_before(k)
+    doc_rejected_by_neighbors = (k in doc_count) && (rejects_outer_doc_in_run_after(k, token_before_run) || rejects_outer_doc_before(after_attributes))
+    attribute_rejected_by_neighbors = opens_attribute(k) && (rejects_outer_attribute_after(token_before_run) || rejects_outer_attribute_before(after_attributes))
+    doc_out_of_place = in_header || at_visibility || closes_nested || rejects_outer_doc(nested_kind, nested_head, first_of_impl) || doc_rejected_by_neighbors
+    attribute_out_of_place = in_header || at_visibility || closes_nested || rejects_outer_attribute(nested_kind, nested_head) || attribute_rejected_by_neighbors
     reads_type_side = !header_past_equals || tok[keyword] == "type"
     list_type_context = in_header && k > skip_end && reads_type_side
     nested_type_context = !at_list && bracket_kind[sp] != "" && !in_expression[sp]
@@ -3248,11 +3374,12 @@ function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expr
     if (!reads_outer_attribute) in_run = in_run_after_outer_run_ends(in_run)
     attribute_accepted_in_list = nested_kind != "" && !rejects_outer_attribute(nested_kind, nested_head)
     attribute_in_place = in_header_after_equals || attribute_accepted_in_list
-    extends_with_outer_attribute = reads_outer_attribute && (closes_nested || !attribute_in_place)
+    extends_with_outer_attribute = reads_outer_attribute && (closes_nested || attribute_rejected_by_neighbors || !attribute_in_place)
     if (checks_position) in_run = in_run_after_reporting(inner_attribute_out_of_place_line(k, leading), in_run)
     ends_run = !opens_inner_attribute(k)
     if (ends_run) { leading = 0; in_run = 0 }
     if (extends_with_outer_attribute) extend_outer_run(attribute_line, attribute_out_of_place)
+    if (is_word_at(k, "if")) mark_if_body(k)
     report_keyword_lifetime_at(k)
     report_stray_hash_at(k)
     if (opens_attribute(k)) { report_out_of_place_in_attribute(k); attribute_run_start_at[attribute_end(k)] = attribute_run_start_of(k); k = attribute_end(k); continue }
@@ -3272,7 +3399,7 @@ function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expr
     opens_list_paren = in_header && tok[k] == "("
     list_kind = opens_list_paren ? list_paren_kind(k, keyword) : ""
     child_kind = bracket_kind_at(k, opener[sp], bracket_kind[sp], in_expression[sp], list_kind, type_context)
-    leading = tok[k] == "{" && !(k in item_list) && !is_field_list_at(k, opener[sp])
+    leading = tok[k] == "{" && !(k in item_list) && !is_field_list_at(k, opener[sp]) && !opens_conditional_body_at(k)
     sp++
     opener[sp] = k
     bracket_kind[sp] = child_kind
@@ -3285,7 +3412,7 @@ function report_inner_outside_item_lists(   k, sp, opener, bracket_kind, in_expr
 function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p) }
 function check_tokens(   mod_dir) {
   split("", item_list); split("", generic); split("", item_head_end); split("", field_list); split("", enum_body)
-  split("", block_item_list); split("", unreadable_token_at)
+  split("", block_item_list); split("", unreadable_token_at); split("", if_body)
   generic_count = 0
   unpaired_angle_reported = 0
   cfg_test_depth = 0

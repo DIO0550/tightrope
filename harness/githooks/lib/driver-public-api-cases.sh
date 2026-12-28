@@ -5,16 +5,17 @@
 # ケースごとに使い捨ての木を組み直し(根は `$work/tree`。cargo は走らせない)、検査を走らせる。どのケースも `place_tree`
 # が置く基準の木(今の driver の公開面と、そこに出る名前を結ぶ use を 1 つにまとめた `crates/infrastructure/src/driver.rs`、
 # 空の `driver/control.rs`、`translation.rs`、空の `crates/infrastructure/tests/`)に手を入れて組む。多くのケースは
-# `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケース(P130・P152 を
+# `driver/r1.rs` に形を 1 つ置き(`place_case`)、違反の行は `r1` の行と名前で書く。見出し「出さない」の下のケース(P130・P152・P183 を
 # 除く)と E1・R412 は `driver/control.rs` の 1 行目に対照を置き(`place_control`)、その 1 行(`control_line`)だけが報告されるかで
-# 照らす。P130・P152 は対照を置かず、`driver/r2.rs` の最後の行の `std::fs::File` の 1 行だけが報告されるかで照らす。P35・P36・
+# 照らす。P130・P152 は対照を置かず、`driver/r2.rs` の最後の行の `std::fs::File` の 1 行だけが報告されるかで照らす。P183 は
+# control.rs に対照を置かず、`driver/r2.rs` に置いた対照の行と最後の行の `std::fs::File` だけが報告されるかで照らす。P35・P36・
 # P38〜P41 は対照に加えて、`driver/r1.rs` の 2 行目に置いた対照(`-> std::fs::File`)の行も、P42 は 1 行目に置いた同じ対照の行も
 # 報告されるかで照らす。
 # P43〜P46・P48〜P56 は対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
-# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P180 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P182・P184〜P187 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P172 は対照と最後の行に加えて、`driver/r1.rs` の impl の行の 読めない形(項目の並びの外の impl) も、P174 は対照と最後の行に加えて、
@@ -35,7 +36,7 @@
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # R376・R418〜R421・R450・R454・R483・P130 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`cases-fixtures.sh` の `sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
-# R506・R589・R827・P152 も同じ偽の find を PATH の先頭に置いて呼ぶ。
+# R506・R589・R827・P152・P183 も同じ偽の find を PATH の先頭に置いて呼ぶ。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -46,7 +47,7 @@
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D104・D105・D107・D108・D109・D234・D236・D238・D242・D243・D244・D250〜D253・D261・R139・R142・R145・R147・R151・R152・R421・P156 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
-# D240・D245〜D249・D260・D262〜D265 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
+# D240・D245〜D249・D260・D262〜D268 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
 # D233 は、検査と検査が起こすプロセスに仮想メモリの上限を掛けて呼ぶ(`run_with_root_within_virtual_memory_kib`)。`ulimit -v` で
 # 上限を掛けられなければ飛ばしたことを `skip` の行で出す。
 # D254 は、mawk を awk の名前で PATH の先頭に置き、検査と検査が起こすプロセスに CPU 時間の上限と仮想メモリの上限を掛けて呼ぶ
@@ -63,7 +64,9 @@
 # D245〜D249・R783〜R786 は型・式・パターンの括弧と型の引数の <…> と初期化式のブロックを 10 万段に入れ子にした中身(`repeated_lines_of`)を、
 # D254 は use の木の波括弧を深さ 5 万に入れ子にした中身を、D255 は use の接頭辞に段(`a::`)を 5 万個続けた中身(どちらも `repeated_lines_of`)を、
 # D262 は fn の本体の中の属性(`#[a`)を 10 万段に入れ子にした中身を、D263 は属性の `=` の後ろに `+ 1` を 10 万個続けた中身を、D264 は fn の本体の中で
-# ラベルの綴りが `fn` の loop を 2 万段に入れ子にした中身を、D265 は属性の `unsafe(` を 10 万段に入れ子にした中身(どれも `repeated_lines_of`)を置き、
+# ラベルの綴りが `fn` の loop を 2 万段に入れ子にした中身を、D265 は属性の `unsafe(` を 10 万段に入れ子にした中身を、D266 は fn の本体の中で被演算子の後ろに
+# 外側の属性を 10 万個並べた中身を、D267 は match の腕にガードの if を持つ腕を 2 万個並べた中身を、D268 は fn の本体の中で if を 10 万個続けた
+# 中身(どれも `repeated_lines_of`)を置き、
 # mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
@@ -1202,9 +1205,9 @@ run_case deny "$control_line"$'\n'"$r1:18: std::fs::File" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
-printf 'fn f() {\n'\''struct S<T\n/// d\n>(T);\n}\nfn h() {\nstruct S\n}\nfn k() {\n#![allow(unused)]\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+printf 'fn f() {\n'\''struct S<T>(u8, &\n/// d\nT);\n}\nfn h() {\nstruct S\n}\nfn k() {\n#![allow(unused)]\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:2: 読めない形(キーワードの名前のライフタイム 'struct)"$'\n'"$r1:12: std::fs::File" \
-  'P151 fn の本体の中のキーワードと同じ綴りのライフタイムで始まる形('\''struct S<T<改行>/// d<改行>>(T);)と、見出しの終わりの字句が無いままブロックが閉じる struct(fn h() {<改行>struct S<改行>})の後ろの fn の本体の先頭の内側の属性は、ライフタイムを項目と読まず、閉じたブロックの外に見出しの終わりを探さずに後ろの fn の本体をフィールドの並びと読まず、ライフタイムの行の 読めない形(キーワードの名前のライフタイム '\''struct)(rustc 1.97.0 は拒む)と、最後の行の -> std::fs::File だけを出す' \
+  'P151 fn の本体の中のキーワードと同じ綴りのライフタイムで始まる形('\''struct S<T>(u8, &<改行>/// d<改行>T);。項目と読めば、フィールドの並びの頭でない位置の doc コメントになる)と、見出しの終わりの字句が無いままブロックが閉じる struct(fn h() {<改行>struct S<改行>})の後ろの fn の本体の先頭の内側の属性は、ライフタイムを項目と読まず、閉じたブロックの外に見出しの終わりを探さずに後ろの fn の本体をフィールドの並びと読まず、ライフタイムの行の 読めない形(キーワードの名前のライフタイム '\''struct)(rustc 1.97.0 は拒む)と、最後の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -1384,6 +1387,51 @@ place_tree && place_control || exit 1
 printf 'macro_rules! m { ($($t:tt)*) => {}; }\nfn f() {\nm!(#[allow(unused)\n/// d\n]);\nm!(# x);\n}\nm! { #[a #[b] ] }\n#[allow(unused)\n/// z\n]\nfn k() {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:1: 読めない形(項目の位置のマクロ)"$'\n'"$r1:8: 読めない形(項目の位置のマクロ)"$'\n'"$r1:10: 読めない形(項目でない字句 )"$'\n'"$r1:13: std::fs::File" \
   'P180 マクロの呼び出しの括弧の中の、属性の閉じ括弧の直前の外側の doc コメント・外側の属性と、属性を始めない #(fn f() {<改行>m!(#[allow(unused)<改行>/// d<改行>]);<改行>m!(# x);<改行>}<改行>m! { #[a #[b] ] })(rustc 1.97.0 が受ける)は、マクロの括弧の中を読まないので出さず、項目の位置のマクロの行と、マクロの外に対照に置いた属性の閉じ括弧の直前の /// z(rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f() {\nlet _a = 1 +\n/// d\n2;\nlet _b = g(\n#[allow(unused)]\n1,\n/// d\n2);\nmatch 1 {\n/// d\n..=5 => {}\n_ => {}\n}\nlet _d = &mut\n#[allow(unused)]\nx;\nlet _k = &raw mut\n#[allow(unused)]\nx;\nlet _m = S { a: 1, ..\n/// d\ns };\nlet _e = !\n#[allow(unused)]\ntrue;\nlet _f = loop { break\n#[allow(unused)]\n1; };\nlet _g = '\''l: loop { break '\''l\n#[allow(unused)]\n2; };\nlet _h = 0..\n#[allow(unused)]\n3;\nlet _i = 0..=\n#[allow(unused)]\n4;\nlet _j = |x: u8|\n/// d\nx;\nmatch 1 {\n/// d\n_ => {}\n}\nmatch 1 {\n#[allow(unused)]\n.. => {}\n}\nreturn\n#[allow(unused)]\n5;\n#[allow(unused)]\n/// d\nlet _l = 1;\nlet _q = &&mut\n#[allow(unused)]\nx;\nlet _r = &&raw mut\n#[allow(unused)]\nx;\nlet _n = S { ..\n/// d\ns };\nif !\n#[allow(unused)]\nc {}\nreturn !\n#[allow(unused)]\nx;\n}\n}\nfn z() {\nlet _y = 1\n/// z\n- 2;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:77: 読めない形(項目でない字句 )"$'\n'"$r1:80: std::fs::File" \
+  'P181 #[cfg(any())] で外した mod の中の fn の本体の、式の始まりの外側の doc コメント・外側の属性(let _a = 1 +<改行>/// d<改行>2;・g(<改行>#[allow(unused)]<改行>1,<改行>/// d<改行>2)・&mut<改行>#[allow(unused)]<改行>x・&raw mut<改行>#[allow(unused)]<改行>x・&&mut と &&raw mut の後ろの #[allow(unused)]・S { a: 1, ..<改行>/// d<改行>s }・S { ..<改行>/// d<改行>s }・!<改行>#[allow(unused)]<改行>true・if ! と return ! の後ろの #[allow(unused)]・break と break '\''l と .. と ..= と return の後ろの #[allow(unused)]・|x: u8|<改行>/// d<改行>x・match の腕の頭の /// d と #[allow(unused)](後ろが ..=5 と ..))(rustc 1.97.0 は受ける)は出さず、外の fn に対照に置いた 1<改行>/// z<改行>- 2(rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f() {\nwhile x > 1 {\n#![allow(unused)]\n}\nfor _a in 0..1 {\n//! d\n}\nlet _b = || {\n#![allow(unused)]\n};\nlet _c = '\''l: {\n//! d\n1 };\nif {\n#![allow(unused)]\ntrue } {}\nif match 1 {\n#![allow(unused)]\n_ => true } {}\nif while x {\n//! d\n} == () {}\nif for _d in y {\n#![allow(unused)]\n} == () {}\nif loop {\n#![allow(unused)]\nbreak true } {}\nif unsafe {\n#![allow(unused)]\ntrue } {}\nif let _ = || { 1 } {}\nfn k() {\n#![allow(unused)]\n}\nmatch 1 { _ if true => () }\nfn h() {\n#![allow(unused)]\n}\n}\n}\nfn z() {\nif true {\n#![allow(unused)]\n}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:46: 読めない形(項目でない字句 )"$'\n'"$r1:49: std::fs::File" \
+  'P182 #[cfg(any())] で外した mod の中の fn の本体の、if・else の本体でないブロックの先頭の内側の属性・内側の doc コメント(while x > 1 {・for _a in 0..1 {・|| {・'\''l: {・if の条件のブロックの {・if の条件の match・while・for の本体・if の条件の loop {<改行>#![allow(unused)]<改行>break true } と同じ形の unsafe のブロック・if let _ = || { 1 } {} の後ろの fn k() {<改行>#![allow(unused)]<改行>}・ガードの if の後ろの、match の外の fn の本体)(rustc 1.97.0 は受ける)は出さず、外の fn に対照に置いた if true {<改行>#![allow(unused)]<改行>}(rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() { if x {} }\n' | place_case || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+printf 'fn g() { a; {\n#![allow(unused)]\n} }\nfn k() { if y {\n//! d\n} }\npub fn h() -> std::fs::File { loop {} }\n' | place_file_under "$infrastructure/src/driver" r2.rs || exit 1
+sorted_find_prefix="$(sorted_find_path_prefix_of "$work/sorted-find-bin" -z)" || exit 1
+run_case deny "$r2:5: 読めない形(項目でない字句 )"$'\n'"$r2:7: std::fs::File" \
+  'P183 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、r1 の if の本体の { の位置(fn f() { if x {} } の 8 番目の字句)を r2 へ持ち越さず、r2 の同じ位置のブロックの文の先頭の内側の属性(fn g() { a; {<改行>#![allow(unused)]<改行>} }。rustc 1.97.0 は受ける)は出さず、r2 に対照に置いた if の本体の先頭の内側の doc コメント(fn k() { if y {<改行>//! d<改行>} }。rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f() {\nlet _x = match v {\n_ if c => 1,\n_ => || -> u8 {\n//! d\n1 },\n_ if c => 2,\n_ => || -> u8 {\n#![allow(unused)]\n3 },\n};\nif let _f = || -> u8 {\n#![allow(unused)]\n1 } {}\nif let _g = |x: u8| -> u8 {\n//! d\nx } {}\n}\n}\nfn z() {\nif true {\n//! d\n}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:24: 読めない形(項目でない字句 )"$'\n'"$r1:27: std::fs::File" \
+  'P184 #[cfg(any())] で外した mod の中の fn の本体の、match のガードの if の後ろの腕の閉包の本体と、if let の値の閉包の本体の先頭の内側の doc コメント・内側の属性(_ if c => 1,<改行>_ => || -> u8 {<改行>//! d<改行>1 },・同じ形の #![allow(unused)]・if let _f = || -> u8 {<改行>#![allow(unused)]<改行>1 } {}・if let _g = |x: u8| -> u8 {<改行>//! d<改行>x } {})(rustc 1.97.0 は受ける)は、if の本体を探すのを => と -> でやめて閉包の本体を if の本体と読まずに出さず、外の fn に対照に置いた if true {<改行>//! d<改行>}(rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f(c: bool) {\nlet _x = 1 if c;\nfn h() {\n#![allow(unused)]\n}\nlet _y = 1 if c;\nmod q {\n#![allow(unused)]\n}\nmatch (1 if c) {\n#![allow(unused)]\n_ => {} }\n}\n}\nfn z() {\nif true {\n#![allow(unused)]\n}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:19: 読めない形(項目でない字句 )"$'\n'"$r1:22: std::fs::File" \
+  'P185 #[cfg(any())] で外した mod の中の fn の本体の、本体の無い if(let _x = 1 if c;・match (1 if c) {。rustc 1.97.0 は拒む)は見逃し、if の本体を探すのを ; と閉じ括弧でやめて、後ろの fn h() {<改行>#![allow(unused)]<改行>}・mod q {<改行>#![allow(unused)]<改行>}・括弧の外の match の本体の先頭の #![allow(unused)](rustc 1.97.0 は受ける)を if の本体と読まずに出さず、外の fn に対照に置いた if true {<改行>#![allow(unused)]<改行>}(rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f() {\nif #[allow(unused)] {\n#![allow(unused)]\ntrue } {}\nif let _ = #[allow(unused)] {\n#![allow(unused)]\n1 } {}\nif #[allow(unused)] #[allow(unused)] {\n#![allow(unused)]\ntrue } {}\n}\n}\nfn z() {\nif [true][0] {\n#![allow(unused)]\n}\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:17: 読めない形(項目でない字句 )"$'\n'"$r1:20: std::fs::File" \
+  'P186 #[cfg(any())] で外した mod の中の fn の本体の、if の条件の属性の直後のブロックの先頭の内側の属性(if #[allow(unused)] {<改行>#![allow(unused)]<改行>true } {}・if let _ = #[allow(unused)] {<改行>#![allow(unused)]<改行>1 } {}・属性を 2 つ重ねた同じ形)(rustc 1.97.0 は受ける)は、属性を閉じる ] を被演算子の終わりと読まず、属性の直後のブロックを if の本体と読まずに出さず、外の fn に対照に置いた添字を閉じる ] の後ろの if の本体(if [true][0] {<改行>#![allow(unused)]<改行>}。rustc 1.97.0 は拒む)の行と、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf '#[cfg(any())]\nmod m {\nfn f() {\nreturn\n#[allow(unused)]\n/** d */\n1;\nloop { break\n#[allow(unused)]\n/** d */\n1; }\nlet _ = 0..\n#[allow(unused)]\n/** d */\n2;\n}\n}\nfn z() {\nreturn\n/** d */\n#[allow(unused)]\n1;\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: std::fs::File" \
+  'P187 #[cfg(any())] で外した mod の中の fn の本体の、値を省ける位置(return・break・..)の後ろの属性に続く外側の doc コメント(return<改行>#[allow(unused)]<改行>/** d */<改行>1;・loop { break<改行>#[allow(unused)]<改行>/** d */<改行>1; }・let _ = 0..<改行>#[allow(unused)]<改行>/** d */<改行>2;)(rustc 1.97.0 は受ける)は、並びの先頭が属性なので doc コメントだけの前の字句の一覧を当てずに出さず、外の fn に対照に置いた doc コメントと属性を入れ替えた return<改行>/** d */<改行>#[allow(unused)]<改行>1;(rustc 1.97.0 は拒む)の並びの最後の属性の行と、最後の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 落とす
@@ -8969,8 +9017,11 @@ d262_label='D262 fn の本体の中で属性(#[a)を 10 万段に入れ子にし
 d263_label='D263 属性の = の後ろに + 1 を 10 万個続け、閉じ括弧の直前に外側の doc コメントを置いた形(#[doc = 1<改行>+ 1<改行>…<改行>/// d<改行>])(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、doc コメントの行に 読めない形(項目でない字句 )を出し、最後の行の -> std::fs::File を出す'
 d264_label='D264 fn の本体の中で、ラベルの綴りが fn の loop('\''fn: loop {)を 2 万段に入れ子にした形(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、ラベルの行ごとに 読めない形(キーワードの名前のライフタイム '\''fn)を出し、最後の行の -> std::fs::File を出す'
 d265_label='D265 属性の unsafe( を 10 万段に入れ子にした形(#[<改行>unsafe(<改行>…<改行>x<改行>)<改行>…<改行>])(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え(unsafe(…) の中は 1 段だけ読む)、最後の行の -> std::fs::File だけを出す'
+d266_label='D266 fn の本体の中で、被演算子(x)の後ろに外側の属性(#[a])を 10 万個並べた形(fn f() {<改行>let _x = x<改行>#[a]<改行>…<改行>.y;<改行>})(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、並びの最後の属性の行に 読めない形(項目でない字句 )を 1 行だけ出し、最後の行の -> std::fs::File を出す'
+d267_label='D267 fn の本体の中の match に、ガードの if を持つ腕(_ if c => 1,)を 2 万個並べた形(rustc 1.97.0 は受ける)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え(ガードの if から if の本体を探すのを、=> でやめる)、最後の行の -> std::fs::File だけを出す'
+d268_label='D268 fn の本体の中で if を 10 万個続けた条件(fn f() {<改行>if<改行>…<改行>true {}<改行>})(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え(if の本体を探すのを次の if でやめる)、最後の行の -> std::fs::File だけを出す'
 if [ -z "$mawk_path" ]; then
-  report_skipped_cases 'PATH に mawk が無い' "$d262_label" "$d263_label" "$d264_label" "$d265_label"
+  report_skipped_cases 'PATH に mawk が無い' "$d262_label" "$d263_label" "$d264_label" "$d265_label" "$d266_label" "$d267_label" "$d268_label"
 else
   place_tree || exit 1
   { printf 'fn f() {\n' && repeated_lines_of 100000 '#[a' && printf '/// d\n' && repeated_lines_of 100000 ']' && printf 'let _x = 1;\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -8993,6 +9044,22 @@ else
   { printf '#[\n' && repeated_lines_of 100000 'unsafe(' && printf 'x\n' && repeated_lines_of 100000 ')' && printf ']\nfn f() {}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:200005: std::fs::File" \
     "$d265_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+  place_tree || exit 1
+  { printf 'fn f() {\nlet _x = x\n' && repeated_lines_of 100000 '#[a]' && printf '.y;\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:100002: 読めない形(項目でない字句 )"$'\n'"$r1:100005: std::fs::File" \
+    "$d266_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+  place_tree || exit 1
+  { printf 'fn f() {\nmatch 1 {\n' && repeated_lines_of 20000 '_ if c => 1,' && printf '_ => {\n#![allow(unused)]\n}\n}\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:20008: std::fs::File" \
+    "$d267_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+  place_tree || exit 1
+  { printf 'fn f() {\n' && repeated_lines_of 100000 'if' && printf 'true {}\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:100004: std::fs::File" \
+    "$d268_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
 fi
 
 place_tree || exit 1
@@ -9171,8 +9238,8 @@ run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読�
 
 place_tree || exit 1
 printf 'fn f() {\nunsafe #[allow(unused)] ;\nconst #[allow(unused)] unsafe ;\nasync ;\n}\n' | place_case || exit 1
-run_case deny "$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)" \
-  'R816 fn の本体の、修飾子と属性を交互に置いた後ろと async の後ろに ; が続く文(fn f() {<改行>unsafe #[allow(unused)] ;<改行>const #[allow(unused)] unsafe ;<改行>async ;<改行>})(rustc 1.97.0 は拒む)は、; の行に 読めない形(項目でない字句 ;)を出す' \
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)" \
+  'R816 fn の本体の、修飾子と属性を交互に置いた後ろと async の後ろに ; が続く文(fn f() {<改行>unsafe #[allow(unused)] ;<改行>const #[allow(unused)] unsafe ;<改行>async ;<改行>})(rustc 1.97.0 は拒む)は、; の行に 読めない形(項目でない字句 ;)を出し、unsafe の直後の属性の行にも 読めない形(項目でない字句 )を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -9305,9 +9372,69 @@ run_case deny "$r1:2: 読めない形(項目でない字句 #)"$'\n'"$r1:4: 読�
   run_with_root "$tree"
 
 place_tree || exit 1
-printf 'pub fn j<'\''fn>() {}\npub fn k(_x: &'\''fn String) {}\npub fn l(_x: &'\''dyn String) {}\npub fn m(_x: &'\''impl String) {}\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(キーワードの名前のライフタイム 'fn)"$'\n'"$r1:2: 読めない形(キーワードの名前のライフタイム 'fn)"$'\n'"$r1:3: 読めない形(キーワードの名前のライフタイム 'dyn)"$'\n'"$r1:4: 読めない形(キーワードの名前のライフタイム 'impl)" \
-  'R838 照らす項目の型引数と引数の型の、綴りが fn・dyn・impl のライフタイム(pub fn j<'\''fn>() {}・pub fn k(_x: &'\''fn String) {}・pub fn l(_x: &'\''dyn String) {}・pub fn m(_x: &'\''impl String) {}。rustc 1.97.0 は拒む)は、読めない形(キーワードの名前のライフタイム …)だけを出し、fn ポインタの fn・dyn の型・impl の型と読んで綴りを重ねて出さない' \
+printf 'pub fn j<'\''fn>() {}\npub fn k(_x: &'\''fn String) {}\npub fn l(_x: &'\''dyn String) {}\npub fn m(_x: &'\''impl String) {}\npub fn n<'\''const>() {}\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(キーワードの名前のライフタイム 'fn)"$'\n'"$r1:2: 読めない形(キーワードの名前のライフタイム 'fn)"$'\n'"$r1:3: 読めない形(キーワードの名前のライフタイム 'dyn)"$'\n'"$r1:4: 読めない形(キーワードの名前のライフタイム 'impl)"$'\n'"$r1:5: 読めない形(キーワードの名前のライフタイム 'const)" \
+  'R838 照らす項目の型引数と引数の型の、綴りが fn・dyn・impl のライフタイム(pub fn j<'\''fn>() {}・pub fn k(_x: &'\''fn String) {}・pub fn l(_x: &'\''dyn String) {}・pub fn m(_x: &'\''impl String) {}・pub fn n<'\''const>() {}。rustc 1.97.0 は拒む)は、読めない形(キーワードの名前のライフタイム …)だけを出し、fn ポインタの fn・dyn の型・impl の型・名前の無い const 引数と読んで重ねて出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a = 1\n/// d\n- 2;\nlet _b = x\n#[allow(unused)]\n* 2;\nlet _c = g(1)\n/// d\n(2);\nlet _d = v[0]\n#[cfg(all())]\n- 1;\nlet _e = h()?\n/// d\n- 1;\nlet _f = "a"\n/// d\n* 2;\nlet _g = self\n#[allow(unused)]\n- 1;\nconst K: u8 = 1\n#[allow(unused)]\n- 2;\nlet _i = true\n/// d\n- 1;\nlet _j = false\n#[allow(unused)]\n- 1;\nlet _k = x.await\n/// d\n- 1;\nlet _l = Self\n#[allow(unused)]\n- 1;\nlet _m = super\n/// d\n- 1;\nlet _n = crate\n#[allow(unused)]\n- 1;\nlet _o = '\''a'\''\n/// d\n- 1;\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: 読めない形(項目でない字句 )"$'\n'"$r1:27: 読めない形(項目でない字句 )"$'\n'"$r1:30: 読めない形(項目でない字句 )"$'\n'"$r1:33: 読めない形(項目でない字句 )"$'\n'"$r1:36: 読めない形(項目でない字句 )"$'\n'"$r1:39: 読めない形(項目でない字句 )"$'\n'"$r1:42: 読めない形(項目でない字句 )"$'\n'"$r1:45: 読めない形(項目でない字句 )" \
+  'R839 fn の本体の中の、被演算子の終わり(数・識別子・呼び出しの )・添字の ]・?・文字列・文字・self・Self・super・crate・true・false・await)の直後の外側の doc コメント・外側の属性(let _a = 1<改行>/// d<改行>- 2;・let _b = x<改行>#[allow(unused)]<改行>* 2;・let _c = g(1)<改行>/// d<改行>(2);・let _d = v[0]<改行>#[cfg(all())]<改行>- 1;・let _e = h()?<改行>/// d<改行>- 1;・let _f = "a"<改行>/// d<改行>* 2;・let _g = self<改行>#[allow(unused)]<改行>- 1;・const K: u8 = 1<改行>#[allow(unused)]<改行>- 2;・let _i = true<改行>/// d<改行>- 1;・false・x.await・Self・super・crate・'\''a'\'' の後ろの同じ形)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、doc コメントの行と属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a = x.\n/// d\nmax(1);\nlet _b = u8::\n#[allow(unused)]\nMAX;\nlet _c = || ->\n/// d\nu8 { 1 };\nlet _d = 1 as\n#[allow(unused)]\nu8;\nlet _e = m!\n/// d\n(1);\nlet mut\n#[allow(unused)]\n_f = 1;\nlet _g = x.\n#[allow(unused)]\nmax(1);\nlet _h: *mut\n#[allow(unused)]\nu8 = std::ptr::null_mut();\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: 読めない形(項目でない字句 )" \
+  'R840 fn の本体の中の、メンバーの .・パスの ::・->・as・マクロの呼び出しの !・束縛の mut・型の *mut の mut の直後の外側の doc コメント・外側の属性(let _a = x.<改行>/// d<改行>max(1);・let _b = u8::<改行>#[allow(unused)]<改行>MAX;・let _c = || -><改行>/// d<改行>u8 { 1 };・let _d = 1 as<改行>#[allow(unused)]<改行>u8;・let _e = m!<改行>/// d<改行>(1);・let mut<改行>#[allow(unused)]<改行>_f = 1;・let _g = x.<改行>#[allow(unused)]<改行>max(1);・let _h: *mut<改行>#[allow(unused)]<改行>u8 = std::ptr::null_mut();)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、doc コメントの行と属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet\n/// d\n_a = 1;\nlet Some(_b) = h() else\n#[allow(unused)]\n{ return };\nloop\n/// d\n{ break; }\nlet _c = unsafe\n#[allow(unused)]\n{ 1 };\nlet _d = async\n/// d\n{};\nlet _e = move\n#[allow(unused)]\n|| 1;\nfor\n/// d\n_g in 0..1 {}\nlet ref\n#[allow(unused)]\n_h = 1;\n'\''l: loop { continue\n/// d\n'\''l; }\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: 読めない形(項目でない字句 )"$'\n'"$r1:27: 読めない形(項目でない字句 )" \
+  'R841 fn の本体の中の、式を始めないキーワード(let・else・loop・unsafe・async・move・for・ref・continue)の直後の外側の doc コメント・外側の属性(let<改行>/// d<改行>_a = 1;・let Some(_b) = h() else<改行>#[allow(unused)]<改行>{ return };・loop<改行>/// d<改行>{ break; }・let _c = unsafe<改行>#[allow(unused)]<改行>{ 1 };・let _d = async<改行>/// d<改行>{};・let _e = move<改行>#[allow(unused)]<改行>|| 1;・for<改行>/// d<改行>_g in 0..1 {}・let ref<改行>#[allow(unused)]<改行>_h = 1;・'\''l: loop { continue<改行>/// d<改行>'\''l; })(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、doc コメントの行と属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a = loop { break\n/// d\n1; };\nlet _b = '\''l: loop { break '\''l\n/// d\n2; };\nlet _c = 0..\n/// d\n3;\nlet _d = 0..=\n/// d\n4;\nlet _e = &v[..\n/// d\n2];\nreturn\n/// d\n5;\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )" \
+  'R842 fn の本体の中の、値を省ける位置(break・ラベルの後ろ・直前が , { でない ..・..=・return の直後)の外側の doc コメント(let _a = loop { break<改行>/// d<改行>1; };・let _b = '\''l: loop { break '\''l<改行>/// d<改行>2; };・let _c = 0..<改行>/// d<改行>3;・let _d = 0..=<改行>/// d<改行>4;・let _e = &v[..<改行>/// d<改行>2];・return<改行>/// d<改行>5;)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む。同じ位置の外側の属性は受ける)は、doc コメントの行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a = { 1 }\n/// d\n.max(2);\nlet _b = { 1 }\n#[allow(unused)]\n+ 2;\nif true {}\n/// d\nelse {}\nlet _c = { 1 }\n#[allow(unused)]\nas u8;\nlet _d = { 1 }\n/// d\n;\nx +\n/// d\n= 2;\nlet _e = ||\n#[allow(unused)]\n-> u8 { 1 };\nlet _f = [{ 1 }\n/// d\n, 2];\nlet _h = { 1 }\n/// d\n#[allow(unused)]\n;\nlet _g = { 1 }\n#[allow(unused)]\n;\nlet _i = { h() }\n/// d\n?;\nlet _j = { 1 }\n#[allow(unused)]\n: u8;\nlet _k = { 1 }\n#[allow(unused)]\n/ 2;\nlet _l = { 1 }\n/// d\n%% 2;\nlet _m = { 1 }\n#[allow(unused)]\n^ 2;\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: 読めない形(項目でない字句 )"$'\n'"$r1:28: 読めない形(項目でない字句 )"$'\n'"$r1:29: 読めない形(項目でない字句 ;)"$'\n'"$r1:32: 読めない形(項目でない字句 ;)"$'\n'"$r1:34: 読めない形(項目でない字句 )"$'\n'"$r1:37: 読めない形(項目でない字句 )"$'\n'"$r1:40: 読めない形(項目でない字句 )"$'\n'"$r1:43: 読めない形(項目でない字句 )"$'\n'"$r1:46: 読めない形(項目でない字句 )" \
+  'R843 fn の本体の中の、式を始めない字句(.・+・else・as・;・=・->・,・?・:・/・%・^)の直前の外側の doc コメント・外側の属性(let _a = { 1 }<改行>/// d<改行>.max(2);・let _b = { 1 }<改行>#[allow(unused)]<改行>+ 2;・if true {}<改行>/// d<改行>else {}・let _c = { 1 }<改行>#[allow(unused)]<改行>as u8;・let _d = { 1 }<改行>/// d<改行>;・x +<改行>/// d<改行>= 2;・let _e = ||<改行>#[allow(unused)]<改行>-> u8 { 1 };・let _f = [{ 1 }<改行>/// d<改行>, 2];・let _i = { h() }<改行>/// d<改行>?;・let _j = { 1 }<改行>#[allow(unused)]<改行>: u8;・{ 1 } の後ろの / 2・% 2・^ 2 の前の同じ形)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、doc コメントの行と属性の行に 読めない形(項目でない字句 )を出し、文の始まりの外側の属性の後ろの ;(let _g = { 1 }<改行>#[allow(unused)]<改行>;)には、文の始まりの決まりの ; の 1 行だけを出し、doc コメントと属性を並べた後ろの ;(let _h = { 1 }<改行>/// d<改行>#[allow(unused)]<改行>;)には、並びの最後の属性の行と ; の行の 2 行を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nif true {\n#![allow(unused)]\n}\nif x > 1 {\n//! d\n}\nif a {} else if y {\n#![allow(unused)]\n}\nif a {} else {\n//! e\n}\nlet Some(_a) = h() else {\n#![allow(unused)]\nreturn };\nif g(1) {\n//! f\n}\nif let Some(_b) = o {\n#![allow(unused)]\n}\nif x == 1 {\n//! g\n}\nif v[0] {\n#![allow(unused)]\n}\n}\nconst X: u8 = if true {\n#![allow(unused)]\n1 } else { 2 };\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:9: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )"$'\n'"$r1:15: 読めない形(項目でない字句 )"$'\n'"$r1:18: 読めない形(項目でない字句 )"$'\n'"$r1:21: 読めない形(項目でない字句 )"$'\n'"$r1:24: 読めない形(項目でない字句 )"$'\n'"$r1:27: 読めない形(項目でない字句 )"$'\n'"$r1:31: 読めない形(項目でない字句 )" \
+  'R844 fn の本体の中の、if・else if・else・let の else のブロックと、const の見出しの値の if の本体の先頭の内側の属性・内側の doc コメント(if true {<改行>#![allow(unused)]<改行>}・if x > 1 {<改行>//! d<改行>}・if a {} else if y {<改行>#![allow(unused)]<改行>}・if a {} else {<改行>//! e<改行>}・let Some(_a) = h() else {<改行>#![allow(unused)]<改行>return };・if let Some(_b) = o {<改行>#![allow(unused)]<改行>}・if x == 1 {<改行>//! g<改行>}・if v[0] {<改行>#![allow(unused)]<改行>}・const X: u8 = if true {<改行>#![allow(unused)]<改行>1 } else { 2 };)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、その行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _w: Vec<u8,\n/// g\n> = Vec::new();\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )" \
+  'R845 fn の本体の中の、let の型の <…> の閉じの直前の外側の doc コメント(fn f() {<改行>let _w: Vec<u8,<改行>/// g<改行>> = Vec::new();<改行>})(rustc 1.97.0 は拒む)は、> の直前の決まりで doc コメントの行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'type T = std::fs::File\n#[allow(unused)]\n;\n' | place_case || exit 1
+run_case deny "$r1:1: std::fs::File"$'\n'"$r1:2: allow"$'\n'"$r1:2: unused"$'\n'"$r1:2: 読めない形(項目でない字句 )" \
+  'R846 項目の並びの段の、型の別名の見出しの値の後ろで ; の直前の外側の属性(type T = std::fs::File<改行>#[allow(unused)]<改行>;)(rustc 1.97.0 は拒む)は、見出しの中の綴りとして読む std::fs::File・allow・unused の行に加えて、前後の字句の決まりで属性の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nif [true][0] {\n#![allow(unused)]\n}\n}\n' | place_case || exit 1
+run_case deny "$r1:3: 読めない形(項目でない字句 )" \
+  'R847 fn の本体の中の、添字を閉じる ] の後ろの if の本体の先頭の内側の属性(if [true][0] {<改行>#![allow(unused)]<改行>})(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、条件の中の [ を属性と読まず、その行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nreturn\n/** d */\n#[allow(unused)]\n1;\nloop { break\n/** d */\n#[allow(unused)]\n1; }\nlet _ = 0..\n/** d */\n#[allow(unused)]\n2;\n}\n' | place_case || exit 1
+run_case deny "$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:8: 読めない形(項目でない字句 )"$'\n'"$r1:12: 読めない形(項目でない字句 )" \
+  'R848 fn の本体の中の、値を省ける位置(return・break・..)の直後の外側の doc コメントに属性が続く並び(return<改行>/** d */<改行>#[allow(unused)]<改行>1;・loop { break<改行>/** d */<改行>#[allow(unused)]<改行>1; }・let _ = 0..<改行>/** d */<改行>#[allow(unused)]<改行>2;)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、並びの先頭の doc コメントに doc コメントだけの前の字句の一覧を当て、並びの最後の属性の行に 読めない形(項目でない字句 )を出す' \
   run_with_root "$tree"
 
 # 検査できない
@@ -9448,10 +9575,6 @@ place_case <<<'pub extern crate std as stdlib;' || exit 1
 run_case miss '' 'M3 pub extern crate std as stdlib; は見ない(folder-deps.sh が落とす)' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'fn f() {\nif true {\n#![allow(unused)]\n}\n}\n' | place_case || exit 1
-run_case miss '' 'M11 if の本体の先頭の内側の属性(fn f() {<改行>if true {<改行>#![allow(unused)]<改行>}<改行>})は見ない' run_with_root "$tree"
-
-place_tree || exit 1
 printf 'use std::{\n//! d\nfs};\n' | place_case || exit 1
 run_case miss '' 'M13 use の { の先頭の内側の doc コメント(use std::{<改行>//! d<改行>fs};)は見ない' run_with_root "$tree"
 
@@ -9509,10 +9632,6 @@ printf '%s\n' 'fn m4(y: (!, u8)) {}' | place_case || exit 1
 run_case miss '' 'M49 rustc 1.97.0 が feature gate(E0658)で拒む、括弧の中の never 型(fn m4(y: (!, u8)) {})は、型の ! を戻り値の位置(-> !)と分けずに読むので見ない' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'fn f() {\nlet _w: Vec<u8,\n/// g\n> = Vec::new();\n}\n' | place_case || exit 1
-run_case miss '' 'M51 fn の本体の中の、let の型の <…> の閉じの直前の外側の doc コメント(fn f() {<改行>let _w: Vec<u8,<改行>/// g<改行>> = Vec::new();<改行>})(rustc 1.97.0 は拒む)は、文の中の型の <…> を入れ物と読まないので見ない' run_with_root "$tree"
-
-place_tree || exit 1
 printf 'fn f() {\nmod m {\nconst n! {}\n}\n}\n' | place_case || exit 1
 run_case miss '' 'M52 fn の本体の中の inline の mod の本体の、const の後ろのマクロの呼び出し(fn f() {<改行>mod m {<改行>const n! {}<改行>}<改行>})(rustc 1.97.0 は拒む)は、名前の付いた const の項目と読み、ブロックの中の項目の見出しを照らさないので見ない' run_with_root "$tree"
 
@@ -9535,6 +9654,18 @@ run_case miss '' 'M57 fn の本体の中の、属性の = の後ろの値の途�
 place_tree || exit 1
 printf '#[a # b]\nfn g() {}\n#[a #]\nfn h() {}\n#[a = 1 # 2]\nfn i() {}\n' | place_case || exit 1
 run_case miss '' 'M58 属性の中の、属性を始めない #(#[a # b]・#[a #]・#[a = 1 # 2]。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、属性の中を字句ごとの決まりで読まないので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a:\n/// d\nu8 = 1;\n'\''l:\n#[allow(unused)]\nloop { break '\''l; }\nlet _b = Vec::<\n/// d\nu8>::new();\nlet (\n#[allow(unused)]\n_c, _d) = (1, 2);\nlet (_f,\n#[allow(unused)]\n_g) = (1, 2);\nlet _e = &\n/// d\nmut 1;\n}\n' | place_case || exit 1
+run_case miss '' 'M59 fn の本体の中の、型・パターン・ラベルの位置の外側の doc コメント・外側の属性(let _a:<改行>/// d<改行>u8 = 1;・'\''l:<改行>#[allow(unused)]<改行>loop {…}・Vec::<<改行>/// d<改行>u8>::new()・let (<改行>#[allow(unused)]<改行>_c, _d) = (1, 2);・let (_f,<改行>#[allow(unused)]<改行>_g) = (1, 2);・&<改行>/// d<改行>mut 1)(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、前後の字句(:・<・(・,・&)が式の始まりにも来るので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a =\n#[allow(unused)]\n..1;\nloop { break\n#[allow(unused)]\n; }\nlet _b = const\n/// d\n{ 1 };\nlet _c: *const\n#[allow(unused)]\nu8 = std::ptr::null();\nmatch 1 { 0..=\n#[allow(unused)]\n5 => {} _ => {} }\n}\n' | place_case || exit 1
+run_case miss '' 'M60 fn の本体の中の、範囲の式の前・break の後ろの ; の前・const の後ろ・パターンの範囲の ..= の後ろの外側の doc コメント・外側の属性(let _a =<改行>#[allow(unused)]<改行>..1;・loop { break<改行>#[allow(unused)]<改行>; }・let _b = const<改行>/// d<改行>{ 1 };・let _c: *const<改行>#[allow(unused)]<改行>u8 = …;・match 1 { 0..=<改行>#[allow(unused)]<改行>5 => {} _ => {} })(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、.. を match の腕のパターンの始まりと見分けず、パターンの ..= を式の ..= と見分けず、break の後ろの属性と const の後ろを照らさないので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f() {\nlet _a = S {\n#![allow(unused)]\na: 1 };\nif match 1 { _ => true } {\n//! d\n}\nif let S { a } = s {\n//! d\n}\nlet _s = match v { _ if c => s, _ => S {\n#![allow(unused)]\na: 1 } };\n}\n' | place_case || exit 1
+run_case miss '' 'M61 fn の本体の中の、構造体の式の波括弧と、条件に match を含む if・条件に構造体のパターンを含む if let の本体の先頭の内側の属性・内側の doc コメント(let _a = S {<改行>#![allow(unused)]<改行>a: 1 };・if match 1 { _ => true } {<改行>//! d<改行>}・if let S { a } = s {<改行>//! d<改行>}・match v { _ if c => s, _ => S {<改行>#![allow(unused)]<改行>a: 1 } })(rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、構造体の式を match・while の本体と見分けず、ガードの if から if の本体を探すのを => でやめて次の腕の構造体の式へ進まず、条件にブロックを取るキーワードがあれば if の本体を探さず、条件の中の最初の { を if の本体と読むので見ない' run_with_root "$tree"
 
 # 許可表の照合
 
