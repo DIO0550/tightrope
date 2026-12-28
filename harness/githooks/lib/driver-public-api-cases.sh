@@ -26,7 +26,7 @@
 # 使い(`driver/r1.rs` と同じ 2 行を置くものは `place_unclosed_pair`)、違反の行は `r1` と `r2` の行と名前で書く。
 # 1 ケースの判定の綴りと、それをどう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行は、このファイルに直に書く。
 # 走らせ方は、ケースの `run_case` / `run_unavailable_case` の後ろに渡すコマンド(多くは根を引数に渡す `run_with_root`)。
-# 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14・U21 は
+# 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20・D259)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14・U21 は
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`・
 # `root-directory.sh`・`listed-place.sh`)。
 # E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
@@ -47,6 +47,10 @@
 # D245〜D249 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
 # D233 は、検査と検査が起こすプロセスに仮想メモリの上限を掛けて呼ぶ(`run_with_root_within_virtual_memory_kib`)。`ulimit -v` で
 # 上限を掛けられなければ飛ばしたことを `skip` の行で出す。
+# D254 は、mawk を awk の名前で PATH の先頭に置き、検査と検査が起こすプロセスに CPU 時間の上限と仮想メモリの上限を掛けて呼ぶ
+# (`run_within_virtual_memory_kib` で `run_with_mawk_within_cpu_seconds` を呼ぶ)。PATH に mawk が無いときと、`ulimit -v` で上限を
+# 掛けられないときは、飛ばしたことを `skip` の行で出す。
+# D255 も D254 と同じに呼び、同じときに飛ばす。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`。見出し「許可表の照合」の下の
 # C1 は、`exposable_spellings` の行を 1 つずつ外した検査の写しを、このリポジトリの根で走らせて照らす。
@@ -54,7 +58,8 @@
 #
 # D135・D136・D224〜D227・D232 は inline の mod・trait・impl・extern のブロックを入れ子にした中身(`nested_blocks_of`)を、D235・D237 は fn の戻り値の型と use の木を
 # 続けた中身を、D239〜D241 は fn の本体の中でブロック・fn・クロージャの本体・inline の mod を入れ子にした中身(`nested_blocks_of`)を、
-# D245〜D249・R783〜R786 は型・式・パターンの括弧と型の引数の <…> と初期化式のブロックを 10 万段に入れ子にした中身(`repeated_lines_of`)を置き、
+# D245〜D249・R783〜R786 は型・式・パターンの括弧と型の引数の <…> と初期化式のブロックを 10 万段に入れ子にした中身(`repeated_lines_of`)を、
+# D254 は use の木の波括弧を深さ 5 万に入れ子にした中身を、D255 は use の接頭辞に段(`a::`)を 5 万個続けた中身(どちらも `repeated_lines_of`)を置き、
 # mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
@@ -296,12 +301,33 @@ run_with_mawk_within_cpu_seconds() (
 # $1 仮想メモリの上限(KiB)
 # $2 workspace の根
 run_with_root_within_virtual_memory_kib() (
+  run_within_virtual_memory_kib "$1" bash "$script" "$2"
+)
+
+# 仮想メモリの上限を掛けて、残りの引数のコマンドを走らせる。上限はそのコマンドと、それが起こすプロセスのそれぞれに掛かる。
+# 終了コードはそのコマンドのもの。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
+#
+# $1 仮想メモリの上限(KiB)
+# $2… 走らせるコマンドと引数
+run_within_virtual_memory_kib() (
   if ! ulimit -v "$1"; then
     printf '仮想メモリの上限(%s KiB)を掛けられない\n' "$1" >&2
     exit 3
   fi
-  bash "$script" "$2"
+  shift
+  "$@"
 )
+
+# `driver/r1.rs` の行 $1 から $2 までのそれぞれに出す「許可表と違うパスへ結んだ名前 Path」の行を、1 行 1 件で出す。
+#
+# $1 最初の行
+# $2 最後の行
+rebound_path_lines_of() {
+  local line
+  for ((line = $1; line <= $2; line++)); do
+    printf '%s\n' "$r1:$line: 許可表と違うパスへ結んだ名前 Path"
+  done
+}
 
 entries_script="$(script_copy_with_row_of "$work/entries-script" 'Entries driver')" || exit 1
 display_script="$(script_copy_with_row_of "$work/display-script" 'dyn fmt::Display std::fmt')" || exit 1
@@ -2139,7 +2165,10 @@ deep_nesting_labels=(
   'R784 const の初期化式のブロック({)を 10 万段に入れ子にした最も内側の、式の文の後ろに項目の続く形(1 pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と 2 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
   'R785 初期化式のブロックの中の let のパターンの括弧(()を 10 万段に入れ子にした最も内側の、パターンの後ろに項目の続く形(x pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
   'R786 初期化式のブロックの中の let の型の引数(Option<)を 10 万段に入れ子にした最も内側の、型の後ろに項目の続く形(u8 pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
+  'D254 use の木の波括弧(b::{)を深さ 5 万に入れ子にした use も、mawk で走らせて、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
+  'D255 段(a::)を 5 万個続けた接頭辞の後ろの波括弧に、許可表の名前の葉(Path,)を 200 個並べた use も、mawk で走らせて、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、葉の行それぞれに 許可表と違うパスへ結んだ名前 Path を出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
 )
+deep_use_virtual_memory_kib=524288
 mawk_path="$(command -v mawk)"
 if [ -z "$mawk_path" ]; then
   report_skipped_cases 'PATH に mawk が無い' "${deep_nesting_labels[@]}"
@@ -2254,6 +2283,20 @@ else
   { printf 'const C: () = { let _x:\n' && repeated_lines_of 100000 'Option<' && printf 'u8 pub fn h() -> std::fs::File {}\n' && repeated_lines_of 100000 '>' && printf '= v; };\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 :)"$'\n'"$r1:1: 読めない形(項目でない字句 =)"$'\n'"$r1:1: 読めない形(項目でない字句 C)"$'\n'"$r1:1: 読めない形(項目でない字句 const)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:200003: 読めない形(項目でない字句 ;)"$'\n'"$r1:200004: std::fs::File" "${deep_nesting_labels[20]}" \
     env PATH="$work/mawk-as-awk-bin:$PATH" bash "$script" "$tree"
+
+  if (ulimit -v "$deep_use_virtual_memory_kib") 2>/dev/null; then
+    place_tree || exit 1
+    { printf 'use a::{\n' && repeated_lines_of 49999 'b::{' && printf 'c\n' && repeated_lines_of 50000 '}' && printf ';\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+    run_case deny "$r1:100003: std::fs::File" "${deep_nesting_labels[21]}" \
+      run_within_virtual_memory_kib "$deep_use_virtual_memory_kib" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+    place_tree || exit 1
+    { printf 'use\n' && repeated_lines_of 50000 'a::' && printf '{\n' && repeated_lines_of 200 'Path,' && printf '};\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+    run_case deny "$r1:50204: std::fs::File"$'\n'"$(rebound_path_lines_of 50003 50202)" "${deep_nesting_labels[22]}" \
+      run_within_virtual_memory_kib "$deep_use_virtual_memory_kib" run_with_mawk_within_cpu_seconds 5 "$tree"
+  else
+    report_skipped_cases "ulimit -v で仮想メモリの上限($deep_use_virtual_memory_kib KiB)を掛けられない" "${deep_nesting_labels[@]:21}"
+  fi
 fi
 
 place_tree || exit 1
@@ -3740,6 +3783,31 @@ place_case <<<'pub use std::path::Path::{self as' || exit 1
 run_case deny "$r1:1: self"$'\n'"$r1:1: 読めない形(閉じない括弧)" \
   'D216 as の後ろで項目の並びが終わる self(pub use std::path::Path::{self as)で終わるファイルは、self を前の段の名前 Path に結んだ名前で照らさず、葉の self と 読めない形(閉じない括弧)を出す' \
   run_with_root "$tree"
+
+place_tree || exit 1
+printf 'use a } std::{ path::c } Path;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:2: std::fs::File" \
+  'D256 余分な閉じ括弧の後ろの use の木で、波括弧を閉じた後ろに続く名前(use a } std::{ path::c } Path;)は、接頭辞を波括弧の前の段(std)へ戻して std::Path と読み、1 行目に 許可表と違うパスへ結んだ名前 Path と 読めない形(余分な閉じ括弧)を、2 行目の pub な fn の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'use a } std::path::{ c, x::g } Path;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:2: std::fs::File" \
+  'D257 余分な閉じ括弧の後ろの use の木で、, の後ろに段を足してから波括弧を閉じた後ろに続く名前(use a } std::path::{ c, x::g } Path;)は、接頭辞を , の後ろで足した段(x)ではなく波括弧の前の段(std::path)へ戻して std::path::Path と読み、許可表と違うパスへ結んだ名前 Path を出さず、1 行目の 読めない形(余分な閉じ括弧)と 2 行目の pub な fn の std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'use a } std::path::{ x::{ c }, Path };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 許可表と違うパスへ結んだ名前 Path"$'\n'"$r1:1: 読めない形(余分な閉じ括弧)"$'\n'"$r1:2: std::fs::File" \
+  'D258 余分な閉じ括弧で深さが 0 を下回った後ろの use の木で、波括弧を開いて閉じて深さ 0 へ戻った後ろの , に続く名前(use a } std::path::{ x::{ c }, Path };)は、, で接頭辞を退避の無い深さ 0 の空へ戻して Path と読み、1 行目に 許可表と違うパスへ結んだ名前 Path と 読めない形(余分な閉じ括弧)を、2 行目の pub な fn の std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+copied_script="$(script_copy_with_row_of "$work/long-binder-script" 'hash_map::Entry std::collections::hash_map')" || exit 1
+printf 'use std::collections::hash_map;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:2: std::fs::File" \
+  'D259 exposable_spellings に、ほかのどの結ぶものより長い結ぶもの(std::collections::hash_map)の行(hash_map::Entry std::collections::hash_map)を足した写しでは、その結ぶものへ結ぶ use(use std::collections::hash_map;)を許可表どおりと読んで 許可表と違うパスへ結んだ名前 を出さず、2 行目の pub な fn の std::fs::File だけを出す' \
+  bash "$copied_script" "$tree"
 
 place_tree || exit 1
 place_case <<'RS' || exit 1
