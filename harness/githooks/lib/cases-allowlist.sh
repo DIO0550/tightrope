@@ -10,7 +10,7 @@
 # 使い方: 判定表が `cases-report.sh` を source した後に source する。`script_copy_of`・`run_without_neighbor_case`・
 # `run_past_capacity_rows_case`・`run_past_capacity_table_case`・`script_copy_with_neighbor_table_past_capacity_of` は、
 # `cases-fixtures.sh` を source した後に呼ぶ。次の大域変数を前提にする。
-#   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_in_root`・`run_with_case_root`・`script_copy_of`・
+#   script   検査のスクリプトのパス。それを読む `run_with_root`・`run_with_relative_root`・`run_with_root_within_cpu_seconds`・`run_in_root`・`run_with_case_root`・`script_copy_of`・
 #            `run_without_neighbor_case`・`run_past_capacity_rows_case`・`run_past_capacity_table_case`・
 #            `script_copy_with_neighbor_table_past_capacity_of` を使う表だけが要る
 #   work     標準出力・標準エラーを書き、ケースごとの workspace を置くディレクトリ
@@ -171,6 +171,33 @@ run_with_root() {
 run_with_relative_root() {
   (cd "$1" && bash "$script" "$2" </dev/null)
 }
+
+# 根を渡し、検査と検査が起こすプロセスのそれぞれに CPU 時間の上限を掛けて走らせる。上限を超えたプロセスは止まり、検査は
+# unavailable(exit 2)になる。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
+#
+# $1 CPU 時間の上限(秒)
+# $2 workspace の根
+run_with_root_within_cpu_seconds() (
+  if ! ulimit -t "$1"; then
+    printf 'CPU 時間の上限(%s 秒)を掛けられない\n' "$1" >&2
+    exit 3
+  fi
+  bash "$script" "$2"
+)
+
+# 仮想メモリの上限を掛けて、残りの引数のコマンドを走らせる。上限はそのコマンドと、それが起こすプロセスのそれぞれに掛かる。
+# 終了コードはそのコマンドのもの。上限を掛けられなければ exit 3(判定表には終了コードだけが出る)。
+#
+# $1 仮想メモリの上限(KiB)
+# $2… 走らせるコマンドと引数
+run_within_virtual_memory_kib() (
+  if ! ulimit -v "$1"; then
+    printf '仮想メモリの上限(%s KiB)を掛けられない\n' "$1" >&2
+    exit 3
+  fi
+  shift
+  "$@"
+)
 
 # 根をカレントにして、引数なしで検査を走らせる。
 #

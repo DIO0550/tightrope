@@ -23,6 +23,9 @@
 # E73 は、基準の木のメンバーの行をパイプの容量を超えるまで繰り返して出す偽の jq を PATH の先頭に置き、検査を一時ファイルを書けなくして
 # 呼ぶ。E73 は、一時ファイルを書けなくした bash で、その木の cargo metadata の出力の here-string が通り、偽の jq の出力の here-string が
 # 落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
+# F55・F56 は、use の木の波括弧を深さ 5 万に入れ子にした中身(`repeated_lines_of`)を置き、検査と検査が起こすプロセスに CPU 時間の
+# 上限と仮想メモリの上限を掛けて呼ぶ(`run_within_virtual_memory_kib` で `run_with_root_within_cpu_seconds` を呼ぶ)。`ulimit -v` で
+# 上限を掛けられないときは、飛ばしたことを `skip` の行で出す。
 # 見出し「検査できない」の下のケースは、検査できなかった理由が標準エラーに出るかまで照らす(`cases-allowlist.sh` の
 # `run_unavailable_case`)。見出し「見ない形」の下のケースは検査が見ない形で、期待は `miss`
 # (M12 は、対照の 1 行だけが出る `deny`)。見出し「一覧の照合」の下のケースは検査を走らせず、`folder-deps.sh` の
@@ -476,6 +479,18 @@ RS
 run_case deny 'crates/domain/src/entity/r1.rs:3: domain::policy(許可表の行 domain/src/entity|domain::value_object)
 crates/domain/src/entity/r1.rs:4: domain::aggregate(許可表の行 domain/src/entity|domain::value_object)' \
   'F2 複数行の use crate::{…} は要素の行で出す' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'use std::\nfs::File;\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:1: std::fs(許可表の行 domain/src/entity|domain::value_object)' \
+  'F58 use の葉の段が行をまたいでも(use std::<改行>fs::File;)、葉の最初の段の行で出す' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'use std::io::{\n*};\nuse std::io::{Read,\n*};\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+run_case deny 'crates/domain/src/entity/r1.rs:2: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:3: std::io(許可表の行 domain/src/entity|domain::value_object)
+crates/domain/src/entity/r1.rs:4: std::io(許可表の行 domain/src/entity|domain::value_object)' \
+  'F59 use のグループの中で次の行に置いた *(use std::io::{<改行>*}; と use std::io::{Read,<改行>*};)は * の行で出す' run_with_root "$tree"
 
 place_tree_b || exit 1
 place_file_under "$tree" crates/domain/src/entity/r1.rs <<<'use std::{fs::{self, File}, io};' || exit 1
@@ -982,6 +997,48 @@ place_tree_b || exit 1
 printf 'mod m {\n\t// use std::fs::File;\n\tuse std::env::Args;\n}\n' | place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
 run_case deny 'crates/domain/src/entity/r1.rs:3: std::env(許可表の行 domain/src/entity|domain::value_object)' \
   'F52 タブで字下げした // の行の中身は、参照に数えない' run_with_root "$tree"
+
+place_tree_b || exit 1
+printf 'pub use a::b::c::d::e::f::g::serde::X;\npub use a::{b::{c::{d::{e::{f::{g::{serde::X}}}}}}};\npub use a::b::c::d::e::f::serde::{self};\npub use x::{\nserde::A,\nB,\n};\npub use serde::{\na::serde::X,\nB,\n};\n' |
+  place_file_under "$tree" crates/application/src/dto/r1.rs || exit 1
+run_case deny 'crates/application/src/dto/r1.rs:1: 読めない参照の形(I/O か serde の再エクスポート)
+crates/application/src/dto/r1.rs:2: 読めない参照の形(I/O か serde の再エクスポート)
+crates/application/src/dto/r1.rs:3: 読めない参照の形(I/O か serde の再エクスポート)
+crates/application/src/dto/r1.rs:5: 読めない参照の形(I/O か serde の再エクスポート)
+crates/application/src/dto/r1.rs:9: 読めない参照の形(I/O か serde の再エクスポート)
+crates/application/src/dto/r1.rs:10: 読めない参照の形(I/O か serde の再エクスポート)' \
+  'F53 pub の付いた use の serde は、照らすのに要る段数より後ろの段(a::b::c::d::e::f::g::serde::X の葉・入れ子のグループの中の葉・グループの中の self で閉じた接頭辞)でも I/O か serde の再エクスポートとして出し、グループの中では葉ごとに数える(pub use x::{<改行>serde::A,<改行>B,<改行>}; は serde::A の行だけ、pub use serde::{<改行>a::serde::X,<改行>B,<改行>}; は 2 つの葉の行の両方)' run_with_root "$tree"
+
+place_tree_b || exit 1
+prepend_to_file crates/domain/src/lib.rs $'use std::{fs, env::consts};\nconst OS: &str = std::env::consts::OS;' || exit 1
+run_case deny 'crates/domain/src/lib.rs:1: std::fs(許可表の行 domain/src/lib.rs|)' \
+  'F54 src からの深さが 0 の場所(domain/src/lib.rs)でも、std の I/O のモジュールの下の I/O と数えない項目(std::env::consts)は use のグループの中の葉でも式の中のパスでも照らさず、同じグループの std::fs だけを出す' run_with_root "$tree"
+
+nested_use_tree_labels=(
+  'F55 use の木の波括弧(b::{)を深さ 5 万に入れ子にした use も、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、後ろに置いた use の std::fs を出す'
+  'F56 use の木の波括弧を、段ごとに葉を 1 つ置いて(x, b::{)深さ 5 万に入れ子にした use も、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、後ろに置いた use の std::fs を出す'
+)
+nested_use_tree_virtual_memory_kib=524288
+if (ulimit -v "$nested_use_tree_virtual_memory_kib") 2>/dev/null; then
+  place_tree_b || exit 1
+  { printf 'use a::{\n' && repeated_lines_of 49999 'b::{' && printf 'c\n' && repeated_lines_of 50000 '}' && printf ';\nuse std::fs;\n'; } |
+    place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+  run_case deny 'crates/domain/src/entity/r1.rs:100003: std::fs(許可表の行 domain/src/entity|domain::value_object)' "${nested_use_tree_labels[0]}" \
+    run_within_virtual_memory_kib "$nested_use_tree_virtual_memory_kib" run_with_root_within_cpu_seconds 5 "$tree"
+
+  place_tree_b || exit 1
+  { printf 'use a::{\n' && repeated_lines_of 49999 'x, b::{' && printf 'c\n' && repeated_lines_of 50000 '}' && printf ';\nuse std::fs;\n'; } |
+    place_file_under "$tree" crates/domain/src/entity/r1.rs || exit 1
+  run_case deny 'crates/domain/src/entity/r1.rs:100003: std::fs(許可表の行 domain/src/entity|domain::value_object)' "${nested_use_tree_labels[1]}" \
+    run_within_virtual_memory_kib "$nested_use_tree_virtual_memory_kib" run_with_root_within_cpu_seconds 5 "$tree"
+else
+  report_skipped_cases "ulimit -v で仮想メモリの上限($nested_use_tree_virtual_memory_kib KiB)を掛けられない" "${nested_use_tree_labels[@]}"
+fi
+
+place_tree_b || exit 1
+printf 'use self::super::super::y;\nuse self::super::super::super::y;\n' | place_file_under "$tree" crates/domain/src/entity/p/r.rs || exit 1
+run_case deny 'crates/domain/src/entity/p/r.rs:2: domain::y(許可表の行 domain/src/entity|domain::value_object)' \
+  'F57 src からの深さが 3 の場所(domain/src/entity/p/r.rs)でも、use の self と super が根まで届けば 5 段目を根の次の段として照らし(self::super::super::super::y は domain::y)、根まで届かない self::super::super::y は出さない' run_with_root "$tree"
 
 # 場所
 
