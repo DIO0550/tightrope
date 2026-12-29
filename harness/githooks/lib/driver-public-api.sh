@@ -436,7 +436,8 @@
 # 「綴りで照らす」と冒頭の違反の行の綴りのとおりに出し、ほかは下の「名前として照らさない字句」)が、その後ろの `::` はパスの
 # 先頭の `::` として綴りに残す(`-> let::X` は `::X`、`-> let::crate::X` は `::crate::X` で照らす。`-> Self::X` の `X` は
 # 下の「名前として照らさない字句」)。パスを読む関数は字句のあいだの空白(`rust-tokens.sh` の `tadjoins`)を見ず、`&mut ::m::T`・
-# `where ::m::T` を `mut::m::T`・`where::m::T` と見分けないため。
+# `where ::m::T` を `mut::m::T`・`where::m::T` と見分けないため。照らす範囲のパスは、範囲の終わりの字句を段に数えない
+# (`pub struct S<T: X::where T: Y {}` は、見出しの終わりの `where` の前の `X::` を `X`、`dyn::where` を `dyn ::` で照らす)。
 #
 # 修飾子: 項目の先頭の外側の属性(`#[…]`。いくつ並んでもよい。内側の属性 `#![…]` は上の「読めない形」の、項目の並びの先頭の
 # 区間の項)と可視性(`pub` 1 つと、その直後の `(crate)`・`(self)`・`(super)`・`(in …)`)の後ろに、どの順にいくつ並んでもよい
@@ -516,7 +517,8 @@
 #
 # 名前として照らさない字句: キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの。`crate` / `self` / `super` は
 # 後ろに `::` が続けば綴りの最初の段)・ライフタイム・数のリテラル・前が `::` でない 1 段の名前(`:` が続くもの(引数・
-# フィールドの名前)と、`<>` の中(あいだに `(`・`[`・`{` を挟まない)で `=` が続くもの(関連型の束縛)と、宣言した型引数)・
+# フィールドの名前)と、`<>` の中(あいだに `(`・`[`・`{` を挟まない)で `=` が続くもの(関連型の束縛)と、宣言した型引数。
+# 続く `:`・`=` は照らす範囲の中のものだけを読み、`pub const C: Foo<File = 1;` の `File` は範囲の終わりの `=` を束縛と読まずに照らす)・
 # `Self::` の次の名前(前が `::` でも照らさない。`impl` / `dyn` の直後のパス(`impl Self::X`)を除く)・項目名とバリアント名・
 # マクロの呼び出しのパスと括弧の中(上の「型の位置のマクロ」)。前が `::` の名前(先頭の `::`・上の「パス」で段に数えない
 # キーワードの後ろの `::`・`<u8 as Tr>::` の後ろ)は(`Self::` の次の名前と、`impl` / `dyn` の直後のパスを除く)、1 段でも
@@ -802,10 +804,14 @@ done <<<"$exposable_spellings"
 # 最初の段は、結ぶものが `::` を含まなければ空)、照らす場所は `LISTED_PLACES` で受け取る(`-v` で渡すと awk がエスケープを
 # 読み替える)。空白とみなす字の式は `rust_tokens_awk` が `RUST_TOKENS_WHITESPACE` で受け取る。
 #
-# パスを読む関数(項目の位置のマクロと、impl の trait のパスと、`impl` / `dyn` の後ろのパスに使う)
-# - `path_first_at(k)`: 字句の列の k から始まる冒頭の「パス」の、最初の段の位置。先頭の `::` を飛ばした字句が識別子か
-#   キーワード(`tkind` が I)でなければ 0
-# - `path_last_at(k)`: 同じパスの最後の段の位置。`path_first_at(k)` が 0 なら 0
+# パスを読む関数(照らす範囲の名前と `impl` / `dyn` の後ろのパスと、項目の位置のマクロと、impl の trait のパスと、文の始まりの
+# パスと `!` と `{` が続くマクロの呼び出し(`starts_block_like_at`)に使う)。b は読む
+# 字句の終わりで、b の位置とその後ろの字句はパスの段に数えない。照らす範囲では範囲の終わり(`check_region` の b)、ほかは字句の
+# 列の終わりの次(`ntok + 1`)
+# - `path_first_at(k, b)`: 字句の列の k から始まる冒頭の「パス」の、最初の段の位置。先頭の `::` を飛ばした字句が b より前の
+#   識別子かキーワード(`tkind` が I)でなければ 0
+# - `path_last(j, b)`: j の段から始まる同じパスの最後の段の位置
+# - `path_last_at(k, b)`: 同じパスの最後の段の位置。`path_first_at(k, b)` が 0 なら 0
 # - `bangless_path_first` / `bangless_path_last`: 最後に `starts_item_macro`(項目を読む関数と、冒頭の違反の行のブロックの中の文の
 #   始まりの決まりが呼ぶ)が読んだ、`!` の続かなかったパスの始まりと最後の
 #   段の位置(`is_inside_bangless_path(k)` で k がその中かを見る)。その中の k から始まるパスは最後の段が同じなので、読み直さずに
@@ -1449,20 +1455,24 @@ function stop_outside_angles(k, stops) {
     k = stop_at(group_end(k) + 1, stops)
   }
 }
-function continues_path(j) { return tok[j + 1] == "::" && tkind[j + 2] == "I" }
-function path_last(j) {
-  while (continues_path(j)) j += 2
+function continues_path(j, b) {
+  if (j + 2 >= b) return 0
+  return tok[j + 1] == "::" && tkind[j + 2] == "I"
+}
+function path_last(j, b) {
+  while (continues_path(j, b)) j += 2
   return j
 }
-function path_first_at(k) {
+function path_first_at(k, b) {
   if (tok[k] == "::") k++
+  if (k >= b) return 0
   if (tkind[k] != "I") return 0
   return k
 }
-function path_last_at(k,   first) {
-  first = path_first_at(k)
+function path_last_at(k, b,   first) {
+  first = path_first_at(k, b)
   if (!first) return 0
-  return path_last(first)
+  return path_last(first, b)
 }
 function spelling_of(j, last,   spelling, m) {
   spelling = ""
@@ -1470,24 +1480,26 @@ function spelling_of(j, last,   spelling, m) {
   for (m = j; m <= last; m++) spelling = spelling tok[m]
   return spelling
 }
-function is_unchecked_single_name(j, angle_depth,   binds_associated_type) {
+function is_unchecked_single_name(j, b, angle_depth,   follower, binds_associated_type) {
   if (tok[j - 1] == "::") return 0
-  if (tok[j + 1] == ":") return 1
-  binds_associated_type = angle_depth > 0 && tok[j + 1] == "="
+  follower = ""
+  if (j + 1 < b) follower = tok[j + 1]
+  if (follower == ":") return 1
+  binds_associated_type = angle_depth > 0 && follower == "="
   if (binds_associated_type) return 1
   return tok[j] in generic
 }
-function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
+function check_path(j, b, angle_depth,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
   if (tkind[j] != "I") return j
   t = tok[j]
   starts_relative_path = is_relative_path_root(t) && tok[j + 1] == "::"
   skipped_keyword = is_keyword(t) && !starts_relative_path
   if (skipped_keyword) return j
-  last = path_last(j)
+  last = path_last(j, b)
   if (is_opener_after_bang(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return group_end(last + 2) }
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
   if (follows_self) return last
-  unchecked_name = last == j && is_unchecked_single_name(j, angle_depth)
+  unchecked_name = last == j && is_unchecked_single_name(j, b, angle_depth)
   if (unchecked_name) return j
   spelling = spelling_of(j, last)
   if (!(spelling in exposable)) report(tline[j], spelling)
@@ -1496,11 +1508,11 @@ function check_path(j, angle_depth,   t, last, spelling, starts_relative_path, s
 function check_opaque(j, b,   ends_after_opaque, first, last, spelling, names_keyword_last, names_macro) {
   ends_after_opaque = j + 1 >= b
   first = 0
-  if (!ends_after_opaque) first = path_first_at(j + 1)
+  if (!ends_after_opaque) first = path_first_at(j + 1, b)
   last = j
   spelling = tok[j] " "
   if (!ends_after_opaque) spelling = spelling tok[j + 1]
-  if (first) { last = path_last(first); spelling = tok[j] " " spelling_of(first, last) }
+  if (first) { last = path_last(first, b); spelling = tok[j] " " spelling_of(first, last) }
   names_keyword_last = first && is_keyword(tok[last])
   names_macro = first && !names_keyword_last && opens_macro_call(last + 2)
   if (names_macro) return j
@@ -1520,7 +1532,7 @@ function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth,
     opens_opaque = is_word_at(j, "impl") || is_word_at(j, "dyn")
     if (opens_opaque) { j = check_opaque(j, b); continue }
     if (is_word_at(j, "fn")) { report(tline[j], "fn"); continue }
-    j = check_path(j, angle_depth)
+    j = check_path(j, b, angle_depth)
   }
 }
 function declare_generic(k, checked) {
@@ -1736,7 +1748,7 @@ function parse_impl(k,   g, e, path_start, path_end, trait_path_end, is_trait_im
   check_region(k + 1, g + 1)
   path_start = g + 1
   if (tok[path_start] == "!") path_start++
-  path_end = path_last_at(path_start)
+  path_end = path_last_at(path_start, ntok + 1)
   if (path_end) path_end++
   trait_path_end = path_end
   if (tok[trait_path_end] == "<") trait_path_end = angle_resume_at(trait_path_end) + 1
@@ -1845,7 +1857,7 @@ function is_inside_bangless_path(k) {
 }
 function starts_item_macro(k,   last) {
   if (is_inside_bangless_path(k)) return 0
-  last = path_last_at(k)
+  last = path_last_at(k, ntok + 1)
   if (!last) return 0
   if (tok[last + 1] == "!") return 1
   bangless_path_first = k
@@ -1853,7 +1865,7 @@ function starts_item_macro(k,   last) {
   return 0
 }
 function item_macro_end(k,   first, e) {
-  first = path_first_at(k)
+  first = path_first_at(k, ntok + 1)
   report_unreadable(tline[first], "項目の位置のマクロ")
   e = stop_at(k, " ; { ")
   if (tok[e] == "{") return group_end(e)
@@ -2416,7 +2428,7 @@ function starts_block_like_at(n, context,   m) {
   if (is_listed_token_at(n, " if match while ")) return 1
   if (is_word_at(n, "for")) return !opens_closure_binder_at(n + 1)
   if (context != "statement") return 0
-  m = path_last_at(n)
+  m = path_last_at(n, ntok + 1)
   if (!m) return 0
   return tok[m + 1] == "!" && tok[m + 2] == "{"
 }

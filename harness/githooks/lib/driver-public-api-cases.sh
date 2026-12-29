@@ -4742,8 +4742,8 @@ run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(余分な閉じ括弧)"$'\
 
 place_tree || exit 1
 printf 'pub const A: Option<u8 = None;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
-  'R66 const の型の対の > が無い <(Option<u8 = None;)は、< の行に 読めない形(閉じない <)を出し、次の行の pub fn には -> std::fs::File だけを出す' \
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R66 const の型の対の > が無い <(Option<u8 = None;)は、< の行に 読めない形(閉じない <)と、照らす範囲の終わりの = を関連型の束縛と読まずに u8 を出し、次の行の pub fn には -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -4786,8 +4786,8 @@ place_tree || exit 1
 place_case <<<'pub const A: Option<u8 = None;' || exit 1
 place_file_under "$infrastructure/src/driver" r2.rs <<<'pub const A: Option<u8 = None;' || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
-run_case deny "$r1:1: 読めない形(閉じない <)"$'\n'"$r2:1: 読めない形(閉じない <)" \
-  'R73 前のファイルで 読めない形(閉じない <)を出したことを次のファイルへ持ち越さず、どちらのファイルの対の > が無い <(Option<u8 = None;)にも 読めない形(閉じない <)を出す' \
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r2:1: u8"$'\n'"$r2:1: 読めない形(閉じない <)" \
+  'R73 前のファイルで 読めない形(閉じない <)を出したことを次のファイルへ持ち越さず、どちらのファイルの対の > が無い <(Option<u8 = None;)にも 読めない形(閉じない <)を出す(< の後ろの u8 もどちらのファイルでも出す)' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -4795,8 +4795,8 @@ printf 'pub const A: Option<u8> = None;\npub const B: Option<u8 = -1;\n' | place
 printf 'pub const A: Option<u8 = -1;\npub const B: Option<u8> = None;\n' |
   place_file_under "$infrastructure/src/driver" r2.rs || exit 1
 printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
-run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(閉じない <)"$'\n'"$r2:1: 読めない形(閉じない <)"$'\n'"$r2:2: u8" \
-  'R415 前のファイルの < の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の対の > が無い <(Option<u8 = -1;。相手のファイルの同じ字句の位置には対のある < が来る)にそれぞれ 読めない形(閉じない <)を出し、対のある <(Option<u8> = None;)の u8 はどちらのファイルでも出す' \
+run_case deny "$r1:1: u8"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(閉じない <)"$'\n'"$r2:1: u8"$'\n'"$r2:1: 読めない形(閉じない <)"$'\n'"$r2:2: u8" \
+  'R415 前のファイルの < の対を、どちらの順に読んでも次のファイルへ持ち越さず、r1 の 2 行目と r2 の 1 行目の対の > が無い <(Option<u8 = -1;。相手のファイルの同じ字句の位置には対のある < が来る)にそれぞれ 読めない形(閉じない <)を出し、対のある <(Option<u8> = None;)の u8 も、対の無い < の後ろの u8 も、どちらのファイルでも出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -4813,8 +4813,8 @@ run_case deny "$r1:2: 読めない形(項目でない字句 #)"$'\n'"$r1:2: 読�
 
 place_tree || exit 1
 printf 'pub fn f(a: Vec<u8) {}\npub const A: Option<u8 = None;\n' | place_case || exit 1
-run_case deny "$r1:1: u8"$'\n'"$r1:2: 読めない形(閉じない <)" \
-  'R76 括弧の中の対の無い <(f(a: Vec<u8))は数えず、見出しの走査で括弧の外に出会った <(Option<u8 = None;)の行に 読めない形(閉じない <)を出す' \
+run_case deny "$r1:1: u8"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(閉じない <)" \
+  'R76 括弧の中の対の無い <(f(a: Vec<u8))は数えず、見出しの走査で括弧の外に出会った <(Option<u8 = None;)の行に 読めない形(閉じない <)を出す(どちらの < の後ろの u8 も出す)' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -9657,6 +9657,36 @@ place_tree || exit 1
 printf '#[cfg(any())]\nmod m {\nfn f() {\nlet _a = match x { A => #[allow(unused)] S {}\n#[allow(unused)]\nB => {} };\n}\nconst X: () = match x { A => #[allow(unused)] S {}\nB => {} };\n}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:8: 読めない形(項目でない字句 ()"$'\n'"$r1:8: 読めない形(項目でない字句 :)"$'\n'"$r1:8: 読めない形(項目でない字句 =)"$'\n'"$r1:8: 読めない形(項目でない字句 X)"$'\n'"$r1:8: 読めない形(項目でない字句 const)"$'\n'"$r1:8: 読めない形(項目でない字句 match)"$'\n'"$r1:8: 読めない形(項目でない字句 x)"$'\n'"$r1:8: 読めない形(項目でない字句 {)"$'\n'"$r1:9: 読めない形(項目でない字句 ;)"$'\n'"$r1:11: std::fs::File" \
   'R867 #[cfg(any())] で外した mod の中の fn の本体と const の初期化式の match の、頭に外側の属性を付けた腕の体がブロックの形で始まらない(構造体の式の)ときの、, を省いた次の腕(let _a = match x { A => #[allow(unused)] S {}<改行>#[allow(unused)]<改行>B => {} };・const X: () = match x { A => #[allow(unused)] S {}<改行>B => {} };。rustc 1.97.0 は外した中でも拒み、腕の後ろに , を足すと受ける)は、属性を飛ばした後ろでブロックの形かを決めるので , を省けない腕と読み、次の腕の頭の属性の行に 読めない形(項目でない字句 )を出し、const の見出しの字句と ; を項目でない字句として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S<T: X::where T: Y {}\npub struct S #[a] X::where T: Y {}\npub struct S<T: self::where T: Y {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X"$'\n'"$r1:1: Y"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: X"$'\n'"$r1:2: Y"$'\n'"$r1:2: a"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: Y"$'\n'"$r1:3: self"$'\n'"$r1:4: std::fs::File" \
+  'R868 名前の後ろの字句の一覧で照らさずに見出しを照らす struct(名前の後ろの対の > が無い < と、名前の後ろの属性)の、見出しの終わりの where の直前の :: で終わるパス(pub struct S<T: X::where T: Y {}・pub struct S #[a] X::where T: Y {}・pub struct S<T: self::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where をパスの段に数えず、X と self と、where の後ろの Y と、1 行目の 読めない形(閉じない <) と、2 行目の属性の 読めない形(項目でない字句 ) と属性の中の a と、最後の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S<T: dyn X::where T: Y {}\npub struct S<T: dyn::where T: Y {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: Y"$'\n'"$r1:1: dyn X"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: Y"$'\n'"$r1:2: dyn ::"$'\n'"$r1:3: std::fs::File" \
+  'R869 名前の後ろの対の > が無い < の後ろの dyn の後ろが、見出しの終わりの where の直前の :: で終わるパスか、where の直前の :: だけ(pub struct S<T: dyn X::where T: Y {}・pub struct S<T: dyn::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where を dyn の後ろのパスの段に数えず、dyn X と dyn :: と、where の後ろの Y と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const C: Foo<File = 1;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: File"$'\n'"$r1:1: Foo"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: std::fs::File" \
+  'R870 const の型の対の > が無い < の後ろの、照らす範囲の終わりの = の直前の名前(pub const C: Foo<File = 1;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、範囲の外の = を関連型の束縛と読まずに File を出し、Foo と 読めない形(閉じない <) と、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct S<T: X::Y where T: Z {}\npub struct S<T: dyn ::X where T: Z {}\npub type A = Foo<File =;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: X::Y"$'\n'"$r1:1: Z"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: Z"$'\n'"$r1:2: dyn ::X"$'\n'"$r1:3: Foo"$'\n'"$r1:4: std::fs::File" \
+  'R871 照らす範囲の終わりの直前の字句で終わるパスと、範囲の終わりの直前の = が続く関連型の束縛(pub struct S<T: X::Y where T: Z {}・pub struct S<T: dyn ::X where T: Z {}・pub type A = Foo<File =;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、範囲の終わりの直前の段までをパスに数えて X::Y と dyn ::X を出し、範囲の中の = を関連型の束縛と読んで File を出さずに Foo を出し、where の後ろの Z と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f() { a::b! {} #[allow(unused)] let x = 1; }\npub fn h() { ::a::b! {} #[allow(unused)] let x = 1; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:3: std::fs::File" \
+  'R872 fn の本体の文の始まりの、2 段のパスと ! と { が続くマクロの呼び出し(pub fn f() { a::b! {} #[allow(unused)] let x = 1; }・pub fn h() { ::a::b! {} #[allow(unused)] let x = 1; }。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)は、パスの最後の段までを読んでブロックの形で始まる文と読み、続く文の頭の外側の属性を出さずに、最後の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 検査できない
