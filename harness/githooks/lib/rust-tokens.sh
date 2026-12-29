@@ -166,7 +166,8 @@
 #   `{` でも見出しの終わりと読まずに飛ばす)でだけ使う。照らす範囲で、後ろに `!` を挟んで `is_opener_after_bang` に
 #   当たる括弧が続くパスは、名前として照らさず型の位置のマクロと出す。型・式・パターンを読む関数は、`group_end`・`angle_end` で
 #   括弧・型引数・限定パス・`for<…>` を、読んでいる場では対の閉じまで飛ばして待ち行列に積み、見出しを読み終えた後で種類ごとに
-#   中を読む(driver-public-api.sh の `defer_group`・`deferred_groups_have_extra`)。`is_opener_after_bang` で型・式・パターンの位置の
+#   中を読む(driver-public-api.sh の `defer_group`・`deferred_groups_have_extra`。fn の本体は、doc コメント・属性を探す走査が
+#   その `{` に来たところで同じ待ち行列に積んで読み(`read_fn_body`)、const・static の初期化式は `=` に来たところで式として読む(`read_initializer`))。`is_opener_after_bang` で型・式・パターンの位置の
 #   マクロを見分け、`tadjoins` で `..` の後ろの `=` が `..=` の綴りか(`.. =` と離れていないか)と、`=` の後ろの `>` が `=>` の
 #   綴りか(`opens_fat_arrow_at`)と、const 引数の数の後ろの `.` が数にじかに続く小数点か(`continues_number_at`)を見分ける。
 #   冒頭の違反の行の前後の字句の決まりでも、`tadjoins` で `..`・`..=` の綴り(`ends_range_operator_at`。`.` の後ろの `.` も)を見分け、
