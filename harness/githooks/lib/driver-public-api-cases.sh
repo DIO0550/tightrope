@@ -15,7 +15,7 @@
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
-# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P182・P184〜P190・P192・P193・P196〜P200 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P182・P184〜P190・P192・P193・P196〜P202 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P172 は対照と最後の行に加えて、`driver/r1.rs` の impl の行の 読めない形(項目の並びの外の impl) も、P174 は対照と最後の行に加えて、
@@ -36,7 +36,7 @@
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # R376・R418〜R421・R450・R454・R483・P130 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`cases-fixtures.sh` の `sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
-# R506・R589・R827・R862・R863・P152・P183・P191・P194・P195 も同じ偽の find を PATH の先頭に置いて呼ぶ。
+# R506・R589・R827・R862・R863・R898・P152・P183・P191・P194・P195 も同じ偽の find を PATH の先頭に置いて呼ぶ。
 # U16 は対照を置いた木で、隣の `io-places.sh` の `io_places` を空にした写しを呼ぶ。U17 は `exposable_spellings` を空にした写しを
 # 呼ぶ。P37 は対照を置いた木で、隣の `io-places.sh` の `io_places` の中身を、パイプの容量を超えるまで繰り返した
 # (`cases-allowlist.sh` の `script_copy_with_neighbor_table_past_capacity_of`)写しを呼び、U18 は同じ写しを一時ファイルを書けなくして
@@ -47,7 +47,7 @@
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D104・D105・D107・D108・D109・D234・D236・D238・D242・D243・D244・D250〜D253・D261・R139・R142・R145・R147・R151・R152・R421・P156 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
-# D240・D245〜D249・D260・D262〜D274 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
+# D240・D245〜D249・D260・D262〜D274・D278 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
 # D233 は、検査と検査が起こすプロセスに仮想メモリの上限を掛けて呼ぶ(`run_with_root_within_virtual_memory_kib`)。`ulimit -v` で
 # 上限を掛けられなければ飛ばしたことを `skip` の行で出す。
 # D254 は、mawk を awk の名前で PATH の先頭に置き、検査と検査が起こすプロセスに CPU 時間の上限と仮想メモリの上限を掛けて呼ぶ
@@ -69,7 +69,8 @@
 # 中身を、D269 は let のパターンのタプル構造体のパターンを 5 万段に入れ子にした中身を、D270 は let の型の型の引数を 5 万段に入れ子にした
 # 中身を、D271 は let の型の頭に外側の属性を 10 万個並べた中身を、D272 は構造体のパターン・構造体の式・型の付いた閉包を持つ let の文を
 # 1 万個並べた中身を、D273 は型の付いた引数の閉包を 5 万段に入れ子にした中身を、D274 は型の配列の長さの式の被演算子の位置に外側の
-# 属性を 2 万 5 千個並べた中身を 2 つ(どれも `repeated_lines_of`)置き、
+# 属性を 2 万 5 千個並べた中身を 2 つ、D278 は pub な fn の型引数の並びの名前の位置と引数の頭に外側の属性を 2 万 5 千個ずつ並べた中身を(どれも
+# `repeated_lines_of`)置き、
 # mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
@@ -996,14 +997,14 @@ run_case deny "$control_line"$'\n'"$r1:6: std::fs::File" \
 
 place_tree && place_control || exit 1
 printf "impl<'a,\\n/// d\\n'b> Send for &'a &'b String {}\\nimpl<#[allow(unused)]\\n/// e\\n'c> Send for &'c String {}\\npub fn g() -> std::fs::File { loop {} }\\n" | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:4: allow"$'\n'"$r1:4: unused"$'\n'"$r1:7: std::fs::File" \
-  "P116 impl の型引数の並びの 2 つ目の引数の頭と、最初の引数の頭の外側の属性の後ろの外側の doc コメント(impl<'a,<改行>/// d<改行>'b> Send for &'a &'b String {}<改行>impl<#[allow(unused)]<改行>/// e<改行>'c> Send for &'c String {})は出さず、属性の中の allow・unused と次の行の -> std::fs::File は出す" \
+run_case deny "$control_line"$'\n'"$r1:7: std::fs::File" \
+  "P116 impl の型引数の並びの 2 つ目の引数の頭と、最初の引数の頭の外側の属性の後ろの外側の doc コメント(impl<'a,<改行>/// d<改行>'b> Send for &'a &'b String {}<改行>impl<#[allow(unused)]<改行>/// e<改行>'c> Send for &'c String {})と、名前の位置の属性の中の allow・unused は出さず、次の行の -> std::fs::File は出す" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
 printf "impl<\\n#[allow(unused)]\\n'a> Send for &'a String {}\\npub fn g() -> std::fs::File { loop {} }\\n" | place_case || exit 1
-run_case deny "$control_line"$'\n'"$r1:2: allow"$'\n'"$r1:2: unused"$'\n'"$r1:4: std::fs::File" \
-  "P117 impl の型引数の並びの最初の引数の頭の外側の属性(impl<<改行>#[allow(unused)]<改行>'a> Send for &'a String {})は出さず、属性の中の allow・unused と次の行の -> std::fs::File は出す" \
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  "P117 impl の型引数の並びの最初の引数の頭の外側の属性(impl<<改行>#[allow(unused)]<改行>'a> Send for &'a String {})と、名前の位置の属性の中の allow・unused は出さず、次の行の -> std::fs::File は出す" \
   run_with_root "$tree"
 
 place_tree && place_control || exit 1
@@ -1522,6 +1523,27 @@ place_tree && place_control || exit 1
 printf 'fn f(S { a: 1.. }: S, S { b: 1..=2 }: S, S { c: ..=5 }: S, S { d: -5..=-1 }: S, S { e: '\''a'\''..='\''z'\'' }: S, S { f: X::A..=X::B }: S) {}\nfn f(S { a: ref x }: S, S { b: mut x }: S, S { c: ref mut x }: S, S { ref d, mut e, ref mut g }: S, (ref y, mut z): S, [ref p, mut q]: S, S(ref mut r): S) {}\nfn f(S { a: &mut x }: S, S { b: & mut x }: S, S { c: &&mut x }: S, S { d: &ref x }: S, (x @ 1..=5): S, (ref y @ ..=5): S, [z @ .., 1..=2]: S) {}\nfn f(a: [u8; { let (ref x, mut y) = s; match s { 1..=5 | ..=0 => 1, (1..) => 2, S { a: ref mut b, .. } => 3, _ => 4 } }]) {}\nconst A: u8 = { let (mut x) = s; let (ref y @ 1..=5) = s; 1 };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$control_line"$'\n'"$r1:6: std::fs::File" \
   'P200 パターンの範囲・ref・mut・&mut・@ を括弧の閉じの直前まで書き終える、rustc 1.97.0 が #[cfg(any())] で外した中で受ける形(右辺の無い 1..・1..=2・..=5・-5..=-1・'\''a'\''..='\''z'\''・X::A..=X::B、ref x・mut x・ref mut x と省略形の ref d・mut e・ref mut g、&mut x・& mut x・&&mut x・&ref x、x @ 1..=5・ref y @ ..=5・z @ ..、型の配列の長さのブロックの let と match の腕、const の初期化式の let)は、パターンの欠けとして出さず、対照と最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#[cfg(all())] 'a>() {}
+pub struct S<#[cfg(all())] 'b>(pub &'b ());
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$control_line"$'\n'"$r1:3: std::fs::File" \
+  "P201 ライフタイムの型引数の名前の位置の外側の属性(pub fn f<#[cfg(all())] 'a>() {}<改行>pub struct S<#[cfg(all())] 'b>(pub &'b ());。rustc 1.97.0 は受ける)は、属性の中の all・cfg を名前として出さず、最後の行の -> std::fs::File だけを出す" \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+place_case <<'RS' || exit 1
+fn f<_>() {}
+fn k<r#Self>() {}
+fn h<#[a] T>() {}
+pub fn g() -> std::fs::File { loop {} }
+RS
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  'P202 照らさない fn の、名前に取れない識別子(_・r#Self)を名前の位置に置いた型引数と、属性の付いた型引数(fn f<_>() {}<改行>fn k<r#Self>() {}<改行>fn h<#[a] T>() {}。rustc 1.97.0 は f と k を #[cfg(any())] で外した中でも拒み、h を外した中で受ける)は、読めない形(名前の無い型引数)も型引数も出さず、最後の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
 # 落とす
@@ -2212,14 +2234,88 @@ run_case deny "$r1:1: crate"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(名前�
 
 place_tree || exit 1
 place_case <<<'pub fn f<#[cfg(all())] T>() {}' || exit 1
-run_case deny "$r1:1: T"$'\n'"$r1:1: all"$'\n'"$r1:1: cfg" \
-  'D113 属性の付いた型引数(pub fn f<#[cfg(all())] T>() {})は、属性の始まりの # に 読めない形(名前の無い型引数)を出さず、T・all・cfg を出す' \
+run_case deny "$r1:1: 型引数 T" \
+  'D113 属性の付いた型引数(pub fn f<#[cfg(all())] T>() {})は、属性を飛ばして T を型引数と宣言し、型引数 T だけを出して、属性の中の all・cfg を出さず、読めない形(名前の無い型引数)も出さない' \
   run_with_root "$tree"
 
 place_tree || exit 1
 printf 'pub fn f<\n    T,\n    U: Fn(\n        u8,\n        u16,\n    ),\n>() {}\n' | place_case || exit 1
 run_case deny "$r1:2: 型引数 T"$'\n'"$r1:3: Fn"$'\n'"$r1:3: 型引数 U"$'\n'"$r1:4: u8"$'\n'"$r1:5: u16" \
   'D114 型引数の境界の括弧の中の , が行をまたぐ(pub fn f<<改行>T,<改行>U: Fn(<改行>u8,<改行>u16,<改行>),<改行>>() {})ときは、括弧の中の , を型引数の区切りと読まず、型引数 T・U と Fn・u8・u16 だけを出し、読めない形(名前の無い型引数)を出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#[cfg(all())] const N: u8>() {}
+pub fn g<T, #[cfg(all())] U>(_x: U) {}
+pub fn h<#[cfg(all())] T>(_x: T) -> T { _x }
+RS
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 型引数 N"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:2: 型引数 U"$'\n'"$r1:3: 型引数 T" \
+  'D275 属性の付いた const 引数・, の後ろの属性の付いた型引数・宣言した名前を引数と戻り値に使う属性の付いた型引数(pub fn f<#[cfg(all())] const N: u8>() {}<改行>pub fn g<T, #[cfg(all())] U>(_x: U) {}<改行>pub fn h<#[cfg(all())] T>(_x: T) -> T { _x }。rustc 1.97.0 は受ける)は、属性を飛ばして N・U・T を宣言し、型引数 N・T・U と const 引数の型の u8 だけを出し、属性の中の all・cfg と、宣言した名前の U・T を名前として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct S<#[a] #[b] T>(T);
+pub enum E<#[cfg_attr(all(), allow(unused))] T> { A(T) }
+pub union U<#[a] T: Copy> { a: T }
+pub trait Tr<#[a] T> {}
+pub type A<#[a] T> = T;
+impl<#[a] T> X for T {}
+impl<#[a] 'b> Y<'b> {}
+RS
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: Copy"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: 型引数 T"$'\n'"$r1:7: Y" \
+  "D276 struct・enum・union・trait・type・impl の型引数の並びの名前の位置の、続く 2 つの属性・cfg_attr・境界の前の属性・ライフタイムの前の属性(pub struct S<#[a] #[b] T>(T);<改行>pub enum E<#[cfg_attr(all(), allow(unused))] T> { A(T) }<改行>pub union U<#[a] T: Copy> { a: T }<改行>pub trait Tr<#[a] T> {}<改行>pub type A<#[a] T> = T;<改行>impl<#[a] T> X for T {}<改行>impl<#[a] 'b> Y<'b> {}。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)は、属性を飛ばして T を宣言し、項目ごとに 型引数 T と、境界の Copy と self の型の Y だけを出し、属性の中の名前を出さない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<
+/// d
+T>() {}
+pub fn g<r#union, r#gen>() {}
+pub fn h<T>() where for<#[cfg(all())] 'b> &'b T: Copy {}
+RS
+run_case deny "$r1:3: 型引数 T"$'\n'"$r1:4: 型引数 r#gen"$'\n'"$r1:4: 型引数 union"$'\n'"$r1:5: Copy"$'\n'"$r1:5: 型引数 T" \
+  "D277 型引数の並びの名前の位置の外側の doc コメントと、生の識別子の弱いキーワードと予約語の型引数と、where 句の for<…> の並びの属性(pub fn f<<改行>/// d<改行>T>() {}<改行>pub fn g<r#union, r#gen>() {}<改行>pub fn h<T>() where for<#[cfg(all())] 'b> &'b T: Copy {}。rustc 1.97.0 は受ける)は、型引数 T・union・r#gen を宣言して出し、for<…> の並びは型引数を宣言しないが、並びの引数の頭の属性の中の all・cfg は名前として出さない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f1(#[cfg(all())] _x: u8) {}
+pub fn f2(#[a] #[b] _x: u8, #[c] mut _y: u16) {}
+pub fn f3(_x: fn(#[cfg(all())] u8)) {}
+pub type F4 = for<#[a] 'b> fn(&'b u8);
+pub fn f5<T: for<#[a] 'b> Fn(&'b u8)>() {}
+pub fn f6(_x: &dyn for<#[a] 'b> Fn(&'b u8)) {}
+impl X { pub fn f7(#[a] &self) {} }
+unsafe extern "C" { pub fn f8(#[a] x: u8, #[b] ...); }
+pub trait T9 { fn f(#[a] x: u8); }
+RS
+run_case deny "$r1:1: u8"$'\n'"$r1:2: u16"$'\n'"$r1:2: u8"$'\n'"$r1:3: fn"$'\n'"$r1:3: u8"$'\n'"$r1:4: fn"$'\n'"$r1:4: u8"$'\n'"$r1:5: Fn"$'\n'"$r1:5: u8"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: Fn"$'\n'"$r1:6: dyn for"$'\n'"$r1:6: u8"$'\n'"$r1:7: X"$'\n'"$r1:8: u8"$'\n'"$r1:9: u8" \
+  'D279 fn の引数・fn ポインタの型の引数・for<…> の並びの引数の頭の外側の属性(pub fn f1(#[cfg(all())] _x: u8) {}<改行>pub fn f2(#[a] #[b] _x: u8, #[c] mut _y: u16) {}<改行>pub fn f3(_x: fn(#[cfg(all())] u8)) {}<改行>pub type F4 = for<#[a] '\''b> fn(&'\''b u8);<改行>pub fn f5<T: for<#[a] '\''b> Fn(&'\''b u8)>() {}<改行>pub fn f6(_x: &dyn for<#[a] '\''b> Fn(&'\''b u8)) {}<改行>impl X { pub fn f7(#[a] &self) {} }<改行>unsafe extern "C" { pub fn f8(#[a] x: u8, #[b] ...); }<改行>pub trait T9 { fn f(#[a] x: u8); }。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)は、属性を飛ばして引数を読み、属性の中の all・cfg・a・b・c を名前として出さずに、引数の型と境界の名前と self の型の X だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f1(_x: [u8; { let _c = |#[cfg(all())] _y: u8| 1; 1 }]) {}
+pub fn f2(_x: [u8; { #[cfg(all())] let _y = 1; 1 }]) {}
+pub fn f3(_x: [u8; match 1 { #[cfg(all())] _ => 1 }]) {}
+pub fn f4(_x: [u8; { let S { #[cfg(all())] a } = S { #[cfg(all())] a: 1 }; a }]) {}
+pub fn f5(_x: [u8; { #![cfg(all())] 1 }]) {}
+pub fn f6(_x: [u8; match 1 { #![cfg(all())] _ => 1 }]) {}
+RS
+run_case deny "$r1:1: _c"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:2: _y"$'\n'"$r1:2: u8"$'\n'"$r1:3: _"$'\n'"$r1:3: u8"$'\n'"$r1:4: S"$'\n'"$r1:4: S"$'\n'"$r1:4: a"$'\n'"$r1:4: a"$'\n'"$r1:4: u8"$'\n'"$r1:5: u8"$'\n'"$r1:6: _"$'\n'"$r1:6: u8" \
+  'D280 型の配列の長さの式の中の、クロージャの引数・文・match の腕・構造体のパターンと構造体の式のフィールドの頭の外側の属性と、ブロックと match の腕の並びの頭の内側の属性(pub fn f1(_x: [u8; { let _c = |#[cfg(all())] _y: u8| 1; 1 }]) {}<改行>pub fn f2(_x: [u8; { #[cfg(all())] let _y = 1; 1 }]) {}<改行>pub fn f3(_x: [u8; match 1 { #[cfg(all())] _ => 1 }]) {}<改行>pub fn f4(_x: [u8; { let S { #[cfg(all())] a } = S { #[cfg(all())] a: 1 }; a }]) {}<改行>pub fn f5(_x: [u8; { #![cfg(all())] 1 }]) {}<改行>pub fn f6(_x: [u8; match 1 { #![cfg(all())] _ => 1 }]) {}。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)は、属性の中の all・cfg を名前として出さずに、照らす範囲のほかの名前だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f(_x: S<{ #[cfg(all())] let y = 1; y }>) {}
+pub fn g(_x: S<{ let y = 1; y }>) {}
+RS
+run_case deny "$r1:1: S"$'\n'"$r1:1: y"$'\n'"$r1:1: y"$'\n'"$r1:2: S"$'\n'"$r1:2: y"$'\n'"$r1:2: y" \
+  'D281 型の引数のブロックの const 引数の中の文の頭の外側の属性(pub fn f(_x: S<{ #[cfg(all())] let y = 1; y }>) {}。rustc 1.97.0 は pub struct S<const N: u8>; を置けば受ける)は、属性の中の all・cfg を名前として出さず、属性の閉じ括弧の後ろから読み続けて、属性の無い同じ形(pub fn g(_x: S<{ let y = 1; y }>) {})と同じ S・y・y だけを出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -9116,9 +9212,10 @@ d271_label='D271 fn の本体の中の let の型の頭に外側の属性(#[a])�
 d272_label='D272 fn の本体の中に、構造体のパターンと構造体の式と型の付いた閉包を持つ let の文(let S { a, .. } = S { a: |x: u8| -> u8 { x }, ..s };)を 1 万個並べた形(rustc 1.97.0 は受ける)も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに読み終え、最後の行の -> std::fs::File だけを出す'
 d273_label='D273 fn の本体の中で、型の付いた引数の閉包(|_x: u8|)を 5 万段に入れ子にし、最も内側の閉包の引数の型の前に外側の属性を置いた形(fn f() {<改行>let _c =<改行>|_x: u8|<改行>…<改行>|_y:<改行>#[allow(unused)]<改行>u8| 1;<改行>})(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、属性の行に 読めない形(項目でない字句 )を出し、最後の行の -> std::fs::File を出す'
 d274_label='D274 型の配列の長さの式で、被演算子の位置に外側の属性(#[a])を 2 万 5 千個並べ、後ろに式が続く形(fn f(a: [u8;<改行>#[a]<改行>…<改行>1]) {})と、括弧の閉じまで属性が続く形(fn h(a: [u8;<改行>#[a]<改行>…<改行>]) {})(rustc 1.97.0 は前を受け、後ろを拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、それぞれの並びの最後の属性の行に 読めない形(項目でない字句 )を 1 行ずつ出し、最後の行の -> std::fs::File を出す'
+d278_label='D278 pub な fn の型引数の並びの名前の位置と引数の頭に外側の属性(#[a])を 2 万 5 千個ずつ並べた形(pub fn f<<改行>#[a]<改行>…<改行>T>(<改行>#[a]<改行>…<改行>_x: T) {}。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに属性を飛ばして T を宣言し、型引数 T と最後の行の -> std::fs::File だけを出し、属性の中の a を出さない'
 if [ -z "$mawk_path" ]; then
   report_skipped_cases 'PATH に mawk が無い' "$d262_label" "$d263_label" "$d264_label" "$d265_label" "$d266_label" "$d267_label" "$d268_label" \
-    "$d269_label" "$d270_label" "$d271_label" "$d272_label" "$d273_label" "$d274_label"
+    "$d269_label" "$d270_label" "$d271_label" "$d272_label" "$d273_label" "$d274_label" "$d278_label"
 else
   place_tree || exit 1
   { printf 'fn f() {\n' && repeated_lines_of 100000 '#[a' && printf '/// d\n' && repeated_lines_of 100000 ']' && printf 'let _x = 1;\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -9186,6 +9283,11 @@ else
   { printf 'fn f(a: [u8;\n' && repeated_lines_of 25000 '#[a]' && printf '1]) {}\nfn h(a: [u8;\n' && repeated_lines_of 25000 '#[a]' && printf ']) {}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:25001: 読めない形(項目でない字句 )"$'\n'"$r1:50003: 読めない形(項目でない字句 )"$'\n'"$r1:50005: std::fs::File" \
     "$d274_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+  place_tree || exit 1
+  { printf 'pub fn f<\n' && repeated_lines_of 25000 '#[a]' && printf 'T>(\n' && repeated_lines_of 25000 '#[a]' && printf '_x: T) {}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:25002: 型引数 T"$'\n'"$r1:50004: std::fs::File" \
+    "$d278_label" run_with_mawk_within_cpu_seconds 10 "$tree"
 
 fi
 
@@ -9776,8 +9878,8 @@ run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読�
 
 place_tree || exit 1
 printf 'pub fn f(a: [u8; #[a]]) {}\npub fn f(a: [u8; 1 + #[a]]) {}\npub fn f(a: [u8; { || #[a] }]) {}\npub enum E { A = #[a] }\npub fn f(a: [u8; { match 1 { 0 => #[a] } }]) {}\npub fn f(a: [u8; |#[a]]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:5: a"$'\n'"$r1:5: u8"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:6: a"$'\n'"$r1:6: u8"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
-  'R883 型の配列の長さと判別値の式で、被演算子・腕の体・クロージャの本体・クロージャの引数を待つ位置から括弧の閉じまで属性が続く形(pub fn f(a: [u8; #[a]]) {}・pub fn f(a: [u8; 1 + #[a]]) {}・pub fn f(a: [u8; { || #[a] }]) {}・pub enum E { A = #[a] }・pub fn f(a: [u8; { match 1 { 0 => #[a] } }]) {}・pub fn f(a: [u8; |#[a]]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けとしては出さず、閉じ括弧の直前の属性として 読めない形(項目でない字句 ) を 1 行に 1 つだけ出し、fn の行は括弧の中の a・u8 も出し、最後の行の -> std::fs::File も出す' \
+run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:5: a"$'\n'"$r1:5: u8"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:6: u8"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R883 型の配列の長さと判別値の式で、被演算子・腕の体・クロージャの本体・クロージャの引数を待つ位置から括弧の閉じまで属性が続く形(pub fn f(a: [u8; #[a]]) {}・pub fn f(a: [u8; 1 + #[a]]) {}・pub fn f(a: [u8; { || #[a] }]) {}・pub enum E { A = #[a] }・pub fn f(a: [u8; { match 1 { 0 => #[a] } }]) {}・pub fn f(a: [u8; |#[a]]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けとしては出さず、閉じ括弧の直前の属性として 読めない形(項目でない字句 ) を 1 行に 1 つだけ出し、fn の行は括弧の中の u8 と、クロージャの引数の頭(|#[a]])でない属性の中の a も出し、最後の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -9802,6 +9904,159 @@ place_tree || exit 1
 printf 'pub fn f(S { a: 1..= }: S) {}\npub fn f(S { a: ..= }: S) {}\npub fn f(S { a: ref }: S) {}\npub fn f(S { a: mut }: S) {}\npub fn f(S { a: ref mut }: S) {}\npub fn f(S { a: &mut }: S) {}\npub fn f((a, ref mut): S) {}\npub fn f([1..=]: S) {}\npub fn f(S(mut): S) {}\npub fn f(S { a: x @ 1..= }: S) {}\npub fn f(a: [u8; { let (ref) = 1; 1 }]) {}\npub const A: u8 = { let (mut) = s; 1 };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: 読めない形(項目でない字句 ()"$'\n'"$r1:6: 読めない形(項目でない字句 f)"$'\n'"$r1:6: 読めない形(項目でない字句 fn)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: 読めない形(項目でない字句 ()"$'\n'"$r1:7: 読めない形(項目でない字句 f)"$'\n'"$r1:7: 読めない形(項目でない字句 fn)"$'\n'"$r1:7: 読めない形(項目でない字句 {)"$'\n'"$r1:8: 読めない形(項目でない字句 ()"$'\n'"$r1:8: 読めない形(項目でない字句 f)"$'\n'"$r1:8: 読めない形(項目でない字句 fn)"$'\n'"$r1:8: 読めない形(項目でない字句 {)"$'\n'"$r1:9: 読めない形(項目でない字句 ()"$'\n'"$r1:9: 読めない形(項目でない字句 f)"$'\n'"$r1:9: 読めない形(項目でない字句 fn)"$'\n'"$r1:9: 読めない形(項目でない字句 {)"$'\n'"$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:10: 読めない形(項目でない字句 f)"$'\n'"$r1:10: 読めない形(項目でない字句 fn)"$'\n'"$r1:10: 読めない形(項目でない字句 {)"$'\n'"$r1:11: 読めない形(項目でない字句 ()"$'\n'"$r1:11: 読めない形(項目でない字句 f)"$'\n'"$r1:11: 読めない形(項目でない字句 fn)"$'\n'"$r1:11: 読めない形(項目でない字句 {)"$'\n'"$r1:12: 読めない形(項目でない字句 :)"$'\n'"$r1:12: 読めない形(項目でない字句 ;)"$'\n'"$r1:12: 読めない形(項目でない字句 =)"$'\n'"$r1:12: 読めない形(項目でない字句 A)"$'\n'"$r1:12: 読めない形(項目でない字句 const)"$'\n'"$r1:12: 読めない形(項目でない字句 u8)"$'\n'"$r1:12: 読めない形(項目でない字句 {)"$'\n'"$r1:13: std::fs::File" \
   'R887 パターンの ..= の後ろと、ref・mut・ref mut・&mut の後ろで、続くパターンが欠けたまま括弧の閉じに着く形(pub fn f(S { a: 1..= }: S) {}・pub fn f(S { a: ..= }: S) {}・pub fn f(S { a: ref }: S) {}・pub fn f(S { a: mut }: S) {}・pub fn f(S { a: ref mut }: S) {}・pub fn f(S { a: &mut }: S) {}・pub fn f((a, ref mut): S) {}・pub fn f([1..=]: S) {}・pub fn f(S(mut): S) {}・pub fn f(S { a: x @ 1..= }: S) {}・pub fn f(a: [u8; { let (ref) = 1; 1 }]) {}・pub const A: u8 = { let (mut) = s; 1 };。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、パターンの欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<_>() {}
+pub fn g<'myself, MySelf, _T>(_x: &'myself u8) {}
+RS
+run_case deny "$r1:1: _"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 MySelf"$'\n'"$r1:2: 型引数 _T" \
+  'R888 _ を名前の位置に置いた型引数(pub fn f<_>() {}。rustc 1.97.0 は #[cfg(any())] で外した中でも expected identifier, found reserved identifier で拒む)は、型引数 _ を出さず、照らす範囲の _ と 読めない形(名前の無い型引数)を出し、綴りの途中に self・Self を含むライフタイムと型引数・_ で始まる型引数の対照(pub fn g<'\''myself, MySelf, _T>(_x: &'\''myself u8) {}。rustc 1.97.0 は受ける)は、型引数 MySelf・_T を宣言して出し、'\''myself を読めない形として出さない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<r#Self>() {}
+pub fn g<r#crate>() {}
+pub fn h<r#self>() {}
+pub fn i<r#super>() {}
+pub fn j<r#_>() {}
+RS
+run_case deny "$r1:1: r#Self"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: r#crate"$'\n'"$r1:2: 読めない形(名前の無い型引数)"$'\n'"$r1:3: r#self"$'\n'"$r1:3: 読めない形(名前の無い型引数)"$'\n'"$r1:4: r#super"$'\n'"$r1:4: 読めない形(名前の無い型引数)"$'\n'"$r1:5: _"$'\n'"$r1:5: 読めない形(名前の無い型引数)" \
+  'R889 生の識別子にできない綴りの生の識別子を名前の位置に置いた型引数(pub fn f<r#Self>() {}<改行>pub fn g<r#crate>() {}<改行>pub fn h<r#self>() {}<改行>pub fn i<r#super>() {}<改行>pub fn j<r#_>() {}。rustc 1.97.0 は #[cfg(any())] で外した中でも cannot be a raw identifier で拒む)は、型引数を宣言せず、行ごとに照らす範囲の綴り(r#_ は字句の綴りの _)と 読めない形(名前の無い型引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<const _>() {}
+pub fn g<const r#Self>() {}
+RS
+run_case deny "$r1:1: _"$'\n'"$r1:1: 読めない形(名前の無い const 引数)"$'\n'"$r1:2: r#Self"$'\n'"$r1:2: 読めない形(名前の無い const 引数)" \
+  'R890 const の後ろが _ と r#Self の引数(pub fn f<const _>() {}<改行>pub fn g<const r#Self>() {}。rustc 1.97.0 は拒む)は、const 引数を宣言せず、行ごとに照らす範囲の _・r#Self と 読めない形(名前の無い const 引数)を出し、後ろに : の無い名前の後ろの > を余分な字句と読まない' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<_: Copy>() {}
+fn g<_: Copy>() {}
+pub fn h<const _: u8>() {}
+RS
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 :)"$'\n'"$r1:1: 読めない形(項目でない字句 <)"$'\n'"$r1:1: 読めない形(項目でない字句 >)"$'\n'"$r1:1: 読めない形(項目でない字句 Copy)"$'\n'"$r1:1: 読めない形(項目でない字句 _)"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 :)"$'\n'"$r1:2: 読めない形(項目でない字句 <)"$'\n'"$r1:2: 読めない形(項目でない字句 >)"$'\n'"$r1:2: 読めない形(項目でない字句 Copy)"$'\n'"$r1:2: 読めない形(項目でない字句 _)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 g)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 _)"$'\n'"$r1:3: 読めない形(項目でない字句 const)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 h)"$'\n'"$r1:3: 読めない形(項目でない字句 u8)"$'\n'"$r1:3: 読めない形(項目でない字句 {)" \
+  'R891 境界の付いた、_ を名前の位置に置いた型引数と、型の付いた _ の const 引数(pub fn f<_: Copy>() {}<改行>fn g<_: Copy>() {}<改行>pub fn h<const _: u8>() {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、名前の位置がキーワードの引数(pub fn f<Self: Copy>() {}・pub fn h<const Self: u8>() {})と同じに、名前の無い要素の後ろの : を余分な字句と読み、照らさない fn も含めて行ごとに見出しの字句を 読めない形(項目でない字句 …)で出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct S<_>(u8);
+pub enum E<r#Self> { A }
+pub union U<_> { a: u8 }
+pub trait T<r#crate> {}
+pub type A<_> = u8;
+impl<r#super> X {}
+pub mod m { pub trait T { fn f<_>(); } }
+impl Y { fn f<r#self>() {} }
+unsafe extern "C" { pub fn f<_>(); }
+RS
+run_case deny "$r1:1: _"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: r#Self"$'\n'"$r1:2: 読めない形(名前の無い型引数)"$'\n'"$r1:3: _"$'\n'"$r1:3: 読めない形(名前の無い型引数)"$'\n'"$r1:4: r#crate"$'\n'"$r1:4: 読めない形(名前の無い型引数)"$'\n'"$r1:5: _"$'\n'"$r1:5: u8"$'\n'"$r1:5: 読めない形(名前の無い型引数)"$'\n'"$r1:6: X"$'\n'"$r1:6: r#super"$'\n'"$r1:6: 読めない形(名前の無い型引数)"$'\n'"$r1:7: _"$'\n'"$r1:7: 読めない形(名前の無い型引数)"$'\n'"$r1:8: Y"$'\n'"$r1:8: r#self"$'\n'"$r1:8: 読めない形(名前の無い型引数)"$'\n'"$r1:9: _"$'\n'"$r1:9: 読めない形(名前の無い型引数)" \
+  'R892 struct・enum・union・trait・type・impl・trait の中の fn・impl の中の fn・extern のブロックの中の fn の型引数の並びの、名前に取れない識別子を名前の位置に置いた型引数(pub struct S<_>(u8);<改行>pub enum E<r#Self> { A }<改行>…<改行>unsafe extern "C" { pub fn f<_>(); }。rustc 1.97.0 は拒む)は、型引数を宣言せず、行ごとに照らす範囲の綴りと 読めない形(名前の無い型引数)を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<_>() -> _ {}
+pub fn g<r#Self>(_x: r#Self) {}
+RS
+run_case deny "$r1:1: _"$'\n'"$r1:1: _"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: r#Self"$'\n'"$r1:2: r#Self"$'\n'"$r1:2: 読めない形(名前の無い型引数)" \
+  'R893 名前に取れない識別子を名前の位置に置いた型引数の後ろで、同じ綴りを型に使う fn(pub fn f<_>() -> _ {}<改行>pub fn g<r#Self>(_x: r#Self) {}。rustc 1.97.0 は拒む)は、宣言した型引数と読まずに、戻り値と引数の型の _・r#Self も名前として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<'r#Self>() {}
+pub fn g(_x: &'r#crate u8) {}
+fn h() { 'r#self: loop {} }
+pub fn i<'a: 'r#super>() {}
+pub fn k<'r#fn>(_x: &'r#static u8) {}
+RS
+run_case deny "$r1:1: 読めない形(キーワードの名前のライフタイム 'r#Self)"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(キーワードの名前のライフタイム 'r#crate)"$'\n'"$r1:3: 読めない形(キーワードの名前のライフタイム 'r#self)"$'\n'"$r1:4: 読めない形(キーワードの名前のライフタイム 'r#super)"$'\n'"$r1:5: u8" \
+  "R894 生のライフタイムにできない綴りの生のライフタイム(型引数の 'r#Self・参照の 'r#crate・照らさない fn の本体のラベルの 'r#self・境界の 'r#super。rustc 1.97.0 は #[cfg(any())] で外した中でも cannot be a raw lifetime で拒む)は、字句ごとに 読めない形(キーワードの名前のライフタイム 'r#…)を出し、対照の 'r#fn・'r#static(pub fn k<'r#fn>(_x: &'r#static u8) {}。rustc 1.97.0 は受ける)には出さない" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#![a] T>() {}
+pub fn g<#[a]>() {}
+pub fn h<T, #[a]>() {}
+pub fn i<#[a], T>() {}
+pub fn j<T: #[a] Copy>() {}
+RS
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:4: 読めない形(名前の無い型引数)"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:5: Copy"$'\n'"$r1:5: a"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:5: 読めない形(項目でない字句 )" \
+  'R895 型引数の並びの、rustc 1.97.0 が #[cfg(any())] で外した中でも拒む位置の属性(名前の位置の内側の属性 <#![a] T>・名前の無い並びの属性 <#[a]>・並びの終わりの属性 <T, #[a]>・, の前の属性 <#[a], T>・境界の中の属性 <T: #[a] Copy>)は、外側の属性の決まりで 読めない形(項目でない字句 )を出し、名前の位置の属性は飛ばして中の a を出さずに後ろの T を宣言し(, の前の属性の後ろの , には 読めない形(名前の無い型引数)を出す)、名前の位置でない境界の中の属性の a は出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#[a] _>() {}
+pub fn g<#[a] Self>() {}
+pub fn h<#[a] const>() {}
+pub fn i<#[a] 1>() {}
+pub fn j<#[a] r#Self>() {}
+RS
+run_case deny "$r1:1: _"$'\n'"$r1:1: 読めない形(名前の無い型引数)"$'\n'"$r1:2: 読めない形(名前の無い型引数)"$'\n'"$r1:3: 読めない形(名前の無い const 引数)"$'\n'"$r1:4: 読めない形(名前の無い型引数)"$'\n'"$r1:5: r#Self"$'\n'"$r1:5: 読めない形(名前の無い型引数)" \
+  'R896 名前の位置の属性の後ろの、名前の無い型引数・名前の無い const 引数(pub fn f<#[a] _>() {}<改行>pub fn g<#[a] Self>() {}<改行>pub fn h<#[a] const>() {}<改行>pub fn i<#[a] 1>() {}<改行>pub fn j<#[a] r#Self>() {}。rustc 1.97.0 は拒む)は、属性を飛ばした後ろの字句を名前の位置の字句と読み、属性の中の a を出さずに、読めない形(名前の無い型引数)・読めない形(名前の無い const 引数)と、照らす範囲の _・r#Self を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#[a(x)
+/// d
+] T>() {}
+RS
+run_case deny "$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: 型引数 T" \
+  'R897 名前の位置の属性の閉じ括弧の直前の外側の doc コメント(pub fn f<#[a(x)<改行>/// d<改行>] T>() {}。rustc 1.97.0 は拒む)は、属性の中の決まりで doc コメントの行に 読めない形(項目でない字句 )を出し、属性の中の a・x を名前として出さずに 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f<#[a] T>() {}' || exit 1
+printf 'pub mod r2;\n' >>"$infrastructure/src/driver.rs" || exit 1
+place_file_under "$infrastructure/src/driver" r2.rs <<<'pub fn g() -> File {}' || exit 1
+sorted_find_prefix="$(sorted_find_path_prefix_of "$work/sorted-find-bin" -z)" || exit 1
+run_case deny "$r1:1: 型引数 T"$'\n'"$r2:1: File" \
+  'R898 走査する順を r1 が r2 より先に決めても(find の一覧を sort -z で並べ替えて渡す)、r1 の型引数の並びの名前の位置で飛ばした属性(pub fn f<#[a] T>() {})の位置を r2 へ持ち越さず、r2 の同じ位置から始まる戻り値の型(pub fn g() -> File {})の File を出す' \
+  env PATH="$sorted_find_prefix$PATH" bash "$script" "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f(_x: #[a] u8) {}
+pub fn g() -> Vec<#[a] u8> {}
+pub fn h(_x: impl Fn(#[a] u8)) {}
+RS
+run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: a"$'\n'"$r1:3: impl Fn"$'\n'"$r1:3: u8"$'\n'"$r1:3: 読めない形(項目でない字句 )" \
+  'R899 引数の型・型の引数・Fn の括弧の引数の頭の外側の属性(pub fn f(_x: #[a] u8) {}<改行>pub fn g() -> Vec<#[a] u8> {}<改行>pub fn h(_x: impl Fn(#[a] u8)) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、頭の属性と読まずに、外側の属性の決まりで 読めない形(項目でない字句 )を出し、属性の中の a も名前として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f1(_x: [(); { |#[a]| 1; 1 }]) {}
+pub fn f2(_x: [(); { |#[a] | 1; 1 }]) {}
+pub fn f3(_x: [(); { |#[a] #[b]| 1; 1 }]) {}
+pub fn f4(_x: [(); { |_y, #[a]| 1; 1 }]) {}
+RS
+run_case deny "$r1:1: a"$'\n'"$r1:2: a"$'\n'"$r1:3: a"$'\n'"$r1:3: b"$'\n'"$r1:4: _y"$'\n'"$r1:4: a" \
+  'R900 型の配列の長さの式の中の、クロージャの引数を閉じる | の直前の外側の属性(pub fn f1(_x: [(); { |#[a]| 1; 1 }]) {}<改行>pub fn f2(_x: [(); { |#[a] | 1; 1 }]) {}<改行>pub fn f3(_x: [(); { |#[a] #[b]| 1; 1 }]) {}<改行>pub fn f4(_x: [(); { |_y, #[a]| 1; 1 }]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも expected parameter name, found `|` で拒む)は、照らさない頭の属性と読まずに、属性の中の a・b を名前として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f1(_x: [u8; { String { #[a] .. } ; 1 }]) {}
+pub fn f2(_x: [u8; { String { #[a] ..String {} }; 1 }]) {}
+pub fn f3(_x: [u8; { let String { #[a] .. } = String {}; 1 }]) {}
+pub fn f4(_x: [u8; { String { #![a] x: 1 }; 1 }]) {}
+pub fn f5(_x: [u8; { let String { #![a] .. } = String {}; 1 }]) {}
+RS
+run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:4: a"$'\n'"$r1:4: u8"$'\n'"$r1:5: a"$'\n'"$r1:5: u8" \
+  'R901 型の配列の長さの式の中の、構造体の式・構造体のパターンのフィールドの頭の、後ろが .. の外側の属性と内側の属性(pub fn f1(_x: [u8; { String { #[a] .. } ; 1 }]) {}<改行>pub fn f2(_x: [u8; { String { #[a] ..String {} }; 1 }]) {}<改行>pub fn f3(_x: [u8; { let String { #[a] .. } = String {}; 1 }]) {}<改行>pub fn f4(_x: [u8; { String { #![a] x: 1 }; 1 }]) {}<改行>pub fn f5(_x: [u8; { let String { #![a] .. } = String {}; 1 }]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも expected identifier, found `..`・an inner attribute is not permitted in this context で拒む)は、照らさない頭の属性と読まずに、属性の中の a を名前として出す' \
   run_with_root "$tree"
 
 # 検査できない
@@ -10011,10 +10266,6 @@ printf 'fn f() {\nlet _x = '\''static: { 1 };\nlet _y = '\''_: { 2 };\n}\n' | pl
 run_case miss '' 'M55 fn の本体の中の、ブロックに付けた綴りが static と _ のラベル(fn f() {<改行>let _x = '\''static: { 1 };<改行>let _y = '\''_: { 2 };<改行>})(rustc 1.97.0 は拒む)は、where '\''static: {} の左辺と見分けないので見ない' run_with_root "$tree"
 
 place_tree || exit 1
-printf 'fn f() {\n'\''r#self: loop {}\n}\n' | place_case || exit 1
-run_case miss '' 'M56 生のライフタイムにできない綴りの生のライフタイム(fn f() {<改行>'\''r#self: loop {}<改行>})(rustc 1.97.0 は cannot be a raw lifetime で拒む)は、字句の綴りが r#self でキーワードと同じ綴りでないので見ない' run_with_root "$tree"
-
-place_tree || exit 1
 printf 'fn f() {\n#[doc = concat #[a] !("a")]\nlet _x = 1;\n}\n' | place_case || exit 1
 run_case miss '' 'M57 fn の本体の中の、属性の = の後ろの値の途中の外側の属性(fn f() {<改行>#[doc = concat #[a] !("a")]<改行>let _x = 1;<改行>})(rustc 1.97.0 は拒む)は、= の後ろの外側のものを閉じ括弧の直前だけで見るので見ない' run_with_root "$tree"
 
@@ -10029,6 +10280,29 @@ run_case miss '' 'M65 fn の本体と初期化式の読みの外(fn の戻り値
 place_tree || exit 1
 printf 'const E17: u8 = match x { 0 => #[allow(unused)] {} 1 => 2 };\n' | place_case || exit 1
 run_case miss '' 'M66 #[cfg(any())] の外の、初期化式の match の腕の体の頭の外側の属性(const E17: u8 = match x { 0 => #[allow(unused)] {} 1 => 2 };。rustc 1.97.0 は feature gate(E0658)で拒み、#[cfg(any())] で外した mod の中では受ける)は、外した中の同じ形と見分けないので見ない' run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<'r#_>() {}
+fn g(_x: &'r#_ ()) {}
+RS
+run_case miss '' "M67 生のライフタイムの 'r#_(pub fn f<'r#_>() {}<改行>fn g(_x: &'r#_ ()) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも cannot be a raw lifetime で拒む)は、字句の綴りが _ で '_ と見分けないので見ない" run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<'_>() {}
+pub fn g<'static>() {}
+pub fn h<'r#static>() {}
+RS
+run_case miss '' "M68 型引数の並びの、ライフタイムの名前にできない '_・'static・'r#static(pub fn f<'_>() {}<改行>pub fn g<'static>() {}<改行>pub fn h<'r#static>() {}。rustc 1.97.0 は E0637・E0262 で拒み、#[cfg(any())] で外した中では受ける)は、ライフタイムは型引数を宣言せず、外した中の同じ形と見分けないので見ない" run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<#[a # b] 'a>() {}
+pub fn g<#[a(r#Self)] 'a>() {}
+pub fn h(#[a('r#self, x"y", 1.0e)] _x: ()) {}
+RS
+run_case miss '' "M69 頭の外側の属性の中の、rustc 1.97.0 が #[cfg(any())] で外した中でも拒む字句(属性を始めない #・生の識別子にできない r#Self・生のライフタイムにできない 'r#self・知らない接頭辞の x\"y\"・指数の欠けた 1.0e。pub fn f<#[a # b] 'a>() {}<改行>pub fn g<#[a(r#Self)] 'a>() {}<改行>pub fn h(#[a('r#self, x\"y\", 1.0e)] _x: ()) {})は、項目の前の外側の属性の中(#[a(r#Self)] pub fn k() {})と同じに、属性の中の決まりだけが読むので見ない" run_with_root "$tree"
 
 # 許可表の照合
 
