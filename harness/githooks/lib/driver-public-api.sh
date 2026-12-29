@@ -87,10 +87,12 @@
 #     出会った、対の `>` が無い `<` のうち、ファイルで最初のものの行に 1 回だけ出す
 #     名前の無い const 引数・名前の無い型引数は、下の「型引数」の名前の位置の字句の読み方のとおりに出す
 #     キーワードの名前のライフタイム '<名前> は、ライフタイムの字句(ラベルを含む)のうち、綴り <名前> が `rust-lexical.sh` の
-#     `is_keyword` に当たり `static` でないものと、綴りが `static` か `_` で、直前が `break`・`continue` か、後ろが `:` と
-#     `loop`・`while`・`for` のものの行に、字句ごとに出す(`'struct: loop {}`・`fn f<'fn>()`・`break 'static`。rustc 1.97.0 は
-#     `#[cfg(any())]` で外した中でも lifetimes / labels cannot use keyword names で拒む)。`'static` のライフタイム・`where 'static: {}`・
-#     弱いキーワードの `'union`・生のライフタイムの `'r#fn` は出さない。属性を始めない `#`(後ろが `[` でも `!` `[` でもないもの)も、
+#     `is_keyword` に当たり `static` でないものと、`r#` の後ろが `crate`・`self`・`super`・`Self` の生のライフタイム(綴り <名前> は
+#     `r#self` など。rustc 1.97.0 は `#[cfg(any())]` で外した中でも cannot be a raw lifetime で拒む)と、綴りが `static` か `_` で、直前が
+#     `break`・`continue` か、後ろが `:` と `loop`・`while`・`for` のものの行に、字句ごとに出す(`'struct: loop {}`・`fn f<'fn>()`・
+#     `fn f<'r#Self>()`・`break 'static`。rustc 1.97.0 は `#[cfg(any())]` で外した中でも lifetimes / labels cannot use keyword names で
+#     拒む)。`'static` のライフタイム・`where 'static: {}`・弱いキーワードの `'union`・生のライフタイムの `'r#fn`・`'r#static` は出さない。
+#     属性を始めない `#`(後ろが `[` でも `!` `[` でもないもの)も、
 #     項目の並びの外とブロックの中を含めて、`#` ごとにその行に項目でない字句 `#` を出す(`let _x = 1 # 2;`・`fn g(_x: # u8) {}`)。
 #     どちらも、マクロの呼び出しの括弧・`macro_rules` の本体・属性の中は読まないので出さず、読めない形として既に出した字句
 #     (項目の並びの `'fn`・`#`、ブロックの中の文の始まりの決まりで出した `pub 'fn` の `'fn`、照らす項目の型引数の `<#>` の `#`)には
@@ -495,16 +497,36 @@
 # `<` は型引数を宣言せず、`<` の後ろの名前を照らす範囲の名前として照らす)。宣言した名前は、その項目の中では名前として照らさない
 # (前が `::` のものは、`Self::` の次を除いて照らす。下の「名前として照らさない字句」)。名前の位置は、型引数の並びの各引数の先頭
 # の字句(`<` の直後と、括弧の外の深さ 1 の `,` の直後。並びを閉じる `>` は数えないので、`<>`・`<T,>`・`<'a,>` の `>` は
-# 名前の位置でない)。名前の位置の字句は次のとおり読む。
-# - キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの)でない識別子: 型引数を宣言する
-# - ライフタイム(綴りが `const` の `'const` を含む)・属性の始まり(`rust-lexical.sh` の `opens_attribute`): 何もしない
-# - `const`: 後ろの字句がキーワードでない識別子なら const 引数を宣言し、そうでなければ(`<const>`・`<const, T>`・`<const 'a>`・
-#   `<const 1>`・`<const "x">`・`<const const>`・`<const Self>`)、照らす項目なら上の読めない形(名前の無い const 引数)を `const`
-#   の行に出す
-# - それ以外(キーワード(`<fn>`・`<Self>`・`<crate>`・`<where>`)・数・文字列・記号・括弧・空の引数の `,`(`<,>`・`<'a,,>`)・
-#   属性の始まりでない `#`(`<#>`・`<#!x T>`)): 型引数を宣言せず、照らす項目なら上の読めない形(名前の無い型引数)を、その字句の
-#   行に字句ごとに出す(`#` には冒頭の属性を始めない `#` の決まりを重ねない)
+# 名前の位置でない)。名前の位置の属性は下の「照らさない頭の属性」のとおり飛ばし、その後ろの字句を名前の位置の字句と読む(後ろが
+# 並びを閉じる `>` なら何も読まない。`pub fn f<#[cfg(all())] T>() {}` は 型引数 T だけを出す)。名前に取れる識別子は、キーワード
+# (`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの)でも、rustc 1.97.0 が名前に取らない識別子(`_`(字句の綴りが `_` の `r#_` を
+# 含む)と、`r#` の後ろが `crate`・`self`・`super`・`Self` の生の識別子。`#[cfg(any())]` で外した中でも拒む)でもない識別子(`r#fn` は
+# 取れる)。名前の位置の字句は次のとおり読む。
+# - 名前に取れる識別子: 型引数を宣言する
+# - ライフタイム(綴りが `const` の `'const` を含む): 何もしない
+# - `const`: 後ろの字句が名前に取れる識別子なら const 引数を宣言し、そうでなければ(`<const>`・`<const, T>`・`<const 'a>`・
+#   `<const 1>`・`<const "x">`・`<const const>`・`<const Self>`・`<const _>`)、照らす項目なら上の読めない形(名前の無い const 引数)を
+#   `const` の行に出す
+# - それ以外(キーワード(`<fn>`・`<Self>`・`<crate>`・`<where>`)・名前に取らない識別子(`<_>`・`<r#Self>`)・数・文字列・記号・括弧・
+#   空の引数の `,`(`<,>`・`<'a,,>`・`<#[a], T>`)・属性の始まりでない `#`(`<#>`・`<#!x T>`)): 型引数を宣言せず、照らす項目なら上の
+#   読めない形(名前の無い型引数)を、その字句の行に字句ごとに出す(`#` には冒頭の属性を始めない `#` の決まりを重ねない)
+# 名前の位置の字句は、照らす範囲の字句としても下の「綴りで照らす」と「名前として照らさない字句」のとおりに読む(`<fn>` の `fn`・
+# `<_>` の `_`・`<r#Self>` の `r#Self` も出す。宣言しない `_`・`r#Self` は、後ろの `-> _` でも出す)。`for<…>` の並び(where 句・
+# 境界・fn ポインタの型)は型引数を宣言せず、中の名前を照らす範囲の名前として照らす(並びの引数の頭の属性は下の「照らさない頭の属性」の
+# とおり照らさない)。
 # impl・trait の型引数は中の項目から見え、項目を読み終えたら外す。
+#
+# 照らさない頭の属性: 照らす範囲の、rustc 1.97.0 が `#[cfg(any())]` で外した中で外側の属性を受ける要素の頭(型引数の並びと `for<…>` の並びの
+# 引数の名前の位置・fn の引数と fn ポインタの型の引数の頭・式の中のクロージャの引数・文・match の腕・構造体の式と構造体の
+# パターンのフィールドの頭)に続く属性(`rust-lexical.sh` の `opens_attribute`。内側の属性を含む)は、続けて飛ばして後ろの字句を
+# 要素の頭と読み、飛ばした属性の中を照らす範囲の名前として照らさない(`pub fn f(#[cfg(all())] x: u8) {}` は `u8` だけを出す)。
+# 属性を置けない頭の属性のうち、`<#![a] T>`・`<#[a]>`・`<T, #[a]>`・`[u8; |#[a]]` は、冒頭の違反の行の外側の属性・内側の属性の
+# 決まりが読めない形(項目でない字句 )を出す。クロージャの引数の頭の、後ろが引数を閉じる `|` の属性
+# (`|#[a]| 1`・`|_y, #[a]| 1`)と、構造体の式・構造体のパターンのフィールドの頭の、後ろが `..` の属性と内側の属性
+# (`S { #[a] .. }`・`S { #![a] x: 1 }`)は、その決まりが出さないので、照らさない頭の属性と読まずに中の名前を照らす(どれも
+# rustc 1.97.0 は `#[cfg(any())]` で外した中でも拒む)。頭でない位置(引数の型の頭の `x: #[a] u8`・型の引数の `Vec<#[a] u8>`・
+# `Fn(…)` の括弧の引数・境界の中・式の始まり)と、式の中のブロックの中の項目の見出しと本体(`[u8; { fn g(#[c] _x: u8) {} 1 }]` など)の
+# 属性の中は、照らす範囲の名前として照らす。
 #
 # mod: inline の mod は中を読む。mod のパスは、このファイルの段(ファイルのパスから `.rs` を除いたもの。mod.rs・lib.rs・
 # main.rs なら、そのディレクトリ)に、外側の inline の mod の名前と自身の名前(`r#` を外す)を `/` でつないだもの。
@@ -541,7 +563,10 @@
 # - `impl 'a + Trait` は、`impl a` と後ろの綴りの 2 行を出す → `impl` の後ろはパスから書き始める(`impl Trait + 'a`)
 # - 許可表と違う綴り(`std::path::PathBuf`・`std::io::ErrorKind`・`::std::fmt::Result`・`self::Path`)を出す → 許可表の綴りで
 #   書くか、許可表に行を足す
-# - 型引数・const 引数を宣言した照らす項目を出す → driver の公開 API を型引数で開かない
+# - 型引数・const 引数を宣言した照らす項目を出す(`#[cfg]` で外れる型引数も宣言して出す) → driver の公開 API を型引数で開かない
+# - 照らす範囲の中の、上の「照らさない頭の属性」でない位置の属性の中の名前も出す(rustc 1.97.0 が `#[cfg(any())]` で外した中でだけ受ける
+#   式の始まりの `[u8; f(#[a] 1)]` の `a`。フィールドの頭の、可視性より前の属性は照らす範囲に入れない) → 照らす範囲の式の
+#   始まりに属性を書かない
 # - 照らす名前と同じ名前の mod・型・trait の定義(`mod io`・`struct Result`)、照らす名前を別のパスへ結ぶ use
 #   (`use std::io::Result;`・`use super::io;`)、`driver` の名前を use で結ぶ形(`use super::filesystem::CodebaseError;`)を出す
 #   → 名前を変えるか、許可表の結ぶものに合わせる
@@ -597,7 +622,10 @@
 #   次の行に `/// d`、その次の行に `pub fn g() {}` を置いたものは、終わらない項目と `a`・`fn`・`g` に加えて `/// d` の行に出す)
 # - 冒頭の違反の行のキーワードの名前のライフタイムの決まりが見ない、次の形(どれも rustc 1.97.0 は拒む)
 #   - ブロックに付けた、綴りが `static` と `_` のラベル(`let _x = 'static: { 1 };`)。`where 'static: {}` の左辺と見分けない
-#   - 生のライフタイムにできない綴りの生のライフタイム(`'r#self`)。字句の綴りが `r#self` で、キーワードと照らさない
+#   - 生のライフタイムの `'r#_`(`fn f<'r#_>()`。rustc 1.97.0 は `#[cfg(any())]` で外した中でも cannot be a raw lifetime で拒む)。
+#     字句の綴りが `_` で、`'_` と見分けない
+#   - 型引数の並びのライフタイムの名前の `'_`・`'static`・`'r#static`(`fn f<'_>()`)。rustc 1.97.0 は外さなければ E0637・E0262 で
+#     拒み、`#[cfg(any())]` で外した中では受ける。外した中の同じ形と見分けない
 # - 冒頭の違反の行のブロックの中の文の始まりの決まりが見ない、次の形(どれも rustc 1.97.0 は拒む)
 #   - fn の本体などのブロックの、修飾子の後ろの `;` と閉じ括弧のほかの字句(`unsafe let x = 1;`)。修飾子の後ろの `{`・`move`・`|` は
 #     ブロックとクロージャを始めるので、修飾子の後ろは `;` と閉じ括弧だけを見る
@@ -609,6 +637,9 @@
 #     拒む。検査はパスを解決せず受け手を見分けないので、引数の括弧の中は読まない
 #   - `=` の後ろの値の途中の外側の doc コメント・外側の属性(`#[doc = concat #[a] !("a")]`)
 #   - 属性の中の、属性を始めない `#`(`#[a # b]`・`#[a #]`・`#[a = 1 # 2]`)。属性の中は字句ごとの決まりで読まない
+#   - 上の「照らさない頭の属性」の中の、rustc 1.97.0 が `#[cfg(any())]` で外した中でも拒む字句(属性を始めない `#`・生の識別子にできない
+#     `r#Self`・生のライフタイムにできない `'r#self`・知らない接頭辞の `x"y"`・指数の欠けた `1.0e`。`pub fn f<#[a(r#Self)] 'a>() {}`)。
+#     項目の前の外側の属性の中(`#[a(r#Self)] pub fn k() {}`)と同じに、属性の中の決まりだけが読む
 #   - 括弧の外の `unsafe(…)` の中の `unsafe(…)` の中(`#[unsafe(unsafe(` の次の行に `/// q`、その次の行に `no_mangle))]` を置いたもの)。
 #     `unsafe(…)` の中は 1 段だけ読み、その中の括弧は飛ばす
 # - 冒頭の違反の行の前後の字句の決まりが見ない、次の形のうち、冒頭の違反の行の fn の本体と初期化式の読みの外
@@ -858,6 +889,9 @@ done <<<"$exposable_spellings"
 # - `list_items_checked`: 読んでいる項目の並びの各項目が、照らす項目の中にあるか。ファイルの並びは 0(ファイルごとに
 #   `check_tokens` が置く)
 # - `generic_count_before_item`: 読んでいる項目を読み始める前の `generic_count`(`parse_item` が置く)
+# - `head_attribute_end`: 冒頭の「照らさない頭の属性」で飛ばした属性の `#` の位置 → その属性の閉じ括弧の位置の表
+#   (`declare_generics` と見出し・式を読む関数が `mark_head_attributes` で立て、`check_region` がその属性の中を名前として照らさずに飛ばすのに
+#   読み、ファイルごとに `check_tokens` が消す)
 # - `entered_item_list`: 読んでいる項目が本体の項目の並びに入ったか(`parse_item` が下ろし、`enter_item_list` が立てる)。
 #   入った項目の型引数は、`parse_item` ではなく並びから出る `leave_item_list` が忘れる
 # - `under_test_path`: 読んでいる項目の並びの段(ファイルの並びならこのファイルの段、inline の mod の並びならその mod のパス。
@@ -1133,17 +1167,17 @@ done <<<"$exposable_spellings"
 #   (`1..2` の `..` でない)か。離れた `.` が続く `1. ..2` の `1.` は数の続きと読む
 # - `is_fraction_at(n)`: n の字句が数の字句か
 # - `is_negative_literal_at(n)`: n の字句が `-` で、後ろがリテラル(`is_literal_at`)か
-# - `generic_parameter_end(n)`: 型引数 1 つ。属性を飛ばし、ライフタイム(あれば `:` とライフタイムの境界の並び
+# - `generic_parameter_end(n)`: 型引数 1 つ。照らさない頭の属性(`position_after_head_attributes`)を飛ばし、ライフタイム(あれば `:` とライフタイムの境界の並び
 #   (`lifetime_bounds_end`))、`const` と名前と `:` と型(あれば
 #   `=` と const 引数かパス)、名前(あれば `:` と境界の並び、`=` と既定の型)のどれか。名前の無い要素は `nameless_parameter_end`
 # - `nameless_parameter_end(n)`: 型引数の並びの、名前の無い要素の後ろ。空の要素(`,` か並びの終わり)と属性の始まりは読まずに n、
 #   開き括弧なら括弧 1 組を `type_group_kind_of` の種類で積んでその後ろ、ほかは 1 字句の後ろ
 # - `type_group_kind_of(t)`: 名前の無い要素の開き括弧 t の中の種類。`(` は types、`[` は array_type、ほかは block
-# - `fn_parameter_end(n)`: fn の引数 1 つ。属性を飛ばし、`...`、self の形(`self_parameter_end`。並びの最初の引数だけ。あれば `:` と
+# - `fn_parameter_end(n)`: fn の引数 1 つ。照らさない頭の属性(`position_after_head_attributes`)を飛ばし、`...`、self の形(`self_parameter_end`。並びの最初の引数だけ。あれば `:` と
 #   型)、パターンと `:` と型(型の位置の `...` を含む)のどれか。パターンか `:` が無ければ余分な字句
 # - `self_parameter_end(n)`: n から self の形(`&`(あれば。後ろのライフタイムを含む)、`mut`(あれば)、`self`)が始まれば、その後ろ。
 #   始まらないか、`self` の後ろが `::`(`self::S(a)` のパスのパターン)なら 0
-# - `fn_pointer_parameter_end(n)`: fn ポインタの引数 1 つ。属性を飛ばし、`...`、名前と `:`(あれば。名前の前の `&`・`mut` を含む)の
+# - `fn_pointer_parameter_end(n)`: fn ポインタの引数 1 つ。照らさない頭の属性(`position_after_head_attributes`)を飛ばし、`...`、名前と `:`(あれば。名前の前の `&`・`mut` を含む)の
 #   後ろの `...` か型
 # - `names_parameter_at(n)`: n の字句が識別子で、後ろが `:` か
 # - `is_variadic_at(n)`: n から `.` が 3 つ続くか
@@ -1156,9 +1190,9 @@ done <<<"$exposable_spellings"
 # - `variant_end(n)`: バリアント 1 つ。属性と可視性を飛ばし、名前(識別子)、あれば `(…)`(tuple_fields)か `{…}`(fields)、あれば
 #   `=` と判別値の式
 # - `array_expression_end(n)`: 配列の式の `[…]` の中。空か、式と、あれば `;` と長さの式か、`,` で続く式の並び
-# - `struct_expression_field_end(n)`: struct の式のフィールド 1 つ。属性を飛ばし、`..` と基底の式(無くてもよく、基底の式の後ろに
+# - `struct_expression_field_end(n)`: struct の式のフィールド 1 つ。照らさない頭の属性(`position_after_field_head_attributes`)を飛ばし、`..` と基底の式(無くてもよく、基底の式の後ろに
 #   字句が続けば余分な字句)か、名前(`field_name_end`)と、あれば `:` と式
-# - `struct_pattern_field_end(n)`: struct のパターンのフィールド 1 つ。属性を飛ばし、`..`(後ろに字句が続けば余分な字句)か、`ref`・
+# - `struct_pattern_field_end(n)`: struct のパターンのフィールド 1 つ。照らさない頭の属性(`position_after_field_head_attributes`)を飛ばし、`..`(後ろに字句が続けば余分な字句)か、`ref`・
 #   `mut` の付いた識別子(後ろに `:` を受けない)か、名前(`field_name_end`)と、あれば `:` とパターン
 # - `field_name_end(n)`: struct の式・パターンのフィールドの名前の後ろ。後ろが `:` なら識別子か数(`names_field_at`)、`:` で
 #   なければ識別子だけを名前と読み(数の名前は省けない)、ほかは余分な字句
@@ -1168,10 +1202,11 @@ done <<<"$exposable_spellings"
 #   終わり(`ends_path_segment_at`。パスを始めないキーワードの `let` などを除く)なら struct_pattern、そうでなければ余分な字句と読み
 #   (`extra_token_unless_attribute_at`)、`item_list_end` を返す
 # - `expression_group_kind_of(t)`: 式の位置の開き括弧 t の中の種類。`(` は expressions、`[` は array_expression、ほかは block
-# - `closure_parameters_end(n)`: クロージャの引数を開く `|` の次 n から、引数を閉じる `|` の位置。引数は属性を飛ばしたパターン(`|` で
+# - `closure_parameters_end(n)`: クロージャの引数を開く `|` の次 n から、引数を閉じる `|` の位置。引数は頭の属性を飛ばしたパターン(`|` で
 #   止まる)と、あれば `:` と型(`+` の境界を受ける)で、`,` で続く。引数を閉じる位置(引数の後ろ・`,` の後ろ・引数の無い位置)の `||` は、1 本目で引数を閉じ、残る 1 本で内側の
 #   クロージャの引数を開いたと読んで続け(`|x||y| y`・`|x||| 1`)、いちばん内側のクロージャの引数を閉じる `|` の位置を返す。引数を閉じる位置で
-#   `item_list_end` に着けば上の `missing_construct_at`、属性は続けて飛ばし、その後ろが `item_list_end` 以降なら立てずにその位置を返す
+#   `item_list_end` に着けば上の `missing_construct_at`、頭の属性は続けて飛ばし(後ろが引数を閉じる `|` でなければ照らさない頭の属性として
+#   `mark_head_attributes` で記録する)、その後ろが `item_list_end` 以降なら立てずにその位置を返す
 # - `starts_block_like_at(n, context)`: context が空でなく、n から始まる文・腕の体がブロックの形で始まるか。頭の属性
 #   (`position_after_attributes`。印を立てながら読んでいなくても飛ばす)と、その後ろのラベル(`opens_label_at`)を飛ばした後ろが、`{`、
 #   後ろが `{` の `unsafe`・`const`・`loop`、`if`・`match`・`while`、クロージャの束縛子でない `for`、context が "statement" のときだけ、
@@ -1192,11 +1227,11 @@ done <<<"$exposable_spellings"
 # - `block_item_end(kw)`: ブロックの中の、kw(`block_item_keyword_at` の返したキーワードの位置)の項目の後ろ。見出しの終わり
 #   (`block_item_header_end`)の `{` の対の閉じの次か、`;` の次で、見出しと本体の中は読まない。見出しの終わりが `{`・`;` でないか、
 #   見出しの終わりの前で並びが終われば余分な字句
-# - `statements_end(n)`: ブロックの中の文の並び。属性と空の文の `;` を飛ばし、項目(`block_item_end`)、`macro_rules` の定義(本体は
+# - `statements_end(n)`: ブロックの中の文の並び。照らさない頭の属性(`position_after_head_attributes`)と空の文の `;` を飛ばし、項目(`block_item_end`)、`macro_rules` の定義(本体は
 #   読まない。`macro_definition_end`)、let の文(`let_statement_end`)、式の文(`expression_end(n, "statement")`)を読む。最後の式の文
 #   と、ブロックの形で始まりブロックで終わった式の文(`ended_block_like_expression`)だけが `;` を省ける。`block_item_keyword_at` が書き換える `async_line` を、項目か
 #   を見る前の値に戻す
-# - `match_arms_end(n)`: match の腕の並び。属性を飛ばし、パターン、あれば `if` とガードの式、`=>`、腕の体(`expression_end(n, "arm")`)
+# - `match_arms_end(n)`: match の腕の並び。照らさない頭の属性(`position_after_head_attributes`)を飛ばし、パターン、あれば `if` とガードの式、`=>`、腕の体(`expression_end(n, "arm")`)
 #   を読む。最後の腕と、ブロックの形で始まりブロックで終わった腕(`ended_block_like_expression`)だけが `,` を省ける
 # - `ended_block_like_expression`: `expression_end` が最後に読んだ式を、ブロックの形で終えたか(`expression_end` が置き、`statements_end`・
 #   `match_arms_end` が読む)
@@ -1336,7 +1371,15 @@ done <<<"$exposable_spellings"
 # - `report_non_item_at_statement(s, open, parent)`: 開き括弧 open(その外の段の開き括弧 parent)の段の、項目のキーワードに
 #   当たらなかった文の始まり s を、同じ s で `block_item_keyword_at` が置いた `statement_attributes_end`・`statement_visibility_end`・
 #   `statement_keyword` を使い、冒頭の違反の行のブロックの中の文の始まりの決まりで出す
-# - `names_keyword_lifetime_at(n)`: n の字句が、綴りが `is_keyword` に当たり `static` でないライフタイムか
+# - `is_raw_path_keyword(t)`: 字句の綴り t が、`r#` の後ろが `crate`・`self`・`super`・`Self` の生の識別子・生のライフタイムの綴りか
+#   (`rust-lexical.sh` の `raw_ident_token` は `is_keyword` の語にだけ `r#` を残す)
+# - `is_refused_identifier(t)`: 字句の綴り t が、冒頭の「型引数」の名前に取らない識別子(`_` か `is_raw_path_keyword`)か
+# - `position_after_head_attributes(k)`: k から冒頭の「照らさない頭の属性」を続けて飛ばした位置。飛ばした属性を `mark_head_attributes` で記録する
+# - `position_after_field_head_attributes(k)`: 構造体の式・パターンのフィールドの頭の k から属性を続けて飛ばした位置。後ろが `..` でなければ、
+#   飛ばした属性のうち外側の属性だけを `mark_head_attributes` で記録する
+# - `mark_head_attributes(k, end, skips_inner)`: k から end の前まで続く属性ごとに `head_attribute_end` を置く。skips_inner が立っていれば
+#   内側の属性(`#!`)には置かない
+# - `names_keyword_lifetime_at(n)`: n の字句が、綴りが `is_keyword` か `is_raw_path_keyword` に当たり `static` でないライフタイムか
 # - `names_keyword_label_at(n)`: n の字句が、綴りが `static` か `_` のライフタイムで、直前が `break`・`continue` か、後ろが `:` と
 #   `loop`・`while`・`for` か
 # - `report_keyword_lifetime_at(n)`: n の字句が上の 2 つのどちらかに当たり、`unreadable_token_at` の印が無ければ、その行に
@@ -1533,6 +1576,7 @@ function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth,
   angle_depth = 0
   group_depth = 0
   for (j = a; j < b; j++) {
+    if (j in head_attribute_end) { j = head_attribute_end[j]; continue }
     t = tok[j]
     if (is_opener(t)) { group_depth++; outer_angle_depth[group_depth] = angle_depth; angle_depth = 0 }
     closes_group = is_closer(t) && group_depth > 0
@@ -1555,17 +1599,24 @@ function forget_generic(name) {
   generic[name]--
   if (generic[name] <= 0) delete generic[name]
 }
+function is_raw_path_keyword(t) {
+  return substr(t, 1, 2) == "r#" && is_path_keyword(substr(t, 3))
+}
+function is_refused_identifier(t) {
+  return t == "_" || is_raw_path_keyword(t)
+}
 function is_declarable_name(k) {
-  return tkind[k] == "I" && !is_keyword(tok[k])
+  if (tkind[k] != "I") return 0
+  if (is_keyword(tok[k])) return 0
+  return !is_refused_identifier(tok[k])
 }
 function read_const_generic(k, checked) {
   if (is_declarable_name(k + 1)) { declare_generic(k + 1, checked); return }
   if (checked) report_unreadable(tline[k], "名前の無い const 引数")
 }
-function read_type_generic(k, checked,   allowed_without_declaring) {
+function read_type_generic(k, checked) {
   if (is_declarable_name(k)) { declare_generic(k, checked); return }
-  allowed_without_declaring = tkind[k] == "L" || opens_attribute(k)
-  if (allowed_without_declaring) return
+  if (tkind[k] == "L") return
   if (!checked) return
   report_unreadable(tline[k], "名前の無い型引数")
   if (tok[k] == "#") unreadable_token_at[k] = 1
@@ -1582,6 +1633,8 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
   depth = 1
   expects_name = 1
   for (k++; k < last; k++) {
+    if (expects_name) k = position_after_head_attributes(k)
+    if (k >= last) break
     if (tok[k] == "<") depth++
     if (tok[k] == ">") depth--
     if (expects_name) read_generic(k, checked)
@@ -1590,6 +1643,23 @@ function declare_generics(k, checked,   last, depth, expects_name, separates_par
     if (is_opener(tok[k])) k = group_end(k)
   }
   return last
+}
+function position_after_head_attributes(k,   e) {
+  e = position_after_attributes(k)
+  mark_head_attributes(k, e, 0)
+  return e
+}
+function position_after_field_head_attributes(k,   e) {
+  e = position_after_attributes(k)
+  if (!opens_range_at(e)) mark_head_attributes(k, e, 1)
+  return e
+}
+function mark_head_attributes(k, end, skips_inner,   e) {
+  for (; k < end; k = e + 1) {
+    e = attribute_end(k)
+    if (skips_inner && tok[k + 1] == "!") continue
+    head_attribute_end[k] = e
+  }
 }
 function is_cfg_test_at(k) {
   return tok[k] == "#" && tok[k + 1] == "[" && tok[k + 2] == "cfg" && tok[k + 3] == "(" && tok[k + 4] == "test" && tok[k + 5] == ")" && tok[k + 6] == "]"
@@ -2583,7 +2653,7 @@ function binding_name_end(n,   a, e) {
   return e
 }
 function generic_parameter_end(n,   e) {
-  n = position_after_attributes(n)
+  n = position_after_head_attributes(n)
   if (tkind[n] == "L") {
     n++
     if (tok[n] != ":") return n
@@ -2637,7 +2707,7 @@ function self_parameter_end(n) {
 }
 function fn_parameter_end(n,   e, start, heads_list) {
   heads_list = tok[n - 1] == "("
-  n = position_after_attributes(n)
+  n = position_after_head_attributes(n)
   if (is_variadic_at(n)) return n + 3
   e = self_parameter_end(n)
   if (e) {
@@ -2656,7 +2726,7 @@ function fn_parameter_end(n,   e, start, heads_list) {
 }
 function names_parameter_at(n) { return tkind[n] == "I" && tok[n + 1] == ":" }
 function fn_pointer_parameter_end(n,   m) {
-  n = position_after_attributes(n)
+  n = position_after_head_attributes(n)
   if (is_variadic_at(n)) return n + 3
   m = n
   if (tok[m] == "&") m++
@@ -2702,7 +2772,7 @@ function array_expression_end(n) {
 }
 function names_field_at(n) { return tkind[n] == "I" || tkind[n] == "N" }
 function struct_expression_field_end(n) {
-  n = position_after_attributes(n)
+  n = position_after_field_head_attributes(n)
   if (opens_range_at(n)) {
     reject_outer_before(n)
     n += 2
@@ -2717,7 +2787,7 @@ function struct_expression_field_end(n) {
   return expression_end(n + 1)
 }
 function struct_pattern_field_end(n,   start, binds_name) {
-  n = position_after_attributes(n)
+  n = position_after_field_head_attributes(n)
   if (opens_range_at(n)) {
     reject_outer_before(n)
     n += 2
@@ -2739,11 +2809,14 @@ function field_name_end(n) {
   if (tkind[n] != "I") return extra_token_unless_attribute_at(n)
   return n + 1
 }
-function closure_parameters_end(n,   start) {
+function closure_parameters_end(n,   start, e, closes_parameters) {
   while (1) {
     if (tok[n] == "||") { n++; continue }
     if (opens_attribute(n)) {
-      n = position_after_attributes(n)
+      e = position_after_attributes(n)
+      closes_parameters = tok[e] == "|"
+      if (!closes_parameters) mark_head_attributes(n, e, 0)
+      n = e
       if (n >= item_list_end) return n
     }
     if (n >= item_list_end) return missing_construct_at(n)
@@ -2794,7 +2867,7 @@ function block_item_end(kw,   e) {
 }
 function statements_end(n,   kw, ends_with_block, saved_async_line) {
   while (1) {
-    n = position_after_attributes(n)
+    n = position_after_head_attributes(n)
     if (n >= item_list_end) return n
     if (tok[n] == ";") { n++; continue }
     saved_async_line = async_line
@@ -2816,7 +2889,7 @@ function statements_end(n,   kw, ends_with_block, saved_async_line) {
 }
 function match_arms_end(n,   start, ends_with_block) {
   while (1) {
-    n = position_after_attributes(n)
+    n = position_after_head_attributes(n)
     if (n >= item_list_end) return n
     start = n
     n = pattern_end(n, 0)
@@ -3319,7 +3392,11 @@ function report_non_item_at_statement(s, open, parent,   a, kw, in_field_list, i
   reports_in_block = statement_visibility_end > a || ends_after_qualifiers || closes_bracket_at(kw)
   if (reports_in_block) report_non_item_token(a, kw, 1)
 }
-function names_keyword_lifetime_at(n) { return tkind[n] == "L" && is_keyword(tok[n]) && tok[n] != "static" }
+function names_keyword_lifetime_at(n,   spells_keyword) {
+  if (tkind[n] != "L") return 0
+  spells_keyword = is_keyword(tok[n]) || is_raw_path_keyword(tok[n])
+  return spells_keyword && tok[n] != "static"
+}
 function names_keyword_label_at(n,   spells_label_keyword, follows_jump, heads_loop) {
   spells_label_keyword = tkind[n] == "L" && (tok[n] == "static" || tok[n] == "_")
   if (!spells_label_keyword) return 0
@@ -3590,7 +3667,7 @@ function is_checked_file(p) { return is_listed_place(p) && !is_test_file_path(p)
 function check_tokens(   mod_dir) {
   split("", item_list); split("", generic); split("", item_head_end); split("", field_list); split("", enum_body)
   split("", block_item_list); split("", unreadable_token_at); split("", if_body)
-  split("", fn_body); split("", initializer_end); split("", outer_rejected_before); split("", struct_brace)
+  split("", fn_body); split("", initializer_end); split("", outer_rejected_before); split("", struct_brace); split("", head_attribute_end)
   generic_count = 0
   unpaired_angle_reported = 0
   cfg_test_depth = 0
