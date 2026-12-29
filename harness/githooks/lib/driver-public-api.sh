@@ -653,8 +653,6 @@
 #   - 括弧・`<…>` の中の、属性が待たない位置の属性と、並びの終わりまで続く属性から後ろ(`fn f(x: (u8 #[a] pub fn h() {})) {}`)。
 #     属性の始まりで何も出さずに読むのをやめ、属性は冒頭の違反の行の外側の doc コメント・外側の属性の決まりに任せる(閉じ括弧の
 #     直前の属性は、冒頭の違反の行の閉じ括弧の直前の決まりで出す)
-#   - 括弧・`<…>` の中の、必須の構成が欠けたまま閉じ括弧に着く形(`(&)`・`[u8; ]`・`Vec<&>`・`(1 +)`・`{ if x }`・
-#     `{ if return {} }`・`match x { 0 => }`)。読む関数は閉じ括弧で止まり、欠けを出さない
 #   - 照らさない項目の型引数の並びの、名前の無い要素(`fn f<X = u8,,>()`・`fn b6<,>()`・`fn f<1>()`・`fn f<(u8)>()`)。名前の無い
 #     要素は 1 字句・空・括弧 1 組を受け(括弧の中は型の並びとして読む)、照らす項目なら上の読めない形(名前の無い型引数)で出す
 #   - 括弧の中の、`<` と `>` のあいだの `;`(`fn f(x: impl Tr<A; u8>) {}`)。`rust-tokens.sh` の `pair_angles` が `;` で対を
@@ -1005,7 +1003,12 @@ done <<<"$exposable_spellings"
 #   余分な字句が無いまま終われば(型の前で項目の並びが終わったときを含む)、待ち行列を読み(`deferred_groups_have_extra`)、その答えを返す
 # 読む関数(`type_end`・`bound_end`・`type_path_end`・`where_clause_end`・`use_tree_end`・`pattern_end`・`expression_end`)は、n から読んだ
 # 構成の後ろの位置を返す。必須の構成が欠けたか、その位置に待たない字句が来れば、大域の `reader_extra` を立ててその字句の位置を返す
-# (`extra_token_at`)。項目の並びの終わり・閉じ括弧・属性の始まりでは止まって、立てない(`stops_reading_at`)。ただし fn の本体と
+# (`extra_token_at`)。項目の並びの終わり・閉じ括弧・属性の始まりでは止まって、立てない(`stops_reading_at`)。ただし待ち行列の括弧の
+# 中を読むあいだ(`reads_group_contents`)に、型・パスの段・境界のパス・パターン・式(被演算子・条件の後ろのブロック・腕の体・クロージャの本体)・
+# let の `=`・for の `in`・クロージャの引数を閉じる `|` を待つ位置で括弧の閉じに着けば、欠けとしてその閉じの位置に立てる
+# (`missing_construct_at`。`{ pub a: }`・`(pub)`・`(a:)`・`(&)`・`Vec<&>`・`(a: String::)`・`Vec<dyn for<'a>>`・`S { a: }`・`[u8; ]`・
+# `(1 +)`・`{ if x }`・`{ if let x }`・`{ for x }`・`{ || -> u8 }`・`[u8; |a, ]`・`match x { 0 => }`)。項目の見出しを読むあいだに閉じ括弧か項目の
+# 並びの終わりに着いたもの(`mod m { pub const A: }`)は、冒頭の違反の行の終わらない項目・余分な閉じ括弧の決まりで出すので立てない。fn の本体と
 # 初期化式を読むとき(`marks_rejected_positions`)は、拒む位置(冒頭の違反の行の fn の本体と初期化式の読み)の属性を飛ばして読み続ける。括弧と `<…>` は、
 # 読んでいる場では対の閉じまで飛ばし、開き・閉じの位置と中の種類を待ち行列に積む(`defer_group`)。見出しを読み終えた後で、
 # 待ち行列を先頭から順に、`item_list_end` を閉じの位置に置いて、その種類の並びとして読む(`deferred_groups_have_extra`)。中で
@@ -1019,15 +1022,13 @@ done <<<"$exposable_spellings"
 # 出す)
 # Why(構成を許可リストで読む): 読めない形はすべて余分な字句になり、漏れは誤検知へ倒れる。拒否リスト(型の後ろの `pub` など、字句の
 # 2 つ組)では、漏れた形が後ろの項目を見出しとして読み飲み、見逃しへ倒れる(`rules/coding.md`「列挙で判定を組むときは、漏れの倒れる
-# 向きを選ぶ」)。例外として、次の 3 つは見逃しへ倒す(上の「見ない形」)
+# 向きを選ぶ」)。例外として、次の 2 つは見逃しへ倒す(上の「見ない形」)
 # - 型引数の並びの名前の無い要素は、1 字句・空・括弧 1 組を受ける(`nameless_parameter_end`)。照らす項目の名前の無い要素は、
 #   冒頭の「型引数」の決まりで名前の無い型引数の行を出すので、余分な字句として見出しを読み直さない(厳しく読むと、判定表の P30・
 #   P31・R155〜R175 などで出す行が変わる)
 # - 括弧の中の属性の始まりでは、何も出さずに読むのをやめる(`extra_token_unless_attribute_at`・`ends_with_attributes_at`・
 #   `deferred_groups_have_extra`)。属性は冒頭の違反の行の外側の doc コメント・外側の属性の決まり(閉じ括弧の直前の決まりを含む)が
 #   出すので、余分な字句として出す行を重ねない(余分な字句として出すと、判定表の R571・R582・R583・R675 などで出す行が変わる)
-# - 括弧の中で、必須の構成が欠けたまま閉じ括弧に着けば、欠けを出さずに止まる(`stops_reading_at`)。読む関数は閉じ括弧を、
-#   外側の構成の終わりと括弧の中の並びの終わりとで同じに読み、どちらで止まったかを持たない
 # - 読む関数が字句の並びを見る述語: `is_literal_at`(文字列・文字・数)・`starts_type_path_at`(識別子か `::`)・`ends_path_segment_at`
 #   (識別子か `>`)・`starts_for_binder_at`(`for` と `<`)・`continues_fn_type_at`(`)` の後ろの `->`)・`opens_range_at`(`..`)・
 #   `is_operator_at`(記号の字句で `is_operator_token` の綴り)・`starts_fn_pointer_at`(後ろが `::` でない `unsafe`・`extern`・`fn`)・
@@ -1036,7 +1037,7 @@ done <<<"$exposable_spellings"
 # - `type_end(n, allow_plus, in_bounds)`: 型(in_bounds なら境界の並び)の後ろ。allow_plus なら `+` で境界を続ける。`)` の後ろの `->` は
 #   型を続ける(`Fn() -> u8`)
 # - `bound_end(n)`: 境界 1 つ(ライフタイム・`?`・`(…)`・`for<…>`・パス)の後ろ。`where` は境界の始まりと読まない。`(…)` は
-#   bound、`for<…>` は generic_params として積む
+#   bound、`for<…>` は generic_params として積む。`?`・`for<…>` の後ろでパスを待つまま止まれば、上の `missing_construct_at`
 # - `type_path_end(n)`: パスの後ろ。段は識別子の字句だけで、段の後ろの `<…>`・`::<…>` を generic_args、`(…)` を types として積む
 # - `after_type_macro(n)`: n の後ろが `!` と開き括弧(`is_opener_after_bang`)なら、その対の閉じの次。ほかは n
 # - `where_clause_end(n)`: where 句の述語の並びの後ろ。述語はライフタイムか型の後ろに `:` を待ち、`,` で続く
@@ -1047,14 +1048,18 @@ done <<<"$exposable_spellings"
 #   リテラルは `literal_end` で読み、数にじかに続く `.`(`1.`・`1.0`)をつなぐ字句と読まない。語・括弧・マクロの呼び出し・パスの `<…>`・
 #   リテラルの後ろに、つなぐ字句を挟まずにリテラルが続けば(`x 123`)、そのリテラルを余分な字句と読む。
 #   つなぐ字句(`|`・`@`・`&`・`&&`・`.`・`::`・`-`)の後ろに次のパターンが無いまま閉じ括弧のほかの字句で止まれば(`a | =>`)、その
-#   字句を余分な字句と読む。
+#   字句を余分な字句と読む。閉じ括弧で止まったときと、n でパターンが始まらずに閉じ括弧に着いたときと、`ref`・`mut`・`..=` の
+#   直後で閉じ括弧に着いたとき(`S { a: ref }`・`(&mut)`・`[1..=]`)は、上の `missing_construct_at`。
 #   括弧は `pattern_group_end` で、パスの `<…>` は `path_angle_kind_at` の種類で積む
 # - `expression_end(n, context)`: 式の後ろ。被演算子の位置の、式を始めないキーワード(`is_keyword` にあって `is_expression_keyword` に無く、
 #   上の枝で読まないもの)は余分な字句。被演算子の後ろの二項演算子は 1 つだけ読み、その後ろの前置き(`-`・`!`・`*`・`&`・`&&` と
 #   `mut`・`raw const`・`raw mut`)とクロージャ(`|`・`||`)は被演算子の位置で読む。数の後ろの `.` に `as` が続けば、小数点で終わる
 #   小数の型変換と読む(字句の列は識別子の字句の前の空白を持たず、`1. as u8` と `1.as` を見分けられない)。`..=` の後ろは右辺を待ち(`1..=;`・`..=;` は
 #   余分な字句)、`..` の後ろの右辺は無くてよい。if・while・match・for の条件の後ろのブロックが無いまま、閉じ括弧のほかの字句で
-#   式が終われば(`if true;`)、終わりの字句を余分な字句と読む。ラベルの後ろは `{`・`loop`・`while`・`for` だけを受ける。条件の
+#   式が終われば(`if true;`)、終わりの字句を余分な字句と読む。被演算子か条件の後ろのブロックを待つまま `item_list_end` に着けば、
+#   上の `missing_construct_at`。let・while let・if let のパターンの後ろの `=`、for のパターンの後ろの `in`、クロージャの戻り値の型の
+#   後ろのブロックを待つまま止まったときも同じ。被演算子の位置の属性は続けて飛ばし(`position_after_attributes`)、
+#   その後ろが `item_list_end` 以降なら立てずにその位置を返す。ラベルの後ろは `{`・`loop`・`while`・`for` だけを受ける。条件の
 #   中の、被演算子を省いた位置の `{`(`omits_operand_before_block_at`)は条件の後ろのブロックと読む。`=>` の `=`(`opens_fat_arrow_at`)で止まる。被演算子の位置の括弧は `expression_group_kind_of` の種類で、
 #   被演算子の後ろの `[…]` は index(式 1 つ)で、条件の後ろのブロックは match なら match_arms、ほかは block として積み、
 #   クロージャの引数は `closure_parameters_end` で読む。
@@ -1088,7 +1093,8 @@ done <<<"$exposable_spellings"
 # - `read_deferred_groups(stops_at_extra)`: 待ち行列の括弧を先頭から順に、`item_list_end` を閉じの位置に置き、`reader_extra` を下ろしてから
 #   `group_contents_end` で読み、どれかの中に余分な字句があれば真。読む関数が `reader_extra` を立てたか、閉じでも属性の始まりでも
 #   ない位置で止まれば(`stops_before_closing`)余分な字句があると読み、stops_at_extra が真なら最初に見つけた括弧で読むのをやめ、
-#   偽なら次の括弧を読み続ける。読み終えたら `item_list_end` を戻し、待ち行列を空にする
+#   偽なら次の括弧を読み続ける。読み始めに `reads_group_contents` を立てる。読み終えたら `item_list_end` を戻し、
+#   `reads_group_contents` を下ろし、待ち行列を空にする
 # - `deferred_groups_have_extra()`: 最初に余分な字句を見つけた括弧で読むのをやめる `read_deferred_groups`
 # - `group_contents_end(kind, n)`: 種類 kind の括弧の中を、n(開きの次)から読んだ後ろ。種類と読み方は次のとおり(kind が
 #   どれでもなければ n)
@@ -1104,6 +1110,9 @@ done <<<"$exposable_spellings"
 #   `+` の境界を受ける型、ほかは要素の名前の関数(`generic_argument_end`・`named_field_end` など)
 # - `extra_token_unless_attribute_at(n)`: n の字句を余分な字句と読み(`extra_token_at`)、n を返す。n が属性の始まりなら
 #   `reader_extra` を立てずに n を返す
+# - `reads_group_contents`: 待ち行列の括弧の中を読んでいるか(`read_deferred_groups` が読み始めに 1 にし、読み終えて 0 にする)
+# - `missing_construct_at(n)`: 読む関数が必須の構成を待つ位置 n で止まったときの後ろの位置。`reads_group_contents` が立っていれば
+#   `extra_token_unless_attribute_at(n)`、下りていれば `reader_extra` を立てずに n を返す
 # - `stops_inside_at(n)`: n が `item_list_end` より手前で、`reader_extra` が立っているか止まる位置か(`reader_stopped_at`)
 # - `ends_with_attributes_at(n)`: n が属性の始まりで、属性を続けて飛ばした後ろ(`position_after_attributes`)が `item_list_end` 以降か
 # - `body_kind_of(kind)`: 項目の種類 kind の本体の `{` の中の種類。enum は variants、struct・union は fields、ほかは空
@@ -1161,7 +1170,8 @@ done <<<"$exposable_spellings"
 # - `expression_group_kind_of(t)`: 式の位置の開き括弧 t の中の種類。`(` は expressions、`[` は array_expression、ほかは block
 # - `closure_parameters_end(n)`: クロージャの引数を開く `|` の次 n から、引数を閉じる `|` の位置。引数は属性を飛ばしたパターン(`|` で
 #   止まる)と、あれば `:` と型(`+` の境界を受ける)で、`,` で続く。引数を閉じる位置(引数の後ろ・`,` の後ろ・引数の無い位置)の `||` は、1 本目で引数を閉じ、残る 1 本で内側の
-#   クロージャの引数を開いたと読んで続け(`|x||y| y`・`|x||| 1`)、いちばん内側のクロージャの引数を閉じる `|` の位置を返す
+#   クロージャの引数を開いたと読んで続け(`|x||y| y`・`|x||| 1`)、いちばん内側のクロージャの引数を閉じる `|` の位置を返す。引数を閉じる位置で
+#   `item_list_end` に着けば上の `missing_construct_at`、属性は続けて飛ばし、その後ろが `item_list_end` 以降なら立てずにその位置を返す
 # - `starts_block_like_at(n, context)`: context が空でなく、n から始まる文・腕の体がブロックの形で始まるか。頭の属性
 #   (`position_after_attributes`。印を立てながら読んでいなくても飛ばす)と、その後ろのラベル(`opens_label_at`)を飛ばした後ろが、`{`、
 #   後ろが `{` の `unsafe`・`const`・`loop`、`if`・`match`・`while`、クロージャの束縛子でない `for`、context が "statement" のときだけ、
@@ -1975,6 +1985,10 @@ function stops_reading_at(n) {
 function reader_stopped_at(n) { return reader_extra || stops_reading_at(n) }
 function reading_ended_at(n) { return reader_extra || n >= item_list_end }
 function extra_token_at(n) { reader_extra = 1; return n }
+function missing_construct_at(n) {
+  if (!reads_group_contents) return n
+  return extra_token_unless_attribute_at(n)
+}
 function position_after_attributes_when_marking(n) {
   if (!marks_rejected_positions) return n
   return position_after_attributes(n)
@@ -1989,7 +2003,7 @@ function position_after_rejected_attributes(n) {
 function type_path_end(n,   e, turbofish) {
   if (tok[n] == "::") n++
   while (1) {
-    if (stops_reading_at(n)) return n
+    if (stops_reading_at(n)) return missing_construct_at(n)
     if (tkind[n] != "I") return extra_token_at(n)
     n++
     turbofish = tok[n] == "::" && tok[n + 1] == "<"
@@ -2010,7 +2024,7 @@ function bound_end(n,   e, start) {
   if (tok[n] == "?") n++
   if (tok[n] == "(") return deferring_group_end(n, "bound") + 1
   if (starts_for_binder_at(n)) { e = deferring_group_end(n + 1, "generic_params"); if (e > ntok) return item_list_end; n = e + 1 }
-  if (stops_reading_at(n)) return n
+  if (stops_reading_at(n)) return n > start ? missing_construct_at(n) : n
   if (is_word_at(n, "where")) return n
   if (starts_type_path_at(n)) return after_type_macro(type_path_end(n))
   if (n == start) return n
@@ -2031,7 +2045,7 @@ function type_end(n, allow_plus, in_bounds,   e, t, start, bounds_ended, adds_bo
       return position_after_rejected_attributes(n)
     }
     n = position_after_pointer_prefixes(n)
-    if (stops_reading_at(n)) return n
+    if (stops_reading_at(n)) return missing_construct_at(n)
     t = tok[n]
     opens_group = t == "(" || t == "["
     starts_trait_object = is_word_at(n, "dyn") || is_word_at(n, "impl")
@@ -2129,15 +2143,19 @@ function use_tree_end(n,   depth, state, t, reads_path, starts_from_root, closes
     return extra_token_at(n)
   }
 }
-function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_word, e, follows_word, misplaced_keyword, ends_pattern, invokes_macro, opens_path_arguments, closes_range, joins_pattern, entry) {
+function pattern_end(n, stops_at_pipe,   lacks_pattern, awaits_pattern, joined, completed, ends_at_pipe, after_word, e, follows_word, misplaced_keyword, ends_pattern, invokes_macro, opens_path_arguments, closes_range, joins_pattern, entry) {
   after_word = ""
   joined = 0
+  awaits_pattern = 0
   completed = 0
   entry = n
   while (1) {
     if (n > entry) n = position_after_rejected_attributes(n)
-    if (stops_reading_at(n)) return n
-    if (is_opener(tok[n])) { n = pattern_group_end(n) + 1; after_word = ""; joined = 0; completed = 1; continue }
+    if (stops_reading_at(n)) {
+      lacks_pattern = joined || awaits_pattern || n == entry
+      return lacks_pattern ? missing_construct_at(n) : n
+    }
+    if (is_opener(tok[n])) { n = pattern_group_end(n) + 1; after_word = ""; joined = 0; awaits_pattern = 0; completed = 1; continue }
     if (tkind[n] == "I") {
       if (is_word_at(n, "in")) return n
       follows_word = after_word != "" && index(" ref mut ", " " after_word " ") == 0
@@ -2146,13 +2164,14 @@ function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_
       if (ends_pattern) return n
       after_word = tok[n]
       joined = 0
+      awaits_pattern = index(" ref mut ", " " tok[n] " ") > 0
       completed = 1
       n++
       continue
     }
     invokes_macro = tok[n] == "!" && after_word != "" && is_opener_after_bang(n + 1)
     after_word = ""
-    if (invokes_macro) { n = group_end(n + 1) + 1; joined = 0; completed = 1; continue }
+    if (invokes_macro) { n = group_end(n + 1) + 1; joined = 0; awaits_pattern = 0; completed = 1; continue }
     if (tok[n] == "<") {
       e = angle_end(n)
       if (e > ntok) return item_list_end
@@ -2160,6 +2179,7 @@ function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_
       if (!opens_path_arguments) return n
       n = deferring_group_end(n, path_angle_kind_at(n)) + 1
       joined = 0
+      awaits_pattern = 0
       completed = 1
       continue
     }
@@ -2167,6 +2187,7 @@ function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_
       if (completed) return extra_token_at(n)
       n = literal_end(n)
       joined = 0
+      awaits_pattern = 0
       completed = 1
       continue
     }
@@ -2175,6 +2196,7 @@ function pattern_end(n, stops_at_pipe,   joined, completed, ends_at_pipe, after_
       joined = 0
       completed = 0
       closes_range = closes_inclusive_range_at(n)
+      awaits_pattern = closes_range
       if (closes_range) n++
       continue
     }
@@ -2204,13 +2226,16 @@ function binary_operator_end(n,   t, doubles_angle) {
 function is_operator_token(t) { return index(" + - * / % ^ & | && || < > = ", " " t " ") > 0 }
 function is_pattern_keyword(t) { return index(" ref mut true false ", " " t " ") > 0 || is_path_keyword(t) }
 function is_expression_keyword(t) { return index(" true false ", " " t " ") > 0 || is_path_keyword(t) }
-function expression_end(n, context,   stops_after_block, block_statement_ended, closes_optional_operand, operand, t, e, blocks, block_kind, extends_path, invokes_macro, compares_not_equal, accesses_member, ends_with_point, casts_point_literal, calls_or_indexes, opens_condition_block, has_else, opens_struct_fields, opens_keyword_block, opens_condition, starts_for_loop, takes_optional_operand, misplaced_keyword, prefixes_operand, borrows, borrows_raw, starts_closure, inclusive_range, after_borrow, borrows_mut, borrows_with_qualifier, opens_if_body_while_marking) {
+function expression_end(n, context,   lacks_operand, after_attributes, stops_after_block, block_statement_ended, closes_optional_operand, operand, t, e, blocks, block_kind, extends_path, invokes_macro, compares_not_equal, accesses_member, ends_with_point, casts_point_literal, calls_or_indexes, opens_condition_block, has_else, opens_struct_fields, opens_keyword_block, opens_condition, starts_for_loop, takes_optional_operand, misplaced_keyword, prefixes_operand, borrows, borrows_raw, starts_closure, inclusive_range, after_borrow, borrows_mut, borrows_with_qualifier, opens_if_body_while_marking) {
   operand = 0
   blocks = 0
   stops_after_block = starts_block_like_at(n, context)
   ended_block_like_expression = 0
   while (1) {
-    if (n >= item_list_end) return n
+    if (n >= item_list_end) {
+      lacks_operand = operand == 0 || blocks > 0
+      return lacks_operand ? missing_construct_at(n) : n
+    }
     t = tok[n]
     block_statement_ended = stops_after_block && ends_block_like_at(n, operand, blocks)
     if (block_statement_ended) {
@@ -2266,7 +2291,12 @@ function expression_end(n, context,   stops_after_block, block_statement_ended, 
     }
     closes_optional_operand = operand == 2 && t == "{" && blocks > 0 && omits_operand_before_block_at(n)
     if (closes_optional_operand) { operand = 1; continue }
-    if (opens_attribute(n)) { n = attribute_end(n) + 1; continue }
+    if (opens_attribute(n)) {
+      after_attributes = position_after_attributes(n)
+      if (after_attributes >= item_list_end) return after_attributes
+      n = after_attributes
+      continue
+    }
     if (is_literal_at(n)) { n++; operand = 1; continue }
     if (tkind[n] == "L") {
       if (opens_label_at(n)) { n = position_after_rejected_attributes(n + 2); if (!is_listed_token_at(n, " { loop while for ")) return extra_token_at(n); continue }
@@ -2292,7 +2322,7 @@ function expression_end(n, context,   stops_after_block, block_statement_ended, 
       if (opens_condition) { block_kinds[++blocks] = t; n++; operand = 0; continue }
       if (t == "let") {
         n = pattern_end(n + 1, 0)
-        if (stops_reading_at(n)) return n
+        if (stops_reading_at(n)) return missing_construct_at(n)
         if (tok[n] != "=") return extra_token_at(n)
         n++
         operand = 0
@@ -2300,7 +2330,7 @@ function expression_end(n, context,   stops_after_block, block_statement_ended, 
       }
       if (starts_for_loop) {
         n = pattern_end(n + 1, 0)
-        if (stops_reading_at(n)) return n
+        if (stops_reading_at(n)) return missing_construct_at(n)
         if (!is_word_at(n, "in")) return extra_token_at(n)
         block_kinds[++blocks] = "for"
         n++
@@ -2339,7 +2369,8 @@ function expression_end(n, context,   stops_after_block, block_statement_ended, 
       operand = 0
       if (tok[n] != "->") continue
       n = type_end(position_after_rejected_attributes(n + 1), 0, 0)
-      if (reader_stopped_at(n)) return n
+      if (reader_extra) return n
+      if (stops_reading_at(n)) return missing_construct_at(n)
       if (tok[n] != "{") return extra_token_at(n)
       n = deferring_group_end(n, "block") + 1
       operand = 1
@@ -2380,6 +2411,7 @@ function deferring_group_end(n, kind) {
 }
 function read_deferred_groups(stops_at_extra,   i, saved_end, n, closing, stops_before_closing, has_extra, stops_reading) {
   saved_end = item_list_end
+  reads_group_contents = 1
   has_extra = 0
   for (i = 1; i <= deferred_count; i++) {
     closing = deferred_close[i]
@@ -2392,6 +2424,7 @@ function read_deferred_groups(stops_at_extra,   i, saved_end, n, closing, stops_
     if (stops_reading) break
   }
   item_list_end = saved_end
+  reads_group_contents = 0
   deferred_count = 0
   return has_extra
 }
@@ -2495,12 +2528,10 @@ function element_end(element, n) {
   if (element == "struct_pattern_field") return struct_pattern_field_end(n)
   return n
 }
-function array_type_end(n,   start) {
+function array_type_end(n) {
   n = position_after_rejected_attributes(n)
-  start = n
   n = type_end(n, 1, 0)
   if (reader_extra) return n
-  if (n == start) return extra_token_unless_attribute_at(n)
   if (tok[n] != ";") return n
   return expression_end(n + 1)
 }
@@ -2537,9 +2568,7 @@ function generic_argument_end(n,   e) {
   n = e
   if (tok[n] == ":") return type_end(position_after_rejected_attributes(n + 1), 1, 1)
   n = position_after_rejected_attributes(n + 1)
-  e = type_end(n, 1, 0)
-  if (e == n) return extra_token_unless_attribute_at(n)
-  return e
+  return type_end(n, 1, 0)
 }
 function binding_name_end(n,   a, e) {
   if (tkind[n] != "I") return 0
@@ -2713,8 +2742,11 @@ function field_name_end(n) {
 function closure_parameters_end(n,   start) {
   while (1) {
     if (tok[n] == "||") { n++; continue }
-    n = position_after_attributes(n)
-    if (n >= item_list_end) return n
+    if (opens_attribute(n)) {
+      n = position_after_attributes(n)
+      if (n >= item_list_end) return n
+    }
+    if (n >= item_list_end) return missing_construct_at(n)
     if (tok[n] == "|") return n
     start = n
     n = pattern_end(n, 1)
