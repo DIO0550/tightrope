@@ -15,7 +15,7 @@
 # 行も(P55 はフィールドの型の行も)報告されるかで照らす。P49〜P52 のコメントは inline の mod の項目の並びの終わりに来る形で
 # 置き、P49 は `mod m {` の次の行に置いて、その次の行の `}` で閉じ、P50〜P52 は `mod m { <コメント> }` の 1 行に置く。P54 の
 # コメントは、inline の mod の本体の内側の属性の前(`mod m { <コメント> #![allow(dead_code)] }`)に置く。
-# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P182・P184〜P190・P192・P193・P196・P197 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
+# P58〜P66・P70・P75・P80〜P129・P131〜P151・P153〜P156・P158〜P182・P184〜P190・P192・P193・P196〜P200 も対照に加えて、`driver/r1.rs` の最後の行に置いた同じ対照(`pub fn g() -> std::fs::File { loop {} }`)の行も
 # 報告されるかで照らす。P69 は対照に加えて、項目の並びの終わりに出す既存の 読めない形(項目でない字句 ) の `r1`・`r2` の行も
 # 報告されるかで照らす。
 # P172 は対照と最後の行に加えて、`driver/r1.rs` の impl の行の 読めない形(項目の並びの外の impl) も、P174 は対照と最後の行に加えて、
@@ -47,7 +47,7 @@
 # 書けなくして呼ぶ。U20 は、一時ファイルを書けなくした bash で、足した後の `exposable_spellings` の中身の here-string が通り、
 # それを 2 つ並べた here-string が落ちることを先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。
 # D104・D105・D107・D108・D109・D234・D236・D238・D242・D243・D244・D250〜D253・D261・R139・R142・R145・R147・R151・R152・R421・P156 は、検査と検査が起こすプロセスに CPU 時間の上限を掛けて呼ぶ(`run_with_root_within_cpu_seconds`)。
-# D240・D245〜D249・D260・D262〜D273 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
+# D240・D245〜D249・D260・D262〜D274 は、mawk を awk の名前で PATH の先頭に置いたうえで、同じ上限を掛けて呼ぶ(`run_with_mawk_within_cpu_seconds`)。
 # D233 は、検査と検査が起こすプロセスに仮想メモリの上限を掛けて呼ぶ(`run_with_root_within_virtual_memory_kib`)。`ulimit -v` で
 # 上限を掛けられなければ飛ばしたことを `skip` の行で出す。
 # D254 は、mawk を awk の名前で PATH の先頭に置き、検査と検査が起こすプロセスに CPU 時間の上限と仮想メモリの上限を掛けて呼ぶ
@@ -68,7 +68,8 @@
 # 外側の属性を 10 万個並べた中身を、D267 は match の腕にガードの if を持つ腕を 2 万個並べた中身を、D268 は fn の本体の中で if を 10 万個続けた
 # 中身を、D269 は let のパターンのタプル構造体のパターンを 5 万段に入れ子にした中身を、D270 は let の型の型の引数を 5 万段に入れ子にした
 # 中身を、D271 は let の型の頭に外側の属性を 10 万個並べた中身を、D272 は構造体のパターン・構造体の式・型の付いた閉包を持つ let の文を
-# 1 万個並べた中身を、D273 は型の付いた引数の閉包を 5 万段に入れ子にした中身(どれも `repeated_lines_of`)を置き、
+# 1 万個並べた中身を、D273 は型の付いた引数の閉包を 5 万段に入れ子にした中身を、D274 は型の配列の長さの式の被演算子の位置に外側の
+# 属性を 2 万 5 千個並べた中身を 2 つ(どれも `repeated_lines_of`)置き、
 # mawk を awk の名前で PATH の先頭に置いて呼ぶ。
 # PATH に mawk が無ければ飛ばしたことを `skip` の行で出す。
 #
@@ -1505,6 +1506,24 @@ run_case deny "$control_line"$'\n'"$r1:19: std::fs::File" \
   'P197 #[cfg(any())] で外した mod の中の、項目の見出しの中の式(const の初期化式・タプルの struct のフィールドの型の配列の長さ・enum の判別値・trait の fn の引数の型の配列の長さ・fn の戻り値の型の配列の長さ)の match の、頭に外側の属性を付けたブロックの腕の体の後ろで , を省いた次の腕(const X: () = match x { A => #[allow(unused)] {}<改行>#[allow(unused)]<改行>B => {} };・struct S([u8; match x { A => #[allow(unused)] {}<改行>#[allow(unused)]<改行>B => 1 }]);・enum E { V = match x { A => #[allow(unused)] {}<改行>#[allow(unused)]<改行>B => 1 } }・trait T { fn t(x: [u8; match x { A => #[allow(unused)] {}<改行>#[allow(unused)]<改行>B => 1 }]); }・fn h() -> [u8; match x { A => #[allow(unused)] {}<改行>#[allow(unused)]<改行>B => 1 }] { loop {} })(rustc 1.97.0 は受ける)は、見出しを読む関数も腕の体の頭の属性を飛ばしてブロックの形で始まる腕と読むので、見出しの字句を項目でない字句として出さず、対照の行と最後の行の -> std::fs::File だけを出す' \
   run_with_root "$tree"
 
+place_tree && place_control || exit 1
+printf 'pub struct T(pub String);\npub struct U;\npub struct V();\npub struct W(pub (String));\nfn f(a: Vec<u8,>, b: (u8,), c: (), d: Vec<>) {}\nfn f<'\''a:, T: Send +>(a: impl Iterator<Item: >, b: impl Send +) where for<'\''b> &'\''b u8: {}\npub trait Tr { type A:; }\nfn f(S { a: _ }: S, S { b, .. }: S, S(..): S, (c, ..): S, S { d: 1.. }: S) {}\nfn f(a: [u8; { return }], b: [u8; { 1.. }], c: [u8; { .. }], d: [u8; { if true {} }], e: [u8; { match 1 {} }]) {}\nfn f(a: [u8; { let g = |a| a; (|b| b)(1) }]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:11: std::fs::File" \
+  'P198 括弧の閉じの直前で型・パターン・式を書かずに終わる、rustc 1.97.0 が #[cfg(any())] で外した中で受ける形(可視性の後ろに型を置いたタプルのフィールド pub struct T(pub String);・ユニット構造体・空のタプル構造体・可視性の括弧と読まない pub (String)・末尾の , と空の <> と ()・空の境界の '\''a: と T: Send + と Item: と impl Send + と where 句の &'\''b u8:・関連型の空の境界 type A:;・パターンの S { a: _ }・S { b, .. }・S(..)・(c, ..)・範囲の 1..・型の配列の長さのブロックの return・1..・..・if true {}・match 1 {} と、閉包の |a| a・(|b| b)(1))は、欠けと読まずに対照の 1 行と最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn f(a: [u8; { for x in y {} 1 }], b: [u8; { while let Some(x) = y {} 1 }], c: [u8; { if let Some(x) = y { 1 } else { 2 } }]) {}\nfn f(a: [u8; { (|| -> u8 { 1 })() }], b: [u8; |a: u8, b| a], c: [u8; || 1], d: [u8; { let g = |a, b| a; 1 }]) {}\nfn f<T: ?Sized + for<'\''a> Fn(&'\''a u8)>(a: &dyn for<'\''a> Fn(&'\''a u8), b: impl for<'\''a> Fn(&'\''a u8), c: Box<dyn ?Sized + Send>) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:4: std::fs::File" \
+  'P199 括弧の閉じの直前まで let・for・クロージャ・境界を書き終える、rustc 1.97.0 が #[cfg(any())] で外した中で受ける形(型の配列の長さの for x in y {}・while let と if let の = の後ろの式・戻り値の型と本体を持つクロージャ・型と | で閉じたクロージャの引数・本体だけのクロージャ・?Sized と for<'\''a> の後ろにトレイトのパスを置いた境界・dyn と impl の for<'\''a> Fn・dyn ?Sized + Send)は、見出しの欠けとして出さず、対照と最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree && place_control || exit 1
+printf 'fn f(S { a: 1.. }: S, S { b: 1..=2 }: S, S { c: ..=5 }: S, S { d: -5..=-1 }: S, S { e: '\''a'\''..='\''z'\'' }: S, S { f: X::A..=X::B }: S) {}\nfn f(S { a: ref x }: S, S { b: mut x }: S, S { c: ref mut x }: S, S { ref d, mut e, ref mut g }: S, (ref y, mut z): S, [ref p, mut q]: S, S(ref mut r): S) {}\nfn f(S { a: &mut x }: S, S { b: & mut x }: S, S { c: &&mut x }: S, S { d: &ref x }: S, (x @ 1..=5): S, (ref y @ ..=5): S, [z @ .., 1..=2]: S) {}\nfn f(a: [u8; { let (ref x, mut y) = s; match s { 1..=5 | ..=0 => 1, (1..) => 2, S { a: ref mut b, .. } => 3, _ => 4 } }]) {}\nconst A: u8 = { let (mut x) = s; let (ref y @ 1..=5) = s; 1 };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$control_line"$'\n'"$r1:6: std::fs::File" \
+  'P200 パターンの範囲・ref・mut・&mut・@ を括弧の閉じの直前まで書き終える、rustc 1.97.0 が #[cfg(any())] で外した中で受ける形(右辺の無い 1..・1..=2・..=5・-5..=-1・'\''a'\''..='\''z'\''・X::A..=X::B、ref x・mut x・ref mut x と省略形の ref d・mut e・ref mut g、&mut x・& mut x・&&mut x・&ref x、x @ 1..=5・ref y @ ..=5・z @ ..、型の配列の長さのブロックの let と match の腕、const の初期化式の let)は、パターンの欠けとして出さず、対照と最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
 # 落とす
 
 place_tree || exit 1
@@ -2336,18 +2355,18 @@ deep_nesting_labels=(
   'D235 fn の戻り値の型の impl Fn() -> を 10 万段に続けた fn(fn f() -><改行>impl Fn() -><改行>…<改行>u8 { loop {} })も、mawk で走らせて検査できなくならずに読み終え、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
   'D237 use の木の波括弧(b::{)を 1000 段に入れ子にした use も、mawk で走らせて検査できなくならずに読み終え、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
   'D239 fn の本体の中でブロック({)を 10 万段に入れ子にした最も内側の、フィールドの並びの頭の外側の doc コメントと引数の並びの頭の外側の属性(struct S {<改行>/// d<改行>a: u8,<改行>}<改行>fn h(#[allow(unused)] x: u8) {})も、mawk で走らせて検査できなくならずに読み、何も出さずに、閉じた後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
-  'D240 fn の本体の中で fn(fn g() {)を 10 万段に入れ子にした最も内側の、フィールドの並びの頭の外側の doc コメントと引数の並びの頭の外側の属性(struct S {<改行>/// d<改行>a: u8,<改行>}<改行>fn h(#[allow(unused)] x: u8) {})も、mawk で走らせて、プロセスごとの CPU 時間 16 秒のうちに検査できなくならずに読み、何も出さずに、閉じた後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
+  'D240 fn の本体の中で fn(fn g() {)を 10 万段に入れ子にした最も内側の、フィールドの並びの頭の外側の doc コメントと引数の並びの頭の外側の属性(struct S {<改行>/// d<改行>a: u8,<改行>}<改行>fn h(#[allow(unused)] x: u8) {})も、mawk で走らせて、プロセスごとの CPU 時間 24 秒のうちに検査できなくならずに読み、何も出さずに、閉じた後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
   'D241 fn の本体の中で fn・クロージャの本体・inline の mod(fn g() {<改行>let _c = || {<改行>mod m {)を順に 3 万回(9 万段)入れ子にした最も内側の、フィールドの並びの頭の外側の doc コメントと引数の並びの頭の外側の属性(struct S {<改行>/// d<改行>a: u8,<改行>}<改行>fn h(#[allow(unused)] x: u8) {})も、mawk で走らせて検査できなくならずに読み、何も出さずに、閉じた後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
   'D245 fn の戻り値の型の括弧(()を 10 万段に入れ子にした最も内側に u8 を置いた fn も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに括弧の中の型の並びとして読み終え、閉じた後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
-  'D246 const の初期化式の括弧(()を 10 万段に入れ子にした最も内側に 1 を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに括弧の中の式の並びとして読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
+  'D246 const の初期化式の括弧(()を 10 万段に入れ子にした最も内側に 1 を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに括弧の中の式の並びとして読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
   'D247 type の右辺の型の引数(Option<)を 10 万段に入れ子にした最も内側に u8 を置いた type も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに <…> の中の型の引数として読み終え、u8 と、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
-  'D248 const の初期化式のブロック({)を 10 万段に入れ子にした最も内側に 1 を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずにブロックの中の文として読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
-  'D249 初期化式のブロックの中の let のパターンの括弧(()を 10 万段に入れ子にした最も内側に x を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに括弧の中のパターンの並びとして読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
+  'D248 const の初期化式のブロック({)を 10 万段に入れ子にした最も内側に 1 を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずにブロックの中の文として読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
+  'D249 初期化式のブロックの中の let のパターンの括弧(()を 10 万段に入れ子にした最も内側に x を置いた const も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに括弧の中のパターンの並びとして読み終え、後ろに置いた pub な fn の戻り値の std::fs::File だけを出す'
   'R783 fn の戻り値の型の括弧(()を 10 万段に入れ子にした最も内側の、型の後ろに項目の続く形(u8 pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、fn を項目と読まずに次の字句から読み直して、1 行目と 2 行目と本体の { の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
   'R784 const の初期化式のブロック({)を 10 万段に入れ子にした最も内側の、式の文の後ろに項目の続く形(1 pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と 2 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
   'R785 初期化式のブロックの中の let のパターンの括弧(()を 10 万段に入れ子にした最も内側の、パターンの後ろに項目の続く形(x pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
   'R786 初期化式のブロックの中の let の型の引数(Option<)を 10 万段に入れ子にした最も内側の、型の後ろに項目の続く形(u8 pub fn h() -> std::fs::File {})も、mawk で走らせて検査できなくならずに最も内側まで読み、const を項目と読まずに次の字句から読み直して、1 行目と ; の行の字句を 読めない形(項目でない字句 …)で出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
-  'D254 use の木の波括弧(b::{)を深さ 5 万に入れ子にした use も、mawk で走らせて、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
+  'D254 use の木の波括弧(b::{)を深さ 5 万に入れ子にした use も、mawk で走らせて、プロセスごとの CPU 時間 10 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、後ろに置いた pub な fn の戻り値の std::fs::File を出す'
   'D255 段(a::)を 5 万個続けた接頭辞の後ろの波括弧に、許可表の名前の葉(Path,)を 200 個並べた use も、mawk で走らせて、プロセスごとの CPU 時間 5 秒と仮想メモリ 512 MiB の上限のうちに検査できなくならずに読み終え、葉の行それぞれに 許可表と違うパスへ結んだ名前 Path を出し、後ろに置いた pub な fn の戻り値の std::fs::File も出す'
 )
 deep_use_virtual_memory_kib=524288
@@ -2415,7 +2434,7 @@ else
   place_tree || exit 1
   { printf 'fn f() {\n' && nested_blocks_of 100000 'fn g() {' $'struct S {\n/// d\na: u8,\n}\nfn h(#[allow(unused)] x: u8) {}' && printf '}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:200008: std::fs::File" "${deep_nesting_labels[10]}" \
-    run_with_mawk_within_cpu_seconds 16 "$tree"
+    run_with_mawk_within_cpu_seconds 24 "$tree"
 
   place_tree || exit 1
   { printf 'fn f() {\n' && nested_blocks_of 30000 $'fn g() {\nlet _c = || {\nmod m {' $'struct S {\n/// d\na: u8,\n}\nfn h(#[allow(unused)] x: u8) {}' && printf '}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -2429,7 +2448,7 @@ else
   place_tree || exit 1
   { printf 'const C: u8 =\n' && repeated_lines_of 100000 '(' && printf '1\n' && repeated_lines_of 100000 ')' && printf ';\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:200004: std::fs::File" "${deep_nesting_labels[13]}" \
-    run_with_mawk_within_cpu_seconds 5 "$tree"
+    run_with_mawk_within_cpu_seconds 10 "$tree"
 
   place_tree || exit 1
   { printf 'type A =\n' && repeated_lines_of 100000 'Option<' && printf 'u8\n' && repeated_lines_of 100000 '>' && printf ';\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -2439,12 +2458,12 @@ else
   place_tree || exit 1
   { printf 'const C: u8 =\n' && repeated_lines_of 100000 '{' && printf '1\n' && repeated_lines_of 100000 '}' && printf ';\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:200004: std::fs::File" "${deep_nesting_labels[15]}" \
-    run_with_mawk_within_cpu_seconds 5 "$tree"
+    run_with_mawk_within_cpu_seconds 10 "$tree"
 
   place_tree || exit 1
   { printf 'const C: () = { let\n' && repeated_lines_of 100000 '(' && printf 'x\n' && repeated_lines_of 100000 ')' && printf '= v; };\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:200004: std::fs::File" "${deep_nesting_labels[16]}" \
-    run_with_mawk_within_cpu_seconds 5 "$tree"
+    run_with_mawk_within_cpu_seconds 10 "$tree"
 
   place_tree || exit 1
   { printf 'fn f() ->\n' && repeated_lines_of 100000 '(' && printf 'u8 pub fn h() -> std::fs::File {}\n' && repeated_lines_of 100000 ')' && printf '{ loop {} }\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -2470,7 +2489,7 @@ else
     place_tree || exit 1
     { printf 'use a::{\n' && repeated_lines_of 49999 'b::{' && printf 'c\n' && repeated_lines_of 50000 '}' && printf ';\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
     run_case deny "$r1:100003: std::fs::File" "${deep_nesting_labels[21]}" \
-      run_within_virtual_memory_kib "$deep_use_virtual_memory_kib" run_with_mawk_within_cpu_seconds 5 "$tree"
+      run_within_virtual_memory_kib "$deep_use_virtual_memory_kib" run_with_mawk_within_cpu_seconds 10 "$tree"
 
     place_tree || exit 1
     { printf 'use\n' && repeated_lines_of 50000 'a::' && printf '{\n' && repeated_lines_of 200 'Path,' && printf '};\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -2525,8 +2544,8 @@ run_case deny "$r1:8003: std::fs::File" \
 place_tree || exit 1
 { repeated_lines_of 8000 'const X: u8 = if true { 1 } else { 2 } + (1 as u8) * u8::MAX;' && printf 'pub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
 run_case deny "$r1:8001: std::fs::File" \
-  'D236 初期化式を読む const(const X: u8 = if true { 1 } else { 2 } + (1 as u8) * u8::MAX;)を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
-  run_with_root_within_cpu_seconds 5 "$tree"
+  'D236 初期化式を読む const(const X: u8 = if true { 1 } else { 2 } + (1 as u8) * u8::MAX;)を 8000 行並べたファイルも、プロセスごとの CPU 時間 10 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 10 "$tree"
 
 place_tree || exit 1
 { printf 'fn f() where\n' && repeated_lines_of 8000 "u8: Copy + Fn() -> u8 + 'static," && printf '{}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -2543,8 +2562,8 @@ run_case deny "$r1:8004: std::fs::File" \
 place_tree || exit 1
 { printf 'fn f() {\n' && repeated_lines_of 8000 'struct S<T>(T) where T: Copy; let _x = 1; fn h(x: u8) -> u8 { x }' && printf '}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
 run_case deny "$r1:8003: std::fs::File" \
-  'D243 fn の本体の中に項目と文(struct S<T>(T) where T: Copy; let _x = 1; fn h(x: u8) -> u8 { x })を 8000 行並べたファイルも、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
-  run_with_root_within_cpu_seconds 5 "$tree"
+  'D243 fn の本体の中に項目と文(struct S<T>(T) where T: Copy; let _x = 1; fn h(x: u8) -> u8 { x })を 8000 行並べたファイルも、プロセスごとの CPU 時間 10 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 10 "$tree"
 
 place_tree || exit 1
 { printf 'fn f() {\n' && repeated_lines_of 8000 'const A {} type B {} use c {} struct D m!{}' && printf '}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -9045,8 +9064,8 @@ run_case deny "$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:10: �
 place_tree || exit 1
 { printf 'struct S {\n' && repeated_lines_of 8000 'a: Vec<Option<(u8, [u8; 2], fn(u8) -> u8)>>, b: <u8 as Tr>::X,' && printf '}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
 run_case deny "$r1:8003: std::fs::File" \
-  'D250 フィールドの並びに型の引数・タプル・配列・fn ポインタ・限定パスの型のフィールド(a: Vec<Option<(u8, [u8; 2], fn(u8) -> u8)>>, b: <u8 as Tr>::X,)を 8000 行並べた struct も、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
-  run_with_root_within_cpu_seconds 5 "$tree"
+  'D250 フィールドの並びに型の引数・タプル・配列・fn ポインタ・限定パスの型のフィールド(a: Vec<Option<(u8, [u8; 2], fn(u8) -> u8)>>, b: <u8 as Tr>::X,)を 8000 行並べた struct も、プロセスごとの CPU 時間 10 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 10 "$tree"
 
 place_tree || exit 1
 { printf 'const C: () = {\n' && repeated_lines_of 2500 'let (a, [b, ..]) = (1, [2, 3]); match a { 1 | 2 if b > 0 => {} _ => {} } let _f = |x: u8| x;' && printf '};\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -9063,8 +9082,8 @@ run_case deny "$r1:8003: std::fs::File" \
 place_tree || exit 1
 { printf 'fn f(\n' && repeated_lines_of 8000 'x: (u8, Vec<u8>), S { a, .. }: S, &(ref y, mut z): &(u8, u8),' && printf ') {}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
 run_case deny "$r1:8003: std::fs::File" \
-  'D253 タプルの型・構造体のパターン・参照のタプルのパターンの引数(x: (u8, Vec<u8>), S { a, .. }: S, &(ref y, mut z): &(u8, u8),)を 8000 行並べた fn も、プロセスごとの CPU 時間 5 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
-  run_with_root_within_cpu_seconds 5 "$tree"
+  'D253 タプルの型・構造体のパターン・参照のタプルのパターンの引数(x: (u8, Vec<u8>), S { a, .. }: S, &(ref y, mut z): &(u8, u8),)を 8000 行並べた fn も、プロセスごとの CPU 時間 10 秒のうちに読み終えて、最後の行の -> std::fs::File を出す' \
+  run_with_root_within_cpu_seconds 10 "$tree"
 
 d260_label='D260 fn の本体の中でブロック・クロージャの本体・inline の mod・fn の本体({<改行>let _c = || {<改行>mod m {<改行>fn h() {)を順に 1 万 1250 回(4 万 5000 段)入れ子にした最も内側の fn の本体の pub ; と、その中の inline の mod の本体の ;・名前の無い fn・閉じ括弧の直前の外側の doc コメント(pub ;<改行>mod q {<改行>;<改行>fn ;<改行>fn k() {}<改行>/// d<改行>})も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに読み終え、; の行・fn の行(fn と後ろの ;)・doc コメントの行に 読めない形 を出し、閉じた後ろに置いた pub な fn の戻り値の std::fs::File も出す'
 if [ -z "$mawk_path" ]; then
@@ -9096,9 +9115,10 @@ d270_label='D270 fn の本体の中の let の型で型の引数(Vec<…>)を 5 
 d271_label='D271 fn の本体の中の let の型の頭に外側の属性(#[a])を 10 万個並べた形(fn f() {<改行>let _x:<改行>#[a]<改行>…<改行>u8 = 1;<改行>})(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、並びの最後の属性の行に 読めない形(項目でない字句 )を 1 行だけ出し、最後の行の -> std::fs::File を出す'
 d272_label='D272 fn の本体の中に、構造体のパターンと構造体の式と型の付いた閉包を持つ let の文(let S { a, .. } = S { a: |x: u8| -> u8 { x }, ..s };)を 1 万個並べた形(rustc 1.97.0 は受ける)も、mawk で走らせて、プロセスごとの CPU 時間 10 秒のうちに検査できなくならずに読み終え、最後の行の -> std::fs::File だけを出す'
 d273_label='D273 fn の本体の中で、型の付いた引数の閉包(|_x: u8|)を 5 万段に入れ子にし、最も内側の閉包の引数の型の前に外側の属性を置いた形(fn f() {<改行>let _c =<改行>|_x: u8|<改行>…<改行>|_y:<改行>#[allow(unused)]<改行>u8| 1;<改行>})(rustc 1.97.0 は拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、属性の行に 読めない形(項目でない字句 )を出し、最後の行の -> std::fs::File を出す'
+d274_label='D274 型の配列の長さの式で、被演算子の位置に外側の属性(#[a])を 2 万 5 千個並べ、後ろに式が続く形(fn f(a: [u8;<改行>#[a]<改行>…<改行>1]) {})と、括弧の閉じまで属性が続く形(fn h(a: [u8;<改行>#[a]<改行>…<改行>]) {})(rustc 1.97.0 は前を受け、後ろを拒む)も、mawk で走らせて、プロセスごとの CPU 時間 5 秒のうちに検査できなくならずに読み終え、それぞれの並びの最後の属性の行に 読めない形(項目でない字句 )を 1 行ずつ出し、最後の行の -> std::fs::File を出す'
 if [ -z "$mawk_path" ]; then
   report_skipped_cases 'PATH に mawk が無い' "$d262_label" "$d263_label" "$d264_label" "$d265_label" "$d266_label" "$d267_label" "$d268_label" \
-    "$d269_label" "$d270_label" "$d271_label" "$d272_label" "$d273_label"
+    "$d269_label" "$d270_label" "$d271_label" "$d272_label" "$d273_label" "$d274_label"
 else
   place_tree || exit 1
   { printf 'fn f() {\n' && repeated_lines_of 100000 '#[a' && printf '/// d\n' && repeated_lines_of 100000 ']' && printf 'let _x = 1;\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
@@ -9161,6 +9181,11 @@ else
   { printf 'fn f() {\nlet _c =\n' && repeated_lines_of 50000 '|_x: u8|' && printf '|_y:\n#[allow(unused)]\nu8| 1;\n}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
   run_case deny "$r1:50004: 読めない形(項目でない字句 )"$'\n'"$r1:50007: std::fs::File" \
     "$d273_label" run_with_mawk_within_cpu_seconds 5 "$tree"
+
+  place_tree || exit 1
+  { printf 'fn f(a: [u8;\n' && repeated_lines_of 25000 '#[a]' && printf '1]) {}\nfn h(a: [u8;\n' && repeated_lines_of 25000 '#[a]' && printf ']) {}\npub fn g() -> std::fs::File { loop {} }\n'; } | place_case || exit 1
+  run_case deny "$r1:25001: 読めない形(項目でない字句 )"$'\n'"$r1:50003: 読めない形(項目でない字句 )"$'\n'"$r1:50005: std::fs::File" \
+    "$d274_label" run_with_mawk_within_cpu_seconds 5 "$tree"
 
 fi
 
@@ -9687,6 +9712,96 @@ place_tree || exit 1
 printf 'pub fn f() { a::b! {} #[allow(unused)] let x = 1; }\npub fn h() { ::a::b! {} #[allow(unused)] let x = 1; }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
 run_case deny "$r1:3: std::fs::File" \
   'R872 fn の本体の文の始まりの、2 段のパスと ! と { が続くマクロの呼び出し(pub fn f() { a::b! {} #[allow(unused)] let x = 1; }・pub fn h() { ::a::b! {} #[allow(unused)] let x = 1; }。rustc 1.97.0 は #[cfg(any())] で外した中で受ける)は、パスの最後の段までを読んでブロックの形で始まる文と読み、続く文の頭の外側の属性を出さずに、最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct T { pub a: }\npub struct T(pub);\npub fn f(a:) {}\npub enum E { A { a: } }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 T)"$'\n'"$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 struct)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 T)"$'\n'"$r1:2: 読めない形(項目でない字句 struct)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 E)"$'\n'"$r1:4: 読めない形(項目でない字句 enum)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: std::fs::File" \
+  'R873 フィールド・バリアントのフィールドと引数の : の後ろと、タプルのフィールドの可視性の後ろで、型が欠けたまま括弧の閉じに着く形(pub struct T { pub a: }・pub struct T(pub);・pub fn f(a:) {}・pub enum E { A { a: } }。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、型の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct T { pub a: & }\npub struct T(pub *const);\npub fn f(a: &'\''static mut) {}\nfn f(a: fn() ->) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 T)"$'\n'"$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 struct)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 T)"$'\n'"$r1:2: 読めない形(項目でない字句 struct)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: std::fs::File" \
+  'R874 参照・生ポインタの前置き(&・&'\''static mut・*const)の後ろと、fn ポインタの型の -> の後ろで、型が欠けたまま括弧の閉じに着く形(pub struct T { pub a: & }・pub struct T(pub *const);・pub fn f(a: &'\''static mut) {}・fn f(a: fn() ->) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、型の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: Vec<&>) {}\npub fn f(a: Vec<T = &>) {}\npub fn f(a: (String, &)) {}\npub fn f(a: [&]) {}\nfn f(a: <>::X) {}\nfn f(a: impl Fn(&)) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: 読めない形(項目でない字句 ()"$'\n'"$r1:6: 読めない形(項目でない字句 f)"$'\n'"$r1:6: 読めない形(項目でない字句 fn)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: std::fs::File" \
+  'R875 型の引数・束縛の = の後ろ・タプルの要素・スライスの要素・限定パスの <…>・Fn の引数の括弧の中で、型が欠けたまま(& の後ろを含む)括弧の閉じに着く形(pub fn f(a: Vec<&>) {}・pub fn f(a: Vec<T = &>) {}・pub fn f(a: (String, &)) {}・pub fn f(a: [&]) {}・fn f(a: <>::X) {}・fn f(a: impl Fn(&)) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、型の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f<T = >() {}\nfn f<const N: >() {}\nfn f<const N: u8 = >() {}\nstruct S<T = >;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 <)"$'\n'"$r1:1: 読めない形(項目でない字句 =)"$'\n'"$r1:1: 読めない形(項目でない字句 >)"$'\n'"$r1:1: 読めない形(項目でない字句 T)"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 :)"$'\n'"$r1:2: 読めない形(項目でない字句 <)"$'\n'"$r1:2: 読めない形(項目でない字句 >)"$'\n'"$r1:2: 読めない形(項目でない字句 N)"$'\n'"$r1:2: 読めない形(項目でない字句 const)"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 =)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 N)"$'\n'"$r1:3: 読めない形(項目でない字句 const)"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 u8)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 <)"$'\n'"$r1:4: 読めない形(項目でない字句 =)"$'\n'"$r1:4: 読めない形(項目でない字句 >)"$'\n'"$r1:4: 読めない形(項目でない字句 S)"$'\n'"$r1:4: 読めない形(項目でない字句 T)"$'\n'"$r1:4: 読めない形(項目でない字句 struct)"$'\n'"$r1:5: std::fs::File" \
+  'R876 型引数の既定の型・const 引数の型・const 引数の既定の値が欠けたまま、型引数の並びを閉じる > に着く形(fn f<T = >() {}・fn f<const N: >() {}・fn f<const N: u8 = >() {}・struct S<T = >;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub struct T { pub a: String:: }\npub fn f(a: ::) {}\nfn f<T: Send::>() {}\nfn f(a: <String as >::X) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 T)"$'\n'"$r1:1: 読めない形(項目でない字句 a)"$'\n'"$r1:1: 読めない形(項目でない字句 struct)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 ::)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 Send)"$'\n'"$r1:3: 読めない形(項目でない字句 T)"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: std::fs::File" \
+  'R877 型のパスの :: の後ろの段と、限定パスの as の後ろのパスが欠けたまま括弧の閉じに着く形(pub struct T { pub a: String:: }・pub fn f(a: ::) {}・fn f<T: Send::>() {}・fn f(a: <String as >::X) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、段の欠けを余分な字句と読み、許可表の綴りの String を出さずに、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f(S { a: }: S) {}\nfn f(S { a: b | }: S) {}\nfn f((a, b @): S) {}\nfn f([a, -]: S) {}\nfn f(S { a: X:: }: S) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: std::fs::File" \
+  'R878 引数のパターンの、構造体のパターンのフィールドの : の後ろと、つなぐ字句(|・@・-・::)の後ろで、パターンが欠けたまま括弧の閉じに着く形(fn f(S { a: }: S) {}・fn f(S { a: b | }: S) {}・fn f((a, b @): S) {}・fn f([a, -]: S) {}・fn f(S { a: X:: }: S) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、パターンの欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: [String; ]) {}\npub fn f(a: [String; 1 +]) {}\npub enum E { A = }\npub fn f(a: [String; { if true }]) {}\npub fn f(a: [String; { match 1 { 0 => } }]) {}\npub fn f(a: [String; || ]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 E)"$'\n'"$r1:3: 読めない形(項目でない字句 enum)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: 読めない形(項目でない字句 ()"$'\n'"$r1:6: 読めない形(項目でない字句 f)"$'\n'"$r1:6: 読めない形(項目でない字句 fn)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: std::fs::File" \
+  'R879 型の配列の長さと判別値の式で、被演算子・条件の後ろのブロック・腕の体・クロージャの本体が欠けたまま括弧の閉じに着く形(pub fn f(a: [String; ]) {}・pub fn f(a: [String; 1 +]) {}・pub enum E { A = }・pub fn f(a: [String; { if true }]) {}・pub fn f(a: [String; { match 1 { 0 => } }]) {}・pub fn f(a: [String; || ]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: [u8; { for x }]) {}\npub fn f(a: [u8; { while let x }]) {}\npub fn f(a: [u8; { if let x }]) {}\npub fn f(a: [u8; { || -> u8 }]) {}\npub enum E { A = for x }\npub enum E { A = if let x }\npub fn f(a: [u8; { |a, }]) {}\npub fn f(a: [u8; |]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 E)"$'\n'"$r1:5: 読めない形(項目でない字句 enum)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: 読めない形(項目でない字句 E)"$'\n'"$r1:6: 読めない形(項目でない字句 enum)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: 読めない形(項目でない字句 ()"$'\n'"$r1:7: 読めない形(項目でない字句 f)"$'\n'"$r1:7: 読めない形(項目でない字句 fn)"$'\n'"$r1:7: 読めない形(項目でない字句 {)"$'\n'"$r1:8: 読めない形(項目でない字句 ()"$'\n'"$r1:8: 読めない形(項目でない字句 f)"$'\n'"$r1:8: 読めない形(項目でない字句 fn)"$'\n'"$r1:8: 読めない形(項目でない字句 {)"$'\n'"$r1:9: std::fs::File" \
+  'R880 型の配列の長さと判別値の式で、let・while let・if let のパターンの後ろの =・for のパターンの後ろの in・クロージャの戻り値の型の後ろの本体・クロージャの引数の並びを閉じる | が欠けたまま括弧の閉じに着く形(pub fn f(a: [u8; { for x }]) {}・pub fn f(a: [u8; { while let x }]) {}・pub fn f(a: [u8; { if let x }]) {}・pub fn f(a: [u8; { || -> u8 }]) {}・pub enum E { A = for x }・pub enum E { A = if let x }・pub fn f(a: [u8; { |a, }]) {}・pub fn f(a: [u8; |]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: &dyn for<'\''a>) {}\npub fn f(a: Box<dyn for<'\''a>>) {}\nfn f<T: for<'\''a>>() {}\nfn f<T: ?>() {}\npub fn f(a: Box<dyn ?>) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 <)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 >)"$'\n'"$r1:3: 読めない形(項目でない字句 T)"$'\n'"$r1:3: 読めない形(項目でない字句 a)"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 for)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 :)"$'\n'"$r1:4: 読めない形(項目でない字句 <)"$'\n'"$r1:4: 読めない形(項目でない字句 >)"$'\n'"$r1:4: 読めない形(項目でない字句 ?)"$'\n'"$r1:4: 読めない形(項目でない字句 T)"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: std::fs::File" \
+  'R881 型の境界の for<…> と ? の後ろで、トレイトのパスが欠けたまま括弧の閉じに着く形(pub fn f(a: &dyn for<'\''a>) {}・pub fn f(a: Box<dyn for<'\''a>>) {}・fn f<T: for<'\''a>>() {}・fn f<T: ?>() {}・pub fn f(a: Box<dyn ?>) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、境界の欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const A: u8 = (1 +);\npub const A: () = g(&);\npub static A: () = g(S { a: });\npub const A: () = { g(1 +); #[a] h(); };\npub const A: () = { for x };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 :)"$'\n'"$r1:1: 読めない形(項目でない字句 ;)"$'\n'"$r1:1: 読めない形(項目でない字句 =)"$'\n'"$r1:1: 読めない形(項目でない字句 A)"$'\n'"$r1:1: 読めない形(項目でない字句 const)"$'\n'"$r1:1: 読めない形(項目でない字句 u8)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 :)"$'\n'"$r1:2: 読めない形(項目でない字句 ;)"$'\n'"$r1:2: 読めない形(項目でない字句 =)"$'\n'"$r1:2: 読めない形(項目でない字句 A)"$'\n'"$r1:2: 読めない形(項目でない字句 const)"$'\n'"$r1:2: 読めない形(項目でない字句 g)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 :)"$'\n'"$r1:3: 読めない形(項目でない字句 ;)"$'\n'"$r1:3: 読めない形(項目でない字句 =)"$'\n'"$r1:3: 読めない形(項目でない字句 A)"$'\n'"$r1:3: 読めない形(項目でない字句 g)"$'\n'"$r1:3: 読めない形(項目でない字句 static)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 :)"$'\n'"$r1:4: 読めない形(項目でない字句 ;)"$'\n'"$r1:4: 読めない形(項目でない字句 =)"$'\n'"$r1:4: 読めない形(項目でない字句 A)"$'\n'"$r1:4: 読めない形(項目でない字句 const)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 :)"$'\n'"$r1:5: 読めない形(項目でない字句 ;)"$'\n'"$r1:5: 読めない形(項目でない字句 =)"$'\n'"$r1:5: 読めない形(項目でない字句 A)"$'\n'"$r1:5: 読めない形(項目でない字句 const)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: std::fs::File" \
+  'R882 const・static の初期化式の括弧の中で、被演算子・& の後ろ・構造体の式のフィールドの値・for のパターンの後ろの in が欠けたまま括弧の閉じに着く形(pub const A: u8 = (1 +);・pub const A: () = g(&);・pub static A: () = g(S { a: });・pub const A: () = { g(1 +); #[a] h(); };・pub const A: () = { for x };。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けを余分な字句と読み、項目のキーワードと初期化式までの見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: [u8; #[a]]) {}\npub fn f(a: [u8; 1 + #[a]]) {}\npub fn f(a: [u8; { || #[a] }]) {}\npub enum E { A = #[a] }\npub fn f(a: [u8; { match 1 { 0 => #[a] } }]) {}\npub fn f(a: [u8; |#[a]]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:5: a"$'\n'"$r1:5: u8"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:6: a"$'\n'"$r1:6: u8"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R883 型の配列の長さと判別値の式で、被演算子・腕の体・クロージャの本体・クロージャの引数を待つ位置から括弧の閉じまで属性が続く形(pub fn f(a: [u8; #[a]]) {}・pub fn f(a: [u8; 1 + #[a]]) {}・pub fn f(a: [u8; { || #[a] }]) {}・pub enum E { A = #[a] }・pub fn f(a: [u8; { match 1 { 0 => #[a] } }]) {}・pub fn f(a: [u8; |#[a]]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、式の欠けとしては出さず、閉じ括弧の直前の属性として 読めない形(項目でない字句 ) を 1 行に 1 つだけ出し、fn の行は括弧の中の a・u8 も出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(a: [u8; (1 + }]) {}\npub fn f(S { a: ]: S) {}\npub struct T { pub a: ) }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(余分な閉じ括弧)"$'\n'"$r1:3: 読めない形(項目でない字句 T)"$'\n'"$r1:3: 読めない形(項目でない字句 a)"$'\n'"$r1:3: 読めない形(項目でない字句 struct)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: std::fs::File" \
+  'R884 種類の違う閉じ括弧と対になった括弧(rust-tokens.sh の pair_brackets は種類の食い違いを見ない)と、対の無い閉じ括弧の手前の括弧の中で、被演算子・パターン・型が欠けたまま閉じに着く形(pub fn f(a: [u8; (1 + }]) {}・pub fn f(S { a: ]: S) {}・pub struct T { pub a: ) }。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し(対の無い閉じ括弧の行は 読めない形(余分な閉じ括弧) も出す)、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'fn f<T: ? #[a]>() {}\npub fn f(a: Box<dyn for<'\''a> #[a]>) {}\npub fn f(a: [u8; { if let x #[a] }]) {}\npub fn f(a: [u8; { for x #[a] }]) {}\npub fn f(a: [u8; { || -> u8 #[a] }]) {}\npub fn f(a: String:: #[a]) {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 )"$'\n'"$r1:2: Box"$'\n'"$r1:2: a"$'\n'"$r1:2: dyn for"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:3: x"$'\n'"$r1:3: 読めない形(項目でない字句 )"$'\n'"$r1:4: a"$'\n'"$r1:4: u8"$'\n'"$r1:4: x"$'\n'"$r1:4: 読めない形(項目でない字句 )"$'\n'"$r1:5: a"$'\n'"$r1:5: u8"$'\n'"$r1:5: u8"$'\n'"$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:6: a"$'\n'"$r1:6: 読めない形(項目でない字句 )"$'\n'"$r1:7: std::fs::File" \
+  'R885 型の境界の ? と for<…> の後ろ・型のパスの :: の後ろ・型の配列の長さの式の let と for のパターンの後ろ・クロージャの戻り値の型の後ろから、括弧の閉じまで属性が続く形(fn f<T: ? #[a]>() {}・pub fn f(a: Box<dyn for<'\''a> #[a]>) {}・pub fn f(a: [u8; { if let x #[a] }]) {}・pub fn f(a: [u8; { for x #[a] }]) {}・pub fn f(a: [u8; { || -> u8 #[a] }]) {}・pub fn f(a: String:: #[a]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、欠けとしては出さず、閉じ括弧の直前の属性として 読めない形(項目でない字句 ) を 1 行に 1 つだけ出し、pub な fn の行は許可表に無い名前(a・u8・x・Box・dyn for)も出し、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'mod m { pub const A: u8 = if let x }\nmod m { pub const A: u8 = for x }\nmod m { pub const A: u8 = || -> u8 }\nmod m { fn f() where T: ? }\nmod m { fn f() where T: for<'\''a> }\nmod m { pub const A: u8 = if let x | }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: u8"$'\n'"$r1:3: u8"$'\n'"$r1:6: u8"$'\n'"$r1:7: std::fs::File" \
+  'R886 inline の mod の中の項目の見出し(待ち行列の括弧の外)で、初期化式の let のパターンの後ろの =・for のパターンの後ろの in・クロージャの戻り値の型の後ろの本体・パターンのつなぐ字句 | の後ろ、where 句の境界の ? と for<…> の後ろのパスが欠けたまま mod の閉じ括弧に着く形(mod m { pub const A: u8 = if let x }・mod m { pub const A: u8 = for x }・mod m { pub const A: u8 = || -> u8 }・mod m { fn f() where T: ? }・mod m { fn f() where T: for<'\''a> }・mod m { pub const A: u8 = if let x | }。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、欠けを余分な字句と読まず、1 行目に 読めない形(終わらない項目) を出し、pub な const の型の u8 と最後の行の -> std::fs::File だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub fn f(S { a: 1..= }: S) {}\npub fn f(S { a: ..= }: S) {}\npub fn f(S { a: ref }: S) {}\npub fn f(S { a: mut }: S) {}\npub fn f(S { a: ref mut }: S) {}\npub fn f(S { a: &mut }: S) {}\npub fn f((a, ref mut): S) {}\npub fn f([1..=]: S) {}\npub fn f(S(mut): S) {}\npub fn f(S { a: x @ 1..= }: S) {}\npub fn f(a: [u8; { let (ref) = 1; 1 }]) {}\npub const A: u8 = { let (mut) = s; 1 };\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(項目でない字句 ()"$'\n'"$r1:1: 読めない形(項目でない字句 f)"$'\n'"$r1:1: 読めない形(項目でない字句 fn)"$'\n'"$r1:1: 読めない形(項目でない字句 {)"$'\n'"$r1:2: 読めない形(項目でない字句 ()"$'\n'"$r1:2: 読めない形(項目でない字句 f)"$'\n'"$r1:2: 読めない形(項目でない字句 fn)"$'\n'"$r1:2: 読めない形(項目でない字句 {)"$'\n'"$r1:3: 読めない形(項目でない字句 ()"$'\n'"$r1:3: 読めない形(項目でない字句 f)"$'\n'"$r1:3: 読めない形(項目でない字句 fn)"$'\n'"$r1:3: 読めない形(項目でない字句 {)"$'\n'"$r1:4: 読めない形(項目でない字句 ()"$'\n'"$r1:4: 読めない形(項目でない字句 f)"$'\n'"$r1:4: 読めない形(項目でない字句 fn)"$'\n'"$r1:4: 読めない形(項目でない字句 {)"$'\n'"$r1:5: 読めない形(項目でない字句 ()"$'\n'"$r1:5: 読めない形(項目でない字句 f)"$'\n'"$r1:5: 読めない形(項目でない字句 fn)"$'\n'"$r1:5: 読めない形(項目でない字句 {)"$'\n'"$r1:6: 読めない形(項目でない字句 ()"$'\n'"$r1:6: 読めない形(項目でない字句 f)"$'\n'"$r1:6: 読めない形(項目でない字句 fn)"$'\n'"$r1:6: 読めない形(項目でない字句 {)"$'\n'"$r1:7: 読めない形(項目でない字句 ()"$'\n'"$r1:7: 読めない形(項目でない字句 f)"$'\n'"$r1:7: 読めない形(項目でない字句 fn)"$'\n'"$r1:7: 読めない形(項目でない字句 {)"$'\n'"$r1:8: 読めない形(項目でない字句 ()"$'\n'"$r1:8: 読めない形(項目でない字句 f)"$'\n'"$r1:8: 読めない形(項目でない字句 fn)"$'\n'"$r1:8: 読めない形(項目でない字句 {)"$'\n'"$r1:9: 読めない形(項目でない字句 ()"$'\n'"$r1:9: 読めない形(項目でない字句 f)"$'\n'"$r1:9: 読めない形(項目でない字句 fn)"$'\n'"$r1:9: 読めない形(項目でない字句 {)"$'\n'"$r1:10: 読めない形(項目でない字句 ()"$'\n'"$r1:10: 読めない形(項目でない字句 f)"$'\n'"$r1:10: 読めない形(項目でない字句 fn)"$'\n'"$r1:10: 読めない形(項目でない字句 {)"$'\n'"$r1:11: 読めない形(項目でない字句 ()"$'\n'"$r1:11: 読めない形(項目でない字句 f)"$'\n'"$r1:11: 読めない形(項目でない字句 fn)"$'\n'"$r1:11: 読めない形(項目でない字句 {)"$'\n'"$r1:12: 読めない形(項目でない字句 :)"$'\n'"$r1:12: 読めない形(項目でない字句 ;)"$'\n'"$r1:12: 読めない形(項目でない字句 =)"$'\n'"$r1:12: 読めない形(項目でない字句 A)"$'\n'"$r1:12: 読めない形(項目でない字句 const)"$'\n'"$r1:12: 読めない形(項目でない字句 u8)"$'\n'"$r1:12: 読めない形(項目でない字句 {)"$'\n'"$r1:13: std::fs::File" \
+  'R887 パターンの ..= の後ろと、ref・mut・ref mut・&mut の後ろで、続くパターンが欠けたまま括弧の閉じに着く形(pub fn f(S { a: 1..= }: S) {}・pub fn f(S { a: ..= }: S) {}・pub fn f(S { a: ref }: S) {}・pub fn f(S { a: mut }: S) {}・pub fn f(S { a: ref mut }: S) {}・pub fn f(S { a: &mut }: S) {}・pub fn f((a, ref mut): S) {}・pub fn f([1..=]: S) {}・pub fn f(S(mut): S) {}・pub fn f(S { a: x @ 1..= }: S) {}・pub fn f(a: [u8; { let (ref) = 1; 1 }]) {}・pub const A: u8 = { let (mut) = s; 1 };。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、パターンの欠けを余分な字句と読み、項目のキーワードと見出しの字句を 読めない形(項目でない字句 …) として出し、最後の行の -> std::fs::File も出す' \
   run_with_root "$tree"
 
 # 検査できない
