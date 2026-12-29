@@ -2319,6 +2319,210 @@ run_case deny "$r1:1: S"$'\n'"$r1:1: y"$'\n'"$r1:1: y"$'\n'"$r1:2: S"$'\n'"$r1:2
   run_with_root "$tree"
 
 place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct S<T: Copy = u8>(T);
+pub enum E<T: Copy = u8> { A(T) }
+pub union U<T: Copy = u8> { a: T }
+pub trait Tr<T: Copy = u8> {}
+pub type A<T: Copy = u8> = T;
+RS
+run_case deny "$r1:1: Copy"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: Copy"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: Copy"$'\n'"$r1:3: u8"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:4: Copy"$'\n'"$r1:4: u8"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: Copy"$'\n'"$r1:5: u8"$'\n'"$r1:5: 型引数 T" \
+  'D282 型引数の境界の最後の trait の後ろに既定の型を置いた struct・enum・union・trait・type(pub struct S<T: Copy = u8>(T);<改行>pub enum E<T: Copy = u8> { A(T) }<改行>pub union U<T: Copy = u8> { a: T }<改行>pub trait Tr<T: Copy = u8> {}<改行>pub type A<T: Copy = u8> = T;。rustc 1.97.0 は受ける)は、後ろの既定の値の = を関連型の束縛と読まず、項目ごとに境界の Copy と既定の型の u8 と 型引数 T を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct C1<const N: u8 = 1>;
+pub enum C2<const N: bool = true> { A }
+pub trait C3<const N: char = 'a'> {}
+pub struct C4<const N: usize = { 1 }>;
+RS
+run_case deny "$r1:1: u8"$'\n'"$r1:1: 型引数 N"$'\n'"$r1:2: bool"$'\n'"$r1:2: 型引数 N"$'\n'"$r1:3: char"$'\n'"$r1:3: 型引数 N"$'\n'"$r1:4: usize"$'\n'"$r1:4: 型引数 N" \
+  "D283 const 引数の型の後ろに既定の値を置いた struct・enum・trait(pub struct C1<const N: u8 = 1>;<改行>pub enum C2<const N: bool = true> { A }<改行>pub trait C3<const N: char = 'a'> {}<改行>pub struct C4<const N: usize = { 1 }>;。rustc 1.97.0 は受ける)は、後ろの既定の値の = を関連型の束縛と読まず、項目ごとに const 引数の型の u8・bool・char・usize と 型引数 N を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct B1<T: Send + Copy = u8>(T);
+pub struct B2<T: ?Sized = u8>(Box<T>);
+pub struct B3<'a, T: 'a + Copy = u8>(&'a T);
+pub struct B4<T: Fn() -> u8 = fn() -> u8>(T);
+pub struct B5<T: Clone + ?Sized = u8>(Box<T>);
+pub struct B6<T: for<'a> Copy = u8>(T);
+RS
+run_case deny "$r1:1: Copy"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: Sized"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: Copy"$'\n'"$r1:3: u8"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:4: Fn"$'\n'"$r1:4: fn"$'\n'"$r1:4: u8"$'\n'"$r1:4: u8"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: Clone"$'\n'"$r1:5: Sized"$'\n'"$r1:5: u8"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: Copy"$'\n'"$r1:6: u8"$'\n'"$r1:6: 型引数 T" \
+  "D284 型引数の境界の最後の trait の前が +・?・ライフタイムの後ろの +・Fn の ->・for<…> で、後ろに既定の型を置いた struct(pub struct B1<T: Send + Copy = u8>(T);<改行>pub struct B2<T: ?Sized = u8>(Box<T>);<改行>pub struct B3<'a, T: 'a + Copy = u8>(&'a T);<改行>pub struct B4<T: Fn() -> u8 = fn() -> u8>(T);<改行>pub struct B5<T: Clone + ?Sized = u8>(Box<T>);<改行>pub struct B6<T: for<'a> Copy = u8>(T);。rustc 1.97.0 は受ける)は、既定の型の直前の Copy・Sized と Fn の戻り値の型の u8 と for<…> の後ろの Copy を関連型の束縛と読まずに照らし、許可表の Send を除く境界の名前と既定の型と 型引数 T を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+impl<T: Copy = u8> X for T {}
+pub fn f<T: Copy = u8>() {}
+pub fn g<const N: u8 = 1>() {}
+pub trait Tr { fn f<T: Copy = u8>(); type G<T: Copy = u8>; }
+impl X { pub fn h<T: Copy = u8>() {} }
+pub struct C<const N: &u8 = 1>;
+pub struct C2<const N: &'static u8 = 1>;
+RS
+run_case deny "$r1:1: Copy"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: Copy"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: u8"$'\n'"$r1:3: 型引数 N"$'\n'"$r1:4: Copy"$'\n'"$r1:4: Copy"$'\n'"$r1:4: u8"$'\n'"$r1:4: u8"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: Copy"$'\n'"$r1:5: X"$'\n'"$r1:5: u8"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: u8"$'\n'"$r1:6: 型引数 N"$'\n'"$r1:7: u8"$'\n'"$r1:7: 型引数 N" \
+  "D285 #[cfg(any())] で外した中でだけ rustc が既定の値を受ける位置(impl・fn・trait の fn・trait の関連型・impl の fn)の型引数の境界と const 引数の型と、参照の const 引数の型(impl<T: Copy = u8> X for T {}<改行>pub fn f<T: Copy = u8>() {}<改行>pub fn g<const N: u8 = 1>() {}<改行>pub trait Tr { fn f<T: Copy = u8>(); type G<T: Copy = u8>; }<改行>impl X { pub fn h<T: Copy = u8>() {} }<改行>pub struct C<const N: &u8 = 1>;<改行>pub struct C2<const N: &'static u8 = 1>;。rustc 1.97.0 は外さないと、既定の値を置けない位置・const 引数の型にできない型・型の合わない既定の値などで拒み、外した中で受ける)は、後ろの既定の値の = を関連型の束縛と読まず、Copy・u8 と型引数(と impl の self の型の X)を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct M1<A = u8, B: Copy = u8>(A, B);
+pub struct M2<T: Copy = u8, U = u8>(T, U);
+pub struct M3<T: Copy, U: Copy = T>(T, U);
+pub struct M4<const N: u8 = { 1 }, T: Copy = u8>(T);
+pub struct M5<#[cfg(all())] T: Copy = u8>(T);
+pub struct M6<T: r#Copy = u8>(T);
+pub type M7<T: Copy = u8, const N: usize = 1> = [T; N];
+RS
+run_case deny "$r1:1: Copy"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 A"$'\n'"$r1:1: 型引数 B"$'\n'"$r1:2: Copy"$'\n'"$r1:2: u8"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:2: 型引数 U"$'\n'"$r1:3: Copy"$'\n'"$r1:3: Copy"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:3: 型引数 U"$'\n'"$r1:4: Copy"$'\n'"$r1:4: u8"$'\n'"$r1:4: u8"$'\n'"$r1:4: 型引数 N"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: Copy"$'\n'"$r1:5: u8"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: Copy"$'\n'"$r1:6: u8"$'\n'"$r1:6: 型引数 T"$'\n'"$r1:7: Copy"$'\n'"$r1:7: u8"$'\n'"$r1:7: usize"$'\n'"$r1:7: 型引数 N"$'\n'"$r1:7: 型引数 T" \
+  'D286 型引数の並びの 2 つ目の引数・既定の型の後ろの引数・既定の値のブロックの後ろの引数・名前の位置の属性の後ろの引数・生の識別子の境界・type の const 引数の、境界の最後の trait と const 引数の型(pub struct M1<A = u8, B: Copy = u8>(A, B);<改行>pub struct M2<T: Copy = u8, U = u8>(T, U);<改行>pub struct M3<T: Copy, U: Copy = T>(T, U);<改行>pub struct M4<const N: u8 = { 1 }, T: Copy = u8>(T);<改行>pub struct M5<#[cfg(all())] T: Copy = u8>(T);<改行>pub struct M6<T: r#Copy = u8>(T);<改行>pub type M7<T: Copy = u8, const N: usize = 1> = [T; N];。rustc 1.97.0 は受ける)は、後ろの既定の値の = を関連型の束縛と読まずに照らし、Copy(r#Copy も Copy)・u8・usize と型引数を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f<T: Iterator<Item = u8>>() {}
+RS
+run_case deny "$r1:1: Iterator"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T" \
+  'D287 型引数の境界の関連型の束縛(pub fn f<T: Iterator<Item = u8>>() {}。rustc 1.97.0 は受ける)は、束縛の左辺の Item を照らさず、Iterator・u8・型引数 T だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn g<T: std::ops::Add<u8, Output = u8>>() {}
+pub struct S<T: Iterator<Item = u8> = std::vec::IntoIter<u8>>(T);
+pub struct D<T = Box<dyn Iterator<Item = u8>>>(Box<T>);
+pub fn h(_x: impl Iterator<Item = u8>) {}
+RS
+run_case deny "$r1:1: std::ops::Add"$'\n'"$r1:1: u8"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: Iterator"$'\n'"$r1:2: std::vec::IntoIter"$'\n'"$r1:2: u8"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: Box"$'\n'"$r1:3: dyn Iterator"$'\n'"$r1:3: u8"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:4: impl Iterator"$'\n'"$r1:4: u8" \
+  'D288 , の後ろの関連型の束縛と、既定の型の前・既定の型の中・引数の impl の中の関連型の束縛(pub fn g<T: std::ops::Add<u8, Output = u8>>() {}<改行>pub struct S<T: Iterator<Item = u8> = std::vec::IntoIter<u8>>(T);<改行>pub struct D<T = Box<dyn Iterator<Item = u8>>>(Box<T>);<改行>pub fn h(_x: impl Iterator<Item = u8>) {}。rustc 1.97.0 は受ける)は、束縛の左辺の Output・Item を照らさず、境界・既定の型・引数の型と型引数だけを出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub struct P1<T: core::marker::Copy = u8>(T);
+pub struct P2<T: Copy + 'static = u8>(T);
+pub struct P3<T: (Copy) = u8>(T);
+pub struct P4<const N: core::primitive::u8 = 1>;
+pub struct P5<T: AsRef<str> = String>(T);
+RS
+run_case deny "$r1:1: core::marker::Copy"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: Copy"$'\n'"$r1:2: u8"$'\n'"$r1:2: 型引数 T"$'\n'"$r1:3: Copy"$'\n'"$r1:3: u8"$'\n'"$r1:3: 型引数 T"$'\n'"$r1:4: core::primitive::u8"$'\n'"$r1:4: 型引数 N"$'\n'"$r1:5: AsRef"$'\n'"$r1:5: str"$'\n'"$r1:5: 型引数 T" \
+  "D289 既定の値の前の境界と const 引数の型が、2 段以上のパス・ライフタイムの前の +・括弧・<…> で終わる形(pub struct P1<T: core::marker::Copy = u8>(T);<改行>pub struct P2<T: Copy + 'static = u8>(T);<改行>pub struct P3<T: (Copy) = u8>(T);<改行>pub struct P4<const N: core::primitive::u8 = 1>;<改行>pub struct P5<T: AsRef<str> = String>(T);。rustc 1.97.0 は受ける)は、境界と型を 1 回ずつ出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<<'pub fn f(_x: [u8; { let mut y = 0; (1, y = 2); 1 }]) {}' || exit 1
+run_case deny "$r1:1: u8"$'\n'"$r1:1: y"$'\n'"$r1:1: y" \
+  'D290 型の配列の長さの式の中の括弧の , の後ろに = が続く名前(pub fn f(_x: [u8; { let mut y = 0; (1, y = 2); 1 }]) {}。rustc 1.97.0 は受ける)は、<…> の中でないので関連型の束縛と読まず、u8 と、let の y と代入の y を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub fn f() where ReadDir: Send {}
+RS
+run_case deny "$r1:2: ReadDir" \
+  'D291 型引数の無い fn の where 句の述語の左の 1 段の型(use std::fs::ReadDir;<改行>pub fn f() where ReadDir: Send {}。rustc 1.97.0 は受ける)は、後ろの : を引数・フィールドの名前と読まずに照らし、ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub fn f() where ReadDir: Send {}
+pub struct S1 where ReadDir: Send;
+pub struct S2(pub u8) where ReadDir: Send;
+pub struct S3 where ReadDir: Send { pub a: u8 }
+pub enum E where ReadDir: Send { A }
+pub union U where ReadDir: Send { a: u8 }
+pub trait Tr where ReadDir: Send { fn g() where ReadDir: Send; type A where ReadDir: Send; }
+RS
+run_case deny "$r1:2: ReadDir"$'\n'"$r1:3: ReadDir"$'\n'"$r1:4: ReadDir"$'\n'"$r1:4: u8"$'\n'"$r1:5: ReadDir"$'\n'"$r1:5: u8"$'\n'"$r1:6: ReadDir"$'\n'"$r1:7: ReadDir"$'\n'"$r1:8: ReadDir"$'\n'"$r1:8: ReadDir"$'\n'"$r1:8: ReadDir" \
+  'D292 型引数の無い fn・struct・タプルの struct・フィールドのある struct・enum・union・trait とその中の fn と関連型の where 句の、述語の左の 1 段の型(use std::fs::ReadDir;<改行>pub fn f() where ReadDir: Send {}<改行>pub struct S1 where ReadDir: Send;<改行>pub struct S2(pub u8) where ReadDir: Send;<改行>pub struct S3 where ReadDir: Send { pub a: u8 }<改行>pub enum E where ReadDir: Send { A }<改行>pub union U where ReadDir: Send { a: u8 }<改行>pub trait Tr where ReadDir: Send { fn g() where ReadDir: Send; type A where ReadDir: Send; }。rustc 1.97.0 は受ける)は、後ろの : を引数・フィールドの名前と読まずに照らし、述語ごとに ReadDir を出す(フィールドの u8 も出す)' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub struct S;
+pub trait Mk { fn g(); }
+impl S where ReadDir: Send {}
+impl Mk for S where ReadDir: Send { fn g() {} }
+pub type A where ReadDir: Send = u8;
+RS
+run_case deny "$r1:4: ReadDir"$'\n'"$r1:4: S"$'\n'"$r1:5: ReadDir"$'\n'"$r1:5: S"$'\n'"$r1:6: ReadDir"$'\n'"$r1:6: u8" \
+  'D293 impl・trait の impl・type の右辺の前の where 句の、述語の左の 1 段の型(use std::fs::ReadDir;<改行>pub struct S;<改行>pub trait Mk { fn g(); }<改行>impl S where ReadDir: Send {}<改行>impl Mk for S where ReadDir: Send { fn g() {} }<改行>pub type A where ReadDir: Send = u8;。rustc 1.97.0 は受ける)は、後ろの : を引数・フィールドの名前と読まずに照らし、ReadDir と、impl の self の型の S と右辺の u8 を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub fn f1() where for<'a> ReadDir: Send {}
+pub fn f2() where &'static ReadDir: Send {}
+pub fn f3() where *const ReadDir: Sized {}
+pub fn f4() where r#ReadDir: Send {}
+pub fn f5() where u8: Copy, ReadDir: Send {}
+pub fn f6() where ReadDir: Send, {}
+RS
+run_case deny "$r1:2: ReadDir"$'\n'"$r1:3: ReadDir"$'\n'"$r1:4: ReadDir"$'\n'"$r1:4: Sized"$'\n'"$r1:5: ReadDir"$'\n'"$r1:6: Copy"$'\n'"$r1:6: ReadDir"$'\n'"$r1:6: u8"$'\n'"$r1:7: ReadDir" \
+  "D294 where 句の述語の左の型の前が for<…>・&'static・*const・r# の形と、2 つ目の述語と、末尾の , の前の述語(use std::fs::ReadDir;<改行>pub fn f1() where for<'a> ReadDir: Send {}<改行>pub fn f2() where &'static ReadDir: Send {}<改行>pub fn f3() where *const ReadDir: Sized {}<改行>pub fn f4() where r#ReadDir: Send {}<改行>pub fn f5() where u8: Copy, ReadDir: Send {}<改行>pub fn f6() where ReadDir: Send, {}。rustc 1.97.0 は受ける)は、述語の左の 1 段の型を照らし、ReadDir(r#ReadDir も ReadDir)と u8 と境界の Sized・Copy を出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub type A = u8 where ReadDir: Send;
+RS
+run_case deny "$r1:2: ReadDir"$'\n'"$r1:2: u8" \
+  'D295 type の右辺の後ろの where 句の述語の左の 1 段の型(use std::fs::ReadDir;<改行>pub type A = u8 where ReadDir: Send;。rustc 1.97.0 は外さないと where clauses are not allowed after the type for type aliases で拒み、#[cfg(any())] で外した中で受ける)は、括弧と <…> の外の where から後ろの述語の左の型として照らし、u8 と ReadDir を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+use std::fs::ReadDir;
+pub trait Lend { type A<'a>; }
+pub trait Lend2<'b> { type A<T>; }
+pub fn f1(_x: impl Lend<A<'static> = u8>) {}
+pub fn f2<T: Lend>() where for<'a> T: Lend<A<'a>: Copy> {}
+pub fn f3(_x: impl Lend<A::<'static> = u8>) {}
+pub fn f4(_x: impl Lend2<'static, A<u8> = u8>) {}
+pub fn f5(_x: impl Lend2<'static, A<ReadDir> = u8>) {}
+pub fn f6(_x: Vec<Box<impl Lend2<'static, A<u8> = u8>>>) {}
+pub fn f7(_x: impl Lend2<'static, A<Box<u8>> = u8>) {}
+RS
+run_case deny "$r1:3: 型引数 T"$'\n'"$r1:4: impl Lend"$'\n'"$r1:4: u8"$'\n'"$r1:5: Copy"$'\n'"$r1:5: Lend"$'\n'"$r1:5: Lend"$'\n'"$r1:5: 型引数 T"$'\n'"$r1:6: impl Lend"$'\n'"$r1:6: u8"$'\n'"$r1:7: impl Lend2"$'\n'"$r1:7: u8"$'\n'"$r1:7: u8"$'\n'"$r1:8: ReadDir"$'\n'"$r1:8: impl Lend2"$'\n'"$r1:8: u8"$'\n'"$r1:9: Box"$'\n'"$r1:9: impl Lend2"$'\n'"$r1:9: u8"$'\n'"$r1:9: u8"$'\n'"$r1:10: Box"$'\n'"$r1:10: impl Lend2"$'\n'"$r1:10: u8"$'\n'"$r1:10: u8" \
+  "D296 関連型の束縛の左辺に <…>・::<…> が付く形(use std::fs::ReadDir;<改行>pub trait Lend { type A<'a>; }<改行>pub trait Lend2<'b> { type A<T>; }<改行>pub fn f1(_x: impl Lend<A<'static> = u8>) {}<改行>pub fn f2<T: Lend>() where for<'a> T: Lend<A<'a>: Copy> {}<改行>pub fn f3(_x: impl Lend<A::<'static> = u8>) {}<改行>pub fn f4(_x: impl Lend2<'static, A<u8> = u8>) {}<改行>pub fn f5(_x: impl Lend2<'static, A<ReadDir> = u8>) {}<改行>pub fn f6(_x: Vec<Box<impl Lend2<'static, A<u8> = u8>>>) {}<改行>pub fn f7(_x: impl Lend2<'static, A<Box<u8>> = u8>) {}。rustc 1.97.0 は受ける)は、対の > の後ろに = か : が続く左辺の A を型として出さず、左辺の <…> の中の u8・ReadDir・Box は照らし、中に束縛を持つ <…> の対の > の後ろが > の Box(f6)は型として出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub fn f1<T>(_x: T, _y: fn(z: u8)) where T: Iterator<Item: Copy>, for<'a> &'a T: Copy {}
+pub fn f2((_a, _b): (u8, u8)) {}
+pub fn f3(_x: [u8; { let a: usize = 1; struct L { b: u8 } a }]) {}
+pub struct S<T> where T: Copy { pub a: T }
+pub fn f4() where [u8; { let a: usize = 1; a }]: Copy {}
+pub fn f5() where fn(z: u8): Copy {}
+pub fn f6() where for<'a> fn(&'a u8, y: u8): Copy {}
+RS
+run_case deny "$r1:1: Copy"$'\n'"$r1:1: Copy"$'\n'"$r1:1: Iterator"$'\n'"$r1:1: fn"$'\n'"$r1:1: u8"$'\n'"$r1:1: 型引数 T"$'\n'"$r1:2: _a"$'\n'"$r1:2: _b"$'\n'"$r1:2: u8"$'\n'"$r1:2: u8"$'\n'"$r1:3: L"$'\n'"$r1:3: a"$'\n'"$r1:3: u8"$'\n'"$r1:3: u8"$'\n'"$r1:3: usize"$'\n'"$r1:4: Copy"$'\n'"$r1:4: 型引数 T"$'\n'"$r1:5: Copy"$'\n'"$r1:5: a"$'\n'"$r1:5: u8"$'\n'"$r1:5: usize"$'\n'"$r1:6: Copy"$'\n'"$r1:6: fn"$'\n'"$r1:6: u8"$'\n'"$r1:7: Copy"$'\n'"$r1:7: fn"$'\n'"$r1:7: u8"$'\n'"$r1:7: u8" \
+  "D297 where 句の境界の中の関連型の束縛・宣言した型引数・for<…> の述語と、引数の名前・fn ポインタの引数の名前・型の配列の長さのブロックの中の let とフィールドと、where 句の述語の左の型の中の括弧の中の let(f4)と fn ポインタの型の引数の名前(f5・f6)(pub fn f1<T>(_x: T, _y: fn(z: u8)) where T: Iterator<Item: Copy>, for<'a> &'a T: Copy {}<改行>pub fn f2((_a, _b): (u8, u8)) {}<改行>pub fn f3(_x: [u8; { let a: usize = 1; struct L { b: u8 } a }]) {}<改行>pub struct S<T> where T: Copy { pub a: T }<改行>pub fn f4() where [u8; { let a: usize = 1; a }]: Copy {}<改行>pub fn f5() where fn(z: u8): Copy {}<改行>pub fn f6() where for<'a> fn(&'a u8, y: u8): Copy {}。rustc 1.97.0 は受ける)は、Item・T・_x・_y・z・y・b・a(フィールドと let の名前)を照らさず、引数のパターンの中の _a・_b は出す" \
+  run_with_root "$tree"
+
+place_tree || exit 1
+place_case <<'RS' || exit 1
+pub trait Tr<X> { type A<T>; }
+pub trait Tr2<X> {}
+pub fn f1(_x: Box<dyn Tr2<Box<u8>>>) {}
+pub fn f2(_x: std::collections::HashMap<Box<u8>, u8>) {}
+pub fn f3(_x: impl Tr<u8, A() = u8>) {}
+RS
+run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 型引数 X"$'\n'"$r1:2: 型引数 X"$'\n'"$r1:3: Box"$'\n'"$r1:3: Box"$'\n'"$r1:3: dyn Tr2"$'\n'"$r1:3: u8"$'\n'"$r1:4: Box"$'\n'"$r1:4: std::collections::HashMap"$'\n'"$r1:4: u8"$'\n'"$r1:4: u8"$'\n'"$r1:5: A"$'\n'"$r1:5: impl Tr"$'\n'"$r1:5: u8"$'\n'"$r1:5: u8" \
+  'D298 型の引数の <…> の後ろが > か , の形と、束縛の左辺に (…) が付く形(pub trait Tr<X> { type A<T>; }<改行>pub trait Tr2<X> {}<改行>pub fn f1(_x: Box<dyn Tr2<Box<u8>>>) {}<改行>pub fn f2(_x: std::collections::HashMap<Box<u8>, u8>) {}<改行>pub fn f3(_x: impl Tr<u8, A() = u8>) {}。rustc 1.97.0 は f3 を外さないと parenthesized generic arguments cannot be used in associated type constraints で拒み、#[cfg(any())] で外した中で受ける)は、束縛の左辺と読まずに Box と A を型として出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
 place_case <<<'mod m { pub fn f() -> impl }' || exit 1
 run_case deny "$r1:1: impl "$'\n'"$r1:1: 読めない形(終わらない項目)" \
   'D115 impl が inline の mod の閉じ括弧の直前にある(mod m { pub fn f() -> impl })ときは、閉じ括弧を綴りに入れずに 綴りの空の impl と、読めない形(終わらない項目)を出す' \
@@ -2344,8 +2548,8 @@ run_case deny "$r1:1: dyn " \
 
 place_tree || exit 1
 place_case <<<'pub struct S #[a] dyn where T: X {}' || exit 1
-run_case deny "$r1:1: X"$'\n'"$r1:1: a"$'\n'"$r1:1: dyn "$'\n'"$r1:1: 読めない形(項目でない字句 )" \
-  'D119 dyn の後ろが struct の見出しの終わりの where(pub struct S #[a] dyn where T: X {})のときは、where を綴りに入れずに 綴りの空の dyn と、where の後ろの X を出す。名前の後ろの属性には、見出しの中の外側の属性の 読めない形(項目でない字句 )と、属性の中の a を出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: X"$'\n'"$r1:1: a"$'\n'"$r1:1: dyn "$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'D119 dyn の後ろが struct の見出しの終わりの where(pub struct S #[a] dyn where T: X {})のときは、where を綴りに入れずに 綴りの空の dyn と、where の後ろの X と、宣言していない述語の左の型の T を出す。名前の後ろの属性には、見出しの中の外側の属性の 読めない形(項目でない字句 )と、属性の中の a を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -5078,8 +5282,8 @@ run_case deny "$r1:1: 型引数 T"$'\n'"$r1:1: 読めない形(終わらない�
 
 place_tree || exit 1
 place_case <<<'pub struct S where T: X' || exit 1
-run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
-  'R101 where の後ろで字句の列が終わる struct(pub struct S where T: X)は、境界の X と 読めない形(終わらない項目)を出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
+  'R101 where の後ろで字句の列が終わる struct(pub struct S where T: X)は、境界の X と、宣言していない述語の左の型の T と 読めない形(終わらない項目)を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -5344,8 +5548,8 @@ run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)" \
 
 place_tree || exit 1
 printf 'mod m { pub struct S where T: X }\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
-  'R145 inline の mod の閉じ括弧で終わる where の付いた struct(mod m { pub struct S where T: X })は、境界の X と 読めない形(終わらない項目)を出し、mod の外の次の行の fn を struct の本体として読まずに、-> std::fs::File を 1 回だけ出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: X"$'\n'"$r1:1: 読めない形(終わらない項目)"$'\n'"$r1:2: std::fs::File" \
+  'R145 inline の mod の閉じ括弧で終わる where の付いた struct(mod m { pub struct S where T: X })は、境界の X と、宣言していない述語の左の型の T と 読めない形(終わらない項目)を出し、mod の外の次の行の fn を struct の本体として読まずに、-> std::fs::File を 1 回だけ出す' \
   run_with_root_within_cpu_seconds 5 "$tree"
 
 place_tree || exit 1
@@ -9788,14 +9992,14 @@ run_case deny "$r1:5: 読めない形(項目でない字句 )"$'\n'"$r1:8: 読�
 
 place_tree || exit 1
 printf 'pub struct S<T: X::where T: Y {}\npub struct S #[a] X::where T: Y {}\npub struct S<T: self::where T: Y {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: X"$'\n'"$r1:1: Y"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: X"$'\n'"$r1:2: Y"$'\n'"$r1:2: a"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: Y"$'\n'"$r1:3: self"$'\n'"$r1:4: std::fs::File" \
-  'R868 名前の後ろの字句の一覧で照らさずに見出しを照らす struct(名前の後ろの対の > が無い < と、名前の後ろの属性)の、見出しの終わりの where の直前の :: で終わるパス(pub struct S<T: X::where T: Y {}・pub struct S #[a] X::where T: Y {}・pub struct S<T: self::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where をパスの段に数えず、X と self と、where の後ろの Y と、1 行目の 読めない形(閉じない <) と、2 行目の属性の 読めない形(項目でない字句 ) と属性の中の a と、最後の行の -> std::fs::File を出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: X"$'\n'"$r1:1: Y"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: T"$'\n'"$r1:2: X"$'\n'"$r1:2: Y"$'\n'"$r1:2: a"$'\n'"$r1:2: 読めない形(項目でない字句 )"$'\n'"$r1:3: T"$'\n'"$r1:3: Y"$'\n'"$r1:3: self"$'\n'"$r1:4: std::fs::File" \
+  'R868 名前の後ろの字句の一覧で照らさずに見出しを照らす struct(名前の後ろの対の > が無い < と、名前の後ろの属性)の、見出しの終わりの where の直前の :: で終わるパス(pub struct S<T: X::where T: Y {}・pub struct S #[a] X::where T: Y {}・pub struct S<T: self::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where をパスの段に数えず、X と self と、where の後ろの Y と、宣言していない述語の左の型の T と、1 行目の 読めない形(閉じない <) と、2 行目の属性の 読めない形(項目でない字句 ) と属性の中の a と、最後の行の -> std::fs::File を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
 printf 'pub struct S<T: dyn X::where T: Y {}\npub struct S<T: dyn::where T: Y {}\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: Y"$'\n'"$r1:1: dyn X"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: Y"$'\n'"$r1:2: dyn ::"$'\n'"$r1:3: std::fs::File" \
-  'R869 名前の後ろの対の > が無い < の後ろの dyn の後ろが、見出しの終わりの where の直前の :: で終わるパスか、where の直前の :: だけ(pub struct S<T: dyn X::where T: Y {}・pub struct S<T: dyn::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where を dyn の後ろのパスの段に数えず、dyn X と dyn :: と、where の後ろの Y と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File を出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: Y"$'\n'"$r1:1: dyn X"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: T"$'\n'"$r1:2: Y"$'\n'"$r1:2: dyn ::"$'\n'"$r1:3: std::fs::File" \
+  'R869 名前の後ろの対の > が無い < の後ろの dyn の後ろが、見出しの終わりの where の直前の :: で終わるパスか、where の直前の :: だけ(pub struct S<T: dyn X::where T: Y {}・pub struct S<T: dyn::where T: Y {}。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、照らす範囲の終わりの where を dyn の後ろのパスの段に数えず、dyn X と dyn :: と、where の後ろの Y と、宣言していない述語の左の型の T と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
@@ -9806,8 +10010,14 @@ run_case deny "$r1:1: File"$'\n'"$r1:1: Foo"$'\n'"$r1:1: 読めない形(閉じ�
 
 place_tree || exit 1
 printf 'pub struct S<T: X::Y where T: Z {}\npub struct S<T: dyn ::X where T: Z {}\npub type A = Foo<File =;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
-run_case deny "$r1:1: X::Y"$'\n'"$r1:1: Z"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: Z"$'\n'"$r1:2: dyn ::X"$'\n'"$r1:3: Foo"$'\n'"$r1:4: std::fs::File" \
-  'R871 照らす範囲の終わりの直前の字句で終わるパスと、範囲の終わりの直前の = が続く関連型の束縛(pub struct S<T: X::Y where T: Z {}・pub struct S<T: dyn ::X where T: Z {}・pub type A = Foo<File =;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、範囲の終わりの直前の段までをパスに数えて X::Y と dyn ::X を出し、範囲の中の = を関連型の束縛と読んで File を出さずに Foo を出し、where の後ろの Z と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File も出す' \
+run_case deny "$r1:1: T"$'\n'"$r1:1: X::Y"$'\n'"$r1:1: Z"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: T"$'\n'"$r1:2: Z"$'\n'"$r1:2: dyn ::X"$'\n'"$r1:3: Foo"$'\n'"$r1:4: std::fs::File" \
+  'R871 照らす範囲の終わりの直前の字句で終わるパスと、範囲の終わりの直前の = が続く関連型の束縛(pub struct S<T: X::Y where T: Z {}・pub struct S<T: dyn ::X where T: Z {}・pub type A = Foo<File =;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、範囲の終わりの直前の段までをパスに数えて X::Y と dyn ::X を出し、範囲の中の = を関連型の束縛と読んで File を出さずに Foo を出し、where の後ろの Z と、宣言していない述語の左の型の T と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File も出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf 'pub const C: Foo<A<u8> = 1;\npub type B = Foo<A<u8> =;\npub fn g() -> std::fs::File { loop {} }\n' | place_case || exit 1
+run_case deny "$r1:1: A"$'\n'"$r1:1: Foo"$'\n'"$r1:1: u8"$'\n'"$r1:1: 読めない形(閉じない <)"$'\n'"$r1:2: Foo"$'\n'"$r1:2: u8"$'\n'"$r1:3: std::fs::File" \
+  'R902 対の > が無い < の後ろの、<…> の付いた名前の対の > の後ろが照らす範囲の終わりの = か、範囲の中の = の形(pub const C: Foo<A<u8> = 1;・pub type B = Foo<A<u8> =;。rustc 1.97.0 は #[cfg(any())] で外した中でも拒む)は、範囲の外の = の前の A を関連型の束縛の左辺と読まずに出し、範囲の中の = の前の A は束縛の左辺と読んで出さず、どちらも Foo・u8 と、1 行目の 読めない形(閉じない <) と、最後の行の -> std::fs::File を出す' \
   run_with_root "$tree"
 
 place_tree || exit 1
