@@ -539,8 +539,14 @@
 #
 # 名前として照らさない字句: キーワード(`rust-lexical.sh` の `is_keyword`。`r#` の付かないもの。`crate` / `self` / `super` は
 # 後ろに `::` が続けば綴りの最初の段)・ライフタイム・数のリテラル・前が `::` でない 1 段の名前(`:` が続くもの(引数・
-# フィールドの名前)と、`<>` の中(あいだに `(`・`[`・`{` を挟まない)で `=` が続くもの(関連型の束縛)と、宣言した型引数。
-# 続く `:`・`=` は照らす範囲の中のものだけを読み、`pub const C: Foo<File = 1;` の `File` は範囲の終わりの `=` を束縛と読まずに照らす)・
+# フィールドの名前。where 句の述語の左の型は除く)と、`<>` の中(あいだに `(`・`[`・`{` を挟まない)の `<`・`,` の直後で、`=` が
+# 続くものか、`<…>`・`::<…>` が付いてその対の `>` の後ろに `=`・`:` が続くもの(関連型の束縛の左辺。`Tr<A<'a> = u8>` の `A`。
+# `<…>` の中の名前は照らし、`(…)` の付いた `Tr<A() = u8>` の `A` は照らす)と、宣言した型引数。
+# 続く `:`・`=` は照らす範囲の中のものだけを読み、`pub const C: Foo<File = 1;` の `File` は範囲の終わりの `=` を束縛と読まずに照らす。
+# 前が `<`・`,` でない名前は `=` が続いても照らすので、型引数の境界の最後の名前と const 引数の型(`<T: Copy = u8>` の `Copy`・
+# `<const N: u8 = 1>` の `u8`)は、後ろの既定の値の `=` を束縛と読まずに照らす。where 句の述語の左の型は、照らす範囲が `where` の
+# 直後から始まるか、範囲の中の `where` を過ぎた後ろの、括弧と `<>` の外の名前で、`:` が続いても照らす(`where ReadDir: Send` の
+# `ReadDir`。`where T: Iterator<Item: Copy>` の `Item` と宣言した `T` は照らさない))・
 # `Self::` の次の名前(前が `::` でも照らさない。`impl` / `dyn` の直後のパス(`impl Self::X`)を除く)・項目名とバリアント名・
 # マクロの呼び出しのパスと括弧の中(上の「型の位置のマクロ」)。前が `::` の名前(先頭の `::`・上の「パス」で段に数えない
 # キーワードの後ろの `::`・`<u8 as Tr>::` の後ろ)は(`Self::` の次の名前と、`impl` / `dyn` の直後のパスを除く)、1 段でも
@@ -1533,16 +1539,28 @@ function spelling_of(j, last,   spelling, m) {
   for (m = j; m <= last; m++) spelling = spelling tok[m]
   return spelling
 }
-function is_unchecked_single_name(j, b, angle_depth,   follower, binds_associated_type) {
+function opens_binding_arguments_at(n, b,   e, has_turbofish) {
+  has_turbofish = n < b && tok[n] == "::"
+  if (has_turbofish) n++
+  if (n >= b) return 0
+  if (tok[n] != "<") return 0
+  e = angle_end(n) + 1
+  if (e >= b) return 0
+  return tok[e] == "=" || tok[e] == ":"
+}
+function is_unchecked_single_name(j, b, angle_depth, bounds_predicate,   follower, precedes_annotation, starts_argument) {
   if (tok[j - 1] == "::") return 0
   follower = ""
   if (j + 1 < b) follower = tok[j + 1]
-  if (follower == ":") return 1
-  binds_associated_type = angle_depth > 0 && follower == "="
-  if (binds_associated_type) return 1
+  precedes_annotation = follower == ":" && !bounds_predicate
+  if (precedes_annotation) return 1
+  starts_argument = angle_depth > 0 && (tok[j - 1] == "<" || tok[j - 1] == ",")
+  if (!starts_argument) return tok[j] in generic
+  if (follower == "=") return 1
+  if (opens_binding_arguments_at(j + 1, b)) return 1
   return tok[j] in generic
 }
-function check_path(j, b, angle_depth,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
+function check_path(j, b, angle_depth, bounds_predicate,   t, last, spelling, starts_relative_path, skipped_keyword, follows_self, unchecked_name) {
   if (tkind[j] != "I") return j
   t = tok[j]
   starts_relative_path = is_relative_path_root(t) && tok[j + 1] == "::"
@@ -1552,7 +1570,7 @@ function check_path(j, b, angle_depth,   t, last, spelling, starts_relative_path
   if (is_opener_after_bang(last + 2)) { report_unreadable(tline[j], "型の位置のマクロ"); return group_end(last + 2) }
   follows_self = tok[j - 1] == "::" && tok[j - 2] == "Self"
   if (follows_self) return last
-  unchecked_name = last == j && is_unchecked_single_name(j, b, angle_depth)
+  unchecked_name = last == j && is_unchecked_single_name(j, b, angle_depth, bounds_predicate)
   if (unchecked_name) return j
   spelling = spelling_of(j, last)
   if (!(spelling in exposable)) report(tline[j], spelling)
@@ -1572,9 +1590,10 @@ function check_opaque(j, b,   ends_after_opaque, first, last, spelling, names_ke
   if (!(spelling in exposable)) report(tline[j], spelling)
   return last
 }
-function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth, closes_group, opens_opaque) {
+function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth, closes_group, opens_opaque, at_top, reads_where, bounds_predicate) {
   angle_depth = 0
   group_depth = 0
+  reads_where = is_word_at(a - 1, "where")
   for (j = a; j < b; j++) {
     if (j in head_attribute_end) { j = head_attribute_end[j]; continue }
     t = tok[j]
@@ -1583,10 +1602,13 @@ function check_region(a, b,   j, t, angle_depth, group_depth, outer_angle_depth,
     if (closes_group) { angle_depth = outer_angle_depth[group_depth]; group_depth-- }
     if (t == "<") angle_depth++
     if (t == ">") angle_depth--
+    if (is_word_at(j, "where")) reads_where = 1
     opens_opaque = is_word_at(j, "impl") || is_word_at(j, "dyn")
     if (opens_opaque) { j = check_opaque(j, b); continue }
     if (is_word_at(j, "fn")) { report(tline[j], "fn"); continue }
-    j = check_path(j, b, angle_depth)
+    at_top = group_depth == 0 && angle_depth == 0
+    bounds_predicate = reads_where && at_top
+    j = check_path(j, b, angle_depth, bounds_predicate)
   }
 }
 function declare_generic(k, checked) {
@@ -1654,10 +1676,11 @@ function position_after_field_head_attributes(k,   e) {
   if (!opens_range_at(e)) mark_head_attributes(k, e, 1)
   return e
 }
-function mark_head_attributes(k, end, skips_inner,   e) {
+function mark_head_attributes(k, end, skips_inner,   e, skips_attribute) {
   for (; k < end; k = e + 1) {
     e = attribute_end(k)
-    if (skips_inner && tok[k + 1] == "!") continue
+    skips_attribute = skips_inner && tok[k + 1] == "!"
+    if (skips_attribute) continue
     head_attribute_end[k] = e
   }
 }
