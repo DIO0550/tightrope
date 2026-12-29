@@ -299,15 +299,16 @@
 #     - 前の字句(doc コメントだけ): ライフタイム(ラベルを含む)・`..`・`..=`(直前が `,`・`{` のものを除く)・`return`・`break`。
 #       値を省ける位置で、属性は後ろの値の式の属性と読まれるので出さない。直前が `,`・`{` の `..` は構造体の式の `..` と見分けず、
 #       doc コメントも出さない(`S { a: 1, ..` の次の行に `/// d`、その次の行に `s }` を置いたものは rustc 1.97.0 が外した中で受ける)。
-#       doc コメントの直前が属性なら(並びの先頭が属性なら)、この一覧は当てず、属性と同じ一覧だけで照らす(`return` の次の行に
-#       `#[a]`、その次の行に `/** d */`、その次の行に `1;` を置いたものは rustc 1.97.0 が外した中で受け、`#[a]` と `/** d */` を
-#       入れ替えたものは拒む)
+#       ただし fn の本体と初期化式の中で doc コメントの後ろが `..` で始まる範囲の式なら、下の読みが出す(`let _a = [1, ..` の次の行に
+#       `/// d`、その次の行に `..2];` を置いたもの)。doc コメントの直前が属性なら(並びの先頭が属性なら)、この一覧は当てず、属性と同じ
+#       一覧だけで照らす(`return` の次の行に `#[a]`、その次の行に `/** d */`、その次の行に `1;` を置いたものは rustc 1.97.0 が外した中で
+#       受け、`#[a]` と `/** d */` を入れ替えたものは拒む)
 #     - 後ろの字句(doc コメントと属性): `..` を始めない `.`・`?`・`=`・`,`・`:`・`as`・`else`・`->`・`+`・`/`・`%`・`^`・`>`
 #     - 後ろの字句(doc コメントだけ): `;`。属性の後ろの `;` は、文の始まりなら上のブロックの中の文の始まりの決まりが出す
 #     たとえば、`let _a = 1` の次の行に `/// d`、その次の行に `- 2;` を置いたもの・`x.` の次の行に `#[a]`、その次の行に `max(1)` を
 #     置いたもの・`{ 1 }` の次の行に `/// d`、その次の行に `.max(2);` を置いたもの・`return` の次の行に `/// d`、その次の行に `5;` を
-#     置いたものは出し、`1 +`・`g(`・`&mut`・`!`(呼べる名前の後ろでないもの)・`return` の後ろの `#[a]` と、match の腕の頭の
-#     `..=5` の前の `/// d` は出さない(rustc 1.97.0 は外した中で受ける)
+#     置いたものは出し、`1 +`・`g(`・`&mut`・`!`(呼べる名前の後ろでないもの)・`return` の後ろの `#[a]`(後ろが `..` でないもの)と、
+#     match の腕の頭の `..=5` の前の `/// d` は出さない(rustc 1.97.0 は外した中で受ける)
 #     fn の本体と初期化式の読み: 項目として読む fn と、ブロックの中の fn の本体の `{` を、下の読む関数で文の並びとして読み(`read_fn_body`)、
 #     const・static の `=` の後ろの値(初期化式。項目の並びの段のものと、ブロックの中のもの)を `;` まで式として読み(`read_initializer`)、
 #     読む関数が拒む位置と読んだ位置の外側の doc コメント・外側の属性を、上の前後の字句の決まりと同じに、並びの最後のものの行に
@@ -321,7 +322,8 @@
 #       構造体のパターンのフィールドの `:` の後ろと `..` の前
 #     - 式の被演算子を読み終えた後ろ(`{ 1 }` の次の行に `#[a]`、その次の行に `- 2` を置いたもの)・パスの `::` の後ろ・ラベルの
 #       `:` の後ろ・`break` / `continue` の後ろのラベルの前・`&` / `&&` と `mut` / `raw` の間・`const` / `unsafe` / `loop` と `{` の間・
-#       被演算子の位置の `..` で始まる範囲の前・構造体の式の `..` の前・限定パスの `<…>` と `::` の間
+#       被演算子の位置と値を省ける位置(`return`・`break` とその後ろのラベル・`..` の後ろ)の `..` で始まる範囲の前・構造体の式の `..` の前・
+#       限定パスの `<…>` と `::` の間
 #     クロージャ・fn の型の引数の頭と、構造体の式・構造体のパターンのフィールドの頭と、match の腕の頭と、式の被演算子の位置は、
 #     rustc が受けるので拒む位置にしない。拒む位置は一覧(拒否リスト)で、一覧に無い位置は出さずに見逃しへ倒れる。読む関数が
 #     余分な字句を見つけたか止まった括弧は、その位置より後ろを読まず、見逃しへ倒れる(ほかの括弧は読み続ける)。見出しを読む
@@ -1154,9 +1156,10 @@ done <<<"$exposable_spellings"
 # - `closure_parameters_end(n)`: クロージャの引数を開く `|` の次 n から、引数を閉じる `|` の位置。引数は属性を飛ばしたパターン(`|` で
 #   止まる)と、あれば `:` と型(`+` の境界を受ける)で、`,` で続く。引数を閉じる位置(引数の後ろ・`,` の後ろ・引数の無い位置)の `||` は、1 本目で引数を閉じ、残る 1 本で内側の
 #   クロージャの引数を開いたと読んで続け(`|x||y| y`・`|x||| 1`)、いちばん内側のクロージャの引数を閉じる `|` の位置を返す
-# - `starts_block_like_at(n, context)`: context が空でなく、n から始まる文・腕の体がブロックの形で始まるか。ラベル
-#   (`opens_label_at`)を飛ばした後ろが、`{`、後ろが `{` の `unsafe`・`const`・`loop`、`if`・`match`・`while`、クロージャの束縛子で
-#   ない `for`、context が "statement" のときだけ、パスと `!` と `{` が続くマクロの呼び出しなら真
+# - `starts_block_like_at(n, context)`: context が空でなく、n から始まる文・腕の体がブロックの形で始まるか。頭の属性
+#   (`position_after_attributes`。印を立てながら読んでいなくても飛ばす)と、その後ろのラベル(`opens_label_at`)を飛ばした後ろが、`{`、
+#   後ろが `{` の `unsafe`・`const`・`loop`、`if`・`match`・`while`、クロージャの束縛子でない `for`、context が "statement" のときだけ、
+#   パスと `!` と `{` が続くマクロの呼び出しなら真
 # - `opens_label_at(n)`: n の字句がライフタイムで、後ろが `:` か。`expression_end` のラベルの読み方にも使う
 # - `ends_block_like_at(n, operand, blocks)`: `expression_end` の被演算子の状態 operand が 1(被演算子を読み終えた)、条件の数 blocks が
 #   0 で、n の直前の字句が `}` か
@@ -2330,7 +2333,7 @@ function expression_end(n, context,   stops_after_block, block_statement_ended, 
       operand = 1
       continue
     }
-    if (opens_range_at(n)) { if (operand == 0) reject_outer_before(n); inclusive_range = closes_inclusive_range_at(n + 2); n = range_end(n); operand = inclusive_range ? 0 : 2; continue }
+    if (opens_range_at(n)) { reject_outer_before(n); inclusive_range = closes_inclusive_range_at(n + 2); n = range_end(n); operand = inclusive_range ? 0 : 2; continue }
     if (t == "::") { n++; if (tkind[n] != "I") return extra_token_at(n); n++; operand = 1; continue }
     if (t == "<") {
       e = angle_end(n)
@@ -2406,6 +2409,7 @@ function expression_group_kind_of(t) {
 }
 function starts_block_like_at(n, context,   m) {
   if (context == "") return 0
+  n = position_after_attributes(n)
   if (opens_label_at(n)) n = position_after_attributes_when_marking(n + 2)
   if (tok[n] == "{") return 1
   if (is_listed_token_at(n, " unsafe const loop ")) return tok[position_after_attributes_when_marking(n + 1)] == "{"
