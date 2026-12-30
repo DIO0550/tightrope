@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
 # 根の綴りの判定表。根(とディレクトリ)を引数に受け取る検査が、`<識別子>=<名前>` の形の相対の根と `-`・`<リンク>/..` を含む
-# 根を、`./` を付けた同じ木の根と同じに読むかを照らす。これらの形の根を読み違える仕組みと避け方は `root-directory.sh` の冒頭。
+# 根を、`./` を付けた同じ木の根と同じに読むかと、名前が改行で終わる根を、改行を落とした隣の木と取り違えずに読むかと、
+# 名前の末尾に `/` を付けた根を、付けない根と同じに読むかを照らす。
+# `<識別子>=`・`-`・`<リンク>/..` の根を読み違える仕組みと避け方は `root-directory.sh` の冒頭。
 #
 # 照らす検査は数えて決める。`harness/githooks/lib/*.sh`(`*-cases.sh`・`*-test.sh` を除く)のうち、次のどちらかに当たるものをすべて数える。
 # - 使い方の行(`# 使い方: bash harness/githooks/lib/<名前>.sh …`。拾う形は `cases-fixtures.sh` の `checks_with_usage_line_of`)が
@@ -39,6 +41,26 @@
 # - K: 対照。取り違え用の木の親をカレントにして `./-` を渡すと、基準と食い違う(2 つの木の違いが結果に出る)
 # - D: 本物の木の親をカレントにして、OLDPWD を取り違え用の木にして `-` を渡すと、基準と一致する
 # - L: 取り違え用の木の親をカレントにして `link/../-` を渡すと、リンク先の親(本物の木の親)の `-` を読み、基準と一致する
+#
+# 名前が改行で終わる根の照らし方: 根の種類ごとに、同じ親 `$work/<根の種類>-newline` の下に、違反を置いた本物の木 `r<改行>` と、
+# 本物と同じ中身の基準の木 `base` と、本物に無い違反を足した取り違え用の木 `r`(改行の無い同じ名前)を置く。
+# `root_taking_checks` の検査ごとに、親をカレントにして次の 2 つを照らす。比べるのは、終了コードと、標準出力・標準エラーの全体の
+# 根の物理のパス(`<親>/<根の名前>`)と根の綴り(`./<根の名前>`)を字句で `<根>` に置き換えたもの(行に分けずに置き換えるので、
+# 根の中の改行で行を割らない。4 列目の揃え方は使わない)。期待は表に列を持たず、N は `一致`、M は `食い違う` に決まっている。
+# - N: `./r<改行>` を渡した結果は、`./base` を渡した結果と一致する
+# - M: 対照。`./r` を渡した結果を、`./r<改行>` の名前で置き換えると、`./base` を渡した結果と食い違う(改行を落として隣の木を
+#   読んだときの結果が、N で見分けられる)
+# 木を置く前に、3 つの根のディレクトリを先に作る(`cases-fixtures.sh` の `place_file_under` は、置くファイルの親を `dirname` の
+# コマンド置換で作るので、根の直下のファイルでは改行を落とした名前のディレクトリを作る)
+#
+# 名前の末尾の `/` の照らし方: 名前が改行で終わる根の照らし方と同じ親・同じ木で、検査ごとに次の 2 つも照らす。比べ方は N・M と
+# 同じで、基準は N・M と同じ `./base` の結果。その前に、渡した根の綴りを書いたとおりに出す `(<渡した綴り> の下)` を、字句で
+# `(<根> の下)` に置き換える(4 列目によらない)。`./base/` を渡して、根の末尾の `/` を落とさずに後ろへ `/<パス>` を付けた行は
+# `<根>//<パス>` になり、`./base` を渡したときの `<根>/<パス>` と食い違う。期待は表に列を持たず、S は `一致`、SM は `食い違う` に
+# 決まっている。
+# - S: `./base/` を渡した結果を、根の名前を `base` として置き換えると、`./base` を渡した結果と一致する
+# - SM: 対照。取り違え用の木の `./r/` を渡した結果を、S と同じく(根の名前を `base`、渡した綴りを `./base/` として)置き換えると、
+#   `./base` を渡した結果と食い違う(S の比べ方が、別の木を読んだ結果を見分けられる)
 #
 # 根の種類は 3 つ(表の 2 列目)。どの照らし方も、種類ごとに同じ中身の木を置く。
 # - workspace: workspace の根を受け取る検査の木。clippy を走らせない検査には、どれにも違反を 1 つ以上置く。clippy は
@@ -447,5 +469,66 @@ while IFS='|' read -r check tree base_status align _; do
     "L:$check link/../- を渡した結果は、リンク先の親の - を読み、./- を渡した結果と一致する"
 done <<<"$root_taking_checks"
 report_cases_ran 'root_taking_checks(- と <リンク>/..)' "$cases_before"
+
+# 名前が改行で終わる根の照らし方(冒頭)。根の種類ごとに、本物の木 `r<改行>`・取り違え用の木 `r`・基準の木 `base` を
+# 同じ親 `$work/<根の種類>-newline` に置く。
+newline=$'\n'
+for kind in workspace src workflows; do
+  mkdir -p "$work/$kind-newline/base" "$work/$kind-newline/r$newline" "$work/$kind-newline/r" || exit 1
+  place_"$kind"_tree "$work/$kind-newline/base" || exit 1
+  place_"$kind"_tree "$work/$kind-newline/r$newline" || exit 1
+  place_"$kind"_tree "$work/$kind-newline/r" || exit 1
+  place_decoy_violations "$kind" "$work/$kind-newline/r" || exit 1
+done
+
+# 結果を、終了コードと、出力の中の根の綴りを字句で `<根>` に置き換えた標準出力・標準エラーの全体を、`/` でつないだ 1 つの文字列に
+# して出す。置き換えるのは、根の物理のパス(`<根の親>/<根の名前>`)と根の綴り(`./<根の名前>`)で、渡した根の綴りがあれば、ほかより
+# 先に `(<渡した綴り> の下)` を `(<根> の下)` に置き換える。行に分けずに置き換えるので、根の中の改行で行を割らない。
+#
+# $1 結果のファイルの頭
+# $2 根の親
+# $3 根の名前
+# $4 渡した根の綴り(省いてよい)
+result_with_root_spellings_replaced_of() {
+  local stream text replaced=""
+  for stream in stdout stderr; do
+    text="$(cat "$1.$stream" && printf x)" || return 1
+    text="${text%x}"
+    [ "$#" -lt 4 ] || text="${text//"($4 の下)"/"(<根> の下)"}"
+    text="${text//"$2/$3"/<根>}"
+    replaced="$replaced/${text//"./$3"/<根>}"
+  done
+  printf '%s%s' "$(cat "$1.status")" "$replaced"
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r check tree _; do
+  case "$tree" in
+    workspace | src | workflows) ;;
+    *) continue ;;
+  esac
+  parent="$work/$tree-newline"
+  run_check_with_relative_root "$check" "$parent" ./base "$work/newline-base"
+  run_check_with_relative_root "$check" "$parent" "./r$newline" "$work/newline"
+  run_check_with_relative_root "$check" "$parent" ./r "$work/newline-decoy"
+  run_check_with_relative_root "$check" "$parent" ./base/ "$work/slash"
+  run_check_with_relative_root "$check" "$parent" ./r/ "$work/slash-decoy"
+  base_result="$(result_with_root_spellings_replaced_of "$work/newline-base" "$parent" base)"
+  outcome=一致
+  [ "$(result_with_root_spellings_replaced_of "$work/newline" "$parent" "r$newline")" = "$base_result" ] || outcome=食い違う
+  report 一致 "$outcome" "N:$check 名前が改行で終わる根(./r<改行>)を渡した結果は、改行の無い同じ名前の隣の根(./r)を読まず、基準(./base)と一致する"
+  [ "$outcome" = 一致 ] || { show_result '基準(./base)' "$work/newline-base"; show_result './r<改行>' "$work/newline"; }
+  outcome=一致
+  [ "$(result_with_root_spellings_replaced_of "$work/newline-decoy" "$parent" "r$newline")" = "$base_result" ] || outcome=食い違う
+  report 食い違う "$outcome" "M:$check 対照: 取り違え用の木(./r)を渡した結果を、./r<改行> を渡したときと同じく置き換えると、基準(./base)と食い違う"
+  outcome=一致
+  [ "$(result_with_root_spellings_replaced_of "$work/slash" "$parent" base ./base/)" = "$base_result" ] || outcome=食い違う
+  report 一致 "$outcome" "S:$check 名前の末尾に / を付けた根(./base/)を渡した結果は、付けない根(./base)を渡した結果と一致する"
+  [ "$outcome" = 一致 ] || { show_result '基準(./base)' "$work/newline-base"; show_result './base/' "$work/slash"; }
+  outcome=一致
+  [ "$(result_with_root_spellings_replaced_of "$work/slash-decoy" "$parent" base ./base/)" = "$base_result" ] || outcome=食い違う
+  report 食い違う "$outcome" "SM:$check 対照: 取り違え用の木の名前の末尾に / を付けた根(./r/)を渡した結果を、S と同じく置き換えると、基準(./base)と食い違う"
+done <<<"$root_taking_checks"
+report_cases_ran 'root_taking_checks(名前が改行で終わる根と、名前の末尾の /)' "$cases_before"
 
 exit "$cases_failed"
