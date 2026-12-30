@@ -24,8 +24,8 @@
 # 既定のシェルオプションへ戻せない(隣の `inherited-shell-state.sh` を読み込めないときを含む))は、理由を標準エラーへ出して exit 2。
 # 3 重引用符の文字列は複数の行にまたがり、中の行を見出しやキーと区別して読めないので、受けているとも
 # 受けていないとも言わない。
-# メンバーの Cargo.toml のパスにタブ・改行・`\` があれば、jq の `@tsv` がエスケープした綴り(`\t` / `\n` / `\\`)の
-# まま読むので、Cargo.toml を読めないとして exit 2 になる。
+# メンバーの Cargo.toml のパスは、jq で `\`・タブ・改行を `\\`・`\t`・`\n` に逃がして受け取り、`printf '%b'` で戻してから
+# 読むので、パス(根の名前を含む)にタブ・改行・CR・`\`・`%` があっても、書いたとおりのパスで読む。
 # 複数行のインラインの表の中の `workspace = true` は「受けている」と読んでしまうが、cargo が
 # `invalid type: boolean` で落とすので、cargo metadata が落ちたとして exit 2 になる。
 #
@@ -85,14 +85,17 @@ inheritance_of() {
 
 metadata="$(cargo_metadata_of "$root" lints-inheritance)" || exit 2
 
-# 1 行 1 件で、`@tsv` でエスケープした `<package の名前><TAB><Cargo.toml のパス>` の行を出す。
+# 1 行 1 件で、`<package の名前><TAB><Cargo.toml のパス>` の行を出す。どちらの値も `\`・タブ・改行を `\\`・`\t`・`\n` に
+# 逃がす(`\` の綴りはこの 3 つだけを出す)。
 member_lines="$(workspace_member_lines_of "$root" lints-inheritance '
-  workspace_member_packages[] | [.name, .manifest_path] | @tsv
+  def escaped_field: gsub("\\\\"; "\\\\") | gsub("\t"; "\\t") | gsub("\n"; "\\n");
+  workspace_member_packages[] | [.name, .manifest_path] | map(escaped_field) | join("\t")
 ' <<<"$metadata")" || exit 2
 
 missing=()
 read_member=no
-while IFS=$'\t' read -r name manifest; do
+while IFS=$'\t' read -r name escaped_manifest; do
+  printf -v manifest '%b' "$escaped_manifest"
   read_member=yes
   manifest_readable=no
   [ -f "$manifest" ] && [ -r "$manifest" ] && manifest_readable=yes
