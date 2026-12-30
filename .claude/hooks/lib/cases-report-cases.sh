@@ -3,6 +3,7 @@
 # `report` 自身（NG なら `cases_failed` を立て、ok なら立てない）と、
 # 表のケースが走ったかの照合（`report_cases_ran`）と、
 # 判定の読み取り（`decide` / `decide_by_permission` / `hook_verdict_by_permission` / `verdict_by_permission_of` / `normalize_miss`）と、
+# 根を `<根>` に置き換えた判定と行の並び（`root_masked_answer_of`）と、
 # 報告のすべての行が見出しで始まるかの確かめ（`all_in_category`）と、
 # grep が選んだ行の件数の読み取り（`selected_line_count_of`）と、判定表を 1 本走らせた答え（`finished_table_run_answer_of`）と、
 # 判定の取り出し（`reporting_verdict_of` / `verdict_requiring_line_of`）と、
@@ -34,6 +35,7 @@
 # 成功を `yes`、失敗を `no` にして確かめる。
 # `selected_line_count_of` も表にせず直に呼び（grep の答えを決めるケースは grep を差し替えて呼ぶ）、成功を
 # `件数=<出した件数>`、失敗を `失敗`（失敗しても何かを出したなら `失敗 出力=<出した行>`）にして確かめる。
+# `root_masked_answer_of` も表にせず直に呼び、返る 1 行を確かめる。
 #
 # 使い方: bash .claude/hooks/lib/cases-report-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -299,6 +301,16 @@ report broken "$(decide '違反 0 件' 0 '(' 2>/dev/null)" "見出しの正規�
 report deny "$(decide '[beta] 1 件' 1 '^\[(alpha|beta)\]')" "見出しの正規表現を grep -E で読み、選択（|）で当たる見出しを exit 1 で出せば deny"
 report broken "$(with_unwritable_here_string decide "$unheaded_past_pipe_capacity" 1 '^\[alpha\]')" "見出しの有無を確かめられなければ、見出しの無い exit 1 を deny と読まず broken"
 report deny "$(decide "$headed_past_pipe_capacity" 1 '^\[alpha\]')" "パイプの容量を超える出力でも、exit 1 で見出しを出せば deny"
+
+# `root_masked_answer_of` は表にせず直に呼ぶ。見出しの正規表現は `decide` の表と同じく `^\[alpha\]`。
+newline=$'\n'
+report "deny <根>/a,<根>/b" \
+  "$(root_masked_answer_of "[alpha] 2 件${newline}r${newline}/a${newline}r${newline}/b" 1 '^\[alpha\]' "r$newline")" \
+  "根が改行を含んでも、根を <根> に置き換えてから行に分け、2 行目からを , でつないで判定の後ろに並べる"
+report "deny <根>/x,ab/x" "$(root_masked_answer_of "[alpha] 2 件${newline}a*/x${newline}ab/x" 1 '^\[alpha\]' 'a*')" \
+  "根の中の * はパターンとして読まず、字句のまま置き換える"
+report pass "$(root_masked_answer_of '' 0 '^\[alpha\]' r)" "出力が 1 行以下なら、判定だけを出す"
+report deny "$(root_masked_answer_of '[alpha] 1 件' 1 '^\[alpha\]' r)" "出力が改行の無い空でない 1 行でも、判定だけを出す"
 
 # grep を、渡した件数を 1 行出して渡した終了コードで終わる関数に差し替えたうえで、渡したコマンドをサブシェルで
 # 1 回走らせ、その標準出力を返し、渡したコマンドの終了コードで終わる。GNU grep が入力を読めずに件数 0 と

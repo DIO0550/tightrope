@@ -35,13 +35,13 @@ exit_unavailable() {
 . "$here/test-file-path.sh" || exit_unavailable "$here/test-file-path.sh を読み込めません"
 . "$here/crate-src-root.sh" || exit_unavailable "$here/crate-src-root.sh を読み込めません"
 
-root="$(crate_src_root_of "$check_name" "$@")" || exit 2
+assign_crate_src_root root "$check_name" "$@" || exit 2
 if [ ! -d "$root" ]; then
   exit_unavailable "$root はディレクトリではありません"
 fi
 
 # `#[cfg(test)]` の後の空行・コメント・他の属性は読み飛ばし、それ以外の行が来たら直前の `#[cfg(test)]` を忘れる。
-misplaced="$(awk_rs_files_under "$root" -v root="${root%/}" "$test_file_path_awk"'
+misplaced="$(awk_rs_files_under "$root" "$test_file_path_awk"'
   FNR == 1 {
     cfg_test = 0
     path = relative_path_of(FILENAME)
@@ -49,13 +49,13 @@ misplaced="$(awk_rs_files_under "$root" -v root="${root%/}" "$test_file_path_awk
   }
   allowed { next }
   /^[[:space:]]*#\[(cfg_attr\(test,[[:space:]]*)?([[:alnum:]_]+::)*test\)?\]/ {
-    print root "/" path ":" FNR ": " $0
+    print path ":" FNR ": " $0
     cfg_test = 0
     next
   }
   /^[[:space:]]*#\[cfg\(test\)\][[:space:]]*$/ { cfg_test = 1; next }
   cfg_test && /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[[:alnum:]_]+[[:space:]]*\{/ {
-    print root "/" path ":" FNR ": " $0
+    print path ":" FNR ": " $0
     cfg_test = 0
     next
   }
@@ -73,5 +73,5 @@ if [ -z "$misplaced" ]; then
 fi
 
 printf 'テストが実装と同じファイルにあります(%s の下)。`<名前>.rs` には `#[cfg(test)] mod tests;` だけを置き、テストは `tests.rs` へ移してください:\n' "$root"
-printf '%s\n' "$misplaced"
+rooted_lines_of "$root" "$misplaced"
 exit 1

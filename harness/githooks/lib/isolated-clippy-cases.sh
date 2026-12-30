@@ -12,6 +12,9 @@
 # R1 は検査を一時ファイルを書けなくして(`cases-fixtures.sh` の `run_with_unwritable_temp_files`)走らせる。一時ファイルを
 # 書けない bash で、小さな here-string が通り、`case_path` の後ろに `:` を足した here-string が落ちる、が成り立たなければ、
 # 走らせずに飛ばしたことを `skip` の行で出す。C1 は R1 の対照で、同じ PATH を一時ファイルを書ける状態で渡す。
+# R2・C2 は例外で、手元の PATH と相対の `CARGO_HOME`(`cargo-home`)を渡し、名前が改行で終わるディレクトリ(R2)と、改行の無い
+# 同じ名前の隣のディレクトリ(C2)をカレントにして走らせ、標準出力を照らす。どちらのディレクトリにも `cargo-home/bin/` に、
+# 改行で終わる側か無い側かを出して 0 で終わる偽の cargo-clippy を置く。
 #
 # 使い方: bash harness/githooks/lib/isolated-clippy-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -77,5 +80,21 @@ fi
 
 report '0/空/空' "$(outcome_summary_of)" \
   'C1 R1 と同じ PATH を、一時ファイルを書ける状態で渡すと、その後ろの偽の cargo-clippy を起動して 0 で終わる'
+
+relative_home_cwd="$work/relative-home"$'\n'
+place_program "$relative_home_cwd/cargo-home/bin/cargo-clippy" <<<'echo 改行で終わる側' || exit 1
+place_program "$work/relative-home/cargo-home/bin/cargo-clippy" <<<'echo 改行の無い側' || exit 1
+
+# 渡したディレクトリをカレントにし、手元の PATH と相対の `CARGO_HOME` を渡して検査を走らせ、標準出力を出す。
+#
+# $1 カレントにするディレクトリ
+relative_home_output_of() {
+  (cd "$1" && env PATH="$PATH" CARGO_HOME=cargo-home HOME="$work/home" LC_ALL=C bash "$script")
+}
+
+report 改行で終わる側 "$(relative_home_output_of "$relative_home_cwd")" \
+  'R2 名前が改行で終わるディレクトリをカレントにすると、相対の CARGO_HOME をそのディレクトリから読む'
+report 改行の無い側 "$(relative_home_output_of "$work/relative-home")" \
+  'C2 R2 の対照: 改行の無い同じ名前の隣のディレクトリをカレントにすると、相対の CARGO_HOME をそのディレクトリから読む'
 
 exit "$cases_failed"

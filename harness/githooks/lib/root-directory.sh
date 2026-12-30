@@ -1,21 +1,22 @@
 # shellcheck shell=bash
 #
-# 受け取った根をカレントディレクトリにして、渡されたコマンドを走らせる関数 `with_root_as_cwd`。検査が自分の中で、根の下を
-# 根からのパスで読むときと、根をリンクを解いた絶対パスに直すとき(`with_root_as_cwd <根> pwd -P`)に使う。判定表が根を
-# カレントにして引数なしで検査そのものを走らせる `cases-allowlist.sh` の `run_in_root` とは別のもの。
+# 受け取った根をカレントディレクトリにして、渡されたコマンドを走らせる関数 `with_root_as_cwd` と、それで根をリンクを解いた
+# 絶対パスに直して変数へ入れる関数 `assign_physical_root`。検査が自分の中で、根の下を根からのパスで読むときと、根をリンクを
+# 解いた絶対パスに直すときに使う。判定表が根をカレントにして引数なしで検査そのものを走らせる `cases-allowlist.sh` の
+# `run_in_root` とは別のもの。
 #
-# 使う側(どれも source して `with_root_as_cwd` を呼ぶ)
+# 使う側(どれも source して `with_root_as_cwd` か `assign_physical_root` を呼ぶ)
 # - cargo-config-keys.sh: 根へ移って、根の下の cargo の設定ファイルを find で探して awk で読む
 # - cargo-metadata.sh: `cargo_metadata_of` で根へ移って、根の Cargo.toml をリンクを解いた絶対パスで出し、cargo metadata の
 #   `--manifest-path` に渡す
 # - disallowed-clippy.sh: `run_disallowed_clippy` で根へ移って clippy を走らせる
-# - driver-public-api.sh: 根をリンクを解いた絶対パスに直す
+# - driver-public-api.sh: `assign_physical_root` で根をリンクを解いた絶対パスに直す
 # - files-by-name.sh: `show_files_by_name` で根へ移って、名前で find する
 # - folder-deps.sh: 根へ移って、`crates` の下のシンボリックリンクを find で探す
-# - io-outside-driver.sh: 根をリンクを解いた絶対パスに直す
+# - io-outside-driver.sh: `assign_physical_root` で根をリンクを解いた絶対パスに直す
 # - lib-users.sh: 根へ移って、表の lib と使う側の候補を根からのパスで awk へ渡す
-# - root-directory-cases.sh: この関数の判定表
-# - spawn-outside-thread-driver.sh: 根をリンクを解いた絶対パスに直す
+# - root-directory-cases.sh: `with_root_as_cwd` と `assign_physical_root` の判定表
+# - spawn-outside-thread-driver.sh: `assign_physical_root` で根をリンクを解いた絶対パスに直す
 # - test-file-path.sh: `awk_rs_files_under` で根へ移って、`*.rs` を find で探して awk へ渡す
 # - toolchain-check-order.sh: ワークフローのディレクトリへ移って、ワークフローのファイルを find で探して読む
 #
@@ -77,3 +78,16 @@ with_root_as_cwd() (
   cd -P -- "$root_to_enter" || exit
   "$@"
 )
+
+# 根をリンクを解いた絶対パスに直し、名前を渡された変数へ入れる。根の名前の末尾の改行も落とさない(コマンド置換は出力の末尾の
+# 改行をすべて落とすので、`with_root_as_cwd` で移った中の `pwd -P` の後ろに 1 字足して受け取り、その字と `pwd -P` の改行を除く)。
+#
+# 戻り値: 根へ移れなければ cd の終了コード(cd の理由は標準エラーへ出る。変数は変えない)、移れたら 0。
+#
+# $1 入れる変数の名前(`physical_root_then_marker` 以外)
+# $2 根
+assign_physical_root() {
+  local physical_root_then_marker
+  physical_root_then_marker="$(with_root_as_cwd "$2" pwd -P && printf x)" || return
+  printf -v "$1" '%s' "${physical_root_then_marker%?x}"
+}

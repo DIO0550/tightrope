@@ -69,7 +69,10 @@ cargo_home="${CARGO_HOME:-}"
 [ -n "$cargo_home" ] || cargo_home="${HOME:+$HOME/.cargo}"
 case "$cargo_home" in
   '' | /*) ;;
-  *) cargo_home="$(pwd -P)/$cargo_home" ;;
+  *)
+    physical_cwd_then_marker="$(pwd -P && printf x)"
+    cargo_home="${physical_cwd_then_marker%?x}/$cargo_home"
+    ;;
 esac
 cargo_search_directories=()
 if [ -n "${PATH+set}" ]; then

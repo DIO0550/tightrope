@@ -145,6 +145,14 @@ run_unavailable_case '^test-file-length: .+/scan-fails の走査に失敗しま�
   "走査に失敗したら、失敗したことを出して検査できない" \
   env PATH="$failing_awk_prefix$PATH" bash "$script" "$work/scan-fails"
 
+# 違反の行の並べ替えの失敗。走査は通り、上限を超えたファイルが 1 つある根で、sort だけを落とす。
+mkdir -p "$work/sort-fails/a"
+write_lines "$work/sort-fails/a/tests.rs" 101
+failing_sort_prefix="$(failing_program_path_prefix "$work" sort)" || exit 1
+run_unavailable_case '^test-file-length: .+/sort-fails の違反の行の並べ替えに失敗しました\(終了コード [1-9][0-9]*\)$' \
+  "違反の行の並べ替えに失敗したら、根だけの行を並べずに、失敗したことを出して検査できない" \
+  env PATH="$failing_sort_prefix$PATH" bash "$script" "$work/sort-fails"
+
 # 共有のファイルが読めないとき。検査の写しを、隣の、実体が通常のファイルの `*.sh` から共有のファイルの片方だけを除いて置く。
 mkdir -p "$work/unshared/a"
 write_lines "$work/unshared/a/tests.rs" 101
@@ -152,5 +160,38 @@ run_without_neighbor_case test-file-path.sh \
   "隣の test-file-path.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
 run_without_neighbor_case crate-src-root.sh \
   "隣の crate-src-root.sh を読み込めなければ、そのことを出して検査できない" "$work/unshared" || exit 1
+
+# 根をそのまま付けて並べるかを、出力の中の根を `<根>` に置き換えて(`root_masked_answer_of`)照らす。根の中の改行で行が割れても、
+# 置き換えてから行に分けるので割れず、並べ替えで離れたかも見える。名前が改行で終わる根の隣には改行の無い同じ名前の根を置き、
+# 上限を超えるファイルは改行で終わる側だけに 2 つ置く。awk の `-v` がエスケープと読む綴り(`\t`・`\n`)を含む根と、頭が空白で
+# `\` を含むディレクトリの下の tests.rs も照らす。
+newline=$'\n'
+
+# 渡した根にファイルを置いて検査を走らせ、`root_masked_answer_of` の 1 行を出す。
+#
+# $1 根
+# $2 以降 置くファイル。`<相対パス>` と `write_lines` の行数の指定を交互に並べる
+masked_answer_of() {
+  local root="$1" output status
+  shift
+  while [ "$#" -ge 2 ]; do
+    mkdir -p "$root/$(dirname -- "$1")" || return 1
+    write_lines "$root/$1" "$2"
+    shift 2
+  done
+  output="$(bash "$script" "$root")"
+  status=$?
+  root_masked_answer_of "$output" "$status" "$heading" "$root"
+}
+
+report pass "$(verdict_of newline-root a/tests.rs 100)" \
+  "対照: 名前が改行で終わる根の隣に置く、改行の無い同じ名前の根(newline-root)は、上限を超えるファイルが無いので通す"
+report "deny <根>/a/tests.rs: 101 行,<根>/b/tests.rs: 101 行" \
+  "$(masked_answer_of "$work/newline-root$newline" b/tests.rs 101 a/tests.rs 101)" \
+  "名前が改行で終わる根(newline-root<改行>)を渡すと、改行の無い同じ名前の隣の根を読まずに、渡した根の上限を超えた tests.rs を、根をそのまま付けて、根の中の改行で行の並びを崩さずに並べる"
+report "deny <根>/a/tests.rs: 101 行" "$(masked_answer_of "$work/"'tab\t-back\nn' a/tests.rs 101)" \
+  'awk がエスケープと読む綴り(\t・\n)を含む根を渡すと、タブ・改行に読み替えずに、根を書いたとおりに付けて並べる'
+report 'deny <根>/ back\slash/tests.rs: 101 行' "$(masked_answer_of "$work/raw-lines" ' back\slash/tests.rs' 101)" \
+  '頭が空白で \ を含むディレクトリの下の tests.rs を、頭の空白と \ を残して並べる'
 
 exit "$cases_failed"

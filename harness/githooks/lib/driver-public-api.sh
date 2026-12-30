@@ -735,7 +735,7 @@ exit_unavailable() {
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
 [ -n "$root_argument" ] || exit_unavailable "根が空です"
-root="$(with_root_as_cwd "$root_argument" pwd -P 2>/dev/null)" || exit_unavailable "根 $root_argument に移れません"
+assign_physical_root root "$root_argument" 2>/dev/null || exit_unavailable "根 $root_argument に移れません"
 
 # driver の公開 API に出してよい型(許可表)。1 行 `<綴り> <結ぶもの>` で、最後の空白の後ろが結ぶもの、前が綴り。
 # - 綴り: 型を書いた形。`::` でつないだパスで、前に `dyn ` / `impl ` を付けてよい

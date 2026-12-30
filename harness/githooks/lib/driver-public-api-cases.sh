@@ -32,7 +32,8 @@
 # 許可表を変えるケース(P3・P11・P24・P28・U9・U10・U12・U17・U19・U20・D259)は、`script_copy_of` で置いた検査の写しを呼ぶ。U4〜U6・U13・U14・U21 は
 # `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `test-file-path.sh`・`io-places.sh`・`rust-lexical.sh`・`rust-tokens.sh`・
 # `root-directory.sh`・`listed-place.sh`)。
-# E1 は根をカレントにして引数なしで呼び(`run_in_root`)、U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
+# E1 は根をカレントにして引数なしで呼び(`run_in_root`)、E2 は対照を置いた木を名前が改行で終わる `$work/tree<改行>` へ移し、
+# 改行の無い同じ名前の `$work/tree` に基準の木を置き直して、`$work/tree<改行>` を渡す。U1 は根を 2 つ、U2 は空の根、U3 は無い根を渡し、U8 は
 # 失敗する awk を PATH の先頭に置いて呼ぶ。U3b は U3 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U15 は対照を置いた木(`place_control`)で、失敗する sort を PATH の先頭に置いて呼ぶ。
 # R376・R418〜R421・R450・R454・R483・P130 は、find の一覧を `sort -z` で並べ替える偽の find を PATH の先頭に置いて呼び(`cases-fixtures.sh` の `sorted_find_path_prefix_of`)、r1 を r2 より先に読ませる。
@@ -10399,6 +10400,14 @@ run_without_neighbor_case listed-place.sh \
 
 place_tree && place_control || exit 1
 run_case deny "$control_line" 'E1 根をカレントにして引数なしで呼ぶ(pre-push の呼び方)と、対照の 1 行を出す' run_in_root "$tree"
+
+place_tree && place_control || exit 1
+newline_tree="$tree"$'\n'
+mv -- "$tree" "$newline_tree" || exit 1
+place_tree || exit 1
+run_case deny "$control_line" \
+  'E2 名前が改行で終わる根(tree<改行>)を渡すと、改行の無い同じ名前の隣の根(tree)を読まずに、渡した根の対照の 1 行を出す' \
+  run_with_root "$newline_tree"
 
 # 見ない形
 

@@ -25,7 +25,8 @@ payload_of() {
 
 # 期待する終了コードと、出力に出るべき文言・出てはいけない文言を突き合わせる。
 # 落ちたテストの出力をそのまま出す（どの検査で落ちたのかを読み違えないため）。
-# 6 番目からはフックの環境に足す `<名前>=<値>`（無くてもよい）。
+# 6 番目からはフックの環境に足す `<名前>=<値>`（無くてもよい）。呼ぶ前に `hook_timeout_seconds` に秒数を入れておけば、
+# フックを `timeout` を付けて走らせ、その秒数で止める(止めたら終了コードは timeout の 124)。
 # 出力に文言があるかの見方は `.claude/hooks/README.md`「`*-test.sh` が出力に文言を探す形」。
 # フックへ標準入力を渡す形は `.claude/hooks/README.md`「`*-test.sh` がフックへ標準入力を渡す形」。
 #
@@ -41,7 +42,8 @@ expect_result() {
 
   local actual=0
   local output
-  output="$(CLAUDE_PROJECT_DIR="$workspace" env "$@" bash "$hook" <<<"$payload" 2>&1)" || actual=$?
+  output="$(CLAUDE_PROJECT_DIR="$workspace" env "$@" ${hook_timeout_seconds:+timeout "$hook_timeout_seconds"} bash "$hook" \
+    <<<"$payload" 2>&1)" || actual=$?
 
   local unexpected_shown=no
   [ -n "$unexpected_message" ] && [[ $output == *"$unexpected_message"* ]] && unexpected_shown=yes
@@ -246,6 +248,97 @@ cd -- "$here/../.."
 hook=.claude/hooks/post-edit-rust.sh expect_result \
   "相対パスで呼ばれ、同じ相対パスのディレクトリを持つ CDPATH を受け継いでも、clippy の警告があれば 2 で終わる" \
   2 "needless_return" "" "$(payload_of "${warned}/src/lib.rs")" CDPATH="$cdpath_root"
+
+# --- 名前が改行で終わるクレートのディレクトリ ---
+# 改行の無い同じ名前のディレクトリに、警告の無いクレートを隣に置く。警告は改行で終わる側だけに置く。
+newline_crate="${workspace}/newline-crate"$'\n'
+place_locked_crate "$newline_crate"
+place_locked_crate "${workspace}/newline-crate"
+printf '%s' "$warned_source" > "${newline_crate}/src/lib.rs"
+printf '%s' "$clean_source" > "${workspace}/newline-crate/src/lib.rs"
+printf 'fn main() {}\n' > "${newline_crate}/build.rs"
+
+expect_result "対照: 名前が改行で終わるクレートの隣の、改行の無い同じ名前のクレートは、警告が無いので 0 で終わる" \
+  0 "" "needless_return" "$(payload_of "${workspace}/newline-crate/src/lib.rs")"
+
+expect_result "名前が改行で終わるクレートのファイルを編集したら、改行の無い同じ名前の隣のクレートではなく、そのクレートを検査する" \
+  2 "needless_return" "" "$(payload_of "${newline_crate}/src/lib.rs")"
+
+expect_result "名前が改行で終わるクレートの直下のファイルを編集したら、改行の無い同じ名前の隣のクレートではなく、そのクレートを検査する" \
+  2 "needless_return" "" "$(payload_of "${newline_crate}/build.rs")"
+
+# 相対のファイル名(`/` を含まない `build.rs`)は、名前が改行で終わるクレートをカレントにして渡す。次の節からは、上の節と同じく
+# リポジトリの根をカレントにして走らせる。
+cd -- "$newline_crate"
+expect_result "名前が改行で終わるクレートをカレントにして、直下のファイルを相対の名前で渡しても、改行の無い同じ名前の隣のクレートではなく、そのクレートを検査する" \
+  2 "needless_return" "" "$(payload_of build.rs)"
+cd -- "$here/../.."
+
+# --- 見つけ損ねたフックが止まらなくても落とすケース ---
+# 次の 2 節は、フックが Cargo.toml を見つけ損ねて上へたどり続けても止まって落ちるよう、`timeout` を付けて走らせる
+# (`hook_timeout_seconds`)。`timeout` が無ければ、その 2 節のケースを走らせずに飛ばしたことを出す。
+bounded_hook_timeout_seconds=60
+dash_crate_name="名前の先頭が - のクレートのファイルを相対の名前で渡しても、cd のオプションと読まずに、そのクレートを検査する"
+unrooted_name="上のどこにも Cargo.toml が無いファイルを編集したら、/ まで上って何もせずに 0 で終わる"
+timeout_available=no
+command -v timeout >/dev/null 2>&1 && timeout_available=yes
+
+# --- 名前の先頭が `-` のクレートのディレクトリ ---
+# 警告の無い使い捨てのクレート(`dash-host`)の直下に、警告のある `-crate` を置き、`dash-host` をカレントにして、先頭が `-` の
+# 相対パス(`-crate/src/lib.rs`)を渡す。`-crate` を見つけ損ねたフックは `dash-host` で止まってこのリポジトリの Cargo.toml へ
+# 上らず、警告が無いので 0 で終わって落ちる。
+dash_host="${workspace}/dash-host"
+place_locked_crate "$dash_host"
+printf '%s' "$clean_source" > "${dash_host}/src/lib.rs"
+place_locked_crate "${dash_host}/-crate"
+printf '%s' "$warned_source" > "${dash_host}/-crate/src/lib.rs"
+if [ "$timeout_available" = no ]; then
+  report_skipped_cases 'timeout が無い' "$dash_crate_name"
+else
+  cd -- "$dash_host"
+  hook_timeout_seconds="$bounded_hook_timeout_seconds" expect_result "$dash_crate_name" \
+    2 "needless_return" "" "$(payload_of -crate/src/lib.rs)"
+  cd -- "$here/../.."
+fi
+
+# --- 上のどこにも Cargo.toml が無いファイル ---
+# `$workspace` はこのリポジトリの下にあるので、このリポジトリの外の一時ディレクトリ(`$unrooted_dir`)に、どのクレートにも
+# 入らないファイルを置く(cargo を起動するケースは置かない)。フックは `/` まで上って何もせずに 0 で終わる。一時ディレクトリの
+# 上に Cargo.toml があれば、フックがその workspace に cargo fmt を掛けうるので、走らせずに飛ばしたことを出す。一時ディレクトリは
+# サブシェルで作って片付け、落ちた数をサブシェルの終了コードで返す。
+
+# 渡したディレクトリから / までのどこかに Cargo.toml があれば 0、無ければ 1 を返す。
+#
+# $1 ディレクトリ(リンクを解いた絶対パス)
+has_cargo_manifest_above() {
+  local dir="$1"
+  while [ -n "$dir" ]; do
+    [ -f "$dir/Cargo.toml" ] && return 0
+    dir="${dir%/*}"
+  done
+  [ -f /Cargo.toml ]
+}
+
+unrooted_failures=0
+if [ "$timeout_available" = no ]; then
+  report_skipped_cases 'timeout が無い' "$unrooted_name"
+else
+  (
+    unrooted_dir="$(mktemp -d)" || exit 1
+    trap 'remove_ignoring_interrupts "$unrooted_dir"' EXIT
+    failures=0
+    unrooted_physical="$(cd -- "$unrooted_dir" && pwd -P)" || exit 1
+    if has_cargo_manifest_above "$unrooted_physical"; then
+      report_skipped_cases "一時ディレクトリ(${unrooted_physical})の上に Cargo.toml がある" "$unrooted_name"
+      exit 0
+    fi
+    printf '%s' "$clean_source" > "${unrooted_physical}/unrooted.rs" || exit 1
+    hook_timeout_seconds="$bounded_hook_timeout_seconds" expect_result "$unrooted_name" \
+      0 "" "" "$(payload_of "${unrooted_physical}/unrooted.rs")"
+    exit "$failures"
+  ) || unrooted_failures=$?
+fi
+failures=$((failures + unrooted_failures))
 
 # --- lib/inherited-shell-settings.sh を読めない・戻せないフックの写し ---
 # lib を置かないフックの写しと、既定の set -o を尋ねる bash を起こせない lib(`place_unstartable_empty_env_bash_copy`)を置いた
