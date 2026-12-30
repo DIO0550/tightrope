@@ -31,7 +31,9 @@ IFS=$'\n'
   unset BASH_ENV FUNCNEST TMOUT IFS default_set_options function_line
 }
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+repository_root="$(git rev-parse --show-toplevel && printf x)" || exit 1
+repository_root="${repository_root%?x}"
+cd -- "$repository_root" || exit 1
 
 # pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す
 # (harness/githooks/lib/inherited-shell-state.sh。消すもの・戻すものは lib の冒頭。pre-push では最初の文が消して戻した後に呼ぶので、

@@ -125,7 +125,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || exit 1
-repo_root="$(CDPATH= cd -- "$here/../../.." && pwd -P)" || exit 1
+repo_root="$(CDPATH= cd -- "$here/../../.." && pwd -P && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1

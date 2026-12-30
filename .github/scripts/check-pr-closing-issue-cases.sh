@@ -27,7 +27,9 @@
 set -uo pipefail
 
 script="$(dirname "$0")/check-pr-closing-issue.sh"
-repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)" || exit 1
+here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
+repo_root="$(CDPATH= cd -- "$here/../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 failed=0
 
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1

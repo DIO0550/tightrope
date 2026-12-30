@@ -8,7 +8,9 @@
 # 配線: git config core.hooksPath harness/githooks
 set -e
 
-cd "$(git rev-parse --show-toplevel)"
+repository_root="$(git rev-parse --show-toplevel && printf x)"
+repository_root="${repository_root%?x}"
+cd -- "$repository_root"
 
 # cargo が無い環境では黙って通す（pre-push と同じ。無条件のゲートは CI）。
 if ! command -v cargo >/dev/null 2>&1; then

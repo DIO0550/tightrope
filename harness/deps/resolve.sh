@@ -31,7 +31,8 @@ set -euo pipefail
 
 # 代入で受けてから cd する。`cd "$(git ...)"` は git が失敗しても `cd ""` が成功するため、
 # リポジトリの外で黙って別のディレクトリのまま走る。
-repository_root="$(git rev-parse --show-toplevel)"
+repository_root="$(git rev-parse --show-toplevel && printf x)"
+repository_root="${repository_root%?x}"
 cd "$repository_root"
 
 if [ "$#" -eq 0 ]; then

@@ -89,23 +89,27 @@ if ! grep -qF -e '--locked was passed to prevent this' "$stderr_log"; then
 fi
 
 # 検査したクレートの Cargo.toml(ワークスペースの中なら、その根のもの)を置いたディレクトリを、シンボリックリンクを解いた
-# パスで出す。決められなければ何も出さずに 0 以外を返す。
+# パスで、後ろに改行と `x` を足して出す(受ける側が `%?x` で外す)。決められなければ何も出さずに 0 以外を返す。
 checked_manifest_dir() {
-  local manifest
+  local manifest manifest_dir_then_marker
   manifest="$(cargo locate-project --workspace --message-format plain 2>/dev/null)" || return 1
-  (cd "$(dirname "$manifest")" 2>/dev/null && pwd -P)
+  manifest_dir_then_marker="$(dirname -- "$manifest" && printf x)" || return 1
+  (CDPATH= cd -- "${manifest_dir_then_marker%?x}" 2>/dev/null && pwd -P && printf x)
 }
 
 # resolve.sh はリポジトリの根へ移ってから cargo を走らせるので、根でないクレートは manifest を名指しする。決められない
 # ときに名指しを省くと、根でないクレートでも根の lock を直しに行かせるので、省くのは、カレントが根で、resolve.sh の cargo も
 # 同じディレクトリから探すときだけにする。
-repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P)"
+repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P && printf x)" || { echo "rust-checks: リポジトリの根を解決できない" >&2; exit "$status"; }
+repository_root="${repository_root%?x}"
 manifest_naming=needed
 if manifest_dir="$(checked_manifest_dir)"; then
+  manifest_dir="${manifest_dir%?x}"
   [ "$manifest_dir" != "$repository_root" ] || manifest_naming=unneeded
 else
   manifest_naming=undetermined
-  [ "$(pwd -P)" != "$repository_root" ] || manifest_naming=unneeded
+  physical_cwd_then_marker="$(pwd -P && printf x)"
+  [ "${physical_cwd_then_marker%?x}" != "$repository_root" ] || manifest_naming=unneeded
 fi
 
 resolve_command='bash harness/deps/resolve.sh update --workspace'

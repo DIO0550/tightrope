@@ -38,7 +38,8 @@ lib_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 
 hook="$lib_dir/../block-parent-session-edit.sh"
 record_hook="$lib_dir/../record-firings.sh"
-repo_root="$(cd "$lib_dir/../../.." && pwd)"
+repo_root="$(cd "$lib_dir/../../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 
 work="$(mktemp -d)" || exit 1
 export TMPDIR="$work"

@@ -42,7 +42,8 @@ unset -f command || :
 unset POSIXLY_CORRECT
 command . "$hook_dir/lib/inherited-shell-settings.sh" && reset_inherited_shell_settings || exit 0
 set -uo pipefail
-repo_root="$(CDPATH= cd -- "$hook_dir/../.." && pwd)" || exit 0
+repo_root="$(CDPATH= cd -- "$hook_dir/../.." && pwd && printf x)" || exit 0
+repo_root="${repo_root%?x}"
 . "$hook_dir/lib/hook-input.sh" || exit 0
 . "$hook_dir/lib/firings-log.sh" || exit 0
 

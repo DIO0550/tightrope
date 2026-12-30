@@ -707,7 +707,8 @@ if place_file_under "$work/comment-only" a-cases.sh <<<'# コメントだけ'; t
 fi
 report 'NG   a-cases.sh の最後の文が exit "$cases_failed" ではない（最後の文: 空）' "$comment_only_answer" "コメントだけの判定表は、最後の文を読めないとは言わず、最後の文が空の行だけを出す"
 
-repo_root="$(cd "$lib_dir/../../.." && pwd)" || exit 1
+repo_root="$(cd "$lib_dir/../../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 report_tables_exit_with_cases_failed "$repo_root"
 
 # `repo_root` がずれると集める範囲が縮み、相手役の判定表が照合から外れても緑のまま残る。2 本が互いに
