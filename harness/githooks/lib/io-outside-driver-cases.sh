@@ -20,6 +20,8 @@
 # 上の 4 つのほかに、E10 も別のディレクトリから相対の根を渡すが、`./` を付けず、根の親を `CDPATH` に入れて渡す。
 # E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の、実体が通常のファイルの `*.sh` ごと置き、pre-push と同じく
 # 根をカレントにして根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。
+# E22 は名前が改行で終わる `$work/E22<改行>` に対照を置いた木を、改行の無い同じ名前の `$work/E22` に基準の木(違反が無い)を
+# 置き、`$work/E22<改行>` を根に渡す。
 # U8 は `run_with_case_root` に渡す PATH で、検査を走らせるコマンドにだけ失敗する awk(`failing_program_path_prefix`)を先に置く。
 # U9〜U11・U13 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `io-places.sh`・`disallowed-clippy.sh`・`root-directory.sh`・
 # `listed-place.sh`)。
@@ -350,6 +352,12 @@ place_case_tree E21 && place_control E21 || exit 1
 script_copy_of "$work/E21/harness/githooks/lib" >/dev/null || exit 1
 run_case deny "$control_line" 'E21 CDPATH=. を付けて、pre-push と同じく根を渡さず ./ の無い相対パスで呼んでも報告する' \
   with_case_target E21 bash -c 'cd "$1" && CDPATH=. bash harness/githooks/lib/io-outside-driver.sh' _ "$work/E21"
+
+place_case_tree E22 || exit 1
+place_case_tree $'E22\n' && place_control $'E22\n' || exit 1
+run_case deny "$control_line" \
+  'E22 名前が改行で終わる根(E22<改行>)を渡すと、改行の無い同じ名前の隣の根(E22)を読まずに、渡した根の違反を報告する' \
+  run_with_case_root $'E22\n'
 
 place_case_tree U1 || exit 1
 rm "$(infrastructure_dir_of U1)/Cargo.toml" || exit 1

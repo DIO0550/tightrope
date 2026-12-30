@@ -5,13 +5,14 @@
 # ファイルの一覧を 1 ファイルずつ照らした結果の報告。
 #
 # 使い方: source したうえで、ケースごとに `decide` で判定を決めて `report` に渡し、最後の文を
-# `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。表の期待に意図した取りこぼし `miss` を
-# 書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する検出器の落とす側の
-# ケースで、報告のすべての行が期待した見出しで始まるかまで見るなら `all_in_category <報告> <見出しの正規表現>` を
-# 使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。grep が選んだ行の件数を、grep の
-# 終了コードと照らしてから読むなら `selected_line_count_of <grep の引数>…` を使う。判定表を 1 本走らせた終了コードと
-# NG の行の数を 1 行にするなら `finished_table_run_answer_of <標準出力> <終了コード>` を使う。表をループで
-# 回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
+# `exit "$cases_failed"` にする（照合するのは `cases-report-cases.sh`）。根を渡して走らせた検出器の出力を、根を `<根>` に
+# 置き換えた判定と行の並びの 1 行にするなら `root_masked_answer_of <標準出力> <終了コード> <見出しの正規表現> <根>` を使う。
+# 表の期待に意図した取りこぼし `miss` を書くなら、判定を `normalize_miss` に通してから `report` に渡す。違反を分類で報告する
+# 検出器の落とす側のケースで、報告のすべての行が期待した見出しで始まるかまで見るなら
+# `all_in_category <報告> <見出しの正規表現>` を使う（正規表現はそのまま `grep -E` に渡るので、行頭は `^` で指定して渡す）。
+# grep が選んだ行の件数を、grep の終了コードと照らしてから読むなら `selected_line_count_of <grep の引数>…` を使う。
+# 判定表を 1 本走らせた終了コードと NG の行の数を 1 行にするなら `finished_table_run_answer_of <標準出力> <終了コード>` を使う。
+# 表をループで回すなら、回す前に `cases_before=$cases_reported` を取り、ループの後（ヒアドキュメントなら終わりの区切りの次の行）で
 # `report_cases_ran <表の名前> "$cases_before"` を呼ぶ（表の名前は報告に出すだけで、ヒアドキュメントなら区切り、
 # here-string なら渡す変数の名前、for なら回すケースのまとまりに付けた名前）。deny でも exit 0 で JSON を返す
 # PreToolUse フックの判定表は、`decide` の代わりに、フックを走らせるなら `hook_verdict_by_permission`（`bash` で
@@ -106,6 +107,22 @@ decide() {
     1:heading) echo "deny" ;;
     *) echo "broken" ;;
   esac
+}
+
+# 根を渡して走らせた検出器の出力と終了コードを、根を `<根>` に置き換えてから、`decide` の判定と、出力の 2 行目からの行を
+# `,` でつないだものを空白 1 つで並べた 1 行にして出す。出力が 1 行以下なら判定だけを出す。根を置き換えてから行に分けるので、
+# 根が改行を含んでも、根の中で行を割らない。
+#
+# $1 検出器の標準出力
+# $2 検出器の終了コード
+# $3 報告の見出しの正規表現（`decide` に渡す）
+# $4 根（字句のまま置き換える）
+root_masked_answer_of() {
+  local masked="${1//"$4"/<根>}" listed="" newline=$'\n'
+  case "$masked" in
+    *"$newline"*) listed=" ${masked#*"$newline"}" ;;
+  esac
+  printf '%s%s\n' "$(decide "$masked" "$2" "$3")" "${listed//"$newline"/,}"
 }
 
 # PreToolUse フックの出力と終了コードから、deny / pass / broken を決める（`verdict_by_permission_of`）。jq が要る。

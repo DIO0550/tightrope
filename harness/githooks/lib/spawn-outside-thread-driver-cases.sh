@@ -16,7 +16,9 @@
 # 理由の 1 行だけかまで照らす(`run_sole_reason_case`)。M1・M2 は見ない形で、何も報告されない(`miss`)ことを照らす。
 # 走らせ方の例外は次のとおり。E6 は別のディレクトリから相対の根を渡し、E10 は `./` を付けずに根の親を `CDPATH` に入れて
 # 渡す。E21 は根に `harness/githooks/lib/` を組んで検査の写しを、隣の、実体が通常のファイルの `*.sh` ごと置き、pre-push と
-# 同じく根をカレントにして根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。C1・C2 は検査の写しの
+# 同じく根をカレントにして根を渡さず、検査を `./` の無い相対パスで、`CDPATH=.` を付けて呼ぶ。E22 は名前が改行で終わる
+# `$work/E22<改行>` に対照を置いた木を、改行の無い同じ名前の `$work/E22` に基準の木(違反が無い)を置き、`$work/E22<改行>` を
+# 根に渡す。C1・C2 は検査の写しの
 # `spawn_places`・`non_spawning_thread_items` を空にして呼ぶ(`script_copy_of`)。U3 は根を 2 つ、U4 は空の根、U5 は無い根を渡す。
 # U5b は U5 と同じ根を渡し、標準エラーが根に移れないことの 1 行だけかを照らす。
 # U6・U7・U9 は `run_without_neighbor_case` で呼ぶ(除くのはそれぞれ `listed-place.sh`・`disallowed-clippy.sh`・`root-directory.sh`)。
@@ -261,6 +263,12 @@ place_case_tree E21 && place_control E21 || exit 1
 script_copy_of "$work/E21/harness/githooks/lib" >/dev/null || exit 1
 run_case deny "$control_line" 'E21 CDPATH=. を付けて、pre-push と同じく根を渡さず ./ の無い相対パスで呼んでも報告する' \
   with_case_target E21 bash -c 'cd "$1" && CDPATH=. bash harness/githooks/lib/spawn-outside-thread-driver.sh' _ "$work/E21"
+
+place_case_tree E22 || exit 1
+place_case_tree $'E22\n' && place_control $'E22\n' || exit 1
+run_case deny "$control_line" \
+  'E22 名前が改行で終わる根(E22<改行>)を渡すと、改行の無い同じ名前の隣の根(E22)を読まずに、渡した根の違反を報告する' \
+  run_with_case_root $'E22\n'
 
 place_case_tree C1 && place_control C1 || exit 1
 no_spawn_places_script="$(script_copy_of "$work/C1-script" spawn_places '')" || exit 1
