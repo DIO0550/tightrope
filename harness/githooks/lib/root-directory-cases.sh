@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# 根をカレントディレクトリにしてコマンドを走らせる関数(`root-directory.sh` の `with_root_as_cwd`)の判定表。
+# 根をカレントディレクトリにしてコマンドを走らせる関数(`root-directory.sh` の `with_root_as_cwd`)と、根をリンクを解いた
+# 絶対パスに直して変数へ入れる関数(同じファイルの `assign_physical_root`)の判定表。
 #
 # 使い方: bash harness/githooks/lib/root-directory-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -13,6 +14,10 @@
 # コマンドを探す基準のケース(P)には、同じ名前の実行ファイル `probe-command` を、呼んだ側のカレントディレクトリ(`here/` と
 # `here/bin/`)・根(`here/r/` と `here/r/bin/`)・絶対の要素に置くディレクトリ `absolute/` に置く。どれも置いた場所の名前を
 # 標準出力へ出す。PATH の相対の要素・空の要素は、呼んだ側のカレントディレクトリから読んだ側(`caller`)が走るかを照らす。
+#
+# 根を絶対パスに直すケース(A)は、`here/` の下に、名前が改行で終わる根 `nl<改行>` と、改行の無い同じ名前の `nl` と、
+# `nl<改行>` を指すシンボリックリンク `link<改行>` と、printf の書式に読める `%` と `\` を含む名前の根 `pct%s\t` を置き、
+# 入れた変数の値を `%q` で照らす。
 
 set -uo pipefail
 
@@ -80,5 +85,34 @@ report caller "$(probe_output_with_path "$PATH:")" \
   'P4 PATH の末尾の空の要素は、根ではなく、呼んだ側のカレントディレクトリと読む'
 report absolute "$(probe_output_with_path "$work/absolute:$PATH")" \
   'P5 PATH の絶対の要素は、そのまま読む'
+
+newline=$'\n'
+format_like_root='pct%s\t'
+mkdir -p "$work/here/nl$newline" "$work/here/nl" "$work/here/$format_like_root" || exit 1
+ln -s "nl$newline" "$work/here/link$newline" || exit 1
+
+# `here/` をカレントにして `assign_physical_root` で根を変数へ入れ、終了コードと、変数の値を `%q` で綴ったものを出す。
+# 変数の値は、呼ぶ前に `unchanged` にしておく。
+#
+# $1 根
+assigned_physical_root_of() (
+  assigned=unchanged
+  cd "$work/here" || exit 1
+  status=0
+  assign_physical_root assigned "$1" 2>/dev/null || status=$?
+  [ "$status" -ne 0 ] && status='0 以外'
+  printf '終了コード %s・%q\n' "$status" "$assigned"
+)
+
+report "終了コード 0・$(printf '%q' "$physical_work/here/nl$newline")" "$(assigned_physical_root_of "nl$newline")" \
+  'A1 名前が改行で終わる根は、末尾の改行を落とさずに、改行の無い同じ名前の隣の根と取り違えない絶対パスにする'
+report "終了コード 0・$(printf '%q' "$physical_work/here/nl$newline")" "$(assigned_physical_root_of "link$newline")" \
+  'A2 名前が改行で終わるシンボリックリンクの根は、リンク先の絶対パスにする'
+report "終了コード 0・$(printf '%q' "$physical_work/here/nl")" "$(assigned_physical_root_of nl)" \
+  'A3 対照: 改行の無い名前の根は、そのままの絶対パスにする'
+report '終了コード 0 以外・unchanged' "$(assigned_physical_root_of missing)" \
+  'A4 存在しない根を渡すと 0 以外を返し、変数を変えない'
+report "終了コード 0・$(printf '%q' "$physical_work/here/$format_like_root")" "$(assigned_physical_root_of "$format_like_root")" \
+  'A5 名前が % と \ を含む根は、printf の書式と読まずに、書いたとおりの絶対パスにする'
 
 exit "$cases_failed"

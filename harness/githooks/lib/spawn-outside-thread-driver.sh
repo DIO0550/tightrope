@@ -53,7 +53,7 @@ exit_unavailable() {
 [ "$#" -le 1 ] || exit_unavailable "根は 1 つだけ渡してください(受け取った数: $#)"
 root_argument="${1-.}"
 [ -n "$root_argument" ] || exit_unavailable "根が空です"
-root="$(with_root_as_cwd "$root_argument" pwd -P 2>/dev/null)" || exit_unavailable "根 $root_argument に移れません"
+assign_physical_root root "$root_argument" 2>/dev/null || exit_unavailable "根 $root_argument に移れません"
 
 # std のスレッドを起こしてよい場所。綴りは `listed-place.sh` の冒頭の、場所の一覧の綴り。行を足すと、
 # その場所での起動を許す(緩む)。ラッパーが移って行を直し忘れたら、ラッパーの起動が報告されて落ちる。

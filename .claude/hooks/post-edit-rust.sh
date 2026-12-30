@@ -33,12 +33,26 @@ fi
 #
 # Why not（プロジェクトの根の Cargo.toml に固定する）: テストのフィクスチャなど別のクレートを
 # 編集したとき、根で走らせるとそのファイルを fmt も clippy も見ない。
-crate_dir="$(cd "$(dirname "$file_path")" && pwd)"
+#
+# ディレクトリの名前の末尾の改行を落とさないよう、親は `dirname` のコマンド置換でなく `%/*` で取り、`pwd` は後ろに 1 字足して
+# 受け取り、その字と `pwd` の改行を除く。相対の親には `./` を付けて `cd --` に渡す(`-` で始まる名前をオプションや OLDPWD と
+# 読ませず、CDPATH も引かせない。harness/githooks/lib/root-directory.sh の `with_root_as_cwd` と同じ形)。
+case "$file_path" in
+  */*) file_dir="${file_path%/*}" ;;
+  *) file_dir=. ;;
+esac
+case "$file_dir" in
+  '' | /*) ;;
+  *) file_dir="./$file_dir" ;;
+esac
+crate_dir="$(cd -- "${file_dir:-/}" && pwd && printf x)"
+crate_dir="${crate_dir%?x}"
 while [ ! -f "${crate_dir}/Cargo.toml" ]; do
   if [ "$crate_dir" = "/" ]; then
     exit 0
   fi
-  crate_dir="$(dirname "$crate_dir")"
+  crate_dir="${crate_dir%/*}"
+  crate_dir="${crate_dir:-/}"
 done
 manifest="${crate_dir}/Cargo.toml"
 
