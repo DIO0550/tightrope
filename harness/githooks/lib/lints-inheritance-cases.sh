@@ -3,14 +3,16 @@
 # workspace の lints の継承の検査(`lints-inheritance.sh`)の判定表。
 #
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo で検査を走らせる。
-# P1〜P5・D1〜D18・E1・E2・E5〜E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。
+# P1〜P5・D1〜D20・E1・E2・E6・E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。
 # 多くは presentation の Cargo.toml を `replace_presentation` で置き直す。メンバーの manifest を直に書くのは P4・D8・D9・D14・
 # D16 だけで、D12 は根の Cargo.toml を書き直して `crates/` の外にメンバーを足す。
 # E3・E4・E8 は根の Cargo.toml だけを置き(E3・E8 は置かない)、E9 は存在しない根を渡す。E9b は E9 と同じ根を渡し、
 # 標準エラーが根に移れないことの 1 行だけかを照らす。1 ケースの判定の綴りと、それを
 # どう照らすかは `cases-allowlist.sh` の `decision_of`。期待の違反の行(package の名前)は、このファイルに直に書く。
-# 走らせ方の例外は 3 つ。D13 は根をカレントにして引数なしで呼ぶ(`run_in_root`)。E5 は presentation のディレクトリ名に
-# タブを入れてから呼ぶ。D18 は環境に `BASHOPTS=nocasematch` を付けて呼び、そうして起こした bash が nocasematch を立てて走ること
+# 走らせ方の例外は 4 つ。D13 は根をカレントにして引数なしで呼ぶ(`run_in_root`)。D19 は根を `$work/ws<改行>` にし、改行の無い同じ名前の
+# `$work/ws` に基準の workspace を置いてから呼ぶ。D20 は presentation を置き直し、受けている domain のディレクトリ名にタブ・改行・CR・`\`・
+# `%s` と `\n` の綴りを入れてから呼ぶ。
+# D18 は環境に `BASHOPTS=nocasematch` を付けて呼び、そうして起こした bash が nocasematch を立てて走ること
 # (`cases-fixtures.sh` の `nocasematch_inherited_from_bashopts`)を先に確かめ、成り立たなければ飛ばしたことを `skip` の行で出す。E1〜E9 は、検査できなかった理由が標準エラーに出るかまで照らす
 # (`cases-allowlist.sh` の `run_unavailable_case`)。
 #
@@ -177,6 +179,26 @@ else
 fi
 
 place_inheriting_workspace || exit 1
+real_workspace="$workspace"
+workspace="$work/ws"$'\n'
+presentation="$workspace/crates/presentation"
+place_inheriting_workspace || exit 1
+replace_presentation || exit 1
+run_case deny 'presentation' \
+  'D19 根の名前が改行で終わっても、改行の無い同じ名前の隣の根を読まずに、その根のメンバーの Cargo.toml を読んで落とす' \
+  run_with_root "$workspace"
+rm -rf "$workspace" || exit 1
+workspace="$real_workspace"
+presentation="$workspace/crates/presentation"
+
+place_inheriting_workspace || exit 1
+replace_presentation || exit 1
+mv "$workspace/crates/domain" "$workspace/crates/do"$'\t''ma\nin'$'\n''na%s'$'\r''me\' || exit 1
+run_case deny 'presentation' \
+  'D20 受けているメンバーのディレクトリ名にタブ・改行・CR・\・%s と \n の綴りがあっても、その Cargo.toml を書いたとおりのパスで読んで受けていると数え、受けていない presentation だけを出して落ちる' \
+  run_with_root "$workspace"
+
+place_inheriting_workspace || exit 1
 replace_presentation '' '[package.metadata.x]' 's = """' '[lints]' 'workspace = true' '"""' || exit 1
 run_unavailable_case '3 重引用符
 presentation' \
@@ -194,11 +216,6 @@ run_unavailable_case 'cargo metadata が落ちました
 
 printf '[workspace]\nmembers = []\nresolver = "3"\n' >"$workspace/Cargo.toml"
 run_unavailable_case 'メンバーが 1 つもありません' 'E4 メンバーが 0 件なら検査できない' run_with_root "$workspace"
-
-place_inheriting_workspace || exit 1
-mv "$presentation" "$workspace/crates/pre	sentation" || exit 1
-run_unavailable_case 'presentation の Cargo\.toml.*を読めません' \
-  'E5 メンバーのディレクトリ名にタブがあり Cargo.toml を読めなければ検査できない' run_with_root "$workspace"
 
 place_inheriting_workspace || exit 1
 replace_presentation '' '[lints]' 'workspace = true' '' '[lints.clippy]' 'unwrap_used = "allow"' || exit 1

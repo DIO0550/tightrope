@@ -6,8 +6,9 @@
 # 使い方: bash harness/githooks/lib/isolated-clippy.sh <cargo clippy に渡す引数…>
 # カレントディレクトリで `<cargo-clippy の実行ファイル> clippy <引数…>` を走らせる。終了コードは cargo-clippy のもの。
 # cargo-clippy の実行ファイルは、cargo が外部サブコマンドを探すのと同じ順で決める(`cargo_search_directories`)。
-# どこにも無ければ、探した場所を標準エラーへ出して exit 127。PATH を読めない(here-string の一時ファイルを書けない)ときも、
-# そのことを標準エラーへ出して exit 127。
+# どこにも無ければ、探した場所を標準エラーへ出して exit 127。PATH と、比べるための `$CARGO_HOME/bin` と PATH の要素を読めない
+# (here-string の一時ファイルを書けない・受け継いだ `TMOUT` で読み終える前に時間切れになる)ときも、そのことを標準エラーへ出して
+# exit 127。
 # `CLIPPY_CONF_DIR` は触らない。どの clippy.toml で照らすかは呼ぶ側が決める。
 #
 # 塞ぐ入口と、塞ぎ方
@@ -41,30 +42,46 @@
 # - rustup が選ぶ toolchain(`RUSTUP_TOOLCHAIN`・`rustup override`)による道具の差し替え(rustup の `cargo-clippy` は、選んだ
 #   toolchain の `cargo-clippy` を起動する)。toolchain ファイルによるものは `toolchain-files.sh` の冒頭
 
-# パスを `/` で区切った成分のうち、空のものと先頭以外の `.` を除いてつなぎ直して出す(先頭の `/` か `./` は残す)。
-# cargo が PATH の要素と `$CARGO_HOME/bin` を比べるときに同じとみなす綴り(`//`・途中の `.`・末尾の `/`)を揃える。
+# cargo が PATH の要素と `$CARGO_HOME/bin` を比べるときに同じとみなす綴り(`//`・途中の `.`・末尾の `/`)を揃えたパスの綴りを、
+# 名前を渡された変数へ入れる。パスを `/` で区切った成分のうち、空のものと先頭以外の `.` を除いてつなぎ直した 1 つの文字列で、
+# 先頭の `/` か `./` は残す。成分は行で区切らずに読み、コマンド置換を通さないので、パスの中と末尾の改行も残す。
 #
-# $1 パス
-path_components_of() {
-  local path="$1" prefix= joined= component
+# 読めたとみなすのは、`read` が 1(区切りの字で終わらない入力を読み終えた)で終わり、成分が 1 つ以上あるとき(読めれば、末尾に
+# 足した `/` の後ろの最後の成分が必ずある)だけ。それ以外(受け継いだ `TMOUT` で時間切れになる・here-string の一時ファイルを
+# 書けずに成分が 0 個になる)は、変数を変えずに 1 を返す。
+#
+# $1 入れる変数の名前(`path`・`prefix`・`joined`・`component`・`components`・`read_status`・`components_read_to_end` 以外)
+# $2 パス
+assign_comparable_path() {
+  local path="$2" prefix= joined= component read_status=0 components_read_to_end=no
   local -a components=()
   case "$path" in
     /*) prefix=/ ;;
     . | ./*) prefix=./ ;;
   esac
-  IFS=/ read -ra components <<<"$path"
-  for component in "${components[@]}"; do
+  IFS=/ read -r -d '' -a components <<<"$path/" || read_status=$?
+  [ "$read_status" -eq 1 ] && [ "${#components[@]}" -ne 0 ] && components_read_to_end=yes
+  [ "$components_read_to_end" = yes ] || return 1
+  for component in "${components[@]:0:${#components[@]}-1}"; do
     case "$component" in
       '' | .) continue ;;
     esac
     joined="${joined:+$joined/}$component"
   done
-  printf '%s%s' "$prefix" "$joined"
+  printf -v "$1" '%s%s' "$prefix" "$joined"
+}
+
+# `$CARGO_HOME/bin` か PATH の要素を比べるために読めないことを標準エラーへ出して exit 127。
+exit_uncomparable() {
+  echo 'isolated-clippy: $CARGO_HOME/bin と PATH の要素を比べるために読めないので、cargo-clippy の実行ファイルを探せません' >&2
+  exit 127
 }
 
 # cargo が外部サブコマンドを探す場所を、探す順に並べたもの。PATH の要素を前から並べ、
 # `$CARGO_HOME/bin`(`CARGO_HOME` が無いか空なら `$HOME/.cargo/bin`。相対ならカレントディレクトリから見たもの)が
-# PATH の要素に無ければ、それを先頭に置く。空の PATH の要素はカレントディレクトリを指す。
+# PATH の要素に無ければ、それを先頭に置く。空の PATH の要素はカレントディレクトリを指す。PATH は行で区切らずに読み
+# (here-string が足す最後の改行は、`:` の後ろの最後の要素として捨てる)、要素の中の改行も残す。区切りの字で終わらない入力を
+# 読む `read -d ''` は、読み終えると 1 で終わるので、1 で終わって要素が 1 つ以上あるときだけ読めたとみなす。
 cargo_home="${CARGO_HOME:-}"
 [ -n "$cargo_home" ] || cargo_home="${HOME:+$HOME/.cargo}"
 case "$cargo_home" in
@@ -76,17 +93,23 @@ case "$cargo_home" in
 esac
 cargo_search_directories=()
 if [ -n "${PATH+set}" ]; then
-  IFS=: read -ra cargo_search_directories <<<"$PATH:" || {
+  path_read_status=0
+  IFS=: read -r -d '' -a cargo_search_directories <<<"$PATH:" || path_read_status=$?
+  path_read_to_end=no
+  [ "$path_read_status" -eq 1 ] && [ "${#cargo_search_directories[@]}" -ne 0 ] && path_read_to_end=yes
+  if [ "$path_read_to_end" = no ]; then
     echo 'isolated-clippy: PATH を読めないので、cargo-clippy の実行ファイルを探せません' >&2
     exit 127
-  }
+  fi
+  cargo_search_directories=("${cargo_search_directories[@]:0:${#cargo_search_directories[@]}-1}")
 fi
 if [ -n "$cargo_home" ]; then
   cargo_home_bin="$cargo_home/bin"
-  cargo_home_bin_components="$(path_components_of "$cargo_home_bin")"
+  assign_comparable_path comparable_cargo_home_bin "$cargo_home_bin" || exit_uncomparable
   cargo_home_bin_in_path=no
   for directory in "${cargo_search_directories[@]}"; do
-    [ "$(path_components_of "$directory")" = "$cargo_home_bin_components" ] && cargo_home_bin_in_path=yes
+    assign_comparable_path comparable_directory "$directory" || exit_uncomparable
+    [ "$comparable_directory" = "$comparable_cargo_home_bin" ] && cargo_home_bin_in_path=yes
   done
   [ "$cargo_home_bin_in_path" = yes ] || cargo_search_directories=("$cargo_home_bin" "${cargo_search_directories[@]}")
 fi
