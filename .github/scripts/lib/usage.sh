@@ -7,6 +7,7 @@
 #
 # 使う側(どれも source して `usage` を呼ぶ)
 # - .github/scripts/check-red-commits.sh: 引数の数が違えば呼ぶ
+# - .github/scripts/check-timeout-minutes.sh: 引数か環境変数が受け付ける形でなければ呼ぶ
 # - .github/scripts/lock-publish-age.sh: 引数の数が違えば呼ぶ
 # - .github/scripts/red-commits.sh: 引数の数が違えば呼ぶ
 # - .github/scripts/upsert-sticky-comment.sh: 引数か環境変数が受け付ける形でなければ呼ぶ

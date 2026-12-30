@@ -76,6 +76,7 @@
 #   受け継いだ関数・`FUNCNEST`・シェルオプションによらず走らせる
 # - .github/scripts/check-red-commits.sh: Red のコミットと pre-push の結果の照合と git の呼び方を、受け継いだシェルオプション・関数・
 #   `FUNCNEST` によらず走らせる
+# - .github/scripts/check-timeout-minutes.sh: 引数の照合と、所要と上限の照らし方を、受け継いだシェルオプションによらず走らせる
 # - .github/scripts/lock-publish-age.sh: Cargo.lock・公開からの期間の設定・sparse index の照合を、受け継いだシェルオプションによらず
 #   走らせる
 # - .github/scripts/red-commits.sh: コミットの範囲と TDD のトレーラを読む git の呼び方と、`lib/usage.sh`・`lib/commit-range.sh` を

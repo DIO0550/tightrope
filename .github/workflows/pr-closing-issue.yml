@@ -4,8 +4,8 @@
 # 必要がある**ため。rust.yml へ `edited` を足すと、本文を直しただけで
 # fmt / clippy / test が丸ごと走り直す。
 #
-# ci-trace.yml の `workflows:` には載せない。トレースの目的は実行時間の可視化で、
-# このジョブはほとんど数秒で終わるため(待つのは 5xx の再試行と、PR を作った直後の
+# ci-trace.yml の `workflows:` には載せないので、実行時間の可視化と上限との照合(ci-trace.yml の冒頭「照らし方」)の
+# 対象にならない。載せないのは、このジョブがほとんど数秒で終わるため(待つのは 5xx の再試行と、PR を作った直後の
 # 問い合わせ直しのときだけ)。
 #
 # `duplicate-issue-pr` ジョブは同じ `closingIssuesReferences` を読むが別ジョブにしてある。

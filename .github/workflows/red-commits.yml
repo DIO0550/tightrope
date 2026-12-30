@@ -32,10 +32,11 @@ jobs:
     name: Red のコミットが落ちるかのチェック
     runs-on: ubuntu-latest
     # 先端と Red の 2 つの新しい作業ツリーで Red のコミットが変えた検査を走らせる分と、ツールチェーン・checkout。
-    # timeout-minutes の決め方は ci-trace.yml の冒頭。ただし最も重い Red が範囲に無ければ、所要の最大は、実測と
-    # 見積もり(最も重い Red の 2 回分 + 準備)の大きいほうを使う。今の値は見積もり(251 秒の 2 回分 + 10 秒。#963)から。
-    # 実測での見直しは #1044。
-    timeout-minutes: 15
+    # timeout-minutes の決め方は ci-trace.yml の冒頭。所要の最大は、実測と見積もり(最も重い Red の 2 回分 + 準備。内訳は #963)の
+    # 大きいほうを使う(直近 100 回に最も重い Red が入っているとは限らないため)。
+    # 設計上の待ち: 0 秒
+    # 所要の見積もり: 512 秒
+    timeout-minutes: 20
     steps:
       # pull_request ではマージコミットを取り出す。HEAD^1 が main の先端、HEAD^2 が PR の先端。
       # Why(全履歴): red-commits.sh は浅いクローンで止まる(理由はそちら)。

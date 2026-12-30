@@ -36,9 +36,15 @@
 #
 # 探すのは marker で**始まる**コメントだけ。途中に含むだけで拾うと、marker の綴りを引用した
 # 人のコメントを差し替えてしまう。
+#
+# 差し替えるのは、投稿者が `github-actions[bot]`(`user.login`)で `Bot`(`user.type`)のコメントだけ。呼ぶ側は
+# `GH_TOKEN` に `github.token` を渡すので、貼ったコメントの投稿者はこれになる。ほかの投稿者のコメントは marker で始まっても
+# 差し替えず、無いものとして扱う(`--if-missing post` なら新しく貼り、`skip` なら何もしない)。
 
 max_attempts=3
 retry_wait="${STICKY_COMMENT_RETRY_WAIT:-2}"
+sticky_author_login='github-actions[bot]'
+sticky_author_type=Bot
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 127
 command . "$scripts_dir/../../harness/githooks/lib/inherited-shell-state.sh" || exit 127
@@ -95,7 +101,8 @@ comments_path="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments"
 upsert_once() {
   local ids existing
   ids="$(gh api --paginate "${comments_path}?per_page=100" \
-    --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")" || return 1
+    --jq "[.[] | select(.user.login == \"$sticky_author_login\" and .user.type == \"$sticky_author_type\")
+      | select(.body | startswith(\"$marker\"))][0].id // empty")" || return 1
   existing="${ids%%$'\n'*}"
 
   if [ -z "$existing" ]; then
