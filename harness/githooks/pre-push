@@ -31,7 +31,9 @@ IFS=$'\n'
   unset BASH_ENV FUNCNEST TMOUT IFS default_set_options function_line
 }
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+repository_root="$(git rev-parse --show-toplevel && printf x)" || exit 1
+repository_root="${repository_root%?x}"
+cd -- "$repository_root" || exit 1
 
 # pre-push 自身が受け継いだシェルオプション(`BASHOPTS` と `bash -O`)を、走っている bash の既定へ戻す
 # (harness/githooks/lib/inherited-shell-state.sh。消すもの・戻すものは lib の冒頭。pre-push では最初の文が消して戻した後に呼ぶので、
@@ -182,6 +184,9 @@ run_check "clippy の起動の判定表" bash harness/githooks/lib/isolated-clip
 # (harness/githooks/lib/self-location-cd-cases.sh)と、その判定表の判定表。どちらも bash だけで走るので飛ばさない。
 run_check "自分の置き場を素の cd で解決する行の判定表" bash harness/githooks/lib/self-location-cd-cases.sh
 run_check "自分の置き場を素の cd で解決する行の判定表の判定表" bash harness/githooks/lib/self-location-cd-cases-cases.sh
+
+# チェックアウトの根を求める行の判定表(harness/githooks/lib/checkout-root-cases.sh)。bash と git だけで走るので飛ばさない。
+run_check "チェックアウトの根を求める行の判定表" bash harness/githooks/lib/checkout-root-cases.sh
 
 # 判定表がケースを飛ばしたことを出す行の綴りの判定表(harness/githooks/lib/skipped-case-lines-cases.sh)。bash だけで走るので飛ばさない。
 run_check "飛ばしたケースの行の綴りの判定表" bash harness/githooks/lib/skipped-case-lines-cases.sh

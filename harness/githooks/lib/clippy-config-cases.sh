@@ -27,7 +27,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
-repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P)" || exit 1
+repository_root="$(CDPATH= cd -- "$here/../../.." && pwd -P && printf x)" || exit 1
+repository_root="${repository_root%?x}"
 script="$here/rust-checks.sh"
 
 source "$here/../../../.claude/hooks/lib/cases-report.sh" || exit 1

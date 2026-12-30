@@ -10,7 +10,7 @@
 #   locked / -        標準出力か標準エラーに `--locked was passed to prevent this` が出たか
 #   hint / hint(行が違う) / -  `harness/deps/resolve.sh` を含む行が、標準エラーの案内の行 1 行だけなら `hint`、どちらの出力にも
 #                     無ければ `-`、それ以外なら `hint(行が違う)`。案内の行は、そのクレートの Cargo.toml のパスをシェルの 1 語に
-#                     直して `--manifest-path` で名指しするもの(`locked_hint_line_of`)。R10・R11・R14・R15 だけは
+#                     直して `--manifest-path` で名指しするもの(`locked_hint_line_of`)。R10・R11・R14〜R17 だけは
 #                     `--manifest-path` の無いもの(同じ関数)、R13 だけはクレートを決められないことを言うもの(`undetermined_crate_hint_line`)
 # 例外は次のとおり。G2〜G6 は path 依存を持たないクレートで組み、要約の後ろに ` heading=<見出しの行の全体に当たる行が
 # 検査の出力にあるか(`output_line_presence_of` の yes / no / unverifiable)>` を足して照らす。見出しの行は、G2〜G4 は標準エラーの
@@ -30,6 +30,10 @@
 # だけが落ちる偽の cargo で走らせる。R14 は、R10 と同じ組み方で検査の写しを置いた根のクレートをワークスペースにし、lock に無い依存を
 # 持つメンバーのディレクトリで走らせる。R15 は、R11 と同じ組み方のクレートへのシンボリックリンクをカレントにし、検査の写しもその
 # リンクを通るパスで呼ぶ。
+# R16・R17 は R10・R11 と同じ組み方で、クレートのディレクトリの名前を改行で終わらせる。R18・R19 は R1 と同じクレート(リポジトリの根で
+# ない)を、名前が改行で終わるディレクトリに置く。R16・R18 は、改行を落とした名前の空のディレクトリを隣に置く。
+# R20 は検査の写しを置いた根(クレートを組まない)を、`--locked was passed to prevent this` を標準エラーに出して 77 で終わる前に
+# 消す偽の cargo で fmt を走らせ、G1 と同じ形(`exit=<終了コード> reason=<…>`)で照らす。
 # F1〜F28・G7〜G19・H1〜H5・T1〜T16・M1〜M7・M13・M14 は path 依存を持たないクレートで、
 # 呼び出し側から受け継いだビルドの環境変数(`inherited_build_variables`)を外し、ケースの環境変数か設定ファイルを置いて検査を
 # 走らせ、検査が見出しの行を出して落ちたかと、その終了コード(`pass / deny exit=<終了コード> / broken exit=<終了コード>`、
@@ -325,6 +329,43 @@ ln -s "$r15" "$r15_link" || exit 1
 report exit=101:kept:locked:hint \
   "$(PATH="$r15_failing_path_prefix$PATH" script="$r15_link/harness/githooks/lib/rust-checks.sh" outcome_of "$r15_link" clippy "$(locked_hint_line_of '')")" \
   "R15 リポジトリの根のクレートへのシンボリックリンクをカレントにして cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる"
+newline=$'\n'
+r16="$work/r16/app$newline"
+mkdir -p "$work/r16/app" || exit 1
+place_locked_crate "$r16" app || exit 1
+add_path_dep "$r16" "$work/r16/dep" || exit 1
+place_script_copies "$here" "$r16/harness/githooks/lib" || exit 1
+report exit=101:kept:locked:hint "$(script="$r16/harness/githooks/lib/rust-checks.sh" outcome_of "$r16" clippy "$(locked_hint_line_of '')")" \
+  "R16 リポジトリの根のクレートのディレクトリの名前が改行で終わり、改行を落とした名前のディレクトリが隣にあっても、--manifest-path を付けずに resolve.sh を案内して落ちる"
+r17="$work/r17/app$newline"
+place_locked_crate "$r17" app || exit 1
+add_path_dep "$r17" "$work/r17/dep" || exit 1
+place_script_copies "$here" "$r17/harness/githooks/lib" || exit 1
+r17_failing_path_prefix="$(failing_program_path_prefix "$work/r17" cargo locate-project)" || exit 1
+report exit=101:kept:locked:hint \
+  "$(PATH="$r17_failing_path_prefix$PATH" script="$r17/harness/githooks/lib/rust-checks.sh" outcome_of "$r17" clippy "$(locked_hint_line_of '')")" \
+  "R17 リポジトリの根のクレートのディレクトリの名前が改行で終わり、cargo locate-project が落ちても、--manifest-path を付けずに resolve.sh を案内して落ちる"
+r18="$work/r18/app$newline"
+mkdir -p "$work/r18/app" || exit 1
+place_locked_crate "$r18" app || exit 1
+add_path_dep "$r18" "$work/r18/dep" || exit 1
+report exit=101:kept:locked:hint "$(outcome_of "$r18" clippy)" \
+  "R18 根でないクレートのディレクトリの名前が改行で終わり、改行を落とした名前のディレクトリが隣にあっても、そのクレートの Cargo.toml を名指しして resolve.sh を案内して落ちる"
+r19="$work/r19/app$newline"
+place_locked_crate "$r19" app || exit 1
+add_path_dep "$r19" "$work/r19/dep" || exit 1
+report exit=101:kept:locked:hint "$(outcome_of "$r19" clippy)" \
+  "R19 根でないクレートのディレクトリの名前が改行で終わっても、クレートを決められないと言わずに、そのクレートの Cargo.toml を名指しして resolve.sh を案内して落ちる"
+r20="$work/r20/repo"
+place_script_copies "$here" "$r20/harness/githooks/lib" || exit 1
+place_program "$work/r20/bin/cargo" <<EOF || exit 1
+echo 'error: cannot update the lock file because --locked was passed to prevent this' >&2
+rm -rf -- $(printf '%q' "$r20")
+exit 77
+EOF
+report "exit=77 reason=yes" \
+  "$(PATH="$work/r20/bin:$PATH" script="$r20/harness/githooks/lib/rust-checks.sh" reason_summary_of 'rust-checks: リポジトリの根を解決できない' fmt)" \
+  "R20 --locked で止まった後にリポジトリの根を解決できないと、解決できないことを言って、cargo の終了コードのまま落ちる"
 
 report "exit=2 reason=yes" \
   "$(reason_summary_of 'rust-checks: 検査の名前は fmt / clippy / doc / test のどれかです（受け取った名前: 無し）')" \

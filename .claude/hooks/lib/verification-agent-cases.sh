@@ -195,7 +195,8 @@ report deny "$(git_verdict s26 'git add --dry-run -- README.md' "$in_subagent_fi
 
 # 設定は 2 本を `${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/` から呼ぶので、CLAUDE_PROJECT_DIR が空なら
 # cwd からの相対パスになる。リポジトリルートに cd して `./` から呼び、その綴りでも動くことを確かめる。
-repo_root="$(cd "$lib_dir/../../.." && pwd)"
+repo_root="$(cd "$lib_dir/../../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 relative_git_verdict="$(
   cd "$repo_root" || exit 1
   printf '{"session_id":"s27","hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{%s}}' "$foreground_test_reviewer" \

@@ -21,7 +21,8 @@
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
-repo_root="$(cd "$scripts_dir/../.." && pwd)"
+repo_root="$(cd "$scripts_dir/../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 script="$scripts_dir/upsert-sticky-comment.sh"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1

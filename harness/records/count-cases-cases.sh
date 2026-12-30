@@ -27,7 +27,8 @@
 set -uo pipefail
 
 records_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
-repo_root="$(CDPATH= cd -- "$records_dir/../.." && pwd)" || exit 1
+repo_root="$(CDPATH= cd -- "$records_dir/../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1
 source "$repo_root/.claude/hooks/lib/cases-fixtures.sh" || exit 1

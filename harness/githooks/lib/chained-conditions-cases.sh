@@ -19,7 +19,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
-repo_root="$(cd "$here/../../.." && pwd)"
+repo_root="$(cd "$here/../../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 script="$here/chained-conditions.sh"
 
 source "$repo_root/.claude/hooks/lib/cases-report.sh" || exit 1

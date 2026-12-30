@@ -64,7 +64,8 @@
 set -uo pipefail
 
 scripts_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
-repo_root="$(cd "$scripts_dir/../.." && pwd)"
+repo_root="$(cd "$scripts_dir/../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 red_commits_script="$scripts_dir/red-commits.sh"
 check_script="$scripts_dir/check-red-commits.sh"
 tally_script="$repo_root/harness/githooks/lib/check-tally.sh"

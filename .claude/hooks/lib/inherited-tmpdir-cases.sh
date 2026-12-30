@@ -49,7 +49,8 @@
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
-repo_root="$(cd -- "$here/../../.." && pwd)" || exit 1
+repo_root="$(cd -- "$here/../../.." && pwd && printf x)" || exit 1
+repo_root="${repo_root%?x}"
 
 source "$here/cases-report.sh" || exit 1
 source "$here/cases-fixtures.sh" || exit 1
