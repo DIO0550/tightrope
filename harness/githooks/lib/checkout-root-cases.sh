@@ -204,6 +204,21 @@ candidate_lines_of() {
     climbing_command { print f ":" NR; next }
     /\$\([ \t]*dirname[^)]*\$\([ \t]*dirname/ { print f ":" NR; next }
     /(\$\(|`)[ \t]*((command|builtin)[ \t]+)?pwd/ { print f ":" NR; next }
+    {
+      assigning = /(^|[ \t;&|()])[A-Za-z_][A-Za-z0-9_]*(\[[^ \t=]*\])?[+]?=([(][^)]*)?[^ \t\\]*(\$\(|`)/
+      moving = /(^|[;&|{!)]|(^|[ \t;])(then|do|else|if|elif|while|until))[ \t]*([A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+)*((command|builtin)[ \t]+)?(cd|pushd)[ \t]+(-[^ \t]*[ \t]+)*"?(\$\(|`)/
+      taking = assigning || moving
+    }
+    !taking { next }
+    {
+      rest = $0
+      if (index(f, "/") > 0) {
+        gsub(/\$\(dirname (-- )?"(\$0|\$[{]BASH_SOURCE\[0\][}])"\)/, "@self_dir@", rest)
+        gsub(/\$\(CDPATH= cd -- "@self_dir@" && pwd( -P)?\)/, "@self_dir@", rest)
+      }
+      gsub(/\$\([^()`|]*&& printf x\)/, "@marked@", rest)
+    }
+    rest ~ /(^|[^A-Za-z0-9_@])(pwd|dirname|realpath|readlink)([^A-Za-z0-9_@]|$)/ { print f ":" NR; next }
   '
 }
 
