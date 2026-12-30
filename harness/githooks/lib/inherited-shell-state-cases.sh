@@ -124,6 +124,7 @@ reasonless_users="$(cat <<'reasonless_users'
 .github/scripts/check-duplicate-issue-pr.sh
 .github/scripts/check-pr-closing-issue.sh
 .github/scripts/check-red-commits.sh
+.github/scripts/check-timeout-minutes.sh
 .github/scripts/lock-publish-age.sh
 .github/scripts/red-commits.sh
 .github/scripts/upsert-sticky-comment.sh

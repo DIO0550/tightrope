@@ -29,6 +29,7 @@ jobs:
     name: 差分の行の変異
     runs-on: ubuntu-latest
     # timeout-minutes の決め方は ci-trace.yml の冒頭。
+    # 設計上の待ち: 0 秒
     timeout-minutes: 5
     steps:
       # pull_request ではマージコミットを取り出す。1 つ目の親が main の先端なので、2 世代あれば

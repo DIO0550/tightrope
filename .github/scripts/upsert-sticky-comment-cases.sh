@@ -10,7 +10,8 @@
 # 差し替えた `gh` は、一覧(GET)なら置いたページの JSON に `--jq` を当てて返し(`--paginate` が
 # 無ければ 1 ページ目だけ)、書き込み(POST / PATCH)なら `body=@<file>` の先を読んで残す。
 # `FAIL_GET` / `FAIL_POST` / `FAIL_PATCH` に n を渡すと、その種類の最初の n 回を失敗させる。
-# `POST_LANDS=1` なら、失敗を返した POST の本文を 1 ページ目に足す(実は通っていた形)。
+# `POST_LANDS=1` なら、失敗を返した POST の本文を、github-actions[bot] の投稿として 1 ページ目に足す(実は通っていた形)。
+# 差し替える側のコメントは、投稿者を github-actions[bot](`user.login`)・`Bot`(`user.type`)にして置く。
 #
 # 待ち時間は `STICKY_COMMENT_RETRY_WAIT=0` で消す。投げ先の環境変数は毎ケース明示し、
 # 本物の `gh` へ届かないよう PATH の先頭に差し替えを置く。
@@ -51,7 +52,7 @@ if [ "$((${done_count:-0} + 1))" -le "${!fails_var:-0}" ]; then
   failed_post_landed=false
   [ "$kind" = POST ] && [ -n "${POST_LANDS:-}" ] && failed_post_landed=true
   if [ "$failed_post_landed" = true ]; then
-    jq --arg b "$body" '. + [{id: 900, body: $b}]' "$STUB_DIR/pages/1.json" >"$STUB_DIR/landed"
+    jq --arg b "$body" '. + [{id: 900, user: {login: "github-actions[bot]", type: "Bot"}, body: $b}]' "$STUB_DIR/pages/1.json" >"$STUB_DIR/landed"
     mv "$STUB_DIR/landed" "$STUB_DIR/pages/1.json"
   fi
   echo "gh: HTTP 502" >&2
@@ -115,7 +116,7 @@ expected_body="$(printf '%s\n本文の 1 行目\n本文の 2 行目' "$marker")"
 
 no_comments='[]'
 unrelated='[{"id": 11, "body": "ほかの人のコメント"}]'
-sticky_101='[{"id": 11, "body": "ほかの人のコメント"}, {"id": 101, "body": "<!-- sticky-comment: cases -->\n前の本文"}]'
+sticky_101='[{"id": 11, "body": "ほかの人のコメント"}, {"id": 101, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n前の本文"}]'
 
 # --- 貼る / 差し替える / 貼らない ---
 
@@ -147,7 +148,7 @@ report 'exit=0 calls=GET PATCH 101' "$(run_upsert "$dir" "${skip[@]}")" \
 
 # --- 探し方 ---
 
-new_case "$unrelated" '[{"id": 202, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
+new_case "$unrelated" '[{"id": 202, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
 report 'exit=0 calls=GET PATCH 202' "$(run_upsert "$dir" "${skip[@]}")" \
   '2 ページ目にしか無いコメントも見つけて差し替える'
 
@@ -157,10 +158,39 @@ report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
 
 # 1 ページ目に 2 件・2 ページ目に 1 件置き、ページの中の先頭とページをまたいだ先頭の両方を踏む
 new_case \
-  '[{"id": 101, "body": "<!-- sticky-comment: cases -->\n古い"}, {"id": 102, "body": "<!-- sticky-comment: cases -->\n新しい"}]' \
-  '[{"id": 203, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
+  '[{"id": 101, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n古い"}, {"id": 102, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n新しい"}]' \
+  '[{"id": 203, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n2 ページ目"}]'
 report 'exit=0 calls=GET PATCH 101' "$(run_upsert "$dir" "${post[@]}")" \
   'marker で始まるコメントが 2 件以上あれば、先に並ぶほうを差し替える'
+
+# --- 投稿者 ---
+
+human_sticky_11='{"id": 11, "user": {"login": "someone", "type": "User"}, "body": "<!-- sticky-comment: cases -->\n人の投稿"}'
+actions_sticky_12='{"id": 12, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n前の本文"}'
+
+new_case "[$human_sticky_11, $actions_sticky_12]"
+report 'exit=0 calls=GET PATCH 12' "$(run_upsert "$dir" "${post[@]}")" \
+  'A1 marker で始まる人のコメントが先に並んでいても、github-actions[bot] のコメントを差し替える'
+
+new_case "[$human_sticky_11]"
+report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
+  'A2 marker で始まるコメントが人のものだけなら、差し替えずに新しく貼る'
+
+new_case "[$human_sticky_11]"
+report 'exit=0 calls=GET' "$(run_upsert "$dir" "${skip[@]}")" \
+  'A3 marker で始まるコメントが人のものだけで、無いときは貼らない指定なら、何もしない'
+
+new_case '[{"id": 13, "user": {"login": "github-actions[bot]", "type": "User"}, "body": "<!-- sticky-comment: cases -->\n綴りだけ同じ"}]'
+report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
+  'A4 login が github-actions[bot] でも、type が Bot でないコメントは差し替えない'
+
+new_case '[{"id": 14, "user": {"login": "other-app[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n別の bot"}]'
+report 'exit=0 calls=GET POST' "$(run_upsert "$dir" "${post[@]}")" \
+  'A5 github-actions[bot] でない bot のコメントは差し替えない'
+
+new_case "[$human_sticky_11]" "[$actions_sticky_12]"
+report 'exit=0 calls=GET PATCH 12' "$(run_upsert "$dir" "${skip[@]}")" \
+  'A6 1 ページ目に人のコメントだけがあっても、2 ページ目の github-actions[bot] のコメントを差し替える'
 
 # --- やり直し ---
 
@@ -192,7 +222,7 @@ report 'exit=1 calls=GET POST-FAILED GET POST-FAILED GET POST-FAILED' \
   "$(FAIL_POST=9 run_upsert "$dir" "${post[@]}")" \
   '投稿が 3 回とも失敗したら、失敗で終わる'
 
-new_case '[{"id": "gh: HTTP 502", "body": "<!-- sticky-comment: cases -->\n壊れた応答"}]'
+new_case '[{"id": "gh: HTTP 502", "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": "<!-- sticky-comment: cases -->\n壊れた応答"}]'
 report 'exit=1 calls=GET' "$(run_upsert "$dir" "${post[@]}")" \
   '一覧が数値でない ID を返したら、書き込まず・投稿にも落ちず・やり直しもせず失敗で終わる'
 
