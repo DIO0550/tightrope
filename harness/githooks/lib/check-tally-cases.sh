@@ -6,7 +6,7 @@
 # 見る。**名前は出力全体ではなく内訳の行から探す。** `run_check` の見出しにはどの検査の名前も
 # 出るので、全体から探すと集計を壊しても通る。
 #
-# 終わりに配線を 10 個見る: `pre-push` の最後の文が `finish_checks` であること、
+# 終わりに配線を 11 個見る: `pre-push` の最後の文が `finish_checks` であること、
 # `.claude/hooks/lib/cases-report-cases.sh` の最後の文が `exit "$cases_failed"` で、本物のルートで
 # 判定表の最後の文を確かめる呼び出しを持つこと、`.claude/hooks/lib/table-sourcing-cases.sh` が本物のルートで
 # 判定表が共有の lib(`cases-*.sh`)を読めないときに失敗するかを照らす呼び出しを持つこと、
@@ -16,6 +16,8 @@
 # 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
 # pre-push が `.claude/skills/discord-notify/send-test.sh` を `run_check` で走らせること、
 # `harness/githooks/lib/failed-test-lines-cases.sh` が本物のルートでテストのスクリプトの食い違ったケースの行の出し方を照らす
+# 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
+# `harness/githooks/lib/checkout-root-cases.sh` が本物のルートでチェックアウトの根を求める行の読み方・止まり方と、拾わない候補を照らす
 # 呼び出しを持ち、pre-push がそれを `run_check` で走らせること、
 # `.github/workflows/rust.yml` の harness ジョブで pre-push を走らせるステップの `env:` に
 # `PRE_PUSH_REQUIRE_ALL` と並んで `PRE_PUSH_REQUIRE_ALL_CASES` があること、`.github/workflows/red-commits.yml` と
@@ -438,6 +440,13 @@ failed_test_lines_cases="$here/failed-test-lines-cases.sh"
 report "yes|yes" \
   "$(grep -qE '^report_lines_bypassing_failed_test_line "\$repo_root"([[:space:]]|$)' "$failed_test_lines_cases" && echo yes || echo no)|$(grep -qE '^run_check "[^"]+" bash harness/githooks/lib/failed-test-lines-cases\.sh$' "$here/../pre-push" && echo yes || echo no)" \
   "W3 failed-test-lines-cases.sh が本物のリポジトリのルートでテストのスクリプトの食い違ったケースの行の出し方を照らし、pre-push がそれを run_check で走らせている"
+
+# checkout-root-cases.sh が、本物のルートでチェックアウトの根を求める行の読み方(V)・止まり方(S)と、拾わない候補(C)を照らす
+# 関数を呼び、pre-push がそれを run_check で走らせているか。
+checkout_root_cases="$here/checkout-root-cases.sh"
+report "yes|yes|yes|yes" \
+  "$(grep -qE '^report_checkout_root_lines "\$repo_root" V$' "$checkout_root_cases" && echo yes || echo no)|$(grep -qE '^report_checkout_root_lines "\$repo_root" S$' "$checkout_root_cases" && echo yes || echo no)|$(grep -qE '^report_unchecked_root_candidates "\$repo_root"$' "$checkout_root_cases" && echo yes || echo no)|$(grep -qE '^run_check "[^"]+" bash harness/githooks/lib/checkout-root-cases\.sh$' "$here/../pre-push" && echo yes || echo no)" \
+  "W4 checkout-root-cases.sh が本物のリポジトリのルートでチェックアウトの根を求める行の読み方・止まり方と拾わない候補を照らし、pre-push がそれを run_check で走らせている"
 
 # rust.yml のジョブ `harness` で `bash harness/githooks/pre-push` を走らせるステップのうち、`env:` に
 # `PRE_PUSH_REQUIRE_ALL: "1"` と `PRE_PUSH_REQUIRE_ALL_CASES: "1"` を並べて持つものの数を出す。
