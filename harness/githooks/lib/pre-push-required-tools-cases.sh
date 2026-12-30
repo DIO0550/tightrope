@@ -210,6 +210,7 @@ jq|bash .claude/hooks/lib/hook-test-stdin-cases-cases.sh
 jq|bash .github/scripts/check-pr-closing-issue-cases.sh
 jq|bash .github/scripts/check-duplicate-issue-pr-cases.sh
 jq|bash .github/scripts/upsert-sticky-comment-cases.sh
+jq|bash .github/scripts/check-timeout-minutes-cases.sh
 curl jq|bash harness/deps/tool-cooldown-cases.sh
 curl jq|bash harness/deps/tool-cooldown-cases-cases.sh
 curl jq|bash .github/scripts/lock-publish-age-cases.sh

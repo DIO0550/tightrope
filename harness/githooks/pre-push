@@ -249,6 +249,7 @@ run_check "フックのテストが標準入力を渡す形の判定表の判定
 run_check "PR が閉じる Issue の検査の判定表" bash .github/scripts/check-pr-closing-issue-cases.sh
 run_check "同じ Issue を閉じる他の PR の検査の判定表" bash .github/scripts/check-duplicate-issue-pr-cases.sh
 run_check "sticky コメントの投稿・差し替えの判定表" bash .github/scripts/upsert-sticky-comment-cases.sh
+run_check "ジョブの上限と所要の照合の判定表" bash .github/scripts/check-timeout-minutes-cases.sh
 resume_checks
 
 # 依存を解決する入口(harness/deps/resolve.sh)の判定表。偽の cargo を PATH の先頭に置き、git・bash・coreutils だけで走るので飛ばさない。
