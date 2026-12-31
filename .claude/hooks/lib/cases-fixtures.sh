@@ -52,17 +52,47 @@
 # その前に置き場を用意するものと、その後に答えを組み立てるもの、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消すもの、
 # SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの、
-# 同じスクリプトが続けて自分を起こし続けると止める印(`BASH_ENV` に渡すファイル)を置くものと、その印が記録した名前を並べて出すものと、
+# 同じスクリプトが続けて自分を起こし続けると止める印(`BASH_ENV` に渡すファイル。渡した名前の、引数を同じ名前のプログラムへ渡す関数も
+# 定義させられる)を置くものと、その印が記録した名前を並べて出すものと、
 # 印を `BASH_ENV` に export する行を出すものと、`BASH_ENV` に渡すパスを bash が展開して元のパスへ戻る値にして出すものと、
 # 印を `BASH_ENV` に export したサブシェルでコマンドを走らせるもの、export されている関数の名前を配列へ読むもの、export された関数を
 # 名前で消すもの。
 #
-# 読まれた時点でまず `drop_inherited_program_functions` を呼び、読んだ時点で export されている関数のうちプログラムと同じ名前のものを消す
+# 読まれた時点でまず `require_empty_or_readonly_bash_env` を呼び、`BASH_ENV` が空でなく readonly でもなければ理由を出して止める
+# (`BASH_ENV` を読んだ bash とその子は、それが定義した関数を起動のたびに定義し直すので、消しても PATH の先頭に置いた偽物に勝つ)。
+# 続けて `drop_inherited_program_functions` を呼び、読んだ時点で export されている関数のうちプログラムと同じ名前のものを消す
 # (読んだスクリプトとその子がその名前を呼ぶと、関数ではなく PATH で見つかるプログラムが走り、PATH の先頭に置いた偽物に届く)。
 # 続けて `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
 # 続けて `require_usable_tmpdir` を呼び、受け継いだ `TMPDIR` が一時ファイルの置き場に使えることを確かめる。
-# 関数を消せない(どのときかは `drop_inherited_program_functions` の doc)・切り離せない・`TMPDIR` が使えないときは、このファイルの残りを
-# 読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
+# `BASH_ENV` が readonly でない値を持つ・関数を消せない(どのときかは `drop_inherited_program_functions` の doc)・切り離せない・
+# `TMPDIR` が使えないときは、このファイルの残りを読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
+
+# 呼んだ時点の `BASH_ENV` が空でなく readonly でもなければ、そのことと外し方(`env -u BASH_ENV bash <読んだスクリプトの $0>`)を標準エラーへ
+# 出して 1 を返し、それ以外(未設定・空・readonly)は 0 を返す。このファイルを読んだ時点で、定義のすぐ下の行が、ほかのどの関数よりも先に
+# 呼ぶ。readonly かは、サブシェルの中で `BASH_ENV` に代入できるかで見る。使うのは予約語の `[[`・サブシェルの中の代入・`echo`・`return`
+# だけなので、`BASH_ENV` が `type`・`unset`・`declare` を関数にしていても止める。理由の行を出す `echo` はサブシェルの中で呼ぶので、
+# `echo` を関数にしていても、その関数が `exit` で終わらせるのはサブシェルだけで、1 を返す(そのとき理由の行の代わりに、関数が出すものが
+# 標準エラーへ出る)。
+# readonly の `BASH_ENV`(`place_self_call_stopper` の印など)の下では止めない。外し方の `$0` は引用せずにそのまま出すので、空白を含む
+# パスはそのまま貼っても動かず、`bash -c` の中で読んだときは `bash -c` に渡した `$0`(`_` など)になる。
+#
+# 見ない形(止めずに読み進み、`BASH_ENV` が定義した関数が残る): 読んだ時点の変数しか見ないので、それより前に `BASH_ENV` が外れた
+# (`BASH_ENV` が自分を unset した)・空になった・readonly になった(読む前の行か、`BASH_ENV` 自身が `readonly BASH_ENV` と書いたとき)
+# 場合と、`BASH_ENV` が `return` を関数にしたとき(理由の行を出した後も読み進む)。
+# 閉じる側に倒れる形: posix モード(`bash --posix`)・`bash -p` のように、bash が `BASH_ENV` を読まずに起きたときも、readonly でない
+# 値があれば止める。サブシェルを起こせない(fork に失敗する)ときの振る舞いは bash に任せる(`bash -c`・`bash -s` で読ませたときは、
+# 0 を返す枝へ進まずに bash が止まる)。
+require_empty_or_readonly_bash_env() {
+  if [[ -z ${BASH_ENV-} ]]; then
+    return 0
+  fi
+  if ! (BASH_ENV="$BASH_ENV") 2>/dev/null; then
+    return 0
+  fi
+  (echo "cases-fixtures.sh: readonly でない BASH_ENV の下では読めません。BASH_ENV を外して走らせてください(env -u BASH_ENV bash $0)") >&2
+  return 1
+}
+require_empty_or_readonly_bash_env || return 1
 
 # 呼んだ時点で export されている関数を `declare -Fx` の出力(1 行に `declare -<属性> <名前>`)から読み、名前を配列
 # `exported_function_names` に、そのうち readonly でないものの名前を配列 `writable_exported_function_names` に、出た順に入れる(どちらも
@@ -97,13 +127,14 @@ read_exported_functions() {
 # `read_exported_functions` で読むので、trace などほかの属性が付いていても読み、nocasematch が立っていても大小文字を区別して比べる。
 #
 # 残すもの: 組み込みと同じ名前の関数(`printf` など)・読んだ時点の PATH に同じ名前のプログラムが無い関数・読んだ bash で readonly に
-# した関数(`BASH_ENV` や読む前の行で readonly にしたもの。PATH に同じ名前のプログラムがあれば、`unset` が出す行が標準エラーに出る)・
-# export されていない関数(`BASH_ENV` が定義したものを含む)・読んだ後に定義した関数。
+# した関数(readonly にした `BASH_ENV` や読む前の行で readonly にしたもの。PATH に同じ名前のプログラムがあれば、`unset` が出す行が標準エラーに出る)・
+# export されていない関数(readonly にした `BASH_ENV` が定義したものを含む。readonly でない `BASH_ENV` の下では
+# `require_empty_or_readonly_bash_env` が先に止める)・読んだ後に定義した関数。
 # 見ない形: このファイルを読む行より前に呼んだ関数。`declare`・`local`・`echo`・`return`・`[` を関数にして export したとき(消す前にこの
-# 関数がそれを呼ぶ)。`BASH_ENV` などで export せずに定義した `type`・`unset`・`declare` などの関数(この関数がそれを呼ぶので、消しが黙って
-# 効かないことがある)。読んだ時点の PATH に無い名前の関数は、読んだ後に同じ名前の偽物を置いても残る。偽物を置く関数(`place_program` など)は
-# 置く名前で `drop_exported_function_named` を呼んで消すが、`$(…)`・パイプ・`( )` の関数の中で置いたときはその中でしか消えず、補助を
-# 通さずに判定表が自分で置いた偽物では消えない。
+# 関数がそれを呼ぶ)。readonly にした `BASH_ENV` か、読む前の行で export せずに定義した `type`・`unset`・`declare` などの関数(この関数が
+# それを呼ぶので、消しが黙って効かないことがある)。読んだ時点の PATH に無い名前の関数は、読んだ後に同じ名前の偽物を置いても残る。
+# 偽物を置く関数(`place_program` など)は置く名前で `drop_exported_function_named` を呼んで消すが、`$(…)`・パイプ・`( )` の関数の中で
+# 置いたときはその中でしか消えず、補助を通さずに判定表が自分で置いた偽物では消えない。
 drop_inherited_program_functions() {
   local exported_function_names writable_exported_function_names name guarded kinds
   read_exported_functions
@@ -1924,23 +1955,32 @@ is_started_ignoring_interrupts() {
 }
 
 # 同じスクリプトが続けて自分を起こし続けると止める印を、`BASH_ENV` に渡すファイルとして置く(置き場のディレクトリが無ければ作る)。
-# 印は 4 行で、読んだ bash で、`BASH_ENV` を readonly にし、
+# 印は 4 行と、3 番目からの引数の名前ごとに `<名前>() { command <名前> "$@"; }` を定義する 1 行で、読んだ bash で、`BASH_ENV` を readonly にし、
 # `SELF_CALL_PROGRAM` が `$0` と同じなら `SELF_CALL_DEPTH` に 1 を足し、違えば 0 にし、`SELF_CALL_PROGRAM` に `$0` を入れて 2 つを
 # export し、`SELF_CALL_DEPTH` が 25 以上なら記録に `${0##*/}` を 1 行足して 97 で終わる。読んだスクリプトが `BASH_ENV` を unset
 # しても、export で `BASH_ENV` を別の値にしようとしても、印は子へ渡る(印の下では先の印が勝ち、後から export した印は読まれない)。
 # 同じ `$0` のスクリプトが 25 段続けて自分を起こすと、25 段目に起こされたものが 97 で終わる。間に別の `$0` の bash を挟めば 0 から
-# 数え直す。置くパスの名前は `.sh` で終えない。置けなければ 1 を返す。
+# 数え直す。名前を渡して定義させた関数は export しないので `drop_inherited_program_functions` は消さず、印が `BASH_ENV` を readonly に
+# するので `require_empty_or_readonly_bash_env` も止めない。印の下でこのファイルを読んだスクリプトにも残る。
+# 置くパスの名前は `.sh` で終えない。置けない・書けなければ 1 を返す。
 #
-# $1 置くパス
-# $2 記録のファイル
+# $1   置くパス
+# $2   記録のファイル
+# $3.. 印を読んだ bash に定義させる関数の名前(省けば定義しない)
 place_self_call_stopper() {
+  local name
   mkdir -p "$(dirname -- "$1")" || return 1
-  cat >"$1" <<SH
+  {
+    cat <<SH || return 1
 readonly BASH_ENV
 if [ "\${SELF_CALL_PROGRAM-}" = "\$0" ]; then SELF_CALL_DEPTH=\$((SELF_CALL_DEPTH + 1)); else SELF_CALL_DEPTH=0; fi
 export SELF_CALL_PROGRAM="\$0" SELF_CALL_DEPTH
 [ "\$SELF_CALL_DEPTH" -lt 25 ] || { printf '%s\n' "\${0##*/}" >>$(printf '%q' "$2"); exit 97; }
 SH
+    for name in "${@:3}"; do
+      printf '%s() { command %s "$@"; }\n' "$name" "$name" || return 1
+    done
+  } >"$1"
 }
 
 # `place_self_call_stopper` の記録に足された名前を、重複を除いて並べ替え(`sorted_unique_lines_of`)、空白でつないで 1 行で出す。
@@ -1982,7 +2022,9 @@ bash_env_value_of() {
 
 # `place_self_call_stopper` の印を、`self_call_stopper_export_line_of` の行で `BASH_ENV` に export しようとしたサブシェルで、渡した
 # コマンドを渡した引数のまま走らせる。呼んだシェルが別の印の下で起こされていれば、export は効かず、コマンドは先の印の下で走る。
-# コマンドは関数でもよい。呼んだシェルの `BASH_ENV` は変えない。終了コードはそのコマンドのもの。
+# コマンドは関数でもよい。ただし、関数の中でこのファイルを読むと、理由を出して 1 で止まる(印が `BASH_ENV` を readonly に
+# するのは印を読んだ子の bash で、呼んだシェルの `BASH_ENV` は readonly でないため)。呼んだシェルの `BASH_ENV` は変えない。終了コードは
+# そのコマンドのもの。
 #
 # $1   印の絶対パス
 # $2   コマンド

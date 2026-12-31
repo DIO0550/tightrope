@@ -43,7 +43,8 @@
 # `intercepting_program_path_prefix_in` と、書けるファイルの大きさを限ってコマンドを走らせる `run_with_file_size_limit` と、
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` と、
-# 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper` と、その印が記録した名前を並べて出す
+# 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper`(U24・U25 は、名前を渡して印を読んだ bash に
+# 関数を定義させる形を、U26 は印を書けないときを照らす)と、その印が記録した名前を並べて出す
 # `self_called_programs_of` と、印を `BASH_ENV` に export する行を出す `self_call_stopper_export_line_of`(U21・U22 は、それを通して
 # `BASH_ENV` に渡すパスを bash が展開して元のパスへ戻る値にして出す `bash_env_value_of` も照らす)と、印を `BASH_ENV` に
 # export したサブシェルでコマンドを走らせる `run_with_self_call_stopper` の
@@ -335,6 +336,12 @@
 # - U23: 印の下で起こしたスクリプトが、`self_call_stopper_export_line_of` の行で別の印を `BASH_ENV` に export してから U12 のスクリプトを
 #   起こしても、先の印で 97 で終わり、名前は先の印の記録にだけ残る(`self_call_answer_of` と、別の印の記録を `self_called_programs_of` で
 #   読んだもの)
+# - U24: `place_self_call_stopper` に名前を 2 つ渡した印の下で起こした bash では、どちらの名前も関数で、PATH の先頭に置いた同じ名前の
+#   偽物へ引数をそのまま渡す(2 つの `type -t` の答えと、それぞれの偽物が出した `偽物 <名前>` と `|<引数>` の並びを `・` でつないで
+#   照らす。標準エラーは捨てる)
+# - U25: `place_self_call_stopper` に置くパスと記録のファイルだけを渡した印の下で起こした bash には、置くパスの名前の関数も記録の
+#   ファイルの名前の関数も無い(名前は 3 番目の引数から取る)
+# - U26: `place_self_call_stopper` は、印を書けない置くパス(`/dev/full`)を名前を渡さずに渡すと 1 を返す
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -2415,6 +2422,29 @@ place_self_call_stopper "$self_calls/nested-inner/stopper" "$self_calls/nested-i
 report '終了コード 97・記録 self-calling・内側の記録 無し' \
   "$(self_call_answer_of "$self_calls/nested-outer" "$self_calls/bin/nesting")・内側の記録 $(self_called_programs_of "$self_calls/nested-inner/record")" \
   "U23 印の下で起こしたスクリプトが別の印を BASH_ENV に export してから自分を起こし続けるスクリプトを起こしても、先の印で 97 で終わり、名前は先の印の記録にだけ残る"
+place_self_call_stopper "$self_calls/passing/stopper" "$self_calls/passing/record" cases_probe_tool cases_probe_other || exit 1
+for probe_name in cases_probe_tool cases_probe_other; do
+  place_program "$self_calls/passing/bin/$probe_name" <<'SH' || exit 1
+printf '%s' "偽物 ${0##*/}"
+printf '|%s' "$@"
+echo
+SH
+done
+report 'function・function・偽物 cases_probe_tool|a|b c|・偽物 cases_probe_other|d' \
+  "$(run_with_self_call_stopper "$self_calls/passing/stopper" bash -c '
+    printf "%s・%s・" "$(type -t cases_probe_tool)" "$(type -t cases_probe_other)"
+    PATH="$1:$PATH"
+    printf "%s・%s\n" "$(cases_probe_tool a "b c" "")" "$(cases_probe_other d)"' _ "$self_calls/passing/bin" 2>/dev/null)" \
+  "U24 place_self_call_stopper に名前を 2 つ渡した印の下で起こした bash では、どちらの名前も関数で、PATH の先頭に置いた同じ名前の偽物へ引数をそのまま渡す"
+place_self_call_stopper "$self_calls/argless/stopper" "$self_calls/argless/record" || exit 1
+argless_answers="$(run_with_self_call_stopper "$self_calls/argless/stopper" bash -c '
+  for name in "$@"; do
+    if declare -F -- "$name" >/dev/null; then echo 関数; else echo 無し; fi
+  done' _ "$self_calls/argless/stopper" "$self_calls/argless/record" 2>/dev/null)"
+report '置くパス 無し・記録 無し' "置くパス ${argless_answers%%$'\n'*}・記録 ${argless_answers#*$'\n'}" \
+  "U25 place_self_call_stopper に置くパスと記録のファイルだけを渡した印の下で起こした bash には、置くパスの名前の関数も記録のファイルの名前の関数も無い"
+place_self_call_stopper /dev/full "$self_calls/full/record" 2>/dev/null
+report '終了コード 1' "終了コード $?" "U26 place_self_call_stopper は、印を書けない置くパスを名前を渡さずに渡すと 1 を返す"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す

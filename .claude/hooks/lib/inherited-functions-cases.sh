@@ -47,11 +47,13 @@
 # - K1: 組み込みと同じ名前の関数 `printf` と、PATH に同じ名前のプログラムが無い関数 `cases_inherited_probe` は、export されていても読んだ後に
 #   残る
 # - K2: 読む前にスクリプトが export せずに定義したプログラム名の関数 `find` と、先に読んだ `cases-report.sh` の `decide` は、読んだ後に残る
-# - K3: `builtin` を関数にする `BASH_ENV` の下で読んでも、読んだ後の `$-` と IFS は読む前と同じ
-# - C3: 対照: K3 と同じ `BASH_ENV` の下で起こした bash には、関数 `builtin` が見える(K3 が `BASH_ENV` を読んだ下で走ったこと)
-# - K4: export して readonly にした find を `BASH_ENV` で定義した下でも、`set -e` で `||` を付けずに読んだスクリプトは読んだ後の行へ進む
-# - C4: 対照: K4 と同じ `BASH_ENV` の下で起こした bash では、関数 `find` を消せずに残る(K4 が `BASH_ENV` を読んだ下で走ったこと)
-# - K5: `BASH_ENV` が export せずに定義した find は、読んだ後に残る
+# - K3: `builtin` を関数にする、readonly にした `BASH_ENV` の下で読んでも、読んだ後の `$-` と IFS は読む前と同じ
+# - C3: 対照: K3 と同じ、readonly にした `BASH_ENV` の下で起こした bash には、関数 `builtin` が見える(K3 が `BASH_ENV` を読んだ下で
+#   走ったこと)
+# - K4: export して readonly にした find を、readonly にした `BASH_ENV` で定義した下でも、`set -e` で `||` を付けずに読んだスクリプトは
+#   読んだ後の行へ進む
+# - C4: 対照: K4 と同じ、readonly にした `BASH_ENV` の下で起こした bash では、関数 `find` を消せずに残る(K4 が `BASH_ENV` を読んだ下で
+#   走ったこと)
 #
 # `BASH_ENV` に渡すパスは、`cases-fixtures.sh` の `bash_env_value_of` で、bash が展開して元のパスへ戻る値にする。
 set -uo pipefail
@@ -270,18 +272,16 @@ source "$1"
 echo 読んだ後へ進んだ
 SH
 
-place_program "$work/after-reading" <<'SH' || exit 1
-source "$1" || exit 1
-declare -F find || echo 無し
+place_file_under "$work" builtin-wrapper.sh <<'SH' || exit 1
+readonly BASH_ENV
+builtin() { command builtin "$@" || return; }
 SH
-
-place_file_under "$work" builtin-wrapper.sh <<<'builtin() { command builtin "$@" || return; }' || exit 1
 place_file_under "$work" readonly-find.sh <<'SH' || exit 1
+readonly BASH_ENV
 find() { :; }
 export -f find
 readonly -f find
 SH
-place_file_under "$work" unexported-find.sh <<<'find() { echo 関数; }' || exit 1
 
 # `関数の find` と出す関数 `find` を export したサブシェルで、`cases-fixtures.sh` を読むスクリプトに問いを渡して走らせた標準出力を出す。
 #
@@ -405,12 +405,12 @@ q3_label='Q3 type を関数にして export し、読む前に trace の属性�
 q4_label='Q4 大文字の名前の関数 TYPE を export し、読む前に nocasematch を立てた下で cases-fixtures.sh を読むと、0 で終わる'
 b9_label='B9 PATH に無い名前の関数を export し、読む前に trace の属性も付けた下でも、cases-fixtures.sh を読んだ後に place_program で同じ名前の偽物を置くと、偽物が呼ばれる'
 b10_label='B10 大文字の名前の関数を export し、読む前に nocasematch を立てた下で、cases-fixtures.sh を読んだ後に export せずに定義した小文字の名前の関数は、place_program で同じ名前の偽物を置いた後も残る'
-c3_label='C3 builtin を関数にする BASH_ENV の下で起こした bash には、関数 builtin が見える'
-c4_label='C4 export して readonly にした find を定義する BASH_ENV の下で起こした bash では、関数 find を消せずに残る'
+c3_label='C3 builtin を関数にする、readonly にした BASH_ENV の下で起こした bash には、関数 builtin が見える'
+c4_label='C4 export して readonly にした find を定義する、readonly にした BASH_ENV の下で起こした bash では、関数 find を消せずに残る'
 k1_label='K1 組み込みと同じ名前の関数と、PATH に同じ名前のプログラムが無い関数は、export されていても cases-fixtures.sh を読んだ後に残る'
 k2_label='K2 読む前に export せずに定義したプログラム名の関数と、先に読んだ cases-report.sh の関数は、cases-fixtures.sh を読んだ後に残る'
-k3_label='K3 builtin を関数にする BASH_ENV の下で cases-fixtures.sh を読んでも、読んだ後の $- と IFS は読む前と同じ'
-k4_label='K4 export して readonly にした find を BASH_ENV で定義した下でも、set -e で || を付けずに cases-fixtures.sh を読んだスクリプトは、読んだ後の行へ進む'
+k3_label='K3 builtin を関数にする、readonly にした BASH_ENV の下で cases-fixtures.sh を読んでも、読んだ後の $- と IFS は読む前と同じ'
+k4_label='K4 export して readonly にした find を、readonly にした BASH_ENV で定義した下でも、set -e で || を付けずに cases-fixtures.sh を読んだスクリプトは、読んだ後の行へ進む'
 b3_label='B3 読んだ後に関数 find を export して、listed_then_failing_find_path_prefix_of で偽の find を置くと、偽物が一覧を出して 2 で終わる'
 b4_label='B4 読んだ後に関数 find を export して、sorted_find_path_prefix_of で偽の find を置くと、偽物が一覧を出して 0 で終わる'
 b5_label='B5 読んだ後に関数を export して、place_program_with_stderr_text で同じ名前の偽物を置くと、偽物が呼ばれる'
@@ -420,7 +420,6 @@ b8_label='B8 読んだ後に export せずに定義した関数は、place_progr
 o1_label='O1 呼ばれたら印を残す関数 git を export した下で cases-fixtures.sh を読むと、読めて、関数 git は呼ばれない'
 l1_label='L1 読む前に PATH の先頭へ足したディレクトリにだけあるプログラムと同じ名前の関数は、export されていれば cases-fixtures.sh を読んだ後に消える'
 p3_label='P3 - を含む名前の関数 run-parts を export した下でも、cases-fixtures.sh を読んだスクリプトは PATH の先頭に置いた偽の run-parts を呼ぶ'
-k5_label='K5 BASH_ENV が export せずに定義した find は、cases-fixtures.sh を読んだ後に残る'
 
 report '偽の find' "$(find_reader_answer_of call)" "$p1_label"
 report 無し "$(find_reader_answer_of child)" "$p2_label"
@@ -470,7 +469,5 @@ report 読んだ後へ進んだ \
   "$(BASH_ENV="$(bash_env_value_of "$work/readonly-find.sh")" bash "$work/errexit-reader" "$fixtures" 2>/dev/null)" "$k4_label"
 report find "$(BASH_ENV="$(bash_env_value_of "$work/readonly-find.sh")" bash -c 'unset -f find; declare -F find' 2>/dev/null)" \
   "$c4_label"
-report find \
-  "$(BASH_ENV="$(bash_env_value_of "$work/unexported-find.sh")" bash "$work/after-reading" "$fixtures" 2>/dev/null)" "$k5_label"
 
 exit "$cases_failed"
