@@ -33,7 +33,7 @@
 # ケース
 # - R1: F9 の行が照らした答えは `0:2`
 # - R2: 印の記録に名前が無く(`cases-fixtures.sh` の `self_called_programs_of` が `無し` を出す)、偽の `xargs` は自分を起こし続けない。
-#   偽の `xargs` が bash のまま `command -v` で本物を引く形に戻ると落ち、自分を起こし続けた偽物を名指す。偽の `xargs` が `/bin/sh` で
+#   偽の `xargs` が bash のまま `command -v` で本物を引く形に戻っても、中の表が `cases-fixtures.sh` を読んだ時点で関数を消すので落ちない(共有の補助のその形は `cases-fixtures-cases.sh` の U9・U11 が落とす)。偽の `xargs` が `/bin/sh` で
 #   `command -v` で本物を引く形なら、印を読まないので R2 は落ちず、R1 だけが落ちる
 # - R3: 同じ下で起こした bash には、関数 `xargs` が見える(R1・R2 が関数を export した下で走ったことの対照)
 # - D1: 写しの `test-file-path-cases.sh` は、`NG` の行を 2 行出して 1 で終わる

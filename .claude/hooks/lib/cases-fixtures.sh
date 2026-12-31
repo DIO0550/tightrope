@@ -54,11 +54,93 @@
 # SIGINT を無視したまま起こされたかを見るもの、ディレクトリの下に一時ディレクトリを作れるかを見るもの、
 # 同じスクリプトが続けて自分を起こし続けると止める印(`BASH_ENV` に渡すファイル)を置くものと、その印が記録した名前を並べて出すものと、
 # 印を `BASH_ENV` に export する行を出すものと、`BASH_ENV` に渡すパスを bash が展開して元のパスへ戻る値にして出すものと、
-# 印を `BASH_ENV` に export したサブシェルでコマンドを走らせるもの。
+# 印を `BASH_ENV` に export したサブシェルでコマンドを走らせるもの、export されている関数の名前を配列へ読むもの、export された関数を
+# 名前で消すもの。
 #
-# 読まれた時点で `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
+# 読まれた時点でまず `drop_inherited_program_functions` を呼び、読んだ時点で export されている関数のうちプログラムと同じ名前のものを消す
+# (読んだスクリプトとその子がその名前を呼ぶと、関数ではなく PATH で見つかるプログラムが走り、PATH の先頭に置いた偽物に届く)。
+# 続けて `isolate_git_env` を呼び、読んだスクリプトとその子を外の git の環境から切り離す。読んだ側は呼ばなくてよい。
 # 続けて `require_usable_tmpdir` を呼び、受け継いだ `TMPDIR` が一時ファイルの置き場に使えることを確かめる。
-# 切り離せない・`TMPDIR` が使えないときは、このファイルの残りを読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
+# 関数を消せない(どのときかは `drop_inherited_program_functions` の doc)・切り離せない・`TMPDIR` が使えないときは、このファイルの残りを
+# 読まずに 1 を返すので、読む側は `|| exit 1` か `set -e` で止まる。
+
+# 呼んだ時点で export されている関数を `declare -Fx` の出力(1 行に `declare -<属性> <名前>`)から読み、名前を配列
+# `exported_function_names` に、そのうち readonly でないものの名前を配列 `writable_exported_function_names` に、出た順に入れる(どちらも
+# 入れる前に空にする)。属性は字を 1 つずつ比べ、名前は属性の後ろの字のまま取るので、trace などほかの属性が付いていても読み、nocasematch が
+# 立っていても読み違えない。呼ぶ側は 2 つの配列を `local` にしてから呼ぶ。
+read_exported_functions() {
+  local listing line attributes index readonly_function
+  exported_function_names=()
+  writable_exported_function_names=()
+  listing="$(declare -Fx)"
+  while [ -n "$listing" ]; do
+    line="${listing%%$'\n'*}"
+    if [ "$line" = "$listing" ]; then
+      listing=''
+    else
+      listing="${listing#*$'\n'}"
+    fi
+    attributes="${line#declare -}"
+    attributes="${attributes%% *}"
+    exported_function_names+=("${line#"declare -$attributes "}")
+    readonly_function=no
+    for ((index = 0; index < ${#attributes}; index++)); do
+      [ "${attributes:index:1}" != r ] || readonly_function=yes
+    done
+    [ "$readonly_function" = yes ] || writable_exported_function_names+=("${line#"declare -$attributes "}")
+  done
+}
+
+# 読んだ時点で export されている関数のうち、組み込みと同じ名前でなく、読んだ時点の PATH に同じ名前のプログラムがあるものを、呼んだ
+# シェルから消す。このファイルを読んだ時点で、定義のすぐ下の行が呼ぶ。export されている `unset`・`type` の関数(読んだ bash で readonly に
+# したものは見ない)があれば、何も消さずにそのことを標準エラーへ出して 1 を返し、それ以外は 0 を返す。関数の名前は
+# `read_exported_functions` で読むので、trace などほかの属性が付いていても読み、nocasematch が立っていても大小文字を区別して比べる。
+#
+# 残すもの: 組み込みと同じ名前の関数(`printf` など)・読んだ時点の PATH に同じ名前のプログラムが無い関数・読んだ bash で readonly に
+# した関数(`BASH_ENV` や読む前の行で readonly にしたもの。PATH に同じ名前のプログラムがあれば、`unset` が出す行が標準エラーに出る)・
+# export されていない関数(`BASH_ENV` が定義したものを含む)・読んだ後に定義した関数。
+# 見ない形: このファイルを読む行より前に呼んだ関数。`declare`・`local`・`echo`・`return`・`[` を関数にして export したとき(消す前にこの
+# 関数がそれを呼ぶ)。`BASH_ENV` などで export せずに定義した `type`・`unset`・`declare` などの関数(この関数がそれを呼ぶので、消しが黙って
+# 効かないことがある)。読んだ時点の PATH に無い名前の関数は、読んだ後に同じ名前の偽物を置いても残る。偽物を置く関数(`place_program` など)は
+# 置く名前で `drop_exported_function_named` を呼んで消すが、`$(…)`・パイプ・`( )` の関数の中で置いたときはその中でしか消えず、補助を
+# 通さずに判定表が自分で置いた偽物では消えない。
+drop_inherited_program_functions() {
+  local exported_function_names writable_exported_function_names name guarded kinds
+  read_exported_functions
+  for name in "${writable_exported_function_names[@]}"; do
+    for guarded in unset type; do
+      if [ "$name" = "$guarded" ]; then
+        echo "cases-fixtures.sh: 読んだ時点で export されている関数 $name があり、受け継いだ関数を消せません" >&2
+        return 1
+      fi
+    done
+  done
+  for name in "${exported_function_names[@]}"; do
+    kinds=$'\n'"$(type -a -t -- "$name")"$'\n'
+    case "$kinds" in
+      *$'\n'builtin$'\n'*) ;;
+      *$'\n'file$'\n'*) unset -f -- "$name" || : ;;
+    esac
+  done
+}
+drop_inherited_program_functions || return 1
+
+# 渡した名前の関数が export されていれば、呼んだシェルから消す(readonly の関数は消さない)。0 を返す。export されているかは
+# `read_exported_functions` で読み、名前を大小文字を区別して比べる。
+# 偽物を置く関数が、置く名前で呼ぶ(置いた偽物が、同じシェルとその子で同じ名前の関数に負けないようにする)。
+#
+# $1 関数の名前
+drop_exported_function_named() {
+  declare -F -- "$1" >/dev/null || return 0
+  local exported_function_names writable_exported_function_names name
+  read_exported_functions
+  for name in "${writable_exported_function_names[@]}"; do
+    if [ "$name" = "$1" ]; then
+      unset -f -- "$1" || :
+      return 0
+    fi
+  done
+}
 
 # サブエージェントの中の PreToolUse で、session_id と tool_input の間に挟むフィールドを出す(`,` で終わる)。
 # サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(並びは実物の入力に合わせた)。
@@ -77,10 +159,12 @@ bash_command_input_of() {
 }
 
 # 実行できるプログラムを置く。中身は `#!/usr/bin/env bash` の行に、標準入力から読んだ行を続けたもの。置き場の
-# ディレクトリが無ければ作る。
+# ディレクトリが無ければ作る。置くパスのファイル名と同じ名前の export された関数があれば、先に呼んだシェルから消す
+# (`drop_exported_function_named`)。
 #
 # $1 置くパス
 place_program() {
+  drop_exported_function_named "${1##*/}"
   mkdir -p "$(dirname "$1")" || return 1
   { printf '#!/usr/bin/env bash\n' && cat; } >"$1" || return 1
   chmod +x "$1"
@@ -239,19 +323,22 @@ SH
 }
 
 # 渡した引数のまま置いた時点の PATH で見つかる本物の `find`(関数・組み込みは見ない)を走らせて一覧を出してから 2 で終わる偽の `find` を、
-# `<置き場>/listed-then-failing-find-bin/` に置き、PATH の先頭に足す値を出す。置けなければ 1 を返す。
+# `<置き場>/listed-then-failing-find-bin/` に置き、PATH の先頭に足す値を出す。本物を引いた後、export された関数 `find` があれば呼んだ
+# シェルから消す(`drop_exported_function_named`)。置けなければ 1 を返す。
 #
 # $1 置き場のディレクトリ
 listed_then_failing_find_path_prefix_of() {
   local directory="$1/listed-then-failing-find-bin" real_find
   real_find="$(type -P find)" || return 1
+  drop_exported_function_named find
   printf '%q "$@"\nexit 2\n' "$real_find" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
 
 # 渡した引数のまま本物の `find` を走らせ、一覧を本物の `sort` で並べ替えて出す偽の `find` をディレクトリに置き、PATH の先頭に足す値を出す。
 # 本物の `find` と `sort` は、置いた時点の PATH で見つかるもの(関数・組み込みは見ない)。並べ替えはロケールによらずバイトで比べ、
-# 偽の `find` の終了コードは、環境の `SHELLOPTS` から `pipefail` を受け継いでも `sort` のもの。置けなければ 1 を返す。
+# 偽の `find` の終了コードは、環境の `SHELLOPTS` から `pipefail` を受け継いでも `sort` のもの。本物を引いた後、export された関数 `find` が
+# あれば呼んだシェルから消す(`drop_exported_function_named`)。置けなければ 1 を返す。
 #
 # $1   偽の `find` を置くディレクトリ
 # $2.. `sort` に渡す引数(省けば行を昇順に並べる。`-z` なら、`find` に NUL 区切りで出させたとき(`-print0` など)だけ並べ替わる)
@@ -259,6 +346,7 @@ sorted_find_path_prefix_of() {
   local directory="$1" real_find real_sort
   real_find="$(type -P find)" || return 1
   real_sort="$(type -P sort)" || return 1
+  drop_exported_function_named find
   printf 'set +o pipefail\n%q "$@" | LC_ALL=C%s\n' "$real_find" "$(printf ' %q' "$real_sort" "${@:2}")" | place_program "$directory/find" || return 1
   printf '%s:' "$directory"
 }
@@ -1104,12 +1192,14 @@ framed_stderr_summary_of() {
 }
 
 # 渡した文字列を改行を足さずにそのまま標準エラーへ出し、渡した終了コードで終わるプログラムを `place_program` で置く。
+# 置くパスのファイル名と同じ名前の export された関数があれば、先に呼んだシェルから消す(`drop_exported_function_named`)。
 # 置けなければ 1 を返す。
 #
 # $1 置くパス
 # $2 終了コード
 # $3 標準エラーへ出す文字列
 place_program_with_stderr_text() {
+  drop_exported_function_named "${1##*/}"
   {
     printf 'printf %%s %q >&2\n' "$3"
     printf 'exit %s\n' "$2"
@@ -1130,22 +1220,26 @@ place_program_with_stderr_lines() {
 }
 
 # 置いてあるプログラムのシェバンの次に、標準入力から読んだ行を足す(シェバンの後ろにあった行は、足した行に続けてそのまま残す)。
+# プログラムのファイル名と同じ名前の export された関数があれば、先に呼んだシェルから消す(`drop_exported_function_named`)。
 # プログラムを読めない(無いときを含む)・書けなければ 1 を返す。
 #
 # $1 `place_program` で置いたプログラムのパス
 add_lines_after_shebang() {
+  drop_exported_function_named "${1##*/}"
   local rest
   rest="$(tail -n +2 -- "$1" && printf x)" || return 1
   { cat && printf '%s' "${rest%x}"; } | place_program "$1"
 }
 
 # 渡したプログラムを、渡した引数のまま `bash <プログラム> <引数>…` で走らせ、その終了コードで終わるプログラムを `place_program` で
-# 置く。引数は空白・空文字列・展開される字を含んでよい。置けなければ 1 を返す。
+# 置く。引数は空白・空文字列・展開される字を含んでよい。置くパスのファイル名と同じ名前の export された関数があれば、先に呼んだシェルから
+# 消す(`drop_exported_function_named`)。置けなければ 1 を返す。
 #
 # $1   置くパス
 # $2   走らせるプログラムのパス
 # $3.. 走らせるプログラムへ渡す引数
 place_program_running() {
+  drop_exported_function_named "${1##*/}"
   local path="$1"
   shift
   { printf 'exec bash' && printf ' %q' "$@" && printf '\n'; } | place_program "$path"
