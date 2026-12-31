@@ -6,8 +6,9 @@
 # 使い方: bash .claude/hooks/lib/hook-test-stdin-cases-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 写しは作らず、本物の `hook-test-stdin-cases.sh` を走らせる(`with_subshell_writers_past_pipe_capacity`)。子の bash に `BASH_ENV` で
-# 関数 `builtin` を定義させ、一時ディレクトリの下のスクリプトがサブシェルで呼んだ `builtin` の本来の出力の後ろに、パイプの容量
+# 写しは作らず、本物の `hook-test-stdin-cases.sh` を走らせる(`with_subshell_writers_past_pipe_capacity`)。子の bash に、1 行目で
+# `BASH_ENV` を readonly にする `BASH_ENV` で関数 `builtin` を定義させ(readonly でない `BASH_ENV` の下では `cases-fixtures.sh` が読まずに
+# 止まる)、一時ディレクトリの下のスクリプトがサブシェルで呼んだ `builtin` の本来の出力の後ろに、パイプの容量
 # (`cases-fixtures.sh` の `pipe_capacity_bytes`)の 2 倍の改行を足す。読まずに終わる読み手へパイプで渡していれば、書き手は容量を
 # 超えたところで待ち、読み手が終わると必ず落ちる。読み切る読み手は待たせず、コマンド置換で受けた出力は末尾の改行が消えるので
 # 変わらない。
@@ -33,6 +34,7 @@ trap 'remove_ignoring_interrupts "${work:?}"' EXIT
 mkdir "$work/tmp" || exit 1
 printf '%*s' "$((pipe_capacity_bytes * 2))" '' | tr ' ' '\n' >"$work/newlines" || exit 1
 place_file_under "$work" bash-env.sh <<'BUILTIN' || exit 1
+readonly BASH_ENV
 builtin() {
   command builtin "$@" || return
   case "$0" in

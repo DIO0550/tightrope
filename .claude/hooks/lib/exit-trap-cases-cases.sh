@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # EXIT の trap の判定表(`exit-trap-cases.sh`)の判定表。中断したスクリプトが TMPDIR に残したものを読めなかったケースが、
-# `数えられない` と答えて `NG` になるかと、読めたケースが残ったものを数えて答えるかを確かめる。`sleep` と `git` の関数を export した
+# `数えられない` と答えて `NG` になるかと、読めたケースが残ったものを数えて答えるかを確かめる。`sleep` と `git` の関数を定義する印の
 # 下で走らせても、K5 が `ok` になり、偽物が自分を起こし続けないかも確かめる。
 #
 # 使い方: bash .claude/hooks/lib/exit-trap-cases-cases.sh
@@ -16,10 +16,9 @@
 # - K11 の TMPDIR の直下を消すとき: 何も消さずに 0 で終わる
 # - それ以外のとき: 本物の `rm` に渡す
 #
-# 2 回目は、偽の `rm` を使わずに、`command` で素通しする関数 `sleep` と `git` を受け継がせる環境の綴り(`cases-fixtures.sh` の
-# `passing_function_entry_of`)を `env` で足し、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)を
-# `run_with_self_call_stopper` で `BASH_ENV` に渡して走らせる(標準エラーは捨てる)。同じ下で bash を起こし、関数 `sleep` と `git` が
-# 見えるかも見る。
+# 2 回目は、偽の `rm` を使わずに、自分を起こし続けるスクリプトを止める印(`cases-fixtures.sh` の `place_self_call_stopper`)に `sleep` と
+# `git` を渡して、`command` で素通しする関数 `sleep` と `git` も定義させた印を `run_with_self_call_stopper` で `BASH_ENV` に渡して
+# 走らせる(標準エラーは捨てる)。同じ下で `cases-fixtures.sh` を読んだ bash に、関数 `sleep` と `git` が見えるかも見る。
 #
 # ケース
 # - R1: K7 の行が照らした答えは、残ったものが `数えられない` で、ほかは片付けられたときと同じ
@@ -29,7 +28,8 @@
 # - R4: 判定表は 1 で終わり、`NG` の行は K7・K11・K12 の 3 行だけ(ほかのケースは `ok` のまま)
 # - R5: 2 回目の K5 は `ok`
 # - R6: 2 回目の印の記録に名前が無く(`cases-fixtures.sh` の `self_called_programs_of` が `無し` を出す)、偽物は自分を起こし続けない
-# - R7: 2 回目と同じ下で起こした bash には、関数 `sleep` と `git` が見える(R5・R6 が関数を export した下で走ったことの対照)
+# - R7: 2 回目と同じ印の下で `cases-fixtures.sh` を読んだ bash には、関数 `sleep` と `git` が見える(R5・R6 が関数の効いた下で走ったことの
+#   対照)
 #
 # この判定表が SIGINT を無視したまま起こされた(`cases-fixtures.sh` の `is_started_ignoring_interrupts`)なら、`exit-trap-cases.sh` が
 # C・E・K のケース(K5・K7・K11・K12 を含む)を飛ばすので、R1〜R7 も飛ばす。
@@ -47,9 +47,9 @@ r1_label='R1 片付けの後に TMPDIR を読めなければ、K7 は残った�
 r2_label='R2 片付けの後に TMPDIR を読めなければ、K12 は残ったものも差分の残りも数えられないと答える'
 r3_label='R3 片付けが何も消さなければ、K11 は残ったものと差分の残りを数えて答える'
 r4_label='R4 exit-trap-cases.sh は、残ったものを数えられなかった K7・K12 と、片付けられなかった K11 だけを NG にして 1 で終わる'
-r5_label='R5 sleep と git の関数を export した下で走らせても、exit-trap-cases.sh の K5 は ok'
-r6_label='R6 sleep と git の関数を export した下で走らせても、exit-trap-cases.sh の偽物は自分を起こし続けない'
-r7_label='R7 sleep と git の関数を export した下で起こした bash には、関数 sleep と git が見える'
+r5_label='R5 sleep と git の関数を定義する印の下で走らせても、exit-trap-cases.sh の K5 は ok'
+r6_label='R6 sleep と git の関数を定義する印の下で走らせても、exit-trap-cases.sh の偽物は自分を起こし続けない'
+r7_label='R7 sleep と git の関数を定義する印の下で cases-fixtures.sh を読んだ bash には、関数 sleep と git が見える'
 k5_label='K5 片付けの git worktree remove に SIGINT が届いても、check-red-commits.sh は作業ツリーを外して一時ディレクトリを消し、終了コードは届かなかったときと同じ'
 
 if is_started_ignoring_interrupts; then
@@ -84,13 +84,12 @@ report '終了コード=0 残り=2 片付けの rm=1 差分の残り=1' \
 
 report '終了コード 1・NG 3 行' "$(finished_table_run_answer_of "$output" "$status")" "$r4_label"
 
-place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" || exit 1
-exported_output="$(run_with_self_call_stopper "$work/self-call-stopper" \
-  env "$(passing_function_entry_of sleep)" "$(passing_function_entry_of git)" bash "$lib_dir/exit-trap-cases.sh" 2>/dev/null)"
+place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" sleep git || exit 1
+exported_output="$(run_with_self_call_stopper "$work/self-call-stopper" bash "$lib_dir/exit-trap-cases.sh" 2>/dev/null)"
 report ok "$(verdict_of_case "$exported_output" "$k5_label")" "$r5_label"
 report 無し "$(self_called_programs_of "$work/self-called-programs")" "$r6_label"
 report 'sleep git' "$(run_with_self_call_stopper "$work/self-call-stopper" \
-  env "$(passing_function_entry_of sleep)" "$(passing_function_entry_of git)" bash -c 'echo "$(declare -F sleep) $(declare -F git)"' 2>/dev/null)" \
+  bash -c 'source "$1" || exit 1; echo "$(declare -F sleep) $(declare -F git)"' _ "$lib_dir/cases-fixtures.sh" 2>/dev/null)" \
   "$r7_label"
 
 exit "$cases_failed"
