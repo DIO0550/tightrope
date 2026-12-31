@@ -231,6 +231,7 @@ run_check "EXIT の trap の判定表の判定表" bash .claude/hooks/lib/exit-t
 run_check "判定表・テストのスクリプトが受け継いだ git の環境の判定表" bash .claude/hooks/lib/inherited-git-env-cases.sh
 run_check "判定表・テストのスクリプトが受け継いだ TMPDIR の判定表" bash .claude/hooks/lib/inherited-tmpdir-cases.sh
 run_check "判定表・テストのスクリプトが受け継いだ TMPDIR の判定表の判定表" bash .claude/hooks/lib/inherited-tmpdir-cases-cases.sh
+run_check "判定表・テストのスクリプトが受け継いだ関数の判定表" bash .claude/hooks/lib/inherited-functions-cases.sh
 run_check "判定の読み取りと報告と照合の判定表の判定表" bash .claude/hooks/lib/cases-report-cases-cases.sh
 run_check "pre-push の結果行の判定表" bash harness/githooks/lib/check-tally-cases.sh
 run_check "カナリアのテスト" bash .claude/hooks/hook-canary-test.sh
