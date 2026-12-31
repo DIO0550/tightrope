@@ -19,10 +19,11 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 字句で照らす行は、`#` で始まらない(字下げしたものも)行のうち、語 `trap` の後に空白が続く行。判定表・テストのスクリプトは規則 1〜3 で、
-# それ以外の `*.sh`(この表では「ほかのスクリプト」と呼ぶ)は規則 3・4 で照らす。判定表・テストのスクリプトは、規則 1 に一致する行が規則 2 を
+# それ以外の `*.sh`(この表では「ほかのスクリプト」と呼ぶ)は規則 3〜5 で照らす。判定表・テストのスクリプトは、規則 1 に一致する行が規則 2 を
 # 満たさなければ報告し、一致しない行は、その行の語 `trap` の後に空白が続くところのどれかが規則 3 を満たさなければ報告する。
 # ほかのスクリプトは、規則 4 に一致しない行を、同じく規則 3 で照らして報告する。ヒアドキュメントの中も行として読む。照らすのは
 # 字句で、一致しない形(複数行に分けた trap・EXIT や 0 や変数を渡す trap を含む)は報告する側へ倒す。
+# ほかのスクリプトでは、規則 5 に一致する行も報告しない(判定表・テストのスクリプトには規則 5 を当てない)。
 #
 # - 規則 1: 行の全体が、字下げに続く `trap 'remove_ignoring_interrupts "$<名前>"' EXIT`(`${<名前>}`・`${<名前>:?}` も可)。
 #   行末のコメント・後ろの空白も許さない
@@ -32,6 +33,7 @@
 #   最後の名前の後が、行末・空白に続く行末か `;` `&` `|` `)`、または間を空けずに続く引用符か `` ` `` で終わる(EXIT・0・数字・
 #   変数・大小の違う名前は名前に数えない)
 # - 規則 4: 行の全体が、字下げに続く `trap 'trap "" INT;…' EXIT`。`…` に、単引用符も、後に空白が続く語 `trap` も無い
+# - 規則 5: 行の全体が、字下げの無い `trap 'export BASH_ENV' DEBUG`。行末のコメント・後ろの空白も許さない
 #
 # SIGINT で片付けが止まる心配の無い形でも、規則に一致しなければ許さない(報告する)。ほかのスクリプトでは、最初で SIGINT を無視する
 # 関数の名前を渡す trap、`trap - EXIT`、文字列の中の `trap `(後が規則 3 を満たさないもの)など。
@@ -205,7 +207,8 @@ unguarded_table_exit_trap_lines_of() {
   ' "$1"
 }
 
-# ほかのスクリプト(ファイルの冒頭)のうち、語 `trap` の後に空白が続く行で、規則 3 も規則 4 も満たさない行を `<行番号>: <理由>: <行>` で出す。
+# ほかのスクリプト(ファイルの冒頭)のうち、語 `trap` の後に空白が続く行で、規則 3 も規則 4 も満たさず、規則 5 に一致しない行を
+# `<行番号>: <理由>: <行>` で出す。
 #
 # $1 ファイルのパス
 #
@@ -221,6 +224,7 @@ unguarded_other_script_exit_trap_lines_of() {
       sub(/^[^;]*;/, "", after_ignoring)
       if (!has_trap_word(after_ignoring)) next
     }
+    /^trap[ ]\047export BASH_ENV\047 DEBUG$/ { next }
     has_only_non_exit_traps($0) { next }
     { print FNR ": 片付けの最初で SIGINT を無視する形(" guarded_form ")でも、EXIT 以外のシグナルの名前だけを 1 行で指定する形でもない: " $0 }
   ' "$1"
@@ -862,6 +866,14 @@ exit_trap_fixture_line_of() {
     inline-ignore-quoted-restore) spelled_out '@trap@ '\''@trap@ "" INT; '\''\'\'''\''@trap@'\''\'\'''\'' - INT; rm -rf "$work"'\'' EXIT' ;;
     term-then-direct) spelled_out '@trap@ '\'':'\'' TERM; @trap@ '\''rm -rf "$work"'\'' EXIT' ;;
     direct-tab) spelled_out '@trap@'$'\t'\''rm -rf "$work"'\'' EXIT' ;;
+    debug-reexport) spelled_out '@trap@ '\''export BASH_ENV'\'' DEBUG' ;;
+    debug-reexport-indented) spelled_out '  @trap@ '\''export BASH_ENV'\'' DEBUG' ;;
+    debug-reexport-tail-comment) spelled_out '@trap@ '\''export BASH_ENV'\'' DEBUG  # 印' ;;
+    debug-reexport-exit) spelled_out '@trap@ '\''export BASH_ENV'\'' DEBUG EXIT' ;;
+    debug-int-restore) spelled_out '@trap@ '\''@trap@ - INT'\'' DEBUG' ;;
+    debug-reexport-split) spelled_out '@trap@ '\''export BASH_ENV'\''; @trap@ '\''rm -rf "$work"'\'' EXIT; @trap@ : DEBUG' ;;
+    debug-reexport-trailing-space) spelled_out '@trap@ '\''export BASH_ENV'\'' DEBUG ' ;;
+    debug-reexport-double-quoted) spelled_out '@trap@ "export BASH_ENV" DEBUG' ;;
     *) return 1 ;;
   esac
 }
@@ -923,6 +935,14 @@ NG lib/script.sh:2|T52 ほかのスクリプトの、SIGINT を無視した後�
 NG a-cases.sh:2 lib/script.sh:2|T53 EXIT 以外のシグナルの @trap@ と同じ行に続けた、rm を直に呼ぶ @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=term-then-direct lib/script.sh=term-then-direct
 NG lib/script.sh:2|T54 語 @trap@ の後をタブで空けた、rm を直に呼ぶ @trap@ は NG|lib/script.sh=direct-tab
 NG lib/cases-lib.sh:3|T55 名前に cases を含んでも -cases.sh で終わらないスクリプトは、ほかのスクリプトの規則で照らす|lib/cases-lib.sh=inline-ignore,direct
+NG a-cases.sh:3 a-cases.sh:4 lib/script.sh:3|T57 行の全体が @trap@ 'export BASH_ENV' DEBUG の行は、ほかのスクリプトでは報告せず、判定表では NG|a-cases.sh=fixtures,debug-reexport,direct lib/script.sh=debug-reexport,direct
+NG a-cases.sh:2 lib/script.sh:2|T58 DEBUG に @trap@ - INT を渡す @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=debug-int-restore lib/script.sh=debug-int-restore
+NG a-cases.sh:2 lib/script.sh:2|T59 'export BASH_ENV' を DEBUG と EXIT に渡す @trap@ は、判定表でもほかのスクリプトでも NG|a-cases.sh=debug-reexport-exit lib/script.sh=debug-reexport-exit
+NG a-cases.sh:2 lib/script.sh:2|T60 行末にコメントが付いた @trap@ 'export BASH_ENV' DEBUG は、判定表でもほかのスクリプトでも NG|a-cases.sh=debug-reexport-tail-comment lib/script.sh=debug-reexport-tail-comment
+NG a-cases.sh:2 lib/script.sh:2|T61 字下げした @trap@ 'export BASH_ENV' DEBUG は、判定表でもほかのスクリプトでも NG|a-cases.sh=debug-reexport-indented lib/script.sh=debug-reexport-indented
+NG lib/script.sh:2|T62 'export BASH_ENV' で始まり DEBUG で終わっても、間に rm を直に呼ぶ EXIT の @trap@ を挟んだ行は NG|lib/script.sh=debug-reexport-split
+NG lib/script.sh:2|T63 後ろに空白が付いた @trap@ 'export BASH_ENV' DEBUG は NG|lib/script.sh=debug-reexport-trailing-space
+NG lib/script.sh:2|T64 二重引用符で囲んだ @trap@ "export BASH_ENV" DEBUG は NG|lib/script.sh=debug-reexport-double-quoted
 表に知らない綴りがある|T56 表に無い行の綴りを置こうとすると、置けなかったことを答えにする|a-cases.sh=unlisted-spelling,fixtures b-cases.sh=fixtures
 EXIT_TRAP_CASES
 report_cases_ran EXIT_TRAP_CASES "$cases_before"

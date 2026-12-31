@@ -1955,13 +1955,25 @@ is_started_ignoring_interrupts() {
 }
 
 # 同じスクリプトが続けて自分を起こし続けると止める印を、`BASH_ENV` に渡すファイルとして置く(置き場のディレクトリが無ければ作る)。
-# 印は 4 行と、3 番目からの引数の名前ごとに `<名前>() { command <名前> "$@"; }` を定義する 1 行で、読んだ bash で、`BASH_ENV` を readonly にし、
+# 印は 6 行と、3 番目からの引数の名前ごとに `<名前>() { command <名前> "$@"; }` を定義する 1 行で、読んだ bash で、`BASH_ENV` を readonly にし、
+# functrace を立てて、コマンドの前ごとに `BASH_ENV` を export し直す DEBUG の trap を置き、
 # `SELF_CALL_PROGRAM` が `$0` と同じなら `SELF_CALL_DEPTH` に 1 を足し、違えば 0 にし、`SELF_CALL_PROGRAM` に `$0` を入れて 2 つを
 # export し、`SELF_CALL_DEPTH` が 25 以上なら記録に `${0##*/}` を 1 行足して 97 で終わる。読んだスクリプトが `BASH_ENV` を unset
-# しても、export で `BASH_ENV` を別の値にしようとしても、印は子へ渡る(印の下では先の印が勝ち、後から export した印は読まれない)。
+# しても、`export -n`・`declare +x` で export を外しても(関数・コマンド置換・サブシェルの中でも、functrace を下ろす前なら)、export で
+# `BASH_ENV` を別の値にしようとしても、印は子へ渡る(印の下では先の印が勝ち、後から export した印は読まれない)。
 # 同じ `$0` のスクリプトが 25 段続けて自分を起こすと、25 段目に起こされたものが 97 で終わる。間に別の `$0` の bash を挟めば 0 から
 # 数え直す。名前を渡して定義させた関数は export しないので `drop_inherited_program_functions` は消さず、印が `BASH_ENV` を readonly に
 # するので `require_empty_or_readonly_bash_env` も止めない。印の下でこのファイルを読んだスクリプトにも残る。
+# 印が子へ渡らない形: 読んだスクリプトが DEBUG の trap を置き換えた・外した後に export を外して起こす子、functrace を下ろした後
+# (`reset_inherited_shell_state`・`reset_inherited_shell_settings` も下ろす)に関数・コマンド置換・サブシェルの中で export を外して
+# 起こす子、`env -u BASH_ENV`・`env -i`・`exec -c`・`env BASH_ENV=<別の値>` で起こす子と、`BASH_ENV` を読まずに起きた bash
+# (posix モード・`-p`・対話の bash など)。
+# 印を読んだ bash では、`$-` に `T` が入り(`set +o` の functrace も on になる)、`trap -p` に DEBUG の trap が出て、`SHELLOPTS` に
+# `functrace` が入る(`export SHELLOPTS` すると、印を読まない子にも `T` が入る)。`set -x` の下ではコマンドの前ごとに trap の
+# `export BASH_ENV` の行が出て、最上位で置いた RETURN の trap は関数から戻るたびに走り、EXIT の trap の中でも DEBUG の trap が走り、
+# コマンドが展開する `$_` は `BASH_ENV` になる。bash 5.2 では、`$?`・`PIPESTATUS`・関数の戻り値・`set -e` の振る舞いと、`export -f`
+# した関数の定義は変わらない。ほかの版(bash 3.2 など)で DEBUG の trap が `PIPESTATUS` を書き換えるかは確かめていない。書き換えるなら、
+# 印の下で `PIPESTATUS` を読むスクリプト(`cases-report.sh` の `verdict_by_permission_of` など)は、パイプラインの前のコマンドの失敗を見落としうる。
 # 置くパスの名前は `.sh` で終えない。置けない・書けなければ 1 を返す。
 #
 # $1   置くパス
@@ -1973,6 +1985,8 @@ place_self_call_stopper() {
   {
     cat <<SH || return 1
 readonly BASH_ENV
+set -o functrace
+trap 'export BASH_ENV' DEBUG
 if [ "\${SELF_CALL_PROGRAM-}" = "\$0" ]; then SELF_CALL_DEPTH=\$((SELF_CALL_DEPTH + 1)); else SELF_CALL_DEPTH=0; fi
 export SELF_CALL_PROGRAM="\$0" SELF_CALL_DEPTH
 [ "\$SELF_CALL_DEPTH" -lt 25 ] || { printf '%s\n' "\${0##*/}" >>$(printf '%q' "$2"); exit 97; }
