@@ -342,6 +342,11 @@
 # - U25: `place_self_call_stopper` に置くパスと記録のファイルだけを渡した印の下で起こした bash には、置くパスの名前の関数も記録の
 #   ファイルの名前の関数も無い(名前は 3 番目の引数から取る)
 # - U26: `place_self_call_stopper` は、印を書けない置くパス(`/dev/full`)を名前を渡さずに渡すと 1 を返す
+# - U27〜U32: 印の下で、自分を起こす前に `BASH_ENV` に `export -n` を掛けるスクリプト(U27)・`declare +x` を掛けるスクリプト(U28)と、
+#   関数の中(U29)・サブシェルの中(U30)・コマンド置換の中(U32)で `export -n` を掛けてから自分を起こすスクリプトと、`export -n` を掛けた
+#   後に `exec` を使わずに自分を起こすスクリプト(U31)も、97 で終わり、名前が記録に残る(`self_call_answer_of`)
+# - U33: `place_self_call_stopper` の印の下で起こした bash は、関数・サブシェル・コマンド置換を走らせても、標準エラーに何も出さずに
+#   0 で終わる
 # - Q1〜Q3: `place_script_dir_copies` は、渡した 2 つのディレクトリのすべての `.sh` を元の根からと同じパスへ写して 0 で終わる(Q1)。元の根の
 #   下に無いディレクトリを先に渡せば、後ろに写せるディレクトリがあっても写さずにやめ、そのパスを標準エラーに出して 1 を返す(Q2。
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
@@ -2445,6 +2450,63 @@ report '置くパス 無し・記録 無し' "置くパス ${argless_answers%%$'
   "U25 place_self_call_stopper に置くパスと記録のファイルだけを渡した印の下で起こした bash には、置くパスの名前の関数も記録のファイルの名前の関数も無い"
 place_self_call_stopper /dev/full "$self_calls/full/record" 2>/dev/null
 report '終了コード 1' "終了コード $?" "U26 place_self_call_stopper は、印を書けない置くパスを名前を渡さずに渡すと 1 を返す"
+place_program "$self_calls/bin/unexporting" <<'SH' || exit 1
+export -n BASH_ENV
+[ "$1" -lt 50 ] || exit 98
+exec "$0" "$(($1 + 1))"
+SH
+place_program "$self_calls/bin/undeclaring" <<'SH' || exit 1
+declare +x BASH_ENV
+[ "$1" -lt 50 ] || exit 98
+exec "$0" "$(($1 + 1))"
+SH
+place_program "$self_calls/bin/unexporting-in-function" <<'SH' || exit 1
+starting_unexported() {
+  export -n BASH_ENV
+  exec "$0" "$(($1 + 1))"
+}
+[ "$1" -lt 50 ] || exit 98
+starting_unexported "$1"
+SH
+place_program "$self_calls/bin/unexporting-in-subshell" <<'SH' || exit 1
+[ "$1" -lt 50 ] || exit 98
+(
+  export -n BASH_ENV
+  exec "$0" "$(($1 + 1))"
+)
+SH
+place_program "$self_calls/bin/unexporting-without-exec" <<'SH' || exit 1
+export -n BASH_ENV
+[ "$1" -lt 50 ] || exit 98
+"$0" "$(($1 + 1))"
+SH
+place_program "$self_calls/bin/unexporting-in-command-substitution" <<'SH' || exit 1
+[ "$1" -lt 50 ] || exit 98
+called="$(
+  export -n BASH_ENV
+  exec "$0" "$(($1 + 1))"
+)"
+SH
+report '終了コード 97・記録 unexporting' "$(self_call_answer_of "$self_calls/unexporting" "$self_calls/bin/unexporting" 0)" \
+  "U27 place_self_call_stopper の印の下で、自分を起こす前に BASH_ENV に export -n を掛けるスクリプトも 97 で終わる"
+report '終了コード 97・記録 undeclaring' "$(self_call_answer_of "$self_calls/undeclaring" "$self_calls/bin/undeclaring" 0)" \
+  "U28 place_self_call_stopper の印の下で、自分を起こす前に BASH_ENV に declare +x を掛けるスクリプトも 97 で終わる"
+report '終了コード 97・記録 unexporting-in-function' \
+  "$(self_call_answer_of "$self_calls/unexporting-in-function" "$self_calls/bin/unexporting-in-function" 0)" \
+  "U29 place_self_call_stopper の印の下で、関数の中で BASH_ENV に export -n を掛けてから自分を起こすスクリプトも 97 で終わる"
+report '終了コード 97・記録 unexporting-in-subshell' \
+  "$(self_call_answer_of "$self_calls/unexporting-in-subshell" "$self_calls/bin/unexporting-in-subshell" 0)" \
+  "U30 place_self_call_stopper の印の下で、サブシェルの中で BASH_ENV に export -n を掛けてから自分を起こすスクリプトも 97 で終わる"
+report '終了コード 97・記録 unexporting-without-exec' \
+  "$(self_call_answer_of "$self_calls/unexporting-without-exec" "$self_calls/bin/unexporting-without-exec" 0)" \
+  "U31 place_self_call_stopper の印の下で、BASH_ENV に export -n を掛けた後に exec を使わずに自分を起こすスクリプトも 97 で終わる"
+report '終了コード 97・記録 unexporting-in-command-substitution' \
+  "$(self_call_answer_of "$self_calls/unexporting-in-command-substitution" "$self_calls/bin/unexporting-in-command-substitution" 0)" \
+  "U32 place_self_call_stopper の印の下で、コマンド置換の中で BASH_ENV に export -n を掛けてから自分を起こすスクリプトも 97 で終わる"
+place_self_call_stopper "$self_calls/quiet/stopper" "$self_calls/quiet/record" || exit 1
+quiet_errors="$(run_with_self_call_stopper "$self_calls/quiet/stopper" bash -c 'f() { :; }; f; ( : ); echo "$(:)"' </dev/null 2>&1 >/dev/null)"
+report '終了コード 0・標準エラー ' "終了コード $?・標準エラー $quiet_errors" \
+  "U33 place_self_call_stopper の印の下で起こした bash は、関数・サブシェル・コマンド置換を走らせても、標準エラーに何も出さずに 0 で終わる"
 
 
 # 渡したディレクトリごとの *.sh を同じ根からのパスへ写す
