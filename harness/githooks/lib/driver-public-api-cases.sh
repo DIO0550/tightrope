@@ -10271,6 +10271,18 @@ run_case deny "$r1:1: a"$'\n'"$r1:1: u8"$'\n'"$r1:2: a"$'\n'"$r1:2: u8"$'\n'"$r1
   'R901 型の配列の長さの式の中の、構造体の式・構造体のパターンのフィールドの頭の、後ろが .. の外側の属性と内側の属性(pub fn f1(_x: [u8; { String { #[a] .. } ; 1 }]) {}<改行>pub fn f2(_x: [u8; { String { #[a] ..String {} }; 1 }]) {}<改行>pub fn f3(_x: [u8; { let String { #[a] .. } = String {}; 1 }]) {}<改行>pub fn f4(_x: [u8; { String { #![a] x: 1 }; 1 }]) {}<改行>pub fn f5(_x: [u8; { let String { #![a] .. } = String {}; 1 }]) {}。rustc 1.97.0 は #[cfg(any())] で外した中でも expected identifier, found `..`・an inner attribute is not permitted in this context で拒む)は、照らさない頭の属性と読まずに、属性の中の a を名前として出す' \
   run_with_root "$tree"
 
+place_tree || exit 1
+printf '#[a(\n/// y\n//! z\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:2: 読めない形(項目でない字句 )" \
+  'R903 閉じない属性の後ろの外側の doc コメントと内側の doc コメントで終わるファイル(#[a(<改行>/// y<改行>//! z)は、閉じない括弧の行と、項目の並びの終わりの決まりで、後ろの内側の doc コメントでなく外側の doc コメントの行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
+place_tree || exit 1
+printf '#[a(\n//! a\n' | place_case || exit 1
+run_case deny "$r1:1: 読めない形(閉じない括弧)"$'\n'"$r1:1: 読めない形(項目でない字句 )" \
+  'R904 閉じない属性の後ろの内側の doc コメントだけで終わるファイル(#[a(<改行>//! a)は、閉じない括弧の行と、項目の並びの終わりの決まりで、内側の doc コメントでなく最後の字句(属性の引数を開く括弧)の行に 読めない形(項目でない字句 )を出す' \
+  run_with_root "$tree"
+
 # 検査できない
 
 place_tree || exit 1
