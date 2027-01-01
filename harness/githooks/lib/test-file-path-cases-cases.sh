@@ -133,36 +133,22 @@ SH
   echo "終了コード $status・NG のケース ${case_ids[*]}"
 }
 
-# CPU 時間の上限(`cpu_seconds` 秒)を掛けたサブシェルで、渡したコマンドを渡した引数のまま走らせる(標準エラーは捨てる)。終了コードは
-# そのコマンドのもの。上限を掛けられなければ、コマンドを走らせず、何も出力せずに理由を標準エラーへ出して 3 を返す。
+# CPU 時間の上限(`cpu_seconds` 秒)を掛けたサブシェルで、渡したコマンドを渡した引数のまま走らせる(標準エラーは捨てる。`cases-fixtures.sh` の
+# `run_within_cpu_seconds` に `run_without_stderr` を通して渡す)。終了コードはそのコマンドのもの。上限を掛けられなければ、コマンドを走らせず、
+# 何も出力せずに理由を標準エラーへ出して 3 を返す。
 #
 # $1   コマンド
 # $2.. コマンドに渡す引数
 run_under_cpu_limit() {
-  (
-    if ! ulimit -t "$cpu_seconds"; then
-      printf 'CPU 時間の上限(%s 秒)を掛けられない\n' "$cpu_seconds" >&2
-      exit 3
-    fi
-    "$@" 2>/dev/null
-  )
+  run_within_cpu_seconds "$cpu_seconds" run_without_stderr "$@"
 }
 
-# 2 つのファイルの違いを `diff -U0` で読み、違いのまとまりごとに、その前に `xargs_without_r_prefix=` で始まる行があれば
-# `xargs_without_r_prefix=` だけ(行の残りは出さない)と、消えた行(先頭に `-`)・足された行(先頭に `+`)を、`,` でつないだ 1 行を
-# 出す。違いが無ければ `無し`、比べられなければ `比べられない`。
+# 渡したコマンドを渡した引数のまま、標準エラーを捨てて走らせる。終了コードはそのコマンドのもの。
 #
-# $1 元のファイル
-# $2 照らすファイル
-differing_lines_of() {
-  local heading='xargs_without_r_prefix=' differences
-  differences="$(LC_ALL=C diff -U0 -F "^$heading" -- "$1" "$2" 2>/dev/null)"
-  case "$?" in
-    0) echo 無し; return 0 ;;
-    1) ;;
-    *) echo 比べられない; return 0 ;;
-  esac
-  LC_ALL=C sed -n -e '1,2d' -e "/^@@ [^@]* @@ $heading/s/.*/$heading/p" -e '/^[-+]/p' <<<"$differences" | paste -sd ',' -
+# $1   コマンド
+# $2.. コマンドに渡す引数
+run_without_stderr() {
+  "$@" 2>/dev/null
 }
 
 place_self_call_stopper "$work/self-call-stopper" "$work/self-called-programs" xargs || exit 1
@@ -179,7 +165,7 @@ d1_output="$(run_under_cpu_limit bash "$d1_cases_path")"
 d1_status=$?
 report '終了コード 1・NG 2 行' "$(finished_table_run_answer_of "$d1_output" "$d1_status")" "$d1_label"
 report 'xargs_without_r_prefix=,-    -r) exit 1 ;;' \
-  "$(differing_lines_of "$here/test-file-path-cases.sh" "$d1_cases_path")" "$ds1_label"
+  "$(function_line_differences_of '^xargs_without_r_prefix=' "$here/test-file-path-cases.sh" "$d1_cases_path")" "$ds1_label"
 
 report '終了コード 1・NG のケース F12' "$(broken_implementation_table_answer_of "$work/D2" -0r)" "$d2_label"
 report '終了コード 1・NG のケース F12' "$(broken_implementation_table_answer_of "$work/D3" '--no-run-if-empty -0')" "$d3_label"

@@ -38,7 +38,7 @@
 # そのケースの期待と同じ。B1 の行(BG1)の期待は、写しの判定表の R9 の期待の最初の欄を `pass` にしたもの(偽の cargo が旧い文言を
 # 出してから本物の cargo へ抜け、R9 のクレートは lock が依存と合っているので通る)。最後の欄が `hint` のままなのは、検査が案内の行を
 # 足すかを cargo の終了コードでなく標準エラーの文言(`--locked was passed to prevent this`)だけで決め、0 で終わるときも足すため。
-# 表の後の BS1 は、元の判定表と B1 の写しの判定表の違いを `function_line_differences_of` で読み、元の判定表から
+# 表の後の BS1 は、元の判定表と B1 の写しの判定表の違いを、`cases-fixtures.sh` の `function_line_differences_of` に関数の定義の行の正規表現(`^[a-z_]*[(][)] [{]$`)を渡して読み、元の判定表から
 # `old_cargo_path_prefix` の中の `    exit 101` の 1 行だけを消した違いと照らす(BG1 が、その形に崩した写しの判定表の上で走ったことの
 # 対照)。
 # 両方の表の写しの判定表は、`cases-fixtures.sh` の `run_in_parallel_per_tree` の 1 回の呼び出しで同時に 1 回ずつ走らせ、どの表の
@@ -265,22 +265,6 @@ copy_description_of() {
     return 0
   }
   printf '%s\n' "${rest##*|}"
-}
-
-# 2 つのファイルの違いを `diff -U0` で読み、違いのまとまりごとに、その前で最も近い関数の定義の行(`<名前>() {`。無ければ出さない)と、
-# 消えた行(先頭に `-`)・足された行(先頭に `+`)を、`,` でつないだ 1 行を出す。違いが無ければ `無し`、比べられなければ `比べられない`。
-#
-# $1 元のファイル
-# $2 照らすファイル
-function_line_differences_of() {
-  local differences
-  differences="$(LC_ALL=C diff -U0 -F '^[a-z_]*() {$' -- "$1" "$2" 2>/dev/null)"
-  case "$?" in
-    0) echo 無し; return 0 ;;
-    1) ;;
-    *) echo 比べられない; return 0 ;;
-  esac
-  LC_ALL=C sed -n -e '1,2d' -e '/^@@ /s/^@@ [^@]* @@ //p' -e '/^[-+]/p' <<<"$differences" | paste -sd ',' -
 }
 
 broken_copies_table="$(loop_heredoc_of "$here/$(basename -- "${BASH_SOURCE[0]}")" BROKEN_COPIES)"
@@ -517,7 +501,7 @@ CHECKED_DECISIONS
 report_cases_ran CHECKED_DECISIONS "$cases_before"
 
 report 'old_cargo_path_prefix() {,-    exit 101' \
-  "$(function_line_differences_of "$repo_root/$rust_checks_cases_path" "$work/B1/$rust_checks_cases_path")" \
+  "$(function_line_differences_of '^[a-z_]*[(][)] [{]$' "$repo_root/$rust_checks_cases_path" "$work/B1/$rust_checks_cases_path")" \
   "BS1 $(copy_description_of B1 "$decision_only_copies_table")写しでは、写しの判定表が元の判定表から old_cargo_path_prefix の中の exit 101 の行だけを消したもの"
 
 # 包みを置かない写しと、置かない理由(1 行 `<写しのディレクトリの名前>|<理由>`)。
