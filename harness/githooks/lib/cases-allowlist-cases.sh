@@ -3,7 +3,8 @@
 # 検査できなかった理由の照らし方(`cases-allowlist.sh` の `run_unavailable_case`)と、隣のファイルを 1 つ除いた写しを走らせる
 # ケース(`cases-allowlist.sh` の `run_without_neighbor_case`)と、判定(`cases-allowlist.sh` の `decision_of`)が標準出力の空を
 # 0 バイトで読むかと、行の全体の照らし方(`cases-allowlist.sh` の `line_presence_of`)と、ケースごとの workspace での走らせ方
-# (`cases-allowlist.sh` の `run_with_case_root` など)の判定表。
+# (`cases-allowlist.sh` の `run_with_case_root` など)と、CPU 時間の上限を掛けた走らせ方(`cases-allowlist.sh` の
+# `run_with_root_within_cpu_seconds`)と、仮想メモリの上限を掛けた走らせ方(`cases-allowlist.sh` の `run_within_virtual_memory_kib`)の判定表。
 #
 # 使い方: bash harness/githooks/lib/cases-allowlist-cases.sh
 # 食い違ったケースがあれば exit 1(`ok` だけなら期待どおり)。
@@ -60,6 +61,12 @@
 # W1〜W3 は、別の `CARGO_TARGET_DIR` を受け継いだ中で、ケースごとの workspace の関数を呼ぶ。W1 は `infrastructure_dir_of` の出すパス、
 # W2 は `with_case_target` が走らせたコマンドの `CARGO_TARGET_DIR`、W3 は `run_with_case_root` が `script` に渡す引数・渡した環境変数・
 # `CARGO_TARGET_DIR` を照らす。
+#
+# T1〜T3 は、`ulimit -t` の値(ソフトの上限)・`ulimit -Ht` の値(ハードの上限)・引数の数・1 つ目の引数を `:` でつないで標準出力へ、
+# 1 行を標準エラーへ出して 5 で終わる偽の検査 `cpu-limit-check.sh` を `script` にして、`run_with_root_within_cpu_seconds` を呼ぶ。T1 は上限を掛けられるときの標準出力・標準エラー・
+# 終了コードを、T2 は数でない上限を渡したときの終了コード・標準出力・標準エラーの最後の行(その前の行には bash の `ulimit` が出すものが
+# 出る)を、T3 は呼んだ後の呼んだ側のシェルの `ulimit -t` を照らす。V1〜V3 は `run_within_virtual_memory_kib` に `bash -c`・`echo`・
+# `true` を渡し、T1〜T3 と同じものを `ulimit -v`・`ulimit -Hv` で照らす。V1・V3 は、`ulimit -v` で仮想メモリの上限を掛けられなければ飛ばす。
 
 set -uo pipefail
 
@@ -271,5 +278,38 @@ place_program "$script" <<<'echo "$#:$1:${GIVEN-}:$CARGO_TARGET_DIR"' || exit 1
 report "1:$work/w3:x y:$work/w3/target 1:$work/w3::$work/w3/target" \
   "$(export CARGO_TARGET_DIR="$work/elsewhere"; echo "$(run_with_case_root w3 GIVEN='x y') $(run_with_case_root w3)")" \
   'W3 run_with_case_root は、ケースの workspace の根だけを引数に、渡した環境変数と target を付けて検査を走らせる'
+
+limited_cpu_seconds=7
+script="$work/cpu-limit-check.sh"
+place_program "$script" <<<'echo "$(ulimit -t):$(ulimit -Ht):$#:$1"; echo 標準エラーへ >&2; exit 5' || exit 1
+cpu_limited_stdout="$(run_with_root_within_cpu_seconds "$limited_cpu_seconds" 根 2>"$work/cpu-limited-stderr")"
+report "終了コード 5・標準出力 $limited_cpu_seconds:$limited_cpu_seconds:1:根・標準エラー 標準エラーへ" \
+  "終了コード $?・標準出力 $cpu_limited_stdout・標準エラー $(cat "$work/cpu-limited-stderr")" \
+  'T1 run_with_root_within_cpu_seconds は、根だけを引数に、CPU 時間のソフトとハードの上限を掛けて検査を走らせ、検査の標準出力・標準エラー・終了コードをそのまま返す'
+cpu_unlimited_stdout="$(run_with_root_within_cpu_seconds 数でない 根 2>"$work/cpu-unlimited-stderr")"
+report '終了コード 3・標準出力 ・理由 CPU 時間の上限(数でない 秒)を掛けられない' \
+  "終了コード $?・標準出力 $cpu_unlimited_stdout・理由 $(tail -n 1 "$work/cpu-unlimited-stderr")" \
+  'T2 run_with_root_within_cpu_seconds は、上限を掛けられなければ、検査を走らせずに理由の行を標準エラーの最後に出して 3 で終わる'
+report "$(ulimit -t)" "$(run_with_root_within_cpu_seconds "$limited_cpu_seconds" 根 >/dev/null 2>&1; ulimit -t)" \
+  'T3 run_with_root_within_cpu_seconds は、呼んだ側のシェルの CPU 時間の上限を変えない'
+
+limited_virtual_memory_kib=1048576
+memory_limited_labels=(
+  'V1 run_within_virtual_memory_kib は、渡した値をソフトとハードの上限に掛けてコマンドを走らせ、その標準出力・標準エラー・終了コードをそのまま返す'
+  'V3 run_within_virtual_memory_kib は、呼んだ側のシェルの仮想メモリの上限を変えない'
+)
+if (ulimit -v "$limited_virtual_memory_kib") 2>/dev/null; then
+  memory_limited_stdout="$(run_within_virtual_memory_kib "$limited_virtual_memory_kib" \
+    bash -c 'echo "$(ulimit -v):$(ulimit -Hv)"; echo 標準エラーへ >&2; exit 5' 2>"$work/memory-limited-stderr")"
+  report "終了コード 5・標準出力 $limited_virtual_memory_kib:$limited_virtual_memory_kib・標準エラー 標準エラーへ" \
+    "終了コード $?・標準出力 $memory_limited_stdout・標準エラー $(cat "$work/memory-limited-stderr")" "${memory_limited_labels[0]}"
+  report "$(ulimit -v)" "$(run_within_virtual_memory_kib "$limited_virtual_memory_kib" true; ulimit -v)" "${memory_limited_labels[1]}"
+else
+  report_skipped_cases "ulimit -v で仮想メモリの上限($limited_virtual_memory_kib KiB)を掛けられない" "${memory_limited_labels[@]}"
+fi
+memory_unlimited_stdout="$(run_within_virtual_memory_kib 数でない echo 走った 2>"$work/memory-unlimited-stderr")"
+report '終了コード 3・標準出力 ・理由 仮想メモリの上限(数でない KiB)を掛けられない' \
+  "終了コード $?・標準出力 $memory_unlimited_stdout・理由 $(tail -n 1 "$work/memory-unlimited-stderr")" \
+  'V2 run_within_virtual_memory_kib は、上限を掛けられなければ、コマンドを走らせずに理由の行を標準エラーの最後に出して 3 で終わる'
 
 exit "$cases_failed"

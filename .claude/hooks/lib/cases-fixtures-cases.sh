@@ -41,6 +41,8 @@
 # 受ける包みの前半の行を出す `stderr_capturing_head_lines_of` と、
 # 読めなかったと言って 2 で落ちるプログラムを置く `failing_program_path_prefix_in` と、渡した行を先に走らせてから本物へ渡すプログラムを置く
 # `intercepting_program_path_prefix_in` と、書けるファイルの大きさを限ってコマンドを走らせる `run_with_file_size_limit` と、
+# CPU 時間の上限を掛けてコマンドを走らせる `run_within_cpu_seconds`(`ulimit` の上限を 1 つ掛ける `run_within_resource_limit` に委ねる)と、
+# 2 つのファイルの違いを関数の行と並べて出す `function_line_differences_of` と、
 # ディレクトリから渡した深さにあるものの数を出す `entry_count_at_depth_of` と、
 # EXIT の trap から呼んで SIGINT を無視にしてからパスを消す `remove_ignoring_interrupts` と、
 # 同じスクリプトが続けて自分を起こし続けると止める印を置く `place_self_call_stopper`(U24・U25 は、名前を渡して印を読んだ bash に
@@ -352,6 +354,17 @@
 #   一時ディレクトリの頭を除いて照らす)。ディレクトリを 1 つも渡さなければ、標準エラーに出し、何も写さずに 2 を返す(Q3)
 # - FS1: `run_with_file_size_limit` に上限 2 を渡して走らせた bash は、2048 バイトのファイルを書けて(0)、2049 バイトのファイルを書けない(1)
 # - FS2: `run_with_file_size_limit` に数でない上限を渡すと、コマンドを走らせずに 1 で終わる
+# - CT1: `run_within_cpu_seconds` に上限 7 を渡して走らせたコマンドの `ulimit -t`(ソフトの上限)と `ulimit -Ht`(ハードの上限)はどちらも 7 で、
+#   その標準出力・標準エラー・終了コードがそのまま返る
+# - CT2: `run_within_cpu_seconds` に数でない上限を渡すと、コマンドを走らせずに理由の行を標準エラーの最後に出して 3 で終わる(その前の
+#   行には bash の `ulimit` が出すものが出るので、最後の行だけを照らす)
+# - CT3: `run_within_cpu_seconds` を呼んだ後も、呼んだ側のシェルの `ulimit -t` は変わらない
+# - FD1〜FD6: `function_line_differences_of` に、一時ディレクトリに置いた 2 つのファイルと関数の行の正規表現を渡し、出した 1 行を照らす。
+#   まとまりごとに、その前で最も近い関数の行と消えた行・足された行を出し(FD1)、関数の行は正規表現に当たった部分だけを出し(FD2)、
+#   まとまりの前に関数の行が無ければ、後ろにあっても出さない(FD3)。違いが無ければ `無し`(FD4)、照らすファイルが無ければ標準エラーに
+#   何も出さずに `比べられない`(FD5)、diff が 40 バイトで切った見出しに正規表現が当たらなければ `照らせない(<見出し>)`(FD6)を出す。
+#   FD6 は、FD6 の 2 つのファイルを `diff -U0 -F '^a'` で比べた見出しが関数の行の先頭 40 バイトでなければ(ホストの diff が見出しを
+#   40 バイトで切らなければ)飛ばす
 #
 # 使い方: bash .claude/hooks/lib/cases-fixtures-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -2545,5 +2558,60 @@ report '2048 バイト 0・2049 バイト 1' \
 rejected_limit_output="$(run_with_file_size_limit 数でない echo 走った 2>/dev/null)"
 report '終了コード 1・' "終了コード $?・$rejected_limit_output" \
   "FS2 run_with_file_size_limit は、上限を掛けられなければ、コマンドを走らせずに 1 で終わる"
+
+
+# CPU 時間の上限を掛ける
+
+limited_cpu_seconds=7
+cpu_limited_stdout="$(run_within_cpu_seconds "$limited_cpu_seconds" \
+  bash -c 'echo "$(ulimit -t):$(ulimit -Ht)"; echo 標準エラーへ >&2; exit 5' 2>"$work/cpu-limited-stderr")"
+report "終了コード 5・標準出力 $limited_cpu_seconds:$limited_cpu_seconds・標準エラー 標準エラーへ" \
+  "終了コード $?・標準出力 $cpu_limited_stdout・標準エラー $(cat "$work/cpu-limited-stderr")" \
+  "CT1 run_within_cpu_seconds は、渡した値をソフトとハードの上限に掛けたコマンドを走らせ、その標準出力・標準エラー・終了コードをそのまま返す"
+cpu_unlimited_stdout="$(run_within_cpu_seconds 数でない echo 走った 2>"$work/cpu-unlimited-stderr")"
+report '終了コード 3・標準出力 ・理由 CPU 時間の上限(数でない 秒)を掛けられない' \
+  "終了コード $?・標準出力 $cpu_unlimited_stdout・理由 $(tail -n 1 "$work/cpu-unlimited-stderr")" \
+  "CT2 run_within_cpu_seconds は、上限を掛けられなければ、コマンドを走らせずに理由の行を標準エラーの最後に出して 3 で終わる"
+report "$(ulimit -t)" "$(run_within_cpu_seconds "$limited_cpu_seconds" true; ulimit -t)" \
+  "CT3 run_within_cpu_seconds は、呼んだ側のシェルの CPU 時間の上限を変えない"
+
+
+# 2 つのファイルの違いを関数の行と並べる
+
+mkdir -p "$work/function-lines" || exit 1
+printf '%s\n' 'one() {' '  a' '}' 'two() {' '  b' '  c' '}' >"$work/function-lines/functions" || exit 1
+printf '%s\n' 'one() {' '  A' '}' 'two() {' '  b' '}' >"$work/function-lines/changed-functions" || exit 1
+printf '%s\n' 'key="rest"' '  k' >"$work/function-lines/key" || exit 1
+printf '%s\n' 'key="rest"' '  K' >"$work/function-lines/changed-key" || exit 1
+printf '%s\n' a b 'f() {' c >"$work/function-lines/later-function" || exit 1
+printf '%s\n' a B 'f() {' c >"$work/function-lines/changed-later-function" || exit 1
+printf '%s\n' 'a_function_name_that_is_longer_than_forty_bytes() {' '  a' '}' >"$work/function-lines/long-function" || exit 1
+printf '%s\n' 'a_function_name_that_is_longer_than_forty_bytes() {' '}' >"$work/function-lines/changed-long-function" || exit 1
+function_line='^[a-z]*[(][)] [{]$'
+
+report 'one() {,-  a,+  A,two() {,-  c' \
+  "$(function_line_differences_of "$function_line" "$work/function-lines/functions" "$work/function-lines/changed-functions")" \
+  "FD1 function_line_differences_of は、違いのまとまりごとに、その前で最も近い関数の行と、消えた行・足された行を , でつないだ 1 行を出す"
+report 'key=,-  k,+  K' \
+  "$(function_line_differences_of '^key=' "$work/function-lines/key" "$work/function-lines/changed-key")" \
+  "FD2 function_line_differences_of は、関数の行のうち、正規表現に当たった部分だけを出す"
+report '-b,+B' \
+  "$(function_line_differences_of "$function_line" "$work/function-lines/later-function" "$work/function-lines/changed-later-function")" \
+  "FD3 function_line_differences_of は、まとまりの前に関数の行が無ければ、後ろに関数の行があっても、消えた行と足された行だけを出す"
+report 無し "$(function_line_differences_of "$function_line" "$work/function-lines/functions" "$work/function-lines/functions")" \
+  "FD4 function_line_differences_of は、違いが無ければ 無し を出す"
+uncomparable_output="$(function_line_differences_of "$function_line" "$work/function-lines/functions" "$work/function-lines/absent" 2>"$work/function-lines/uncomparable-stderr")"
+report '比べられない・標準エラー ' "$uncomparable_output・標準エラー $(cat "$work/function-lines/uncomparable-stderr")" \
+  "FD5 function_line_differences_of は、照らすファイルが無ければ、標準エラーに何も出さずに 比べられない を出す"
+fd6_label='FD6 function_line_differences_of は、diff が 40 バイトで切った関数の行に正規表現が当たらなければ、照らせない(<見出し>) を出す'
+truncated_heading="$(LC_ALL=C diff -U0 -F '^a' -- "$work/function-lines/long-function" "$work/function-lines/changed-long-function" 2>/dev/null |
+  LC_ALL=C sed -n 's/^@@ [^@]* @@ //p')"
+if [ "$truncated_heading" = a_function_name_that_is_longer_than_fort ]; then
+  report '照らせない(a_function_name_that_is_longer_than_fort),-  a' \
+    "$(function_line_differences_of '^[a-z_]*[(][)] [{]$' "$work/function-lines/long-function" "$work/function-lines/changed-long-function")" \
+    "$fd6_label"
+else
+  report_skipped_cases 'diff が見出しに関数の行の先頭 40 バイトだけを出す、が成り立たない' "$fd6_label"
+fi
 
 exit "$cases_failed"
