@@ -9,7 +9,7 @@
 #   内側の属性かを後ろの字句で決める(下の読み方)。shebang と決めたら `report_unreadable` を行 1 で呼び、`#!` を字句にしない
 # - `finish_lexing()`: ファイルの最後の行を `lex_line` へ渡した後に呼ぶ。1 行目の `#!` の後ろに空白と通常のコメントしか無いまま
 #   終わったなら、shebang と決めて `report_unreadable` を行 1 で呼ぶ
-# - `reset_lexing()`: 字句の列と `outer_doc_line`・`doc_count`・`doc_is_inner`・`doc_start_line` を空にし、持ち越していた
+# - `reset_lexing()`: 字句の列と `doc_count`・`doc_is_inner`・`doc_start_line` を空にし、持ち越していた
 #   文字列・raw 文字列・ブロックコメントを閉じた状態に戻し、shebang かを決める待ちを下ろす
 # - `has_unclosed_string_or_comment()`: 文字列・raw 文字列・ブロックコメントのどれかが開いたままか
 # - `is_opener(t)` / `is_closer(t)`: 字句 t が開き括弧(`(` / `[` / `{`)か / 閉じ括弧(`)` / `]` / `}`)か
@@ -35,9 +35,6 @@
 # - `tadjoins[k]`: 種類 P の字句 k が、同じ行で直前の字句の終わりにじかに続く(あいだに空白もコメントも無い)なら 1(`..=` の `=` は 1、
 #   `.. =` の `=` は表に無い)。それ以外の k(行の頭の字句・行をまたぐ文字列・raw 文字列・ブロックコメントの続きの行の字句と、
 #   1 行目の `#!` から内側の属性と決めた `#` `!` を含む)は表に無い
-# - `outer_doc_line[k]`: k の字句の直前にある外側の doc コメント(下の読み方)の始まりの行(`FNR`)。後ろに字句が無い外側の
-#   doc コメントは k を `ntok + 1` にして入れる。同じ k に外側の doc コメントが 2 つ以上あれば、最後のものの行。外側の doc
-#   コメントの無い k は表に無い
 # - `doc_count[k]`: k の字句の直前にある doc コメント(外側と内側。下の読み方)の数。後ろに字句が無い doc コメントは k を
 #   `ntok + 1` にして数える。doc コメントの無い k は表に無い
 # - `doc_is_inner[k, j]`: k の字句の直前の doc コメントのうち、読んだ順で j 番目(j は 1 から `doc_count[k]` まで。1 行に
@@ -66,13 +63,13 @@
 #   `raw_ident_token` で読んだ綴り(`'r#if` は `r#if`、`'r#a` は `a`)。`'r#` の後ろが識別子の字でなければ、`'r` までを L と読む
 #
 # 読み方(字句の切り方): rustc が空白とみなす字を空白 1 つに置き換え、空白を字句の区切りにして読む。`//` から行末までと
-# 入れ子の `/* */` は読み飛ばす。読み飛ばすもののうち外側の doc コメントは字句にせず、位置と行だけを `outer_doc_line` に
-# 入れる。外側の doc コメントは、`//` の後ろが `/` でその次が `/` でないもの(行末の `///` を含み、`////` は含まない)と、
+# 入れ子の `/* */` は読み飛ばす。読み飛ばすもののうち外側の doc コメントは字句にしない。
+# 外側の doc コメントは、`//` の後ろが `/` でその次が `/` でないもの(行末の `///` を含み、`////` は含まない)と、
 # `/*` の後ろが `*` でその次が `*` でも `/` でもないもの(行末の `/**` と閉じないものを含み、`/**/`・`/***/` は含まない)。
 # ブロックコメントの中の `/**` は数えない。内側の doc コメントは外側の doc コメントとしては数えず、これも字句にしない。内側の
 # doc コメントは、`//` の後ろが `!` のもの(`//!!` を含む)と、`/*` の後ろが `!` のもの(`/*!*/` を含む)。ブロックコメントの
 # 中の `/*!` は数えない。外側と内側の doc コメントは、どちらも同じ位置の読んだ順の並び(上の結果の `doc_count`・`doc_is_inner`・
-# `doc_start_line`)に入れる(外側の doc コメントは `outer_doc_line` にも入れる)。文字にもライフタイムにも読めない `'` は読めない形として、
+# `doc_start_line`)に入れる。文字にもライフタイムにも読めない `'` は読めない形として、
 # その行の残りを読まない。
 # 1 行目(`FNR` が 1)は、空白を置き換えた後に先頭の BOM を 1 つ外して(`rust-lexical.sh` の `without_bom`)読む。その行が `#!` で
 # 始まれば、rustc と同じく、後ろの空白と通常のコメント(doc コメントでないもの。行をまたいでよい)を飛ばした次で決める。次が `[`
@@ -102,7 +99,7 @@
 #   こと・`finish_lexing()` の呼び出しの 4 つはそれが受け持つ(使う側は `report_unreadable` を定義しない)
 #
 # 大域の名前
-# - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `outer_doc_line` `doc_count` `doc_is_inner` `doc_start_line`
+# - 使う側が読むだけにするもの: `ntok` `tok` `tkind` `tline` `doc_count` `doc_is_inner` `doc_start_line`
 #   `comment_count` `comment_is_doc` `comment_text`
 # - 使う側が使わないもの(読む途中の状態): `lex_in_string` `lex_in_raw` `lex_block_depth` `lex_block_is_doc` `lex_raw_closer`
 #   `lex_whitespace_pattern` `lex_in_shebang_wait`
@@ -173,10 +170,10 @@
 #   冒頭の違反の行の前後の字句の決まりでも、`tadjoins` で `..`・`..=` の綴り(`ends_range_operator_at`。`.` の後ろの `.` も)を見分け、
 #   if の本体を探す走査(`if_condition_end_of`)でも `=>` の綴り(`opens_fat_arrow_at`)を見分ける。
 #   `unreadable_reported` で読めない形(終わらない項目)を出すかを決める(決まりは
-#   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`outer_doc_line` で、項目の並びの終わりの位置・属性の前と
-#   後ろに外側の doc コメントがあるか(並びの終わりの位置なら、その行も)と、項目の並びの外と項目の見出しの中(キーワードより
-#   後ろ)の位置に外側の doc コメントがあるか(同じ位置の内側の属性を `{` の先頭の区間より後ろと読む)を見る。`doc_count`・
-#   `doc_is_inner`・`doc_start_line` で、項目の前・属性の前と後ろ・属性を飛ばした後ろの最初の字句の次から項目のキーワードの
+#   driver-public-api.sh の冒頭の違反の行の「終わらない項目」)。`doc_count`・`doc_is_inner`・`doc_start_line` で、項目の並びの
+#   終わりの位置・属性の前と後ろに外側の doc コメントがあるか(並びの終わりの位置なら、その行も)と、項目の並びの外と項目の
+#   見出しの中(キーワードより後ろ)の位置に外側の doc コメントがあるか(同じ位置の内側の属性を `{` の先頭の区間より後ろと読む)
+#   を見る。同じ表で、項目の前・属性の前と後ろ・属性を飛ばした後ろの最初の字句の次から項目のキーワードの
 #   位置まで(`pub(…)` の括弧の中を含む)・項目の並びの終わりの位置と、項目の並びの外と項目の見出しの中(キーワードより後ろ)の
 #   位置の doc コメントを読んだ順に、外側か内側かの同じ種類が続くまとまりに分けて見て、外側の doc コメントで項目の並びの先頭の
 #   区間と内側の属性・内側の doc コメントの並びを切り、出すまとまりの最後のものの始まりの行を出す(項目の可視性の括弧の中と、
@@ -212,7 +209,7 @@
 # `rust_lexical_awk` を抱えると、どの使う側が何を連結するのかが暗黙になり、両方を連結した使う側は関数の二重定義で読めなくなる。
 # Why(`is_opener` / `is_closer` をここに置く): 字句の列で括弧の対応を見るのは、字句の列を読む使う側のどれにも要る。
 # 使う側ごとに写すと、括弧の字句を直す先が使う側の数だけできる。
-# Why(外側の doc コメントを字句にせず、位置だけを別の表 `outer_doc_line` で渡す): 使う側は字句の列を隣の字句で読み、rustc は
+# Why(外側の doc コメントを字句にせず、字句の列とは別の表で渡す): 使う側は字句の列を隣の字句で読み、rustc は
 # フィールド・バリアントの前にも外側の doc コメントを受け付け、型引数・match の腕・let 文・式の文の前のものも警告(unused doc
 # comment)を出すだけで受け付ける。字句にすると、どの使う側にも、それらの位置の doc コメントを飛ばす分岐が要る。
 # Why(ファイルごとに字句の列を溜めて照らす骨組みと括弧の対の表を `rust_token_check_awk` に置く):
@@ -236,7 +233,7 @@ function append_doc(is_inner,   j) {
   doc_is_inner[ntok + 1, j] = is_inner
   doc_start_line[ntok + 1, j] = FNR
 }
-function mark_outer_doc() { outer_doc_line[ntok + 1] = FNR; append_doc(0) }
+function mark_outer_doc() { append_doc(0) }
 function mark_inner_doc() { append_doc(1) }
 function opens_inner_doc(line, i) { return substr(line, i + 2, 1) == "!" }
 function opens_outer_line_doc(line, i) { return substr(line, i + 2, 1) == "/" && substr(line, i + 3, 1) != "/" }
@@ -462,7 +459,7 @@ function opens_macro_call(k) {
 }
 function reset_lexing() {
   ntok = 0
-  split("", tok); split("", tkind); split("", tline); split("", tadjoins); split("", outer_doc_line)
+  split("", tok); split("", tkind); split("", tline); split("", tadjoins)
   split("", doc_count); split("", doc_is_inner); split("", doc_start_line)
   lex_in_string = 0; lex_in_raw = 0; lex_block_depth = 0; lex_in_shebang_wait = 0
 }

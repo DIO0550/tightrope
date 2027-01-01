@@ -554,9 +554,8 @@
 # は `::X`、型引数 T を宣言した項目の `-> ::T` は `::T`)。
 #
 # 字句: `rust-tokens.sh` の `rust_tokens_awk` で、照らすファイルを字句の列に分けて読む(読み方は `rust-tokens.sh` の冒頭)。
-# 外側の doc コメントは字句でなく、その位置と行を `rust-tokens.sh` の `outer_doc_line` で受け取る。内側の doc コメントも字句でない。
-# 外側と内側の doc コメントの、同じ位置の読んだ順の並び(内側か外側かと始まりの行)は `doc_count`・`doc_is_inner`・`doc_start_line`
-# で受け取る。
+# 外側と内側の doc コメントは字句でなく、同じ位置の読んだ順の並び(内側か外側かと始まりの行)を
+# `rust-tokens.sh` の `doc_count`・`doc_is_inner`・`doc_start_line` で受け取る。
 #
 # 落とす側へ倒した代償と、避け方
 # - impl の中の pub でない fn・引数のパターン(`(a, b): (T, U)` の `a`)・`pub use` の葉・境界の trait の名前(`T: Read`)・
@@ -930,6 +929,10 @@ done <<<"$exposable_spellings"
 # - `line_before_list_end()`: 項目の並びの終わりの手前の最後のもの(最後の字句か、並びの終わりの直前の外側の doc コメント)の
 #   行。`item_list_end` の位置に外側の doc コメントがあればその始まりの行(2 つ以上あれば最後のもの)、無ければ `item_list_end`
 #   の 1 つ前の字句の行
+# - `last_doc_start_line_at(k, is_inner)`: 字句の列の k の直前の doc コメント(`rust-tokens.sh` の `doc_count`・`doc_is_inner`・
+#   `doc_start_line`)のうち、is_inner が 1 なら内側、0 なら外側のもので、読んだ順で最後のものの始まりの行。その種類が無ければ 0
+# - `last_outer_doc_start_line_at(k)`: 字句の列の k の直前の外側の doc コメントのうち、読んだ順で最後のものの始まりの行。無ければ 0
+# - `has_outer_doc_at(k)`: 字句の列の k の直前の doc コメントに外側のものがあるか
 # - `last_same_kind_doc_at(k, j)`: 字句の列の k の直前の doc コメント(`rust-tokens.sh` の `doc_count`・`doc_is_inner`・
 #   `doc_start_line`)のうち、読んだ順で j 番目から外側か内側かの同じ種類が続くまとまりの、最後のものの番号。k に doc コメントが
 #   あるときだけ呼ぶ
@@ -981,7 +984,7 @@ done <<<"$exposable_spellings"
 # - `attribute_end(k)`: k から始まる属性(`#[` か `#![`。`opens_attribute`)の `[` と対の閉じ括弧の位置。対が無ければ
 #   `ntok + 1`(`rust-tokens.sh` の `group_end`)
 # - `is_inner_attribute_run(a, b)`: 字句の列の a から b の手前までが、閉じた内側の属性(`opens_inner_attribute`)だけで
-#   ちょうど埋まり、どの属性の前にも b の位置にも外側の doc コメント(`outer_doc_line`)が無いか
+#   ちょうど埋まり、どの属性の前にも b の位置にも外側の doc コメント(`has_outer_doc_at`)が無いか
 # - `report_unended_item(k)`: k(項目のキーワード)の行に「終わらない項目」を出す。出すかは冒頭の違反の行の「終わらない項目」の
 #   決まりで決め、それまでに読めない形を出したかを `rust-tokens.sh` の `unreadable_reported` で見る
 # - `is_abi_string(k)`: 字句の列の k の字句が、冒頭の ABI の文字列か。`extern_block_body_at`・`is_extern_qualifier`・
@@ -3037,6 +3040,13 @@ function parse_keyword_item(k, checked,   t) {
 }
 function opens_inner_attribute(k) { return opens_attribute(k) && tok[k + 1] == "!" }
 function is_item_list_head_at(k) { return k == 1 || ((k - 1) in item_list) }
+function last_doc_start_line_at(k, is_inner,   j) {
+  if (!(k in doc_count)) return 0
+  for (j = doc_count[k]; j >= 1; j--) if (doc_is_inner[k, j] == is_inner) return doc_start_line[k, j]
+  return 0
+}
+function last_outer_doc_start_line_at(k) { return last_doc_start_line_at(k, 0) }
+function has_outer_doc_at(k) { return last_outer_doc_start_line_at(k) != 0 }
 function last_same_kind_doc_at(k, j) {
   for (; j < doc_count[k]; j++) if (doc_is_inner[k, j + 1] != doc_is_inner[k, j]) break
   return j
@@ -3083,7 +3093,7 @@ function out_of_place_line_before_keyword(a, k,   leading, ln) {
   for (;; a = attribute_end(a) + 1) {
     ln = inner_doc_out_of_place_line(a, leading)
     if (ln) return ln
-    if (a in outer_doc_line) leading = 0
+    if (has_outer_doc_at(a)) leading = 0
     if (a >= k) return 0
     if (!opens_attribute(a)) return first_out_of_place_line_between(a, k)
     if (!opens_inner_attribute(a)) { leading = 0; continue }
@@ -3096,14 +3106,15 @@ function report_out_of_place_before_keyword(a, k,   ln) {
 }
 function is_inner_attribute_run(a, b) {
   for (; a < b; a = attribute_end(a) + 1) {
-    if (a in outer_doc_line) return 0
+    if (has_outer_doc_at(a)) return 0
     if (!opens_inner_attribute(a)) return 0
   }
-  if (b in outer_doc_line) return 0
+  if (has_outer_doc_at(b)) return 0
   return a == b
 }
-function line_before_list_end() {
-  if (item_list_end in outer_doc_line) return outer_doc_line[item_list_end]
+function line_before_list_end(   ln) {
+  ln = last_outer_doc_start_line_at(item_list_end)
+  if (ln) return ln
   return tline[item_list_end - 1]
 }
 function list_end_line_at(a,   ln) {
@@ -3112,7 +3123,7 @@ function list_end_line_at(a,   ln) {
   return line_before_list_end()
 }
 function has_doc_to_report_at_list_end(k) {
-  if (is_item_list_head_at(k)) return (k in outer_doc_line)
+  if (is_item_list_head_at(k)) return has_outer_doc_at(k)
   return (k in doc_count)
 }
 function report_doc_at_list_end(k,   reports_doc) {
@@ -3174,7 +3185,7 @@ function is_field_list_at(o, parent) {
 }
 function inner_attribute_out_of_place_line(k, leading,   allowed_at_head) {
   if (!opens_inner_attribute(k)) return 0
-  allowed_at_head = leading && !(k in outer_doc_line)
+  allowed_at_head = leading && !has_outer_doc_at(k)
   if (allowed_at_head) return 0
   return tline[k]
 }
@@ -3381,7 +3392,7 @@ function position_after_inner_attributes(n) {
 }
 function is_lone_binding_name(a, kw) { return kw - 1 == a && is_listed_token_at(a, " safe default ") }
 function ends_with_outer_run(from, kw,   n, after_attribute) {
-  if (kw in outer_doc_line) return 1
+  if (has_outer_doc_at(kw)) return 1
   after_attribute = 0
   for (n = from; n < kw; n++) {
     after_attribute = opens_attribute(n)
@@ -3436,11 +3447,7 @@ function report_stray_hash_at(n,   strays) {
   strays = tok[n] == "#" && !opens_attribute(n) && !(n in unreadable_token_at)
   if (strays) report_unreadable(tline[n], "項目でない字句 #")
 }
-function has_inner_doc_at(n,   j) {
-  if (!(n in doc_count)) return 0
-  for (j = 1; j <= doc_count[n]; j++) if (doc_is_inner[n, j]) return 1
-  return 0
-}
+function has_inner_doc_at(n) { return last_doc_start_line_at(n, 1) != 0 }
 function opens_unsafe_attribute_at(n) { return is_word_at(n, "unsafe") && tok[n + 1] == "(" }
 function report_runs_in_attribute(n, o, e, reads_unsafe,   ln, has_inner, past_equals, t, wraps_unsafe, reports_run) {
   ln = 0
