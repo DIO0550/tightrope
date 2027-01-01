@@ -29,6 +29,10 @@
 # 標準エラーへ出し、何も走らせずに 3 で終わる。そのとき出力は空で、R1(`該当 0 行`)・R3(空)・D1(`終了コード 3・NG 0 行`)・
 # D2〜D8(`終了コード 3・NG のケース 無し`)が `NG` になって 1 で終わり、R2 は記録が空のまま `ok`、DS1 は `ok` と出る。
 #
+# C1・C2 は `run_under_cpu_limit` を直に呼び、その標準エラーをファイルへ受けて照らす。C2 は `cpu_seconds` を数でない値にしたサブシェルで呼び、
+# 標準エラーの最後の行を照らす(その前の行には bash の `ulimit` が出すものが出る)。`cpu_seconds` 秒の上限を掛けられないときは、C1 も
+# `NG` になり、C2 は `ok` と出る。
+#
 # ケース
 # - R1: F9 の行が照らした答えは `0:2`
 # - R2: 印の記録に名前が無く(`cases-fixtures.sh` の `self_called_programs_of` が `無し` を出す)、偽の `xargs` は自分を起こし続けない。
@@ -47,6 +51,8 @@
 #   期待するのは、F12 を `NG` にして 1 で終わること
 # - D7: 実装の `xargs` を `xargs --null` にした写しの `test-file-path-cases.sh` に期待するのは、どのケースも `NG` にせず 0 で終わること
 # - D8: 実装の `xargs` を `xargs -0 --` にした写しの `test-file-path-cases.sh` に期待するのは、どのケースも `NG` にせず 0 で終わること
+# - C1: `run_under_cpu_limit` は、`cpu_seconds` 秒をソフトとハードの上限に掛けてコマンドを走らせ、その標準出力と終了コードを返し、標準エラーを捨てる
+# - C2: `cpu_seconds` が数でなければ、`run_under_cpu_limit` はコマンドを走らせずに、理由を標準エラーの最後の行に出して 3 を返す
 set -uo pipefail
 
 here="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -75,6 +81,8 @@ d5_label='D5 実装の xargs を xargs -0 -r にした写しの test-file-path-c
 d6_label='D6 実装の xargs を xargs -0 --no にした写しの test-file-path-cases.sh は、F12 を NG にして 1 で終わる'
 d7_label='D7 実装の xargs を xargs --null にした写しの test-file-path-cases.sh は、どのケースも NG にせず 0 で終わる'
 d8_label='D8 実装の xargs を xargs -0 -- にした写しの test-file-path-cases.sh は、どのケースも NG にせず 0 で終わる'
+c1_label='C1 run_under_cpu_limit は、cpu_seconds 秒をソフトとハードの上限に掛けてコマンドを走らせ、標準出力と終了コードを返し、標準エラーを捨てる'
+c2_label='C2 run_under_cpu_limit は、cpu_seconds が数でなければ、コマンドを走らせずに理由を標準エラーの最後に出して 3 を返す'
 
 # `harness/githooks/lib` と `.claude/hooks/lib` の `*.sh` を `place_script_dir_copies` で渡した写しの根の下へ写し、写しの `test-file-path.sh` を、
 # 本物の `    xargs -0 sh -c ` で始まる行の `-0` を渡した選択肢の並びに置き換えたものにして、写しの `test-file-path-cases.sh` を、
@@ -180,5 +188,12 @@ report '終了コード 1・NG のケース F9 F12' "$(broken_implementation_tab
 report '終了コード 1・NG のケース F12' "$(broken_implementation_table_answer_of "$work/D6" '-0 --no')" "$d6_label"
 report '終了コード 0・NG のケース 無し' "$(broken_implementation_table_answer_of "$work/D7" --null)" "$d7_label"
 report '終了コード 0・NG のケース 無し' "$(broken_implementation_table_answer_of "$work/D8" '-0 --')" "$d8_label"
+
+limited_stdout="$(run_under_cpu_limit bash -c 'echo "$(ulimit -t):$(ulimit -Ht)"; echo 標準エラーへ >&2; exit 5' 2>"$work/limited-stderr")"
+report "終了コード 5・標準出力 $cpu_seconds:$cpu_seconds・標準エラー " \
+  "終了コード $?・標準出力 $limited_stdout・標準エラー $(cat "$work/limited-stderr")" "$c1_label"
+unlimited_stdout="$(cpu_seconds=数でない; run_under_cpu_limit echo 走った 2>"$work/unlimited-stderr")"
+report '終了コード 3・標準出力 ・理由 CPU 時間の上限(数でない 秒)を掛けられない' \
+  "終了コード $?・標準出力 $unlimited_stdout・理由 $(tail -n 1 "$work/unlimited-stderr")" "$c2_label"
 
 exit "$cases_failed"
